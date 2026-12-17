@@ -85,9 +85,13 @@ def create(name, *words, add=True):
     return ['create-project', name, '../app', *words, REPO, *(['--add-repository'] if add else [])]
 
 
-def case(name, args, packages=None, files=None, dirs=(), cwd='run', executable=()):
-    return {'name': name, 'packages': ALL if packages is None else packages, 'files': files or {}, 'dirs': list(dirs),
-            'executable': [*EXECUTABLE, *executable], 'args': args, 'cwd': cwd}
+def case(name, args, packages=None, files=None, dirs=(), cwd='run', executable=(), home=None):
+    """A case; `home` is the config.json of COMPOSER_HOME, when it isn't HOME_CONFIG's."""
+    out = {'name': name, 'packages': ALL if packages is None else packages, 'files': files or {}, 'dirs': list(dirs),
+           'executable': [*EXECUTABLE, *executable], 'args': args, 'cwd': cwd}
+    if home is not None:
+        out['home'] = home
+    return out
 
 
 STANDALONE = package('acme/standalone', '1.0.0', 'standalone', type='project', scripts=SCRIPTS,
@@ -115,6 +119,21 @@ BARE_REPO = ('--repository={"type":"path","url":"../src/*","options":{"symlink":
 SELF_VERSION = package('acme/self-version', '1.0.0', type='project', require={'acme/lib': '^1.0'},
                        replace={'acme/part': 'self.version'}, conflict={'acme/other': 'self.version'},
                        **{'require-dev': {'acme/dev-tool': 'self.version'}})
+
+# A package released in 2000 and one "released" in 2999, which a cooldown policy always withholds.
+COOL = {**package('acme/cool', '1.0.0', type='project', time='2000-01-01T00:00:00+00:00'),
+        **package('acme/cool', '2.0.0', type='project', time='2999-01-01T00:00:00+00:00')}
+COOLDOWN_HOME = j({'config': {'policy': {'cooldown': {'period': '7 days'}}}, 'repositories': [{'packagist.org': False}]})
+# A repository in a .json file, as FilesystemRepository reads it (a list of packages), at a path that reaches src/
+# from run/ and from app/ alike.
+REPO_JSON = {'src/repo.json': j([{'name': 'acme/skeleton', 'version': '2.0.0', 'type': 'project',
+                                  'require': {'acme/lib': '^1.0'},
+                                  'dist': {'type': 'path', 'url': '../src/skeleton-2.0.0'},
+                                  'transport-options': {'symlink': False}}])}
+# A project in run/ itself, for create-project without a package; its version is Composer's default.
+HERE = {'run/composer.json': j({'name': 'acme/here', 'require': {'acme/lib': '^1.0'},
+                                'replace': {'acme/part': 'self.version'},
+                                'repositories': [{'type': 'path', 'url': '../src/*', 'options': {'symlink': False}}]})}
 
 CASES = [
     # The highest stable version, its dependencies from the repository --add-repository writes, both events.
@@ -164,6 +183,21 @@ CASES = [
     case('repository-url-ignored', [*create('acme/skeleton'), '--repository-url=nope']),
     case('repository-url', ['create-project', 'acme/skeleton', '../app', '--add-repository',
                             '--repository-url=' + REPO.split('=', 1)[1]]),
+    # The cooldown policy of the global config: a version within it passed over, the error when nothing else is
+    # left, and --no-cooldown.
+    case('cooldown-latest-withheld', create('acme/cool'), {**ALL, **COOL}, home=COOLDOWN_HOME),
+    case('cooldown-all-withheld', create('acme/cool', '^2.0'), {**ALL, **COOL}, home=COOLDOWN_HOME),
+    case('cooldown-off', create('acme/cool', '--no-cooldown'), {**ALL, **COOL}, home=COOLDOWN_HOME),
+    # A repository in a .json file: found; refused by composer.json's schema once added; and a missing one.
+    case('repository-json-file', ['create-project', 'acme/skeleton', '../app', '--repository=../src/repo.json',
+                                  '--no-install'], {**ALL, **REPO_JSON}),
+    case('repository-json-file-added', ['create-project', 'acme/skeleton', '../app',
+                                        '--repository=../src/repo.json', '--add-repository'], {**ALL, **REPO_JSON}),
+    case('repository-json-missing', ['create-project', 'acme/skeleton', '../app', '--repository=nope.json']),
+    # Without a package: the project in the current directory installed, its self.version set to its version.
+    case('without-package', ['create-project'], files=HERE),
+    # --ask without a terminal asks nothing.
+    case('ask-without-terminal', create('acme/skeleton', '--ask')),
     # Two repositories: the path one under its URL, and packagist.org turned off.
     case('add-two-repositories', [*create('acme/skeleton'), '--repository={"packagist.org":false}']),
     # The target directory.
@@ -259,7 +293,7 @@ def record(c):
         write(work, {**c['packages'], **c['files']}, c['executable'])
         for d in c['dirs'] + ['run']:
             os.makedirs(os.path.join(work, d), exist_ok=True)
-        write(os.path.join(home, '.composer'), HOME_CONFIG)
+        write(os.path.join(home, '.composer'), {'config.json': c['home']} if 'home' in c else HOME_CONFIG)
         before = {p: open(os.path.join(work, p), 'rb').read() for p in c['packages']}
         r = composer(os.path.join(work, c['cwd']), c['args'], home)
         here = os.path.realpath(work)

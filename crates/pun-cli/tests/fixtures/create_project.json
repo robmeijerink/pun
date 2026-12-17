@@ -1745,6 +1745,414 @@
    "executable_after": []
   },
   {
+   "name": "cooldown-latest-withheld",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n",
+    "src/cool-1.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2000-01-01T00:00:00+00:00\"\n}\n",
+    "src/cool-2.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2999-01-01T00:00:00+00:00\"\n}\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/cool",
+    "../app",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "home": "{\n    \"config\": {\n        \"policy\": {\n            \"cooldown\": {\n                \"period\": \"7 days\"\n            }\n        }\n    },\n    \"repositories\": [\n        {\n            \"packagist.org\": false\n        }\n    ]\n}\n",
+   "exit": 0,
+   "after": {
+    "app/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2000-01-01T00:00:00+00:00\",\n    \"repositories\": [{\n        \"name\": \"../src/*\",\n        \"type\": \"path\",\n        \"url\": \"../src/*\",\n        \"options\": {\n            \"symlink\": false\n        }\n    }]\n}\n",
+    "app/composer.lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"4809b915af3f0f8c75b872b5d3b6bf4d\",\n    \"packages\": [],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n",
+    "app/vendor/autoload.php": "<?php\n\n// autoload.php @generated by Composer\n\nif (PHP_VERSION_ID < 50600) {\n    if (!headers_sent()) {\n        header('HTTP/1.1 500 Internal Server Error');\n    }\n    $err = 'Composer 2.3.0 dropped support for autoloading on PHP <5.6 and you are running '.PHP_VERSION.', please upgrade PHP or use Composer 2.2 LTS via \"composer self-update --2.2\". Aborting.'.PHP_EOL;\n    if (!ini_get('display_errors')) {\n        if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {\n            fwrite(STDERR, $err);\n        } elseif (!headers_sent()) {\n            echo $err;\n        }\n    }\n    throw new RuntimeException($err);\n}\n\nrequire_once __DIR__ . '/composer/autoload_real.php';\n\nreturn ComposerAutoloaderInit4809b915af3f0f8c75b872b5d3b6bf4d::getLoader();\n",
+    "app/vendor/composer/ClassLoader.php": "sha256:d4b2313e562edf942838ec316d983c1a3459ca67da3e5658e861200b0b3693c2",
+    "app/vendor/composer/InstalledVersions.php": "sha256:1e4525198301d1ed1f87ac3df2a8555a6f139f8df30a703d0b775a61963c96e4",
+    "app/vendor/composer/LICENSE": "sha256:c8cce4b6b9729f264ffdf9296d505d63432497feeed1f586d1902b942197e024",
+    "app/vendor/composer/autoload_classmap.php": "<?php\n\n// autoload_classmap.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'Composer\\\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',\n);\n",
+    "app/vendor/composer/autoload_namespaces.php": "<?php\n\n// autoload_namespaces.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "app/vendor/composer/autoload_psr4.php": "<?php\n\n// autoload_psr4.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "app/vendor/composer/autoload_real.php": "<?php\n\n// autoload_real.php @generated by Composer\n\nclass ComposerAutoloaderInit4809b915af3f0f8c75b872b5d3b6bf4d\n{\n    private static $loader;\n\n    public static function loadClassLoader($class)\n    {\n        if ('Composer\\Autoload\\ClassLoader' === $class) {\n            require __DIR__ . '/ClassLoader.php';\n        }\n    }\n\n    /**\n     * @return \\Composer\\Autoload\\ClassLoader\n     */\n    public static function getLoader()\n    {\n        if (null !== self::$loader) {\n            return self::$loader;\n        }\n\n        spl_autoload_register(array('ComposerAutoloaderInit4809b915af3f0f8c75b872b5d3b6bf4d', 'loadClassLoader'), true, true);\n        self::$loader = $loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));\n        spl_autoload_unregister(array('ComposerAutoloaderInit4809b915af3f0f8c75b872b5d3b6bf4d', 'loadClassLoader'));\n\n        require __DIR__ . '/autoload_static.php';\n        call_user_func(\\Composer\\Autoload\\ComposerStaticInit4809b915af3f0f8c75b872b5d3b6bf4d::getInitializer($loader));\n\n        $loader->register(true);\n\n        return $loader;\n    }\n}\n",
+    "app/vendor/composer/autoload_static.php": "<?php\n\n// autoload_static.php @generated by Composer\n\nnamespace Composer\\Autoload;\n\nclass ComposerStaticInit4809b915af3f0f8c75b872b5d3b6bf4d\n{\n    public static $classMap = array (\n        'Composer\\\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',\n    );\n\n    public static function getInitializer(ClassLoader $loader)\n    {\n        return \\Closure::bind(function () use ($loader) {\n            $loader->classMap = ComposerStaticInit4809b915af3f0f8c75b872b5d3b6bf4d::$classMap;\n\n        }, null, ClassLoader::class);\n    }\n}\n",
+    "app/vendor/composer/installed.json": "{\n    \"packages\": [],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "app/vendor/composer/installed.php": "<?php return array(\n    'root' => array(\n        'name' => 'acme/cool',\n        'pretty_version' => '1.0.0',\n        'version' => '1.0.0.0',\n        'reference' => null,\n        'type' => 'project',\n        'install_path' => __DIR__ . '/../../',\n        'aliases' => array(),\n        'dev' => true,\n    ),\n    'versions' => array(\n        'acme/cool' => array(\n            'pretty_version' => '1.0.0',\n            'version' => '1.0.0.0',\n            'reference' => null,\n            'type' => 'project',\n            'install_path' => __DIR__ . '/../../',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n    ),\n);\n"
+   },
+   "executable_after": []
+  },
+  {
+   "name": "cooldown-all-withheld",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n",
+    "src/cool-1.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2000-01-01T00:00:00+00:00\"\n}\n",
+    "src/cool-2.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2999-01-01T00:00:00+00:00\"\n}\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/cool",
+    "../app",
+    "^2.0",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "home": "{\n    \"config\": {\n        \"policy\": {\n            \"cooldown\": {\n                \"period\": \"7 days\"\n            }\n        }\n    },\n    \"repositories\": [\n        {\n            \"packagist.org\": false\n        }\n    ]\n}\n",
+   "exit": 1,
+   "after": {},
+   "executable_after": [],
+   "message": [
+    "Could not find package acme/cool with version ^2.0 that is past the cooldown period configured in \"policy.cooldown\". To exempt the package from the cooldown policy, add it to the \"policy.cooldown.ignore\" config, or run the command with --no-cooldown for a one-off bypass."
+   ]
+  },
+  {
+   "name": "cooldown-off",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n",
+    "src/cool-1.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2000-01-01T00:00:00+00:00\"\n}\n",
+    "src/cool-2.0.0/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2999-01-01T00:00:00+00:00\"\n}\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/cool",
+    "../app",
+    "--no-cooldown",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "home": "{\n    \"config\": {\n        \"policy\": {\n            \"cooldown\": {\n                \"period\": \"7 days\"\n            }\n        }\n    },\n    \"repositories\": [\n        {\n            \"packagist.org\": false\n        }\n    ]\n}\n",
+   "exit": 0,
+   "after": {
+    "app/composer.json": "{\n    \"name\": \"acme/cool\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"time\": \"2999-01-01T00:00:00+00:00\",\n    \"repositories\": [{\n        \"name\": \"../src/*\",\n        \"type\": \"path\",\n        \"url\": \"../src/*\",\n        \"options\": {\n            \"symlink\": false\n        }\n    }]\n}\n",
+    "app/composer.lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"1bb746b713b8c89aad09aa367f2450de\",\n    \"packages\": [],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n",
+    "app/vendor/autoload.php": "<?php\n\n// autoload.php @generated by Composer\n\nif (PHP_VERSION_ID < 50600) {\n    if (!headers_sent()) {\n        header('HTTP/1.1 500 Internal Server Error');\n    }\n    $err = 'Composer 2.3.0 dropped support for autoloading on PHP <5.6 and you are running '.PHP_VERSION.', please upgrade PHP or use Composer 2.2 LTS via \"composer self-update --2.2\". Aborting.'.PHP_EOL;\n    if (!ini_get('display_errors')) {\n        if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {\n            fwrite(STDERR, $err);\n        } elseif (!headers_sent()) {\n            echo $err;\n        }\n    }\n    throw new RuntimeException($err);\n}\n\nrequire_once __DIR__ . '/composer/autoload_real.php';\n\nreturn ComposerAutoloaderInit1bb746b713b8c89aad09aa367f2450de::getLoader();\n",
+    "app/vendor/composer/ClassLoader.php": "sha256:d4b2313e562edf942838ec316d983c1a3459ca67da3e5658e861200b0b3693c2",
+    "app/vendor/composer/InstalledVersions.php": "sha256:1e4525198301d1ed1f87ac3df2a8555a6f139f8df30a703d0b775a61963c96e4",
+    "app/vendor/composer/LICENSE": "sha256:c8cce4b6b9729f264ffdf9296d505d63432497feeed1f586d1902b942197e024",
+    "app/vendor/composer/autoload_classmap.php": "<?php\n\n// autoload_classmap.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'Composer\\\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',\n);\n",
+    "app/vendor/composer/autoload_namespaces.php": "<?php\n\n// autoload_namespaces.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "app/vendor/composer/autoload_psr4.php": "<?php\n\n// autoload_psr4.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "app/vendor/composer/autoload_real.php": "<?php\n\n// autoload_real.php @generated by Composer\n\nclass ComposerAutoloaderInit1bb746b713b8c89aad09aa367f2450de\n{\n    private static $loader;\n\n    public static function loadClassLoader($class)\n    {\n        if ('Composer\\Autoload\\ClassLoader' === $class) {\n            require __DIR__ . '/ClassLoader.php';\n        }\n    }\n\n    /**\n     * @return \\Composer\\Autoload\\ClassLoader\n     */\n    public static function getLoader()\n    {\n        if (null !== self::$loader) {\n            return self::$loader;\n        }\n\n        spl_autoload_register(array('ComposerAutoloaderInit1bb746b713b8c89aad09aa367f2450de', 'loadClassLoader'), true, true);\n        self::$loader = $loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));\n        spl_autoload_unregister(array('ComposerAutoloaderInit1bb746b713b8c89aad09aa367f2450de', 'loadClassLoader'));\n\n        require __DIR__ . '/autoload_static.php';\n        call_user_func(\\Composer\\Autoload\\ComposerStaticInit1bb746b713b8c89aad09aa367f2450de::getInitializer($loader));\n\n        $loader->register(true);\n\n        return $loader;\n    }\n}\n",
+    "app/vendor/composer/autoload_static.php": "<?php\n\n// autoload_static.php @generated by Composer\n\nnamespace Composer\\Autoload;\n\nclass ComposerStaticInit1bb746b713b8c89aad09aa367f2450de\n{\n    public static $classMap = array (\n        'Composer\\\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',\n    );\n\n    public static function getInitializer(ClassLoader $loader)\n    {\n        return \\Closure::bind(function () use ($loader) {\n            $loader->classMap = ComposerStaticInit1bb746b713b8c89aad09aa367f2450de::$classMap;\n\n        }, null, ClassLoader::class);\n    }\n}\n",
+    "app/vendor/composer/installed.json": "{\n    \"packages\": [],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "app/vendor/composer/installed.php": "<?php return array(\n    'root' => array(\n        'name' => 'acme/cool',\n        'pretty_version' => '2.0.0',\n        'version' => '2.0.0.0',\n        'reference' => null,\n        'type' => 'project',\n        'install_path' => __DIR__ . '/../../',\n        'aliases' => array(),\n        'dev' => true,\n    ),\n    'versions' => array(\n        'acme/cool' => array(\n            'pretty_version' => '2.0.0',\n            'version' => '2.0.0.0',\n            'reference' => null,\n            'type' => 'project',\n            'install_path' => __DIR__ . '/../../',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n    ),\n);\n"
+   },
+   "executable_after": []
+  },
+  {
+   "name": "repository-json-file",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n",
+    "src/repo.json": "[\n    {\n        \"name\": \"acme/skeleton\",\n        \"version\": \"2.0.0\",\n        \"type\": \"project\",\n        \"require\": {\n            \"acme/lib\": \"^1.0\"\n        },\n        \"dist\": {\n            \"type\": \"path\",\n            \"url\": \"../src/skeleton-2.0.0\"\n        },\n        \"transport-options\": {\n            \"symlink\": false\n        }\n    }\n]\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--repository=../src/repo.json",
+    "--no-install"
+   ],
+   "cwd": "run",
+   "exit": 0,
+   "after": {
+    "app/VERSION": "2.0.0\n",
+    "app/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "app/created.txt": "yes",
+    "app/root-installed.txt": "yes",
+    "app/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n"
+   },
+   "executable_after": []
+  },
+  {
+   "name": "repository-json-file-added",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n",
+    "src/repo.json": "[\n    {\n        \"name\": \"acme/skeleton\",\n        \"version\": \"2.0.0\",\n        \"type\": \"project\",\n        \"require\": {\n            \"acme/lib\": \"^1.0\"\n        },\n        \"dist\": {\n            \"type\": \"path\",\n            \"url\": \"../src/skeleton-2.0.0\"\n        },\n        \"transport-options\": {\n            \"symlink\": false\n        }\n    }\n]\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--repository=../src/repo.json",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "exit": 1,
+   "after": {
+    "app/VERSION": "2.0.0\n",
+    "app/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "app/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n"
+   },
+   "executable_after": [],
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "repositories[0].url : The property url is required",
+    "repositories[0].type : Does not have a value in the enumeration [\"composer\"]",
+    "repositories[0].type : Does not have a value in the enumeration [\"vcs\",\"github\",\"git\",\"gitlab\",\"bitbucket\",\"git-bitbucket\",\"hg\",\"fossil\",\"perforce\",\"svn\",\"forgejo\"]",
+    "repositories[0].type : Does not have a value in the enumeration [\"path\"]",
+    "repositories[0].type : Does not have a value in the enumeration [\"artifact\"]",
+    "repositories[0].type : Does not have a value in the enumeration [\"pear\"]",
+    "repositories[0].package : The property package is required",
+    "repositories[0].type : Does not have a value in the enumeration [\"package\"]",
+    "repositories[0] : Failed to match at least one schema",
+    "repositories[0] : Must contain no more than 1 properties",
+    "repositories[0].type : String value found, but a boolean is required",
+    "repositories[0].type : Does not have a value in the enumeration [false]",
+    "repositories[0].json : Object value found, but a boolean is required",
+    "repositories[0].json : Does not have a value in the enumeration [false]",
+    "\"composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "name": "repository-json-missing",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--repository=nope.json"
+   ],
+   "cwd": "run",
+   "exit": 1,
+   "after": {},
+   "executable_after": [],
+   "message": [
+    "The \"nope.json\" file could not be downloaded: Failed to open stream: No such file or directory",
+    "The \"nope.json\" file could not be downloaded: Failed to open stream: No such file or directory"
+   ]
+  },
+  {
+   "name": "without-package",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {
+    "run/composer.json": "{\n    \"name\": \"acme/here\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"replace\": {\n        \"acme/part\": \"self.version\"\n    },\n    \"repositories\": [\n        {\n            \"type\": \"path\",\n            \"url\": \"../src/*\",\n            \"options\": {\n                \"symlink\": false\n            }\n        }\n    ]\n}\n"
+   },
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project"
+   ],
+   "cwd": "run",
+   "exit": 0,
+   "after": {
+    "run/composer.json": "{\n    \"name\": \"acme/here\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"replace\": {\n        \"acme/part\": \"1.0.0+no-version-set\"\n    },\n    \"repositories\": [\n        {\n            \"type\": \"path\",\n            \"url\": \"../src/*\",\n            \"options\": {\n                \"symlink\": false\n            }\n        }\n    ]\n}\n",
+    "run/composer.lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"5592c05272fe9f085ee20e6b2207b9c2\",\n    \"packages\": [\n        {\n            \"name\": \"acme/lib\",\n            \"version\": \"1.2.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/lib-1.2.0\",\n                \"reference\": \"24e86e0dd046d280f14337e84b458ebb1f8f5dac\"\n            },\n            \"type\": \"library\",\n            \"autoload\": {\n                \"psr-4\": {\n                    \"Acme\\\\Lib\\\\\": \"src/\"\n                }\n            },\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            }\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n",
+    "run/vendor/autoload.php": "<?php\n\n// autoload.php @generated by Composer\n\nif (PHP_VERSION_ID < 50600) {\n    if (!headers_sent()) {\n        header('HTTP/1.1 500 Internal Server Error');\n    }\n    $err = 'Composer 2.3.0 dropped support for autoloading on PHP <5.6 and you are running '.PHP_VERSION.', please upgrade PHP or use Composer 2.2 LTS via \"composer self-update --2.2\". Aborting.'.PHP_EOL;\n    if (!ini_get('display_errors')) {\n        if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {\n            fwrite(STDERR, $err);\n        } elseif (!headers_sent()) {\n            echo $err;\n        }\n    }\n    throw new RuntimeException($err);\n}\n\nrequire_once __DIR__ . '/composer/autoload_real.php';\n\nreturn ComposerAutoloaderInit5592c05272fe9f085ee20e6b2207b9c2::getLoader();\n",
+    "run/vendor/acme/lib/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "run/vendor/acme/lib/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "run/vendor/composer/ClassLoader.php": "sha256:d4b2313e562edf942838ec316d983c1a3459ca67da3e5658e861200b0b3693c2",
+    "run/vendor/composer/InstalledVersions.php": "sha256:1e4525198301d1ed1f87ac3df2a8555a6f139f8df30a703d0b775a61963c96e4",
+    "run/vendor/composer/LICENSE": "sha256:c8cce4b6b9729f264ffdf9296d505d63432497feeed1f586d1902b942197e024",
+    "run/vendor/composer/autoload_classmap.php": "<?php\n\n// autoload_classmap.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'Composer\\\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',\n);\n",
+    "run/vendor/composer/autoload_namespaces.php": "<?php\n\n// autoload_namespaces.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "run/vendor/composer/autoload_psr4.php": "<?php\n\n// autoload_psr4.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'Acme\\\\Lib\\\\' => array($vendorDir . '/acme/lib/src'),\n);\n",
+    "run/vendor/composer/autoload_real.php": "<?php\n\n// autoload_real.php @generated by Composer\n\nclass ComposerAutoloaderInit5592c05272fe9f085ee20e6b2207b9c2\n{\n    private static $loader;\n\n    public static function loadClassLoader($class)\n    {\n        if ('Composer\\Autoload\\ClassLoader' === $class) {\n            require __DIR__ . '/ClassLoader.php';\n        }\n    }\n\n    /**\n     * @return \\Composer\\Autoload\\ClassLoader\n     */\n    public static function getLoader()\n    {\n        if (null !== self::$loader) {\n            return self::$loader;\n        }\n\n        spl_autoload_register(array('ComposerAutoloaderInit5592c05272fe9f085ee20e6b2207b9c2', 'loadClassLoader'), true, true);\n        self::$loader = $loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));\n        spl_autoload_unregister(array('ComposerAutoloaderInit5592c05272fe9f085ee20e6b2207b9c2', 'loadClassLoader'));\n\n        require __DIR__ . '/autoload_static.php';\n        call_user_func(\\Composer\\Autoload\\ComposerStaticInit5592c05272fe9f085ee20e6b2207b9c2::getInitializer($loader));\n\n        $loader->register(true);\n\n        return $loader;\n    }\n}\n",
+    "run/vendor/composer/autoload_static.php": "<?php\n\n// autoload_static.php @generated by Composer\n\nnamespace Composer\\Autoload;\n\nclass ComposerStaticInit5592c05272fe9f085ee20e6b2207b9c2\n{\n    public static $prefixLengthsPsr4 = array (\n        'A' =>\n        array (\n            'Acme\\\\Lib\\\\' => 9,\n        ),\n    );\n\n    public static $prefixDirsPsr4 = array (\n        'Acme\\\\Lib\\\\' =>\n        array (\n            0 => __DIR__ . '/..' . '/acme/lib/src',\n        ),\n    );\n\n    public static $classMap = array (\n        'Composer\\\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',\n    );\n\n    public static function getInitializer(ClassLoader $loader)\n    {\n        return \\Closure::bind(function () use ($loader) {\n            $loader->prefixLengthsPsr4 = ComposerStaticInit5592c05272fe9f085ee20e6b2207b9c2::$prefixLengthsPsr4;\n            $loader->prefixDirsPsr4 = ComposerStaticInit5592c05272fe9f085ee20e6b2207b9c2::$prefixDirsPsr4;\n            $loader->classMap = ComposerStaticInit5592c05272fe9f085ee20e6b2207b9c2::$classMap;\n\n        }, null, ClassLoader::class);\n    }\n}\n",
+    "run/vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"acme/lib\",\n            \"version\": \"1.2.0\",\n            \"version_normalized\": \"1.2.0.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/lib-1.2.0\",\n                \"reference\": \"24e86e0dd046d280f14337e84b458ebb1f8f5dac\"\n            },\n            \"type\": \"library\",\n            \"installation-source\": \"dist\",\n            \"autoload\": {\n                \"psr-4\": {\n                    \"Acme\\\\Lib\\\\\": \"src/\"\n                }\n            },\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            },\n            \"install-path\": \"../acme/lib\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "run/vendor/composer/installed.php": "<?php return array(\n    'root' => array(\n        'name' => 'acme/here',\n        'pretty_version' => '1.0.0+no-version-set',\n        'version' => '1.0.0.0',\n        'reference' => null,\n        'type' => 'library',\n        'install_path' => __DIR__ . '/../../',\n        'aliases' => array(),\n        'dev' => true,\n    ),\n    'versions' => array(\n        'acme/here' => array(\n            'pretty_version' => '1.0.0+no-version-set',\n            'version' => '1.0.0.0',\n            'reference' => null,\n            'type' => 'library',\n            'install_path' => __DIR__ . '/../../',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n        'acme/lib' => array(\n            'pretty_version' => '1.2.0',\n            'version' => '1.2.0.0',\n            'reference' => '24e86e0dd046d280f14337e84b458ebb1f8f5dac',\n            'type' => 'library',\n            'install_path' => __DIR__ . '/../acme/lib',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n        'acme/part' => array(\n            'dev_requirement' => false,\n            'replaced' => array(\n                0 => '1.0.0+no-version-set',\n            ),\n        ),\n    ),\n);\n"
+   },
+   "executable_after": []
+  },
+  {
+   "name": "ask-without-terminal",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--ask",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "exit": 0,
+   "after": {
+    "app/VERSION": "2.0.0\n",
+    "app/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    },\n    \"repositories\": [{\n        \"name\": \"../src/*\",\n        \"type\": \"path\",\n        \"url\": \"../src/*\",\n        \"options\": {\n            \"symlink\": false\n        }\n    }]\n}\n",
+    "app/composer.lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"910a4314dde9442d224eb629e2d37a6a\",\n    \"packages\": [\n        {\n            \"name\": \"acme/lib\",\n            \"version\": \"1.2.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/lib-1.2.0\",\n                \"reference\": \"24e86e0dd046d280f14337e84b458ebb1f8f5dac\"\n            },\n            \"type\": \"library\",\n            \"autoload\": {\n                \"psr-4\": {\n                    \"Acme\\\\Lib\\\\\": \"src/\"\n                }\n            },\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/dev-tool\",\n            \"version\": \"1.0.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/dev-tool-1.0.0\",\n                \"reference\": \"0076de0c3bb1f7c5920172ed88c3d086ce123dc5\"\n            },\n            \"type\": \"library\",\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n",
+    "app/created.txt": "yes",
+    "app/root-installed.txt": "yes",
+    "app/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "app/vendor/autoload.php": "<?php\n\n// autoload.php @generated by Composer\n\nif (PHP_VERSION_ID < 50600) {\n    if (!headers_sent()) {\n        header('HTTP/1.1 500 Internal Server Error');\n    }\n    $err = 'Composer 2.3.0 dropped support for autoloading on PHP <5.6 and you are running '.PHP_VERSION.', please upgrade PHP or use Composer 2.2 LTS via \"composer self-update --2.2\". Aborting.'.PHP_EOL;\n    if (!ini_get('display_errors')) {\n        if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {\n            fwrite(STDERR, $err);\n        } elseif (!headers_sent()) {\n            echo $err;\n        }\n    }\n    throw new RuntimeException($err);\n}\n\nrequire_once __DIR__ . '/composer/autoload_real.php';\n\nreturn ComposerAutoloaderInit910a4314dde9442d224eb629e2d37a6a::getLoader();\n",
+    "app/vendor/acme/dev-tool/README.md": "dev tool\n",
+    "app/vendor/acme/dev-tool/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "app/vendor/acme/lib/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "app/vendor/acme/lib/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "app/vendor/composer/ClassLoader.php": "sha256:d4b2313e562edf942838ec316d983c1a3459ca67da3e5658e861200b0b3693c2",
+    "app/vendor/composer/InstalledVersions.php": "sha256:1e4525198301d1ed1f87ac3df2a8555a6f139f8df30a703d0b775a61963c96e4",
+    "app/vendor/composer/LICENSE": "sha256:c8cce4b6b9729f264ffdf9296d505d63432497feeed1f586d1902b942197e024",
+    "app/vendor/composer/autoload_classmap.php": "<?php\n\n// autoload_classmap.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'Composer\\\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',\n);\n",
+    "app/vendor/composer/autoload_namespaces.php": "<?php\n\n// autoload_namespaces.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n);\n",
+    "app/vendor/composer/autoload_psr4.php": "<?php\n\n// autoload_psr4.php @generated by Composer\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'App\\\\' => array($baseDir . '/app'),\n    'Acme\\\\Lib\\\\' => array($vendorDir . '/acme/lib/src'),\n);\n",
+    "app/vendor/composer/autoload_real.php": "<?php\n\n// autoload_real.php @generated by Composer\n\nclass ComposerAutoloaderInit910a4314dde9442d224eb629e2d37a6a\n{\n    private static $loader;\n\n    public static function loadClassLoader($class)\n    {\n        if ('Composer\\Autoload\\ClassLoader' === $class) {\n            require __DIR__ . '/ClassLoader.php';\n        }\n    }\n\n    /**\n     * @return \\Composer\\Autoload\\ClassLoader\n     */\n    public static function getLoader()\n    {\n        if (null !== self::$loader) {\n            return self::$loader;\n        }\n\n        spl_autoload_register(array('ComposerAutoloaderInit910a4314dde9442d224eb629e2d37a6a', 'loadClassLoader'), true, true);\n        self::$loader = $loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));\n        spl_autoload_unregister(array('ComposerAutoloaderInit910a4314dde9442d224eb629e2d37a6a', 'loadClassLoader'));\n\n        require __DIR__ . '/autoload_static.php';\n        call_user_func(\\Composer\\Autoload\\ComposerStaticInit910a4314dde9442d224eb629e2d37a6a::getInitializer($loader));\n\n        $loader->register(true);\n\n        return $loader;\n    }\n}\n",
+    "app/vendor/composer/autoload_static.php": "<?php\n\n// autoload_static.php @generated by Composer\n\nnamespace Composer\\Autoload;\n\nclass ComposerStaticInit910a4314dde9442d224eb629e2d37a6a\n{\n    public static $prefixLengthsPsr4 = array (\n        'A' =>\n        array (\n            'App\\\\' => 4,\n            'Acme\\\\Lib\\\\' => 9,\n        ),\n    );\n\n    public static $prefixDirsPsr4 = array (\n        'App\\\\' =>\n        array (\n            0 => __DIR__ . '/../..' . '/app',\n        ),\n        'Acme\\\\Lib\\\\' =>\n        array (\n            0 => __DIR__ . '/..' . '/acme/lib/src',\n        ),\n    );\n\n    public static $classMap = array (\n        'Composer\\\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',\n    );\n\n    public static function getInitializer(ClassLoader $loader)\n    {\n        return \\Closure::bind(function () use ($loader) {\n            $loader->prefixLengthsPsr4 = ComposerStaticInit910a4314dde9442d224eb629e2d37a6a::$prefixLengthsPsr4;\n            $loader->prefixDirsPsr4 = ComposerStaticInit910a4314dde9442d224eb629e2d37a6a::$prefixDirsPsr4;\n            $loader->classMap = ComposerStaticInit910a4314dde9442d224eb629e2d37a6a::$classMap;\n\n        }, null, ClassLoader::class);\n    }\n}\n",
+    "app/vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"acme/dev-tool\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/dev-tool-1.0.0\",\n                \"reference\": \"0076de0c3bb1f7c5920172ed88c3d086ce123dc5\"\n            },\n            \"type\": \"library\",\n            \"installation-source\": \"dist\",\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            },\n            \"install-path\": \"../acme/dev-tool\"\n        },\n        {\n            \"name\": \"acme/lib\",\n            \"version\": \"1.2.0\",\n            \"version_normalized\": \"1.2.0.0\",\n            \"dist\": {\n                \"type\": \"path\",\n                \"url\": \"../src/lib-1.2.0\",\n                \"reference\": \"24e86e0dd046d280f14337e84b458ebb1f8f5dac\"\n            },\n            \"type\": \"library\",\n            \"installation-source\": \"dist\",\n            \"autoload\": {\n                \"psr-4\": {\n                    \"Acme\\\\Lib\\\\\": \"src/\"\n                }\n            },\n            \"transport-options\": {\n                \"symlink\": false,\n                \"relative\": true\n            },\n            \"install-path\": \"../acme/lib\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": [\n        \"acme/dev-tool\"\n    ]\n}\n",
+    "app/vendor/composer/installed.php": "<?php return array(\n    'root' => array(\n        'name' => 'acme/skeleton',\n        'pretty_version' => '2.0.0',\n        'version' => '2.0.0.0',\n        'reference' => null,\n        'type' => 'project',\n        'install_path' => __DIR__ . '/../../',\n        'aliases' => array(),\n        'dev' => true,\n    ),\n    'versions' => array(\n        'acme/dev-tool' => array(\n            'pretty_version' => '1.0.0',\n            'version' => '1.0.0.0',\n            'reference' => '0076de0c3bb1f7c5920172ed88c3d086ce123dc5',\n            'type' => 'library',\n            'install_path' => __DIR__ . '/../acme/dev-tool',\n            'aliases' => array(),\n            'dev_requirement' => true,\n        ),\n        'acme/lib' => array(\n            'pretty_version' => '1.2.0',\n            'version' => '1.2.0.0',\n            'reference' => '24e86e0dd046d280f14337e84b458ebb1f8f5dac',\n            'type' => 'library',\n            'install_path' => __DIR__ . '/../acme/lib',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n        'acme/skeleton' => array(\n            'pretty_version' => '2.0.0',\n            'version' => '2.0.0.0',\n            'reference' => null,\n            'type' => 'project',\n            'install_path' => __DIR__ . '/../../',\n            'aliases' => array(),\n            'dev_requirement' => false,\n        ),\n    ),\n);\n"
+   },
+   "executable_after": []
+  },
+  {
    "name": "add-two-repositories",
    "packages": {
     "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",

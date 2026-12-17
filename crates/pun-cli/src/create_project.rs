@@ -10,8 +10,9 @@ use pun_packages::constraint;
 use pun_packages::fetch::{self, link_path, unpack};
 use pun_packages::lock::LockedPackage;
 use pun_packages::manifest_edit::{Manipulator, Php, json_set, name_version_pairs};
+use pun_packages::resolver::filters::Filters;
 use pun_packages::resolver::version_selector::{
-    best_candidate, find_packages, platform_constraints,
+    Candidates, best_candidate, find_packages, platform_constraints,
 };
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, stability_of};
@@ -26,7 +27,8 @@ use std::time::Instant;
 )]
 pub(crate) struct CreateProjectArgs {
     /// The package to create the project from: `vendor/name`, or with its version as `vendor/name:1.0` or `=1.0`.
-    package: String,
+    /// Without one, the project in the current directory is installed as it is.
+    package: Option<String>,
     /// The directory to create it in (default: the package's name without its vendor).
     directory: Option<String>,
     /// The version (default: the newest at the stability asked for).
@@ -92,25 +94,29 @@ pub(crate) struct CreateProjectArgs {
     /// Taken, as in Composer.
     #[arg(long)]
     no_progress: bool,
-    /// Taken, as in Composer.
+    /// Skip the audit after the install (also `COMPOSER_NO_AUDIT=1`).
     #[arg(long)]
     no_audit: bool,
-    /// Taken, as in Composer.
+    /// The audit's format: `table`, `plain`, `json` or `summary`.
     #[arg(long, value_name = "FORMAT")]
     audit_format: Option<String>,
-    /// Taken, as in Composer.
+    /// Turn off the blocking of every policy for this run.
     #[arg(long)]
     no_security_blocking: bool,
-    /// Taken, as in Composer.
+    /// Turn off the blocking of every policy for this run.
     #[arg(long)]
     no_blocking: bool,
-    /// Taken, as in Composer.
+    /// Turn off the cooldown policy's blocking for this run.
     #[arg(long)]
     no_cooldown: bool,
-    /// Taken, as in Composer; Pun asks nothing and creates the project in the directory given.
+    /// In a terminal, ask for the directory to create the project in.
     #[arg(long)]
     ask: bool,
 }
+
+/// What Composer 2.11.2 says when composer.json's schema refuses the `filesystem` repository `--add-repository`
+/// writes (`JsonConfigSource::manipulateJson`, which then puts the file back).
+const FILESYSTEM_SCHEMA: &str = "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).\nrepositories[0].url : The property url is required\nrepositories[0].type : Does not have a value in the enumeration [\"composer\"]\nrepositories[0].type : Does not have a value in the enumeration [\"vcs\",\"github\",\"git\",\"gitlab\",\"bitbucket\",\"git-bitbucket\",\"hg\",\"fossil\",\"perforce\",\"svn\",\"forgejo\"]\nrepositories[0].type : Does not have a value in the enumeration [\"path\"]\nrepositories[0].type : Does not have a value in the enumeration [\"artifact\"]\nrepositories[0].type : Does not have a value in the enumeration [\"pear\"]\nrepositories[0].package : The property package is required\nrepositories[0].type : Does not have a value in the enumeration [\"package\"]\nrepositories[0] : Failed to match at least one schema\nrepositories[0] : Must contain no more than 1 properties\nrepositories[0].type : String value found, but a boolean is required\nrepositories[0].type : Does not have a value in the enumeration [false]\nrepositories[0].json : Object value found, but a boolean is required\nrepositories[0].json : Does not have a value in the enumeration [false]\n\"composer.json\" does not match the expected JSON schema";
 
 /// Composer's `BasePackage::STABILITIES`, by name.
 const STABILITIES: [&str; 5] = ["stable", "RC", "beta", "alpha", "dev"];
@@ -121,9 +127,26 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
     if let Some(d) = &globals.working_dir {
         std::env::set_current_dir(d).with_context(|| format!("can't open {}", d.display()))?;
     }
+    let install = install_args(a);
     let cwd = std::env::current_dir()?;
-    let (name, version) = package_and_version(&a.package, a.version.as_deref());
-    let directory = directory(&cwd, &name, a.directory.as_deref());
+    let env = |k: &str| std::env::var(k).ok();
+    let mut given = a.directory.clone();
+    // `execute`: with --ask, in a terminal, the answer is the directory (an empty one leaves the default).
+    if a.ask
+        && crate::composer::interactive()
+        && !pun_packages::php::truthy(env("COMPOSER_NO_INTERACTION").as_deref())
+    {
+        let Some(package) = &a.package else {
+            bail!("Not enough arguments (missing: \"package\").");
+        };
+        given = ask_directory(package)?;
+    }
+    // `installProject` without a package: the project in the current directory, as it is.
+    let Some(package) = &a.package else {
+        return install_dependencies(a, install, &cwd, None, started);
+    };
+    let (name, version) = package_and_version(package, a.version.as_deref());
+    let directory = directory(&cwd, &name, given.as_deref());
     let path = Path::new(&directory);
     if path.exists() {
         if !path.is_dir() {
@@ -138,11 +161,50 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
         constraint: version.as_deref().map(constraint::parse).transpose()?,
         version,
         name,
-        ignore: IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs),
+        ignore: IgnorePlatform::new(
+            install.ignore_platform_req.clone(),
+            install.ignore_platform_reqs,
+        ),
     };
-    let pretty_version = install_root_package(a, &cwd, &wanted, &directory)?;
+    let pretty_version = install_root_package(a, &install, &cwd, &wanted, &directory)?;
     let root = path.canonicalize()?;
-    install_dependencies(a, &root, &pretty_version, started)
+    install_dependencies(a, install, &root, Some(&pretty_version), started)
+}
+
+/// The new project's install options, with the variables `BaseCommand::initialize` reads for create-project's own
+/// options: `COMPOSER_NO_DEV`, `COMPOSER_NO_AUDIT`, the blocking ones and the platform ones.
+fn install_args(a: &CreateProjectArgs) -> InstallArgs {
+    let env = |k: &str| std::env::var(k).ok();
+    let on = |k: &str| pun_packages::php::truthy(env(k).as_deref());
+    let mut install = InstallArgs {
+        no_dev: a.no_dev,
+        no_scripts: a.no_scripts,
+        no_plugins: a.no_plugins || a.no_custom_installers,
+        ignore_platform_req: a.ignore_platform_req.clone(),
+        ignore_platform_reqs: a.ignore_platform_reqs,
+        no_security_blocking: a.no_security_blocking || on("COMPOSER_NO_SECURITY_BLOCKING"),
+        no_blocking: a.no_blocking || on("COMPOSER_NO_BLOCKING"),
+        audit: !(a.no_audit || on("COMPOSER_NO_AUDIT")),
+        audit_format: a.audit_format.clone(),
+        ..InstallArgs::default()
+    };
+    install.apply_env(&env);
+    install
+}
+
+/// `execute`'s question for the directory, the package's name after its vendor as the hint; `None` for an empty
+/// answer, which leaves the default.
+fn ask_directory(package: &str) -> Result<Option<String>> {
+    let lower = package.to_ascii_lowercase();
+    let hint = lower
+        .split_once('/')
+        .map_or(lower.as_str(), |(_, rest)| rest);
+    let answer: String = dialoguer::Input::with_theme(&crate::init::theme())
+        .with_prompt(format!("New project directory [{hint}]"))
+        .allow_empty(true)
+        .interact_text_on(&dialoguer::console::Term::stderr())?;
+    let answer = answer.trim();
+    Ok((!answer.is_empty()).then(|| answer.to_string()))
 }
 
 /// The package `create-project` asks for.
@@ -158,6 +220,7 @@ struct Wanted {
 /// it picked.
 fn install_root_package(
     a: &CreateProjectArgs,
+    install: &InstallArgs,
     cwd: &Path,
     wanted: &Wanted,
     directory: &str,
@@ -203,7 +266,33 @@ fn install_root_package(
         wanted.constraint.as_ref(),
         wanted.stability,
     )?;
-    let (chosen, warnings) = best_candidate(&candidates, &platform, &wanted.ignore);
+    // `getBlockingCooldownPolicy`: the global config's policy, unless --no-blocking or --no-cooldown turns it off.
+    let policy_env = install.env(a.no_cooldown);
+    let config = (global.as_ref())
+        .and_then(|g| g.get("config"))
+        .and_then(Value::as_object);
+    let filters = Filters::from_config(config, &policy_env)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let withheld = |i: usize| {
+        let base = &candidates.arena[candidates.arena[i].alias_of.unwrap_or(i)];
+        filters.withheld(base, now).is_some()
+    };
+    let ready = Candidates {
+        arena: candidates.arena.clone(),
+        found: (candidates.found.iter().copied())
+            .filter(|&i| !withheld(i))
+            .collect(),
+    };
+    if let Some(&latest) = candidates.found.first().filter(|&&i| withheld(i)) {
+        let package = &candidates.arena[latest];
+        eprintln!(
+            " ! Cannot use {}'s latest version {} as it was released within the cooldown period of \"policy.cooldown\".",
+            package.pretty_name, package.pretty_version
+        );
+    }
+    let (chosen, warnings) = best_candidate(&ready, &platform, &wanted.ignore);
     for warning in &warnings {
         eprintln!(" ! {warning}");
     }
@@ -214,15 +303,22 @@ fn install_root_package(
         };
         let message = format!("Could not find package {} with {asked}", wanted.name);
         let installable_elsewhere = wanted.ignore != IgnorePlatform::All
-            && (best_candidate(&candidates, &platform, &IgnorePlatform::All).0).is_some();
+            && (best_candidate(&ready, &platform, &IgnorePlatform::All).0).is_some();
         if installable_elsewhere {
             bail!(
                 "{message} in a version installable using your PHP version, PHP extensions and Composer version."
             );
         }
+        let cooled = ready.found.len() != candidates.found.len()
+            && (best_candidate(&candidates, &platform, &wanted.ignore).0).is_some();
+        if cooled {
+            bail!(
+                "{message} that is past the cooldown period configured in \"policy.cooldown\". To exempt the package from the cooldown policy, add it to the \"policy.cooldown.ignore\" config, or run the command with --no-cooldown for a one-off bypass."
+            );
+        }
         bail!("{message}.");
     };
-    let package = &candidates.arena[chosen];
+    let package = &ready.arena[chosen];
     eprintln!(
         "Creating {} {} in {directory}",
         package.pretty_name, package.pretty_version
@@ -244,32 +340,28 @@ impl CreateProjectArgs {
     }
 }
 
-/// The rest of `installProject`, in the new project as its root package at `pretty_version`:
-/// `post-root-package-install`, the install (an update first without a lock), then `post-create-project-cmd`.
+/// The rest of `installProject`, in the project at `root`: the new one, as its root package at the version the
+/// package was installed at, or (without a package) the one in the current directory. `post-root-package-install`,
+/// the install (an update first without a lock), then `post-create-project-cmd`.
 fn install_dependencies(
     a: &CreateProjectArgs,
+    mut install: InstallArgs,
     root: &Path,
-    pretty_version: &str,
+    pretty_version: Option<&str>,
     started: Instant,
 ) -> Result<Exit> {
-    std::env::set_current_dir(root)?;
-    // SAFETY: Pun's own threads have finished by now (the lookup's downloads are done and nothing else runs in
-    // the background), so no other thread reads the environment while it changes.
-    unsafe {
-        if root.join("composer.json").exists() {
-            std::env::remove_var("COMPOSER");
+    if let Some(version) = pretty_version {
+        std::env::set_current_dir(root)?;
+        // SAFETY: Pun's own threads have finished by now (the lookup's downloads are done and nothing else runs in
+        // the background), so no other thread reads the environment while it changes.
+        unsafe {
+            if root.join("composer.json").exists() {
+                std::env::remove_var("COMPOSER");
+            }
+            std::env::set_var("COMPOSER_ROOT_VERSION", version);
         }
-        std::env::set_var("COMPOSER_ROOT_VERSION", pretty_version);
     }
-    let install = InstallArgs {
-        no_dev: a.no_dev,
-        no_scripts: a.no_scripts,
-        no_plugins: a.no_plugins || a.no_custom_installers,
-        ignore_platform_req: a.ignore_platform_req.clone(),
-        ignore_platform_reqs: a.ignore_platform_reqs,
-        working_dir: Some(root.to_path_buf()),
-        ..InstallArgs::default()
-    };
+    install.working_dir = Some(root.to_path_buf());
     let mut project = project(Some(&root.to_path_buf()), true)?;
     // Composer edits the new composer.json here, before its first event, and loads the project again.
     let file = root.join("composer.json");
@@ -292,19 +384,18 @@ fn install_dependencies(
     events(project.dispatch(&install, "post-root-package-install"))?;
     if !a.no_install {
         let exit = match project.lock.take() {
-            None => crate::update::update_and_install(
-                &mut project,
-                &crate::update::Plan::default(),
-                &install,
-                started,
-            )?,
+            None => {
+                let mut plan = crate::update::Plan::default();
+                plan.resolve.no_cooldown = a.no_cooldown;
+                crate::update::update_and_install(&mut project, &plan, &install, started)?
+            }
             Some(lock) => install_locked(&project, &lock, &install, started, false)?,
         };
         if exit != Exit::Success {
             return Ok(exit);
         }
     }
-    rewrite_self_version(&file, pretty_version)?;
+    rewrite_self_version(root)?;
     events(project.dispatch(&install, "post-create-project-cmd"))?;
     Ok(Exit::Success)
 }
@@ -319,10 +410,17 @@ fn edit_link(file: &Path, kind: &str, name: &str, constraint: &str) -> Result<()
 
 /// The end of `installProject` for a package not installed from source: each link of the root package whose
 /// constraint is `self.version` (its target in lowercase, as Composer loads it; Composer refuses a root whose link
-/// targets aren't) set to the root's version, its `version` or else the version installed.
-fn rewrite_self_version(file: &Path, pretty_version: &str) -> Result<()> {
-    let manifest: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
-    let version = (manifest.get("version").and_then(Value::as_str)).unwrap_or(pretty_version);
+/// targets aren't) set to the root's version as `RootPackageLoader` reads it: composer.json's `version`, else
+/// `COMPOSER_ROOT_VERSION` (the version installed), else git's, else `1.0.0+no-version-set`.
+fn rewrite_self_version(root: &Path) -> Result<()> {
+    let file = root.join("composer.json");
+    let manifest: Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+    let env = |k: &str| std::env::var(k).ok();
+    let version = match manifest.get("version").and_then(Value::as_str) {
+        Some(v) => v.to_string(),
+        None => pun_packages::installed::root(&manifest, root, &env).pretty_version,
+    };
+    let (file, version) = (file.as_path(), version.as_str());
     for kind in ["require", "conflict", "provide", "replace", "require-dev"] {
         let Some(links) = manifest.get(kind).and_then(Value::as_object) else {
             continue;
@@ -343,6 +441,10 @@ fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
     let global = crate::update::global_config()?;
     for (index, repository) in a.repositories().into_iter().enumerate() {
         let config = config_from_string(repository)?;
+        if config.get("type").and_then(Value::as_str) == Some("filesystem") {
+            // Composer writes `{"type": "filesystem", "json": {}}`, which its schema refuses: it puts the file back.
+            bail!("{FILESYSTEM_SCHEMA}");
+        }
         let text = std::fs::read_to_string(file)?;
         let manifest: Value = serde_json::from_str(&text)?;
         let existing = repository_keys(&[
@@ -513,8 +615,8 @@ fn flag(version: &str) -> Option<String> {
     (simple && STABILITIES.iter().any(|s| s.eq_ignore_ascii_case(flag))).then(|| flag.to_string())
 }
 
-/// `RepositoryFactory::configFromString`: a URL starting `http` is a Composer repository, a JSON object is the
-/// repository's config.
+/// `RepositoryFactory::configFromString`: a URL starting `http` is a Composer repository, a `.json` file a
+/// `filesystem` one ([`json_file`]), a JSON object is the repository's config.
 fn config_from_string(repository: &str) -> Result<Map<String, Value>> {
     if repository
         .get(..4)
@@ -529,9 +631,7 @@ fn config_from_string(repository: &str) -> Result<Map<String, Value>> {
         .extension()
         .is_some_and(|e| e == "json")
     {
-        bail!(
-            "Pun doesn't read a repository from a .json file yet ({repository}); pass its URL or a JSON object"
-        );
+        return json_file(repository);
     }
     if repository.starts_with('{') {
         return match serde_json::from_str(repository)
@@ -547,10 +647,67 @@ fn config_from_string(repository: &str) -> Result<Map<String, Value>> {
     );
 }
 
+/// A `.json` file as `configFromString` reads it (from the current directory): one that lists packages inline
+/// (`packages`, `includes` or `provider-includes`) is a Composer repository in the v1 format, which Pun doesn't read
+/// yet; any other is a `filesystem` repository, whose packages (the file's list, or its `packages`, as
+/// `FilesystemRepository` reads them) this keeps under `package` for the lookup. Composer would write it to
+/// composer.json with its `json` as an empty object.
+fn json_file(repository: &str) -> Result<Map<String, Value>> {
+    let text = std::fs::read_to_string(repository).map_err(|e| {
+        let reason = match e.kind() {
+            std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
+            _ => e.to_string(),
+        };
+        // Composer reports it twice: `RemoteFilesystem`'s error, and `JsonFile`'s around it.
+        let message = format!(
+            "The \"{repository}\" file could not be downloaded: Failed to open stream: {reason}"
+        );
+        anyhow::anyhow!(message.clone()).context(message)
+    })?;
+    let data: Value = serde_json::from_str(&text)
+        .with_context(|| format!("\"{repository}\" does not contain valid JSON"))?;
+    let listed = |key: &str| data.get(key).is_some_and(|v| !empty(v));
+    if listed("packages") || listed("includes") || listed("provider-includes") {
+        bail!(
+            "{repository} is a Composer repository in the v1 format (it lists its packages inline), which Pun does not read yet"
+        );
+    }
+    let packages = match data.get("packages").unwrap_or(&data) {
+        Value::Array(list) => list.clone(),
+        Value::Object(map) => map.values().cloned().collect(),
+        _ => bail!(
+            "Invalid repository data in {repository}, packages could not be loaded: [UnexpectedValueException] Could not parse package list from the repository"
+        ),
+    };
+    let mut config = Map::new();
+    config.insert("type".into(), "filesystem".into());
+    config.insert("json".into(), Value::Object(Map::new()));
+    config.insert("package".into(), Value::Array(packages));
+    Ok(config)
+}
+
+/// PHP's `empty()`: null, false, 0, an empty string or `"0"`, and an empty array.
+fn empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Bool(b) => !b,
+        Value::Number(n) => n.as_f64() == Some(0.0),
+        Value::String(s) => s.is_empty() || s == "0",
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+    }
+}
+
 /// A repository to look the package up in, as `installRootPackage` takes it: `None` for `{"packagist.org": false}`,
-/// which it passes over, and a path repository without `symlink` copied, not linked.
+/// which it passes over; a `filesystem` one's packages as a `package` repository; and a path repository without
+/// `symlink` copied, not linked.
 fn lookup_config(repository: &str) -> Result<Option<Map<String, Value>>> {
     let mut config = config_from_string(repository)?;
+    if config.get("type").and_then(Value::as_str) == Some("filesystem") {
+        config.remove("json");
+        config.insert("type".into(), "package".into());
+        return Ok(Some(config));
+    }
     let off = |key: &str| config.len() == 1 && config.get(key) == Some(&Value::Bool(false));
     if off("packagist") || off("packagist.org") {
         return Ok(None);
@@ -568,8 +725,8 @@ fn lookup_config(repository: &str) -> Result<Option<Map<String, Value>>> {
     Ok(Some(config))
 }
 
-/// Puts the package's files in `target`, as Composer's `ProjectInstaller` downloads them: a path repository's
-/// directory copied (or linked, with `symlink`), any other dist archive unpacked.
+/// Puts the package's files in `target`, as Composer's `ProjectInstaller` downloads them: a path dist linked, or
+/// copied (with `symlink: false`, as a path repository's lookup sets it), any other dist archive unpacked.
 fn place(
     downloads: &fetch::Fetcher,
     package: &LockedPackage,
@@ -581,8 +738,13 @@ fn place(
     match get("type") {
         Some("path") => {
             let url = get("url").context("a path dist without a url")?;
-            let mirror = (package.0.get("transport-options")).and_then(|t| t.get("symlink"))
-                != Some(&Value::Bool(true));
+            // `PathDownloader::computeAllowedStrategies`: `symlink` decides, else `COMPOSER_MIRROR_PATH_REPOS`.
+            let mirror = match (package.0.get("transport-options")).and_then(|t| t.get("symlink")) {
+                Some(Value::Bool(symlink)) => !symlink,
+                _ => pun_packages::php::truthy(
+                    std::env::var("COMPOSER_MIRROR_PATH_REPOS").ok().as_deref(),
+                ),
+            };
             link_path(url, base, target, mirror)?;
         }
         Some(kind) => {
@@ -694,13 +856,85 @@ mod tests {
             c("ftp://example.org"),
             Err("Invalid repository url (ftp://example.org) given. Has to be a .json file, an http url or a JSON object.".into())
         );
-        assert!(c("packages.json").unwrap_err().contains(".json file"));
+        assert!(
+            c("missing.json")
+                .unwrap_err()
+                .contains("file could not be downloaded")
+        );
         assert!(
             c("{nope")
                 .unwrap_err()
                 .contains("does not contain valid JSON")
         );
         assert!(c("[1]").is_err());
+    }
+
+    /// PHP's `empty()` on JSON values (expected values from `php -r 'var_export(empty($v))'`).
+    #[test]
+    fn empty_as_php() {
+        for (v, want) in [
+            (json!(null), true),
+            (json!(false), true),
+            (json!(true), false),
+            (json!(0), true),
+            (json!(0.0), true),
+            (json!(1), false),
+            (json!(""), true),
+            (json!("0"), true),
+            (json!("0.0"), false),
+            (json!(" "), false),
+            (json!([]), true),
+            (json!({}), true),
+            (json!([0]), false),
+        ] {
+            assert_eq!(empty(&v), want, "{v}");
+        }
+    }
+
+    /// `configFromString` on a `.json` file: a list of packages, or an empty `packages`, is a `filesystem` repository
+    /// (`FilesystemRepository` reads the list, or `packages`); one that lists its packages inline is a v1 Composer
+    /// repository, which Pun refuses; and what can't be a package list is Composer's error.
+    #[test]
+    fn reads_json_files_as_composer() {
+        let dir = std::env::temp_dir().join(format!("pun-json-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, text: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, text).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let packages = |path: &str| config_from_string(path).map(|c| c["package"].clone());
+        let a = json!({"name": "acme/a", "version": "1.0.0"});
+        assert_eq!(
+            packages(&file("list.json", &json!([a]).to_string())).unwrap(),
+            json!([a])
+        );
+        assert_eq!(
+            packages(&file("keyed.json", &json!({"x": a}).to_string())).unwrap(),
+            json!([a])
+        );
+        assert_eq!(
+            packages(&file("empty.json", r#"{"packages": [], "dev": true}"#)).unwrap(),
+            json!([])
+        );
+        let refused = |path: &str| config_from_string(path).unwrap_err().to_string();
+        assert!(
+            refused(&file(
+                "v1.json",
+                &json!({"packages": {"acme/a": {"1.0.0": a}}}).to_string()
+            ))
+            .contains("v1 format")
+        );
+        assert!(
+            refused(&file("includes.json", r#"{"includes": {"x.json": {}}}"#))
+                .contains("v1 format")
+        );
+        assert!(
+            refused(&file("scalar.json", "3"))
+                .contains("Could not parse package list from the repository")
+        );
+        assert!(refused(&file("broken.json", "{")).contains("does not contain valid JSON"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Composer 2.11.2's `generateRepositoryName` over the keys `Config::merge` leaves from the global config's

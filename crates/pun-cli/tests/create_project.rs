@@ -26,7 +26,8 @@ const DIGESTED: [&str; 3] = [
     "vendor/composer/LICENSE",
 ];
 
-/// The config.json of `COMPOSER_HOME` every case runs with: packagist.org off, so nothing goes over the network.
+/// The config.json of `COMPOSER_HOME` a case runs with unless it has its own (`home`): packagist.org off, so nothing
+/// goes over the network.
 const HOME_CONFIG: &str = "{\n    \"repositories\": [{\"packagist.org\": false}]\n}\n";
 
 struct Outcome {
@@ -69,7 +70,11 @@ fn run(case: &Value) -> Outcome {
         std::fs::create_dir_all(dir.join(d)).unwrap();
     }
     std::fs::create_dir_all(home.join(".composer")).unwrap();
-    std::fs::write(home.join(".composer/config.json"), HOME_CONFIG).unwrap();
+    let home_config = case
+        .get("home")
+        .and_then(Value::as_str)
+        .unwrap_or(HOME_CONFIG);
+    std::fs::write(home.join(".composer/config.json"), home_config).unwrap();
     let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
         .arg("composer")
         .args(strings(&case["args"]))
@@ -222,12 +227,22 @@ fn create_project_from_a_dist_archive() {
     let dir = scratch("create-project", "dist");
     let home = dir.join(".composer");
     std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(dir.join("src/linked")).unwrap();
+    std::fs::write(
+        dir.join("src/linked/composer.json"),
+        r#"{"name": "acme/linked", "version": "1.0.0", "type": "project"}"#,
+    )
+    .unwrap();
     std::fs::write(
         home.join("config.json"),
-        r#"{"repositories": [{"packagist.org": false}, {"type": "package", "package": [
-            {"name": "acme/zipped", "version": "1.0.0", "dist": {"type": "zip", "url": "http://127.0.0.1:9/z.zip"}},
-            {"name": "acme/bare", "version": "1.0.0"}
-        ]}]}"#,
+        format!(
+            r#"{{"repositories": [{{"packagist.org": false}}, {{"type": "package", "package": [
+            {{"name": "acme/zipped", "version": "1.0.0", "dist": {{"type": "zip", "url": "http://127.0.0.1:9/z.zip"}}}},
+            {{"name": "acme/bare", "version": "1.0.0"}},
+            {{"name": "acme/linked", "version": "1.0.0", "type": "project", "dist": {{"type": "path", "url": "{}/src/linked"}}}}
+        ]}}]}}"#,
+            dir.display()
+        ),
     )
     .unwrap();
     let pun = |args: &[&str]| {
@@ -264,6 +279,59 @@ fn create_project_from_a_dist_archive() {
             "acme/bare 1.0.0 has no dist archive, and installing from source isn't supported yet"
         ),
         "{err}"
+    );
+    // A path dist without `symlink` is linked, as Composer's `PathDownloader` does ("Symlinking from ...").
+    let (code, err) = pun(&["acme/linked", "d", "--no-install"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(dir.join("d").is_symlink(), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `--ask` in a terminal: the answer is the directory, an empty one leaves the package's name, as Composer's
+/// `execute` asks; without a package there is nothing to ask about (Composer: `Not enough arguments`).
+#[test]
+fn create_project_asks_for_the_directory() {
+    let dir = scratch("create-project", "ask");
+    let home = dir.join(".composer");
+    std::fs::create_dir_all(dir.join("src/skel")).unwrap();
+    std::fs::write(
+        dir.join("src/skel/composer.json"),
+        r#"{"name": "acme/skel", "version": "1.0.0", "type": "project"}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("config.json"),
+        format!(
+            r#"{{"repositories": [{{"packagist.org": false}}, {{"type": "path", "url": "{}/src/*", "options": {{"symlink": false}}}}]}}"#,
+            dir.display()
+        ),
+    )
+    .unwrap();
+    let env = [
+        ("HOME", dir.to_str().unwrap()),
+        ("COMPOSER_HOME", home.to_str().unwrap()),
+    ];
+    let ask = |keys: &str| {
+        common::pty::pty(
+            &dir,
+            "composer create-project acme/skel --ask --no-install",
+            keys,
+            &env,
+        )
+    };
+    let (out, code) = ask("mydir\\r");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("New project directory [skel]"), "{out}");
+    assert!(dir.join("mydir/composer.json").exists(), "{out}");
+    let (out, code) = ask("\\r");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(dir.join("skel/composer.json").exists(), "{out}");
+    let (out, code) = common::pty::pty(&dir, "composer create-project --ask", "", &env);
+    assert_eq!(code, Some(2), "{out}");
+    assert!(
+        out.contains("Not enough arguments (missing: \"package\")."),
+        "{out}"
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }

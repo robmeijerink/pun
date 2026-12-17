@@ -149,8 +149,7 @@ teammates run, and it needs no resolver.
     (`scripts/export-status-cases.py`). Built: `reinstall`, on the cases of
     `crates/pun-cli/tests/fixtures/reinstall.json` (`scripts/export-reinstall-cases.py`). Built: `bump`, on the cases of
     `crates/pun-cli/tests/fixtures/bump.json` (`scripts/export-bump-cases.py`). Built: `create-project`, on the cases of
-    `crates/pun-cli/tests/fixtures/create_project.json`, but `--require` and its `self.version` rewrite. The rest is not
-    built.
+    `crates/pun-cli/tests/fixtures/create_project.json` (`scripts/export-create-project-cases.py`). The rest is not built.
 11. **Docs.** A docs section for the package manager (commands, compatibility, plugins, what is not supported).
     *Today:* command pages under docs/content/docs/commands/ and a workspaces guide exist. No benchmark figures are
     published (PLAN.md §2, 2026-11-23).

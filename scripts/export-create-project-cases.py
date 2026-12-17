@@ -102,6 +102,12 @@ LOCKED_JSON = {'name': 'acme/locked', 'version': '1.0.0', 'type': 'project', 're
                'repositories': [{'type': 'path', 'url': '../src/*', 'options': {'symlink': False}}]}
 LOCKED = {'src/locked-1.0.0/composer.json': j(LOCKED_JSON)}
 
+# A skeleton whose links say `self.version`, which Composer sets to the version it
+# installed once the install is done.
+SELF_VERSION = package('acme/self-version', '1.0.0', type='project', require={'acme/lib': '^1.0'},
+                       replace={'acme/part': 'self.version'}, conflict={'acme/other': 'self.version'},
+                       **{'require-dev': {'acme/dev-tool': 'self.version'}})
+
 CASES = [
     # The highest stable version, its dependencies from the repository --add-repository writes, both events.
     case('default', create('acme/skeleton')),
@@ -137,6 +143,15 @@ CASES = [
     # A skeleton with its own lock: installed from it, unless --add-repository drops it.
     case('lock-installed', create('acme/locked', add=False), {**ALL, **LOCKED}),
     case('lock-dropped', create('acme/locked'), {**ALL, **LOCKED}),
+    # --require adds to the new composer.json's require (`*` without a constraint) and, like --add-repository,
+    # drops the lock.
+    case('require', create('acme/skeleton', '--require=acme/dev-tool:^1.0', '--require=acme/lib')),
+    case('require-drops-lock', create('acme/locked', '--require=acme/dev-tool', add=False), {**ALL, **LOCKED}),
+    # self.version constraints set to the version installed, after the install or without one.
+    case('self-version', create('acme/self-version'), {**ALL, **SELF_VERSION}),
+    case('self-version-no-install', create('acme/self-version', '--no-install'), {**ALL, **SELF_VERSION}),
+    # Two repositories: the path one under its URL, and packagist.org turned off.
+    case('add-two-repositories', [*create('acme/skeleton'), '--repository={"packagist.org":false}']),
     # The target directory.
     case('target-not-empty', create('acme/skeleton'), files={'app/keep.txt': 'keep\n'}),
     case('target-empty', create('acme/skeleton'), dirs=['app']),

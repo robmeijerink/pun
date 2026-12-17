@@ -233,7 +233,8 @@ For `create-project`:
 | `<package> [directory] [version]` | The package (`vendor/name`, or `vendor/name:<version>`), the directory to create (default: the package's name without its vendor), and the version (default: the newest at the stability asked for). |
 | `-s`, `--stability=<stability>` | The least stable version to take, unless a version is given: `stable` (the default), `RC`, `beta`, `alpha` or `dev`. |
 | `--repository=<repository>` | Look the package up here instead of packagist.org: a JSON object such as `{"type": "path", "url": "../skeleton"}`, or a Composer repository's URL. Repeatable. |
-| `--add-repository` | Also add the `--repository` repositories to the new `composer.json`, first, under Composer's names, and drop its `composer.lock`. |
+| `--add-repository` | Also add the `--repository` repositories to the new `composer.json` under Composer's names (one that turns packagist.org off goes last), and drop its `composer.lock`. |
+| `--require=<package>[:<constraint>]` | Add the package to the new `composer.json`'s `require` (at `*` without a constraint), and drop its `composer.lock`. Repeatable. |
 | `--no-install` | Put the package's files in place, but don't install its dependencies. |
 | `--no-dev` | Leave out the dev dependencies. |
 | `--no-scripts` | Run none of the new project's scripts. |
@@ -285,8 +286,9 @@ A script also runs as `pun composer <script>`, or by a name from `scripts-aliase
 
 - Picks the package's version as Composer does: the newest that the version (or the stability) allows, from the first repository that has the package, passing over versions whose own `php` and `ext-*` requirements the PHP you run doesn't meet, with a warning for each.
 - Puts the package's files in the new directory: a path repository's directory copied, else its dist archive unpacked. The directory may exist, if it is empty.
-- With `--add-repository`, writes each `--repository` into the new `composer.json` as Composer does, and removes the project's `composer.lock`, so the install resolves the dependencies again.
+- With `--add-repository` and `--require`, writes the repositories and requirements into the new `composer.json` as Composer does, and removes the project's `composer.lock`, so the install resolves the dependencies again.
 - Then, in the new project, as `pun install` with its `--no-dev`, `--no-scripts`, `--no-plugins` and `--ignore-platform-req(s)`: the `post-root-package-install` scripts, the install (from the project's `composer.lock`, else after resolving the dependencies), and the `post-create-project-cmd` scripts, which run with `--no-install` too. `COMPOSER_ROOT_VERSION` is the version installed, as in Composer.
+- Before `post-create-project-cmd`, sets each `self.version` constraint in the new `composer.json` to the project's version, as Composer does.
 - Exits with a failed script's exit code, as in Composer.
 
 `validate`:
@@ -355,7 +357,6 @@ A script also runs as `pun composer <script>`, or by a name from `scripts-aliase
 - `bump` with `config.lock` set to `false` exits 2, as Composer 2.11.2 fails there too.
 - `config` doesn't open an editor (`--editor`) and exits 2.
 - `config` doesn't check the file it wrote against Composer's schema, as Composer does (which puts the old file back when it doesn't hold); for a value that isn't JSON, it gives only the first line of Composer's message.
-- `create-project` doesn't take `--require` yet: it puts the package's files in place and exits 2, after which you run `pun require` in the new directory. It also leaves a `self.version` constraint in the new `composer.json` as it is, where Composer writes the version installed.
 - `create-project` reads no repository from a `.json` file, and installs no package from its source (VCS) instead of its dist archive.
 
 ## Exit codes

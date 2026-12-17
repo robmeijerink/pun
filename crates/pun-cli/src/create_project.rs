@@ -9,14 +9,13 @@ use anyhow::{Context, Result, bail};
 use pun_packages::constraint;
 use pun_packages::fetch::{self, link_path, unpack};
 use pun_packages::lock::LockedPackage;
-use pun_packages::manifest_edit::{Manipulator, Php, name_version_pairs};
+use pun_packages::manifest_edit::{Manipulator, Php, json_set, name_version_pairs};
 use pun_packages::resolver::version_selector::{
     best_candidate, find_packages, platform_constraints,
 };
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, stability_of};
 use serde_json::{Map, Value};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Instant;
 
@@ -45,7 +44,7 @@ pub(crate) struct CreateProjectArgs {
     /// Add the `--repository` repositories to the new composer.json.
     #[arg(long)]
     add_repository: bool,
-    /// Packages to add to the new composer.json (Pun can't yet).
+    /// Packages to add to the new composer.json's `require`: `vendor/name` or `vendor/name:constraint`.
     #[arg(long, value_name = "PACKAGE")]
     require: Vec<String>,
     /// Leave out the dev dependencies (`require-dev`).
@@ -242,16 +241,6 @@ fn install_dependencies(
     pretty_version: &str,
     started: Instant,
 ) -> Result<Exit> {
-    // Composer edits the new composer.json here, before its first event.
-    if a.add_repository {
-        add_repositories(a, root)?;
-    }
-    if !a.require.is_empty() {
-        bail!(
-            "`pun composer create-project --require` isn't supported yet: the project's files are in {}; run `pun require` there",
-            root.display()
-        );
-    }
     std::env::set_current_dir(root)?;
     // SAFETY: Pun's own threads have finished by now (the lookup's downloads are done and nothing else runs in
     // the background), so no other thread reads the environment while it changes.
@@ -271,6 +260,24 @@ fn install_dependencies(
         ..InstallArgs::default()
     };
     let mut project = project(Some(&root.to_path_buf()), true)?;
+    // Composer edits the new composer.json here, before its first event, and loads the project again.
+    let file = root.join("composer.json");
+    let repositories = a.add_repository && !(a.repository.is_empty() && a.repository_url.is_none());
+    if repositories {
+        add_repositories(a, &file)?;
+    }
+    for required in &a.require {
+        let mut words = required.split(':');
+        let name = words.next().unwrap_or_default();
+        let constraint = words.next().unwrap_or("*");
+        edit_link(&file, "require", name, constraint)?;
+    }
+    if repositories || !a.require.is_empty() {
+        if root.join("composer.lock").is_file() {
+            std::fs::remove_file(root.join("composer.lock"))?;
+        }
+        project = crate::install::project(Some(&root.to_path_buf()), true)?;
+    }
     events(project.dispatch(&install, "post-root-package-install"))?;
     if !a.no_install {
         let exit = match project.lock.take() {
@@ -286,30 +293,55 @@ fn install_dependencies(
             return Ok(exit);
         }
     }
+    rewrite_self_version(&file, pretty_version)?;
     events(project.dispatch(&install, "post-create-project-cmd"))?;
     Ok(Exit::Success)
 }
 
-/// `installProject`'s `--add-repository`: each `--repository` added first to the new composer.json, as
-/// `JsonConfigSource::addRepository` does, named by `generateRepositoryName` (`packagist.org` for one that turns it
-/// off); then the project's `composer.lock` goes, as its dependencies are resolved again.
-fn add_repositories(a: &CreateProjectArgs, root: &Path) -> Result<()> {
-    let repositories: Vec<&String> = a.repository.iter().chain(&a.repository_url).collect();
-    if repositories.is_empty() {
-        return Ok(());
-    }
-    let global = crate::update::global_config()?;
-    let file = root.join("composer.json");
-    for (index, repository) in repositories.into_iter().enumerate() {
-        let config = config_from_string(repository)?;
-        // `manipulateJson` starts a missing file from an empty object and leaves it readable by its owner only.
-        let new = !file.exists();
-        let text = if new {
-            "{\n}\n".to_string()
-        } else {
-            std::fs::read_to_string(&file)?
+/// `JsonConfigSource::addLink`: `name` at `constraint` in composer.json's `kind`, in place where Composer's
+/// `JsonManipulator` can, else in the file written again.
+fn edit_link(file: &Path, kind: &str, name: &str, constraint: &str) -> Result<()> {
+    let text = std::fs::read_to_string(file)?;
+    std::fs::write(file, json_set(&text, kind, "", name, constraint, false)?)?;
+    Ok(())
+}
+
+/// The end of `installProject` for a package not installed from source: each link of the root package whose
+/// constraint is `self.version` (its target in lowercase, as Composer loads it) set to the root's version, its
+/// `version` or else the version installed.
+fn rewrite_self_version(file: &Path, pretty_version: &str) -> Result<()> {
+    let manifest: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
+    let version = (manifest.get("version").and_then(Value::as_str)).unwrap_or(pretty_version);
+    for kind in ["require", "conflict", "provide", "replace", "require-dev"] {
+        let Some(links) = manifest.get(kind).and_then(Value::as_object) else {
+            continue;
         };
-        let manifest: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let mut lowered: Vec<(String, &Value)> = vec![];
+        for (target, constraint) in links {
+            let target = target.to_ascii_lowercase();
+            match lowered.iter_mut().find(|(t, _)| *t == target) {
+                Some(entry) => entry.1 = constraint,
+                None => lowered.push((target, constraint)),
+            }
+        }
+        for (target, constraint) in lowered {
+            if constraint.as_str() == Some("self.version") {
+                edit_link(file, kind, &target, version)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `installProject`'s `--add-repository`: each `--repository` added to the new composer.json as
+/// `JsonConfigSource::addRepository` does, first and named by `generateRepositoryName`, or last as `packagist.org`
+/// for one that turns it off.
+fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
+    let global = crate::update::global_config()?;
+    for (index, repository) in a.repository.iter().chain(&a.repository_url).enumerate() {
+        let config = config_from_string(repository)?;
+        let text = std::fs::read_to_string(file)?;
+        let manifest: Value = serde_json::from_str(&text)?;
         let existing = repository_keys(&[
             global.as_ref().and_then(|g| g.get("repositories")),
             manifest.get("repositories"),
@@ -317,7 +349,8 @@ fn add_repositories(a: &CreateProjectArgs, root: &Path) -> Result<()> {
         let off = |key: &str| config.len() == 1 && config.get(key) == Some(&Value::Bool(false));
         let mut manipulator = Manipulator::new(&text);
         let added = if off("packagist") || off("packagist.org") {
-            manipulator.add_repository("packagist.org", &Php::Scalar(false.into()), false)
+            // Composer leaves `$append` at its default here: last.
+            manipulator.add_repository("packagist.org", &Php::Scalar(false.into()), true)
         } else {
             let name = repository_name(index, &config, &existing);
             manipulator.add_repository(&name, &Php::assoc(&Value::Object(config)), false)
@@ -328,14 +361,7 @@ fn add_repositories(a: &CreateProjectArgs, root: &Path) -> Result<()> {
                 file.display()
             );
         }
-        std::fs::write(&file, manipulator.text())?;
-        if new {
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
-        }
-    }
-    let lock = root.join("composer.lock");
-    if lock.is_file() {
-        std::fs::remove_file(lock)?;
+        std::fs::write(file, manipulator.text())?;
     }
     Ok(())
 }

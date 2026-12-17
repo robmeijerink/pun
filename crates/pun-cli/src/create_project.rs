@@ -9,13 +9,14 @@ use anyhow::{Context, Result, bail};
 use pun_packages::constraint;
 use pun_packages::fetch::{self, link_path, unpack};
 use pun_packages::lock::LockedPackage;
-use pun_packages::manifest_edit::name_version_pairs;
+use pun_packages::manifest_edit::{Manipulator, Php, name_version_pairs};
 use pun_packages::resolver::version_selector::{
     best_candidate, find_packages, platform_constraints,
 };
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, stability_of};
 use serde_json::{Map, Value};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Instant;
 
@@ -41,7 +42,7 @@ pub(crate) struct CreateProjectArgs {
     /// Composer's old spelling of `--repository`.
     #[arg(long, value_name = "URL", hide = true)]
     repository_url: Option<String>,
-    /// Add the `--repository` repositories to the new composer.json (Pun can't yet).
+    /// Add the `--repository` repositories to the new composer.json.
     #[arg(long)]
     add_repository: bool,
     /// Packages to add to the new composer.json (Pun can't yet).
@@ -242,11 +243,8 @@ fn install_dependencies(
     started: Instant,
 ) -> Result<Exit> {
     // Composer edits the new composer.json here, before its first event.
-    if a.add_repository && !(a.repository.is_empty() && a.repository_url.is_none()) {
-        bail!(
-            "`pun composer create-project --add-repository` isn't supported yet: the project's files are in {}; add the repository to its composer.json, then run `pun install` there",
-            root.display()
-        );
+    if a.add_repository {
+        add_repositories(a, root)?;
     }
     if !a.require.is_empty() {
         bail!(
@@ -290,6 +288,141 @@ fn install_dependencies(
     }
     events(project.dispatch(&install, "post-create-project-cmd"))?;
     Ok(Exit::Success)
+}
+
+/// `installProject`'s `--add-repository`: each `--repository` added first to the new composer.json, as
+/// `JsonConfigSource::addRepository` does, named by `generateRepositoryName` (`packagist.org` for one that turns it
+/// off); then the project's `composer.lock` goes, as its dependencies are resolved again.
+fn add_repositories(a: &CreateProjectArgs, root: &Path) -> Result<()> {
+    let repositories: Vec<&String> = a.repository.iter().chain(&a.repository_url).collect();
+    if repositories.is_empty() {
+        return Ok(());
+    }
+    let global = crate::update::global_config()?;
+    let file = root.join("composer.json");
+    for (index, repository) in repositories.into_iter().enumerate() {
+        let config = config_from_string(repository)?;
+        // `manipulateJson` starts a missing file from an empty object and leaves it readable by its owner only.
+        let new = !file.exists();
+        let text = if new {
+            "{\n}\n".to_string()
+        } else {
+            std::fs::read_to_string(&file)?
+        };
+        let manifest: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let existing = repository_keys(&[
+            global.as_ref().and_then(|g| g.get("repositories")),
+            manifest.get("repositories"),
+        ]);
+        let off = |key: &str| config.len() == 1 && config.get(key) == Some(&Value::Bool(false));
+        let mut manipulator = Manipulator::new(&text);
+        let added = if off("packagist") || off("packagist.org") {
+            manipulator.add_repository("packagist.org", &Php::Scalar(false.into()), false)
+        } else {
+            let name = repository_name(index, &config, &existing);
+            manipulator.add_repository(&name, &Php::assoc(&Value::Object(config)), false)
+        };
+        if !added {
+            bail!(
+                "Can't add the repository to {}: its `repositories` is neither a list nor an object",
+                file.display()
+            );
+        }
+        std::fs::write(&file, manipulator.text())?;
+        if new {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
+        }
+    }
+    let lock = root.join("composer.lock");
+    if lock.is_file() {
+        std::fs::remove_file(lock)?;
+    }
+    Ok(())
+}
+
+/// The keys of `Config::getRepositories` after `Config::merge` of each `repositories` in turn, from the defaults
+/// (`packagist.org`): a list's repositories under their index, or the next free one when it's taken; an object's
+/// under their name (`packagist` as `packagist.org`); `false` or `{name: false}` takes one away, and a Composer
+/// repository at packagist.org takes away `packagist.org`.
+fn repository_keys(sources: &[Option<&Value>]) -> Vec<String> {
+    let mut keys = vec!["packagist.org".to_string()];
+    let disable = |keys: &mut Vec<String>, name: &str| {
+        let name = if name == "packagist" && !keys.iter().any(|k| k == name) {
+            "packagist.org"
+        } else {
+            name
+        };
+        keys.retain(|k| k != name);
+    };
+    let packagist = pcre2::bytes::Regex::new(r"^https?://(?:[a-z0-9-.]+\.)?packagist.org(/|$)")
+        .expect("valid pattern");
+    for source in sources.iter().flatten() {
+        let entries: Vec<(String, &Value)> = match source {
+            Value::Array(list) => (list.iter().enumerate())
+                .map(|(i, v)| (i.to_string(), v))
+                .collect(),
+            Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
+            _ => continue,
+        };
+        for (name, repository) in entries.into_iter().rev() {
+            match repository {
+                Value::Bool(false) => {
+                    disable(&mut keys, &name);
+                    continue;
+                }
+                Value::Object(m)
+                    if m.len() == 1 && m.values().all(|v| *v == Value::Bool(false)) =>
+                {
+                    disable(&mut keys, m.keys().next().expect("one key"));
+                    continue;
+                }
+                _ => {}
+            }
+            let field = |k: &str| repository.get(k).and_then(Value::as_str);
+            if field("type") == Some("composer")
+                && field("url").is_some_and(|u| packagist.is_match(u.as_bytes()).unwrap_or(false))
+            {
+                disable(&mut keys, "packagist.org");
+            }
+            let int = |k: &str| k.parse::<u64>().ok().filter(|n| n.to_string() == k);
+            let key = match int(&name) {
+                Some(_) if keys.contains(&name) => {
+                    let next = keys
+                        .iter()
+                        .filter_map(|k| int(k))
+                        .max()
+                        .map_or(0, |n| n + 1);
+                    next.to_string()
+                }
+                _ if name == "packagist" => "packagist.org".to_string(),
+                _ => name,
+            };
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    keys
+}
+
+/// `RepositoryFactory::generateRepositoryName`: the repository's URL without `http://` or `https://`, else its
+/// index; with `2` appended while `existing` has the name.
+fn repository_name(index: usize, config: &Map<String, Value>, existing: &[String]) -> String {
+    let scheme = pcre2::bytes::RegexBuilder::new()
+        .caseless(true)
+        .build(r"^https?://")
+        .expect("valid pattern");
+    let mut name = match config.get("url").and_then(Value::as_str) {
+        Some(url) => match scheme.find(url.as_bytes()) {
+            Ok(Some(m)) => url[m.end()..].to_string(),
+            _ => url.to_string(),
+        },
+        None => index.to_string(),
+    };
+    while existing.contains(&name) {
+        name.push('2');
+    }
+    name
 }
 
 /// An event's scripts ended: a failed script's exit code ends the run, as in Composer.
@@ -448,6 +581,7 @@ fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// Composer 2.11.2's choice of stability: `--stability` first, else the version's flag, else its own
     /// stability (`parseStability`), else stable; any spelling of a known one, refused otherwise.
@@ -539,5 +673,60 @@ mod tests {
                 .contains("does not contain valid JSON")
         );
         assert!(c("[1]").is_err());
+    }
+
+    /// Composer 2.11.2's `generateRepositoryName` over the keys `Config::merge` leaves from the global config's
+    /// `repositories` and then the project's (expected values from running both in the pinned composer.phar).
+    #[test]
+    fn names_repositories_as_composer() {
+        let name = |global: Value, local: Value, index: usize, repo: Value| {
+            let existing = repository_keys(&[Some(&global), Some(&local)]);
+            repository_name(index, repo.as_object().unwrap(), &existing)
+        };
+        assert_eq!(
+            name(
+                json!([{"packagist.org": false}]),
+                json!([{"type": "package", "package": []}, {"type": "path", "url": "x"}]),
+                0,
+                json!({"type": "package", "package": []})
+            ),
+            "02"
+        );
+        assert_eq!(
+            name(
+                Value::Null,
+                json!({"repo.example.com": {"type": "composer", "url": "https://repo.example.com"}}),
+                0,
+                json!({"type": "composer", "url": "HTTPS://repo.example.com"})
+            ),
+            "repo.example.com2"
+        );
+        assert_eq!(
+            name(
+                Value::Null,
+                Value::Null,
+                1,
+                json!({"type": "path", "url": "../src/*"})
+            ),
+            "../src/*"
+        );
+        assert_eq!(
+            name(
+                json!([{"type": "vcs", "url": "a"}]),
+                json!([{"type": "vcs", "url": "b"}, false]),
+                1,
+                json!({"type": "vcs"})
+            ),
+            "12"
+        );
+        assert_eq!(
+            name(
+                Value::Null,
+                json!({"packagist": {"type": "composer", "url": "https://mirror"}}),
+                0,
+                json!({"type": "composer", "url": "packagist.org"})
+            ),
+            "packagist.org2"
+        );
     }
 }

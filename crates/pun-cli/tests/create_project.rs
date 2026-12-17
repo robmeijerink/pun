@@ -26,13 +26,6 @@ const DIGESTED: [&str; 3] = [
     "vendor/composer/LICENSE",
 ];
 
-/// Whether a case needs `--add-repository`, which Pun doesn't support yet (context/PLAN.md §3): it writes the
-/// repository into the new composer.json with Composer's `JsonManipulator`, which `pun composer config` brings. Until
-/// then a case that passes it is checked only where Composer stops before it gets there, with an error.
-fn needs_add_repository(case: &Value) -> bool {
-    strings(&case["args"]).any(|a| a == "--add-repository") && case.get("message").is_none()
-}
-
 /// The config.json of `COMPOSER_HOME` every case runs with: packagist.org off, so nothing goes over the network.
 const HOME_CONFIG: &str = "{\n    \"repositories\": [{\"packagist.org\": false}]\n}\n";
 
@@ -187,7 +180,7 @@ fn create_project_matches_composer() {
     let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
     let cases = fixture["cases"].as_array().unwrap();
     let mut failures = vec![];
-    for case in cases.iter().filter(|c| !needs_add_repository(c)) {
+    for case in cases {
         let got = run(case);
         let mut differences = vec![];
         if let Some(message) = case.get("message").and_then(Value::as_array) {

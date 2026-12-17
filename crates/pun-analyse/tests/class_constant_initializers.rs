@@ -130,6 +130,7 @@ fn unsupported_scanner_inputs_retain_the_existing_bounds() {
                 &CodebaseMetadata::new(),
                 None,
                 &HashMap::new(),
+                mago_php_version::PHPVersion::new(8, 4, 0),
             ),
             expected,
             "{source}"
@@ -197,6 +198,7 @@ fn scanner_class_dependencies_do_not_require_runtime_expression_overlays() {
             &metadata,
             Some(word("Child")),
             &HashMap::new(),
+            mago_php_version::PHPVersion::new(8, 4, 0),
         )
         .unwrap();
         let mut values: Vec<_> = value
@@ -225,7 +227,8 @@ fn scanner_class_dependencies_do_not_require_runtime_expression_overlays() {
             statement.expression,
             &metadata,
             None,
-            &HashMap::new()
+            &HashMap::new(),
+            mago_php_version::PHPVersion::new(8, 4, 0)
         )
         .unwrap()
         .is_mixed()

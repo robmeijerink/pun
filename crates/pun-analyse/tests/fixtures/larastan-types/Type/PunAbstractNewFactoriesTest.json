@@ -1,0 +1,24 @@
+{
+    "test": "Type/PunAbstractNewFactoriesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-abstract-new-factories.php",
+            "declares": [
+                "punabstractnewfactories\\postfactory",
+                "punabstractnewfactories\\post",
+                "punabstractnewfactories\\draft",
+                "punabstractnewfactories\\author"
+            ],
+            "asserts": [
+                55,
+                56,
+                57,
+                66
+            ],
+            "errors": []
+        }
+    ]
+}

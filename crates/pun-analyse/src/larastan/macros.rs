@@ -51,7 +51,7 @@ pub(crate) enum Definition {
 }
 
 pub(crate) fn discovered_providers(root: &Path) -> Vec<PathBuf> {
-    let composer = root.join("vendor/composer");
+    let composer = super::testbench::vendor(root).join("composer");
     let Some(installed) = std::fs::read(composer.join("installed.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -62,38 +62,61 @@ pub(crate) fn discovered_providers(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for package in packages.into_iter().flatten() {
         let providers = package["extra"]["laravel"]["providers"].as_array();
-        let (Some(path), Some(psr4)) = (
-            package["install-path"].as_str(),
-            package["autoload"]["psr-4"].as_object(),
-        ) else {
+        let Some(path) = package["install-path"].as_str() else {
             continue;
         };
         for provider in providers.into_iter().flatten().filter_map(|p| p.as_str()) {
-            for (prefix, directories) in psr4 {
-                let Some(rest) = provider
-                    .trim_start_matches('\\')
-                    .strip_prefix(prefix.as_str())
-                else {
-                    continue;
-                };
-                let directories = match directories {
-                    serde_json::Value::String(directory) => vec![directory.as_str()],
-                    other => other
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|d| d.as_str())
-                        .collect(),
-                };
-                let file = format!("{}.php", rest.replace('\\', "/"));
-                files.extend(
-                    directories
-                        .into_iter()
-                        .map(|directory| composer.join(path).join(directory).join(&file))
-                        .filter(|file| file.is_file()),
-                );
+            // sentry/sentry-laravel autoloads its provider with `psr-0`
+            for (kind, psr0) in [("psr-4", false), ("psr-0", true)] {
+                if let Some(map) = package["autoload"][kind].as_object() {
+                    files.extend(autoload_files(map, &composer.join(path), provider, psr0));
+                }
             }
         }
+    }
+    files
+}
+
+/// The files a composer.json `psr-4` map, relative to `base`, autoloads `class` from.
+pub(crate) fn psr4_files(
+    psr4: &serde_json::Map<String, serde_json::Value>,
+    base: &Path,
+    class: &str,
+) -> Vec<PathBuf> {
+    autoload_files(psr4, base, class, false)
+}
+
+/// The files a composer.json `psr-4` or `psr-0` map, relative to `base`, autoloads `class` from
+/// (ClassLoader::findFileWithExtension(): a `psr-0` path keeps the prefix).
+fn autoload_files(
+    map: &serde_json::Map<String, serde_json::Value>,
+    base: &Path,
+    class: &str,
+    psr0: bool,
+) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let class = class.trim_start_matches('\\');
+    for (prefix, directories) in map {
+        let Some(rest) = class.strip_prefix(prefix.as_str()) else {
+            continue;
+        };
+        let rest = if psr0 { class } else { rest };
+        let directories = match directories {
+            serde_json::Value::String(directory) => vec![directory.as_str()],
+            other => other
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d.as_str())
+                .collect(),
+        };
+        let file = format!("{}.php", rest.replace('\\', "/"));
+        files.extend(
+            directories
+                .into_iter()
+                .map(|directory| base.join(directory).join(&file))
+                .filter(|file| file.is_file()),
+        );
     }
     files
 }
@@ -123,7 +146,7 @@ impl Macros {
         files.extend_from_slice(bootstrap);
         let php = ["php".to_string()];
         files.extend(crate::php_files(&root.join("app/Providers"), &php));
-        let framework = root.join("vendor/laravel/framework/src/Illuminate");
+        let framework = super::testbench::vendor(root).join("laravel/framework/src/Illuminate");
         files.extend(crate::php_files(&framework.join("Support/Facades"), &php));
         files.push(framework.join("Foundation/Providers/FoundationServiceProvider.php"));
         files.extend(discovered_providers(root));

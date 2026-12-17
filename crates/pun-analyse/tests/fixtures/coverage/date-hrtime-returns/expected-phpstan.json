@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "returns.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: '1'|'10'|'11'|'12'|'2'|'3'|'4'|'5'|'6'|'7'|'8'|'9'",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: '000000'",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: '000'",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string&numeric-string",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int<1, max>)",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{int<1, max>, int<0, 999999999>}",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{int<1, max>, int<0, 999999999>}",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{int<1, max>, int<0, 999999999>}|float|int<1, max>",
+   "tip": null
+  }
+ ]
+}

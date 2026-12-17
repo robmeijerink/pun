@@ -6,6 +6,7 @@ use mago_algebra::assertion_set::AssertionSet;
 use mago_algebra::assertion_set::negate_assertion_set;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -16,6 +17,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
@@ -25,21 +27,21 @@ use mago_codex::ttype::comparator::atomic_comparator;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::get_arraykey;
-use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_closed_resource;
-use mago_codex::ttype::get_false;
-use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::get_numeric_string;
 use mago_codex::ttype::get_open_resource;
-use mago_codex::ttype::get_true;
 use mago_codex::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use mago_codex::ttype::shared::EMPTY_STRING_ATOMIC;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::Argument;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Assignment;
+use mago_syntax::cst::AssignmentOperator;
+use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
@@ -65,10 +67,12 @@ use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::function::BuiltinNarrowingFunction;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
 use crate::utils::expression::expression_has_observable_side_effect;
+use crate::utils::expression::get_array_key_id;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_index_id;
 use crate::utils::expression::get_literal_array_key;
 use crate::utils::expression::get_non_nullsafe_expression_id;
+use crate::utils::expression::remembered_call_reads_variables;
 use crate::utils::misc::unwrap_expression;
 
 #[derive(Debug, Clone, Copy)]
@@ -89,11 +93,15 @@ where
 
     let mut if_types = WordMap::default();
 
-    if let Some(var_name) = assertion_context.get_expression_id(expression) {
+    let own_id = assertion_context.get_expression_id(expression);
+    if let Some(var_name) = own_id {
         if_types.insert(var_name, vec![vec![Assertion::Truthy]]);
     }
 
     match expression {
+        Expression::Assignment(Assignment { lhs, operator: AssignmentOperator::Assign(_), rhs }) => {
+            if_types.extend(get_destructuring_assertions(lhs, rhs, artifacts, assertion_context));
+        }
         Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
             let assertions = scrape_assertions(operand, artifacts, assertion_context);
             // Negating facts about multiple variables requires an OR across variable IDs.
@@ -114,8 +122,19 @@ where
             return if negated_assertions.is_empty() { vec![] } else { vec![negated_assertions] };
         }
         Expression::Call(call) => {
+            // A remembered call that reads variables narrows itself only when it asserts nothing else, as before such
+            // calls were remembered: `!is_callable($v)` must keep negating the one assertion on `$v`.
+            let reads_variables = own_id.filter(|id| remembered_call_reads_variables(id.as_bytes()));
+            if let Some(id) = reads_variables {
+                if_types.remove(&id);
+            }
+
             // Collect `@assert` assertions.
-            if_types.extend(process_custom_assertions(call.span(), artifacts));
+            let custom_assertions = process_custom_assertions(call.span(), artifacts);
+            if !custom_assertions.is_empty() {
+                if_types.clear();
+                if_types.extend(custom_assertions);
+            }
 
             match call {
                 // If the function does not have any, try collecting
@@ -135,6 +154,40 @@ where
                     ));
                 }
                 _ => {}
+            }
+
+            // Pun: InArrayFunctionTypeSpecifyingExtension specifies `$needle === $item` for each item of a literal
+            // haystack, so a string function needle whose items are all non-empty literals narrows its argument
+            if is_function_call_with_arguments_to_one_of(expression, assertion_context, &[b"in_array"], 3)
+                && let Call::Function(function_call) = call
+                && let (Some(needle), Some(haystack), Some(strict)) = (
+                    function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value),
+                    function_call.argument_list.arguments.get(1).map(mago_syntax::cst::Argument::value),
+                    function_call.argument_list.arguments.get(2).map(mago_syntax::cst::Argument::value),
+                )
+                && artifacts.get_expression_type(strict).is_some_and(TUnion::is_true)
+                && let Expression::Array(array) = unwrap_expression(haystack)
+            {
+                let values: Option<Vec<Vec<u8>>> = array
+                    .elements
+                    .iter()
+                    .map(|element| match element {
+                        ArrayElement::Value(value) => artifacts
+                            .get_expression_type(value.value)?
+                            .get_single_literal_string_value()
+                            .map(<[u8]>::to_vec),
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(values) = values
+                    && !values.is_empty()
+                    && let Some(narrowed) =
+                        string_function_argument_assertions(needle, &values, artifacts, assertion_context)
+                {
+                    for (id, set) in narrowed {
+                        if_types.entry(id).or_insert(set);
+                    }
+                }
             }
 
             // TypeSpecifier::create(): an assignment argument specifies its variable and its assigned expression,
@@ -162,7 +215,7 @@ where
                 && let Some(first_argument) = argument_list.arguments.first()
                 && let Some(first_argument_expression_id) = assertion_context.get_expression_id(first_argument.value())
             {
-                if is_count_or_size_of_call(expression, assertion_context) {
+                if is_count_or_size_of_call(expression, artifacts, assertion_context) {
                     if_types.insert(first_argument_expression_id, vec![vec![Assertion::NonEmptyCountable(true)]]);
                 } else if is_function_call_to(expression, assertion_context, b"function_exists") {
                     if_types.insert(
@@ -199,6 +252,12 @@ where
                     }
                 }
             }
+
+            if let Some(id) = reads_variables
+                && if_types.is_empty()
+            {
+                if_types.insert(id, vec![vec![Assertion::Truthy]]);
+            }
         }
         Expression::Construct(construct) => match construct {
             Construct::Empty(empty_construct) => {
@@ -225,24 +284,29 @@ where
                         if_types.entry(value_id).or_insert_with(|| vec![vec![Assertion::IsIsset]]);
                     }
 
-                    if let Expression::ArrayAccess(array_access) = value
-                        && matches!(unwrap_expression(array_access.index), Expression::Variable(_))
-                        && let Some(key_id) = assertion_context.get_expression_id(array_access.index)
-                        && let Some(array_type) = artifacts.get_expression_type(array_access.array)
-                        && array_type.types.as_ref().iter().all(|atomic| matches!(atomic, TAtomic::Array(_)))
-                        && let Some(input_key_type) = artifacts.get_expression_type(array_access.index)
-                        && input_key_type
-                            .types
-                            .as_ref()
-                            .iter()
-                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_))))
-                        // Pun: a literal key is already as narrow as the keys can make it. Its `InArray` clause only
-                        // turns the negation into a disjunction, so `!isset($a[$key])` would no longer narrow `$a`.
-                        && input_key_type.get_single_array_key().is_none()
-                        && let Some(key_type) =
-                            get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)
-                    {
-                        if_types.entry(key_id).or_default().push(vec![Assertion::InArray(key_type)]);
+                    // Pun: DefaultNarrowingHelper::createIssetTruthyChainTypes() narrows the key of every offset in
+                    // the chain, so `isset($a[$k][$j])` narrows `$k` as well as `$j`
+                    let mut chain: &Expression<'_> = value;
+                    while let Expression::ArrayAccess(array_access) = unwrap_expression(chain) {
+                        chain = array_access.array;
+                        if matches!(unwrap_expression(array_access.index), Expression::Variable(_))
+                            && let Some(key_id) = assertion_context.get_expression_id(array_access.index)
+                            && let Some(array_type) = artifacts.get_expression_type(array_access.array)
+                            && array_type.types.as_ref().iter().all(|atomic| matches!(atomic, TAtomic::Array(_)))
+                            && let Some(input_key_type) = artifacts.get_expression_type(array_access.index)
+                            && input_key_type
+                                .types
+                                .as_ref()
+                                .iter()
+                                .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_))))
+                            // Pun: a literal key is already as narrow as the keys can make it. Its `InArray` clause only
+                            // turns the negation into a disjunction, so `!isset($a[$key])` would no longer narrow `$a`.
+                            && input_key_type.get_single_array_key().is_none()
+                            && let Some(key_type) =
+                                get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)
+                        {
+                            if_types.entry(key_id).or_default().push(vec![Assertion::InArray(key_type)]);
+                        }
                     }
                 }
             }
@@ -250,13 +314,33 @@ where
         },
         Expression::Binary(binary) => match binary.operator {
             BinaryOperator::Equal(_) | BinaryOperator::Identical(_) => {
-                return scrape_equality_assertions(
+                let mut assertions = scrape_equality_assertions(
                     binary.lhs,
                     binary.operator.is_identity(),
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                // Pun: IdenticalNarrowingHelper, a string function's literal result narrows its argument
+                if binary.operator.is_identity() {
+                    let narrowed = [(binary.lhs, binary.rhs), (binary.rhs, binary.lhs)].into_iter().find_map(
+                        |(call, literal)| {
+                            let value = artifacts.get_expression_type(literal)?.get_single_literal_string_value()?.to_vec();
+                            string_function_argument_assertions(call, &[value], artifacts, assertion_context)
+                        },
+                    );
+                    if let Some(narrowed) = narrowed {
+                        match assertions.first_mut() {
+                            Some(first) => {
+                                for (id, set) in narrowed {
+                                    first.entry(id).or_insert(set);
+                                }
+                            }
+                            None => assertions.push(narrowed),
+                        }
+                    }
+                }
+                return assertions;
             }
             BinaryOperator::NotEqual(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::AngledNotEqual(_) => {
                 return scrape_inequality_assertions(
@@ -278,22 +362,28 @@ where
                 }
             }
             BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_) => {
-                return scrape_greater_than_assertions(
+                let mut assertions = scrape_greater_than_assertions(
                     binary.lhs,
                     &binary.operator,
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+
+                return assertions;
             }
             BinaryOperator::LessThan(_) | BinaryOperator::LessThanOrEqual(_) => {
-                return scrape_lesser_than_assertions(
+                let mut assertions = scrape_lesser_than_assertions(
                     binary.lhs,
                     &binary.operator,
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+
+                return assertions;
             }
             BinaryOperator::Instanceof(_) => {
                 return scrape_instanceof_assertions(binary.lhs, binary.rhs, artifacts, assertion_context);
@@ -326,6 +416,85 @@ where
     }
 }
 
+/// A destructuring that is truthy had an array for its source: a variable whose item every array
+/// of the source has, and never as null, is not null.
+fn get_destructuring_assertions<A>(
+    target: &Expression,
+    source: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> WordMap<AssertionSet>
+where
+    A: Arena,
+{
+    let mut if_types = WordMap::default();
+    let elements = match unwrap_expression(target) {
+        Expression::Array(array) => &array.elements,
+        Expression::List(list) => &list.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        _ => return if_types,
+    };
+
+    let Some(source_type) = artifacts.get_expression_type(source) else {
+        return if_types;
+    };
+
+    let mut arrays = vec![];
+    let mut may_be_null = false;
+    for atomic in source_type.types.as_ref() {
+        match atomic {
+            TAtomic::Null => may_be_null = true,
+            TAtomic::Scalar(scalar) if scalar.is_false() => may_be_null = true,
+            TAtomic::Array(array) => arrays.push(array),
+            _ => return if_types,
+        }
+    }
+
+    if !may_be_null || arrays.is_empty() {
+        return if_types;
+    }
+
+    for (offset, element) in elements.iter().enumerate() {
+        let (key, value) = match element {
+            ArrayElement::Value(element) => (ArrayKey::Integer(offset as i64), element.value),
+            ArrayElement::KeyValue(element) => {
+                let Some(key_type) = artifacts.get_expression_type(element.key) else {
+                    continue;
+                };
+
+                match (key_type.get_single_literal_int_value(), key_type.get_single_literal_string_value()) {
+                    (Some(key), _) => (ArrayKey::Integer(key), element.value),
+                    (_, Some(key)) => (ArrayKey::String(word(key)), element.value),
+                    _ => continue,
+                }
+            }
+            _ => continue,
+        };
+
+        let Some(variable_id) = assertion_context.get_expression_id(value) else {
+            continue;
+        };
+
+        let always_set = arrays.iter().all(|array| {
+            let item = match (array, key) {
+                (TArray::List(list), ArrayKey::Integer(index)) => {
+                    usize::try_from(index).ok().and_then(|index| list.known_elements.as_ref()?.get(&index))
+                }
+                (TArray::Keyed(keyed), key) => keyed.known_items.as_ref().and_then(|items| items.get(&key)),
+                _ => None,
+            };
+
+            item.is_some_and(|(optional, item_type)| !optional && !item_type.has_null() && !item_type.has_mixed())
+        });
+
+        if always_set {
+            if_types.insert(variable_id, vec![vec![Assertion::IsNotType(TAtomic::Null)]]);
+        }
+    }
+
+    if_types
+}
+
 fn process_custom_assertions(expression_span: Span, artifacts: &AnalysisArtifacts) -> WordMap<AssertionSet> {
     let range = (expression_span.start.offset, expression_span.end.offset);
     let mut assertions = artifacts.if_true_assertions.get(&range).cloned().unwrap_or_default();
@@ -335,7 +504,10 @@ fn process_custom_assertions(expression_span: Span, artifacts: &AnalysisArtifact
         !assertion_set.is_empty()
     });
 
-    if let Some(if_false_assertions) = artifacts.if_false_assertions.get(&range) {
+    // Several variables in `@assert-if-false` are not each narrowed in the true branch: one failing is enough
+    if let Some(if_false_assertions) = artifacts.if_false_assertions.get(&range)
+        && if_false_assertions.len() == 1
+    {
         for (variable, assertion_set) in if_false_assertions {
             for assertion_group in assertion_set {
                 // an overwrite has no negation to narrow the truthy branch with
@@ -349,6 +521,24 @@ fn process_custom_assertions(expression_span: Span, artifacts: &AnalysisArtifact
     }
 
     assertions
+}
+
+fn get_argument_for_parameter<'ast, 'arena>(
+    function_call: &'ast FunctionCall<'arena>,
+    function_metadata: Option<&FunctionLikeMetadata>,
+    position: usize,
+) -> Option<&'ast Expression<'arena>> {
+    let arguments = &function_call.argument_list.arguments;
+    if let Some(Argument::Positional(argument)) = arguments.get(position) {
+        return Some(argument.value);
+    }
+
+    let parameter_name = function_metadata?.parameters.get(position)?.get_name().0;
+    let parameter_name = parameter_name.as_bytes().strip_prefix(b"$").unwrap_or(parameter_name.as_bytes());
+    arguments.iter().find_map(|argument| match argument {
+        Argument::Named(named) if named.name.value == parameter_name => Some(named.value),
+        _ => None,
+    })
 }
 
 fn scrape_special_function_call_assertions<A>(
@@ -368,7 +558,15 @@ where
     let function_name = ascii_lowercase_word(function_identifier.value());
     let resolved_function_name = ascii_lowercase_word(assertion_context.resolved_names.get(function_identifier));
     let should_check_against_unresolved = function_identifier.is_local()
+        && !assertion_context.resolved_names.is_imported(function_identifier)
         && !assertion_context.codebase.function_exists(resolved_function_name.as_bytes());
+
+    let function_metadata = assertion_context.codebase.get_function(resolved_function_name.as_bytes()).or_else(|| {
+        should_check_against_unresolved
+            .then(|| assertion_context.codebase.get_function(function_name.as_bytes()))
+            .flatten()
+    });
+    let argument = |position: usize| get_argument_for_parameter(function_call, function_metadata, position);
 
     let is_subclass_of_call = (should_check_against_unresolved && function_name.as_bytes() == b"is_subclass_of")
         || resolved_function_name.as_bytes() == b"is_subclass_of";
@@ -377,8 +575,8 @@ where
     if (should_check_against_unresolved && is_array_key_exists(function_name.as_bytes()))
         || is_array_key_exists(resolved_function_name.as_bytes())
     {
-        let key_argument = function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value);
-        let array_argument = function_call.argument_list.arguments.get(1).map(mago_syntax::cst::Argument::value);
+        let key_argument = argument(0);
+        let array_argument = argument(1);
 
         if let (Some(key_argument), Some(array_argument)) = (key_argument, array_argument)
             && get_expression_array_key(artifacts, key_argument).is_none()
@@ -410,15 +608,28 @@ where
         }
     }
 
+    // `is_finite()` only says the float it got is none of `INF`, `-INF` and `NAN`: an int or a numeric string
+    // (coerced outside strict types) stays what it was.
+    if ((should_check_against_unresolved && function_name.as_bytes() == b"is_finite")
+        || resolved_function_name.as_bytes() == b"is_finite")
+        && let Some(argument) = argument(0)
+        && let Some(variable_id) = assertion_context.get_expression_id(argument)
+    {
+        if_types.insert(
+            variable_id,
+            [TFloat::PositiveInfinite, TFloat::NegativeInfinite, TFloat::Nan]
+                .into_iter()
+                .map(|special| vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(special)))])
+                .collect(),
+        );
+
+        return if_types;
+    }
+
     let (argument_variable_id_position, function_assertions) = {
         let ctype_assertion = |asserted: TString| {
             let asserted = TAtomic::Scalar(TScalar::String(asserted));
-            let argument_type = function_call
-                .argument_list
-                .arguments
-                .first()
-                .map(mago_syntax::cst::Argument::value)
-                .and_then(|argument| artifacts.get_expression_type(argument));
+            let argument_type = argument(0).and_then(|argument| artifacts.get_expression_type(argument));
 
             if argument_type.is_some_and(|argument_type| {
                 argument_type.types.iter().any(
@@ -440,11 +651,7 @@ where
         };
 
         let get_builtin_assertion = |name: &[u8]| match name {
-            b"array_key_exists" | b"key_exists" => function_call
-                .argument_list
-                .arguments
-                .first()
-                .map(mago_syntax::cst::Argument::value)
+            b"array_key_exists" | b"key_exists" => argument(0)
                 .and_then(|array_key| get_expression_array_key(artifacts, array_key))
                 .map(|key| (1, vec![Assertion::HasArrayKey(key)])),
             b"is_array" if assertion_context.codebase.get_function(resolved_function_name.as_bytes())
@@ -456,6 +663,14 @@ where
                 ))))]))
             }
             b"is_countable" => Some((0, vec![Assertion::Countable])),
+            b"is_infinite" => Some((
+                0,
+                vec![
+                    Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite))),
+                    Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite))),
+                ],
+            )),
+            b"is_nan" => Some((0, vec![Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))])),
             b"ctype_digit" => {
                 ctype_assertion(TString::general_with_props(true, false, false, false, TStringCasing::Unspecified))
             }
@@ -466,54 +681,36 @@ where
                 ctype_assertion(TString::general_with_props(false, false, true, false, TStringCasing::Uppercase))
             }
             b"count" => Some((0, vec![Assertion::HasAtLeastCount(1)])),
+            // With an explicit encoding, a stateful one (`ISO-2022-JP`) counts its escape sequences as no characters.
+            b"strlen" => Some((0, vec![Assertion::StringLengthGreaterThanOrEqual(1)])),
+            b"mb_strlen" if argument(1).is_none() => Some((0, vec![Assertion::StringLengthGreaterThanOrEqual(1)])),
             b"function_exists" => {
                 Some((0, vec![Assertion::IsType(TAtomic::Scalar(TScalar::String(TString::callable())))]))
             }
             b"method_exists" if assertion_context.trust_existence_checks => {
-                let method_name = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
+                let method_name = argument(1)
                     .and_then(|expr| artifacts.get_expression_type(expr))
                     .and_then(|ty| ty.get_single_literal_string_value())?;
 
                 Some((0, vec![Assertion::IsType(TAtomic::Object(TObject::new_has_method(word(method_name))))]))
             }
             b"property_exists" if assertion_context.trust_existence_checks => {
-                let property_name = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
+                let property_name = argument(1)
                     .and_then(|expr| artifacts.get_expression_type(expr))
                     .and_then(|ty| ty.get_single_literal_string_value())?;
 
                 Some((0, vec![Assertion::IsType(TAtomic::Object(TObject::new_has_property(word(property_name))))]))
             }
             b"is_a" | b"is_subclass_of" => {
-                let class_name_type = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))?;
+                let class_name_type = argument(1).and_then(|expr| artifacts.get_expression_type(expr))?;
 
                 let is_subclass_of_call = name == b"is_subclass_of";
-                let allow_string = function_call
-                    .argument_list
-                    .arguments
-                    .get(2)
-                    .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                let allow_string = argument(2)
+                    .and_then(|argument| artifacts.get_expression_type(argument))
                     .map_or(is_subclass_of_call, |t| !t.is_false());
 
-                let subject_is_string_only = function_call
-                    .argument_list
-                    .arguments
-                    .first()
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))
-                    .is_some_and(|subject| {
+                let subject_is_string_only =
+                    argument(0).and_then(|expr| artifacts.get_expression_type(expr)).is_some_and(|subject| {
                         !subject.types.is_empty()
                             && subject
                                 .types
@@ -528,15 +725,25 @@ where
                     };
 
                     let object_type = resolved.get_object_type(assertion_context.codebase);
+                    let names_template = matches!(
+                        atomic,
+                        TAtomic::GenericParameter(_)
+                            | TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic { .. }))
+                    );
+                    let assertion = if resolved.fqcn.is_some()
+                        && (resolved.is_from_literal_class_string() || (resolved.is_final && !names_template))
+                    {
+                        Assertion::IsType
+                    } else {
+                        Assertion::IsIdentical
+                    };
 
                     if allow_string {
-                        assertions.push(Assertion::IsType(TAtomic::Scalar(TScalar::class_string_of_type(
-                            object_type.clone(),
-                        ))));
+                        assertions.push(assertion(TAtomic::Scalar(TScalar::class_string_of_type(object_type.clone()))));
                     }
 
                     if !(allow_string && subject_is_string_only) {
-                        assertions.push(Assertion::IsType(object_type));
+                        assertions.push(assertion(object_type));
                     }
                 }
 
@@ -547,23 +754,15 @@ where
                 Some((0, assertions))
             }
             b"in_array" => {
-                let should_strict_check = function_call
-                    .argument_list
-                    .arguments
-                    .get(2)
-                    .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                let should_strict_check = argument(2)
+                    .and_then(|argument| artifacts.get_expression_type(argument))
                     .is_some_and(TUnion::is_true);
 
                 if !should_strict_check {
                     return None;
                 }
 
-                let checked_array = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))?;
+                let checked_array = argument(1).and_then(|expr| artifacts.get_expression_type(expr))?;
 
                 get_in_array_assertions(checked_array, assertion_context.codebase)
                     .map(|value_assertions| (0, value_assertions))
@@ -603,14 +802,15 @@ where
         None
     };
 
-    if let Some(argument) =
-        function_call.argument_list.arguments.get(argument_variable_id_position).map(mago_syntax::cst::Argument::value)
+    if let Some(argument) = argument(argument_variable_id_position)
         && let Some((variable_id, needs_isset)) = extract_expression_id(argument)
     {
         let mut assertions = vec![function_assertions];
         if is_subclass_of_call {
             // `is_subclass_of()` is strict: the target class is not a subclass of itself.
-            for excluded in get_is_subclass_of_self_exclusions(assertion_context, artifacts, function_call) {
+            for excluded in
+                get_is_subclass_of_self_exclusions(assertion_context, artifacts, function_call, function_metadata)
+            {
                 assertions.insert(0, vec![Assertion::IsNotIdentical(excluded)]);
             }
         }
@@ -623,6 +823,44 @@ where
     }
 
     if_types
+}
+
+/// The id under which the body of `if (in_array($needle, $haystack[, $strict]))` remembers the call held, rooted
+/// at the haystack so any change to it forgets the fact. `array_search()` with the same arguments then cannot
+/// return `false`.
+pub(crate) fn get_in_array_fact_id<A>(
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    call: &FunctionCall,
+    strict: Option<bool>,
+) -> Option<Word>
+where
+    A: Arena,
+{
+    if call.argument_list.arguments.iter().any(Argument::is_unpacked) {
+        return None;
+    }
+
+    let function_metadata = assertion_context.codebase.get_function(b"in_array");
+    let argument = |position: usize| get_argument_for_parameter(call, function_metadata, position);
+    let needle = argument(0)?;
+    let haystack_id = assertion_context.get_expression_id(argument(1)?)?;
+    let needle_id = get_index_id(
+        needle,
+        assertion_context.this_class_name,
+        assertion_context.resolved_names,
+        Some(assertion_context.codebase),
+    )?;
+    let strict = strict.unwrap_or_else(|| {
+        argument(2).and_then(|argument| artifacts.get_expression_type(argument)).is_some_and(TUnion::is_true)
+    });
+
+    Some(concat_word!(
+        haystack_id.as_bytes(),
+        b"::in_array(",
+        needle_id.as_bytes(),
+        if strict { b", strict)" as &[u8] } else { b")" }
+    ))
 }
 
 fn get_in_array_assertions(haystack: &TUnion, codebase: &CodebaseMetadata) -> Option<Vec<Assertion>> {
@@ -711,22 +949,20 @@ fn get_is_subclass_of_self_exclusions<A>(
     assertion_context: AssertionContext<'_, '_, A>,
     artifacts: &AnalysisArtifacts,
     function_call: &FunctionCall,
+    function_metadata: Option<&FunctionLikeMetadata>,
 ) -> Vec<TAtomic>
 where
     A: Arena,
 {
-    let arguments = &function_call.argument_list.arguments;
-    let allow_string = arguments
-        .get(2)
-        .and_then(|argument| artifacts.get_expression_type(argument.value()))
-        .is_none_or(|t| !t.is_false());
+    let argument = |position: usize| get_argument_for_parameter(function_call, function_metadata, position);
+    let allow_string =
+        argument(2).and_then(|argument| artifacts.get_expression_type(argument)).is_none_or(|t| !t.is_false());
     if !allow_string {
         return vec![];
     }
 
-    let Some(target_name) = arguments
-        .get(1)
-        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+    let Some(target_name) = argument(1)
+        .and_then(|argument| artifacts.get_expression_type(argument))
         .filter(|target| target.is_single())
         .and_then(|target| get_class_name_from_atomic(assertion_context.codebase, target.get_single()))
         .and_then(|resolved| resolved.fqcn)
@@ -734,7 +970,7 @@ where
         return vec![];
     };
 
-    let Some(subject) = arguments.first().and_then(|argument| artifacts.get_expression_type(argument.value())) else {
+    let Some(subject) = argument(0).and_then(|argument| artifacts.get_expression_type(argument)) else {
         return vec![];
     };
 
@@ -830,6 +1066,8 @@ fn add_possible_key_argument_type(
 
     let accepts_all_scalars = input_key_type.is_mixed() || input_key_type.has_scalar();
 
+    // Pun: ArrayKeyExistsFunctionTypeSpecifyingExtension narrows the key to the array's key type, with its string form
+    // when the key may be a string; PHP casts a float or bool key, so neither is ever kept.
     match key {
         TAtomic::Scalar(TScalar::Integer(integer)) => {
             if accepts_all_scalars
@@ -844,42 +1082,15 @@ fn add_possible_key_argument_type(
                 add(TUnion::from_atomic(key.clone()), possible_type);
             }
 
-            if accepts_all_scalars || input_key_type.has_float() {
-                add(get_float(), possible_type);
-            }
-
-            if let Some(value) = integer.get_literal_value() {
-                if accepts_all_scalars || input_key_type.has_string() {
+            if accepts_all_scalars || input_key_type.has_string() {
+                if let Some(value) = integer.get_literal_value() {
                     add(TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_string(i64_word(value)))), possible_type);
-                }
-
-                if accepts_all_scalars || input_key_type.has_bool() {
-                    if value == 0 {
-                        add(get_false(), possible_type);
-                    } else if value == 1 {
-                        add(get_true(), possible_type);
-                    }
-                }
-            } else {
-                if accepts_all_scalars || input_key_type.has_string() {
+                } else {
                     add(get_numeric_string(), possible_type);
                 }
-
-                if accepts_all_scalars || input_key_type.has_bool() {
-                    add(get_bool(), possible_type);
-                }
             }
         }
-        TAtomic::Scalar(TScalar::ArrayKey) => {
-            add(get_arraykey(), possible_type);
-            if accepts_all_scalars || input_key_type.has_float() {
-                add(get_float(), possible_type);
-            }
-
-            if accepts_all_scalars || input_key_type.has_bool() {
-                add(get_bool(), possible_type);
-            }
-        }
+        TAtomic::Scalar(TScalar::ArrayKey) => add(get_arraykey(), possible_type),
         _ => add(TUnion::from_atomic(key.clone()), possible_type),
     }
 }
@@ -907,6 +1118,11 @@ where
     }
 
     if let Some(assertions) = scrape_string_length_equality_assertions(left, right, artifacts, assertion_context, false)
+    {
+        return assertions;
+    }
+
+    if let Some(assertions) = scrape_string_function_result_assertions(left, right, artifacts, assertion_context, false)
     {
         return assertions;
     }
@@ -1047,6 +1263,11 @@ where
     }
 
     if let Some(assertions) = scrape_string_length_equality_assertions(left, right, artifacts, assertion_context, true)
+    {
+        return assertions;
+    }
+
+    if let Some(assertions) = scrape_string_function_result_assertions(left, right, artifacts, assertion_context, true)
     {
         return assertions;
     }
@@ -1515,9 +1736,19 @@ where
 
     if let Some(var_name) = var_name {
         if is_identity {
-            if_types.insert(var_name, vec![vec![Assertion::EmptyCountable]]);
+            if_types.insert(
+                var_name,
+                vec![vec![Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(TKeyedArray::new())))]],
+            );
         } else {
-            if_types.insert(var_name, vec![vec![Assertion::Falsy]]);
+            if_types.insert(
+                var_name,
+                vec![vec![
+                    Assertion::IsType(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
+                    Assertion::IsType(TAtomic::Null),
+                    Assertion::IsType(TAtomic::Scalar(TScalar::r#false())),
+                ]],
+            );
         }
     }
 
@@ -1546,7 +1777,14 @@ where
         if operator.is_identity() {
             if_types.insert(var_name, vec![vec![Assertion::NonEmptyCountable(true)]]);
         } else {
-            if_types.insert(var_name, vec![vec![Assertion::Truthy]]);
+            if_types.insert(
+                var_name,
+                vec![
+                    vec![Assertion::NonEmptyCountable(true)],
+                    vec![Assertion::IsNotType(TAtomic::Null)],
+                    vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::r#false()))],
+                ],
+            );
         }
     }
 
@@ -1795,6 +2033,45 @@ where
     vec![if_types]
 }
 
+/// `NAN` fails `<`, `<=`, `>` and `>=`, so a float side bounded by an int literal is not `NAN` either. It goes in
+/// its own clause, so the negated branch reads "not below the bound, or `NAN`".
+fn add_not_nan_assertions<A>(
+    left: &Expression,
+    right: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    assertions: &mut [WordMap<AssertionSet>],
+) {
+    for side in [left, right] {
+        if !artifacts.get_expression_type(side).is_some_and(|side_type| {
+            side_type
+                .types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Nan))))
+        }) {
+            continue;
+        }
+
+        let Some(id) = assertion_context.get_expression_id(side) else {
+            continue;
+        };
+
+        for and_clauses in assertions.iter_mut().filter_map(|if_types| if_types.get_mut(&id)) {
+            if and_clauses.iter().any(|clause| {
+                matches!(
+                    clause.as_slice(),
+                    [Assertion::IsLessThan(_)
+                        | Assertion::IsLessThanOrEqual(_)
+                        | Assertion::IsGreaterThan(_)
+                        | Assertion::IsGreaterThanOrEqual(_)]
+                )
+            }) {
+                and_clauses.push(vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))]);
+            }
+        }
+    }
+}
+
 fn scrape_lesser_than_assertions<A>(
     left: &Expression,
     operator: &BinaryOperator,
@@ -1858,7 +2135,9 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right);
+    let or_equal = matches!(operator, BinaryOperator::LessThanOrEqual(_));
+    let (left_integer, right_integer) =
+        get_comparison_literal_operand(artifacts, left, right, false, or_equal, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -1914,15 +2193,11 @@ where
     // A non-literal bound is only a one-way implication: the assertion narrows
     // the true branch but must not narrow the negated branch.
     if let (Some(left_var_id), Some(right_int)) = (left_id, &right_integer) {
-        let use_range_bounds = right_id.is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::LessThanOrEqual(_)) {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThanOrEqual(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => {
                     Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
                 }
                 _ => None,
@@ -1930,11 +2205,11 @@ where
         } else {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThan(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                // Below an int is below `PHP_INT_MAX`, so `$a + 1` cannot overflow.
+                _ if assertion_context.strict_arithmetic && right_int.get_maximum_value().is_none() => {
+                    Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
                 }
                 _ => None,
             }
@@ -1942,7 +2217,8 @@ where
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !right_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !right_int.is_literal()
                 && let Some(left_int) = &left_integer
                 && let Some(max_val) = left_int.get_maximum_value()
             {
@@ -1961,31 +2237,24 @@ where
 
     // Generate assertions for the right variable based on the left variable's type.
     // For an expression `$a < $b`, this asserts `$b` is greater than the lower bound of `$a`.
-    // Range bounds are NOT used here: using `$a`'s lower bound to assert `$b > min($a)` is
-    // correct for the true branch, but when negated gives `$b <= min($a)` which is wrong
-    // (the false branch only implies `$b <= $a`, not `$b <= min($a)`).
+    // As above, a non-literal bound only narrows the true branch.
     if let (Some(right_var_id), Some(left_int)) = (right_id, &left_integer) {
-        let use_range_bounds = false;
-
         let assertion_result = if matches!(operator, BinaryOperator::LessThanOrEqual(_)) {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThanOrEqual(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanOrEqual(lower_bound), lower_bound))
-                }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanOrEqual(lower_bound), lower_bound))
+                TInteger::From(lower_bound) | TInteger::Range(lower_bound, _) => {
+                    Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
                 _ => None,
             }
         } else {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThan(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThan(lower_bound), lower_bound))
+                TInteger::From(lower_bound) | TInteger::Range(lower_bound, _) => {
+                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
                 }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThan(lower_bound), lower_bound))
+                _ if assertion_context.strict_arithmetic && left_int.get_minimum_value().is_none() => {
+                    Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
                 }
                 _ => None,
             }
@@ -1993,7 +2262,8 @@ where
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !left_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !left_int.is_literal()
                 && let Some(right_int) = &right_integer
                 && let Some(min_val) = right_int.get_minimum_value()
             {
@@ -2005,7 +2275,7 @@ where
             }
 
             if !is_redundant {
-                if_types.insert(right_var_id, vec![vec![assertion]]);
+                if_types.entry(right_var_id).or_default().push(vec![assertion]);
             }
         }
     }
@@ -2076,7 +2346,9 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right);
+    let or_equal = matches!(operator, BinaryOperator::GreaterThanOrEqual(_));
+    let (left_integer, right_integer) =
+        get_comparison_literal_operand(artifacts, left, right, true, or_equal, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -2133,15 +2405,13 @@ where
     if let Some(right_int) = &right_integer
         && let Some(left_var_id) = assertion_context.get_expression_id(left)
     {
-        let use_range_bounds = assertion_context.get_expression_id(right).is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::GreaterThanOrEqual(_)) {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThanOrEqual(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
+                TInteger::From(lower_bound) => {
                     Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
+                TInteger::Range(lower_bound, _) => {
                     Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
                 _ => None,
@@ -2149,11 +2419,11 @@ where
         } else {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThan(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
-                }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
+                TInteger::From(lower_bound) => Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound)),
+                TInteger::Range(lower_bound, _) => Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound)),
+                // Above an int is above `PHP_INT_MIN`, so `$a - 1` cannot overflow.
+                _ if assertion_context.strict_arithmetic && right_int.get_minimum_value().is_none() => {
+                    Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
                 }
                 _ => None,
             }
@@ -2161,7 +2431,8 @@ where
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !right_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !right_int.is_literal()
                 && let Some(left_int) = &left_integer
                 && let Some(min_val) = left_int.get_minimum_value()
             {
@@ -2185,15 +2456,11 @@ where
     if let Some(left_int) = &left_integer
         && let Some(right_var_id) = assertion_context.get_expression_id(right)
     {
-        let use_range_bounds = assertion_context.get_expression_id(left).is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::GreaterThanOrEqual(_)) {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThanOrEqual(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => {
                     Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
                 }
                 _ => None,
@@ -2201,11 +2468,10 @@ where
         } else {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThan(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                _ if assertion_context.strict_arithmetic && left_int.get_maximum_value().is_none() => {
+                    Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
                 }
                 _ => None,
             }
@@ -2213,7 +2479,8 @@ where
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !left_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !left_int.is_literal()
                 && let Some(right_int) = &right_integer
                 && let Some(max_val) = right_int.get_maximum_value()
             {
@@ -2225,7 +2492,7 @@ where
             }
 
             if !is_redundant {
-                if_types.insert(right_var_id, vec![vec![assertion]]);
+                if_types.entry(right_var_id).or_default().push(vec![assertion]);
             }
         }
     }
@@ -2302,7 +2569,10 @@ where
                     if_types.insert(
                         counter_variable_id,
                         vec![vec![Assertion::IsType(TAtomic::Object(TObject::Named(TNamedObject::new(
-                            *parent_id_ref,
+                            context
+                                .codebase
+                                .get_class_like(parent_id_ref.as_bytes())
+                                .map_or(*parent_id_ref, |class| class.original_name),
                         ))))]],
                     );
                 }
@@ -2310,6 +2580,7 @@ where
             expression => {
                 if let Some(expression_type) = artifacts.get_expression_type(expression) {
                     let mut assertions = vec![];
+                    let names_one_class = expression_type.types.len() == 1;
                     for atomic in expression_type.types.as_ref() {
                         let Some(name) = get_class_name_from_atomic(context.codebase, atomic) else {
                             continue;
@@ -2327,7 +2598,10 @@ where
                         // class. Otherwise, the rhs may name a subclass, so a failed check says
                         // nothing about the lhs: use an identity assertion, whose negation does
                         // not remove the type.
-                        if name.fqcn.is_some() && (name.is_from_literal_class_string() || name.is_final) {
+                        if names_one_class
+                            && name.fqcn.is_some()
+                            && (name.is_from_literal_class_string() || name.is_final)
+                        {
                             assertions.push(Assertion::IsType(object_type));
                         } else {
                             assertions.push(Assertion::IsIdentical(object_type));
@@ -2373,32 +2647,110 @@ fn resolve_count_comparison<A>(
 where
     A: Arena,
 {
-    if is_count_or_size_of_call(left, assertion_context) {
+    if is_count_or_size_of_call(left, artifacts, assertion_context) {
         (None, get_expression_integer_value(artifacts, right).and_then(|integer| integer.get_literal_value()))
-    } else if is_count_or_size_of_call(right, assertion_context) {
+    } else if is_count_or_size_of_call(right, artifacts, assertion_context) {
         (get_expression_integer_value(artifacts, left).and_then(|integer| integer.get_literal_value()), None)
     } else {
         (None, None)
     }
 }
 
-fn get_comparison_literal_operand(
+/// The ints compared on each side. Under `strict_arithmetic` a plain `int` is kept too, since it is still below
+/// `PHP_INT_MAX` and above `PHP_INT_MIN`.
+fn get_comparison_literal_operand<A>(
     artifacts: &AnalysisArtifacts,
     left: &Expression,
     right: &Expression,
+    left_is_greater: bool,
+    or_equal: bool,
+    assertion_context: AssertionContext<'_, '_, A>,
 ) -> (Option<TInteger>, Option<TInteger>) {
-    (get_expression_integer_value(artifacts, left), get_expression_integer_value(artifacts, right))
+    let operand = |expression: &Expression, variable: &Expression, variable_is_greater: bool| {
+        let integer = artifacts.get_expression_type(expression).and_then(|union| {
+            union.get_single_int().or_else(|| {
+                union
+                    .types
+                    .iter()
+                    .all(TAtomic::is_int)
+                    .then(|| TInteger::from_bounds(union.get_minimum_int_value(), union.get_maximum_int_value()))
+            })
+        });
+
+        get_literal_integer_value(expression)
+            .or(match integer {
+                Some(TInteger::Unspecified) => assertion_context.strict_arithmetic.then_some(TInteger::Unspecified),
+                integer => integer,
+            })
+            .or_else(|| {
+                get_float_bound(
+                    artifacts,
+                    expression,
+                    variable,
+                    variable_is_greater != or_equal,
+                )
+            })
+    };
+
+    (operand(left, right, !left_is_greater), operand(right, left, left_is_greater))
+}
+
+/// The int bound a finite float literal sets: `$n > 0.5` and `$n <= 0.5` hold for an int exactly when they hold for
+/// `floor(0.5)`, `$n >= 0.5` and `$n < 0.5` for `ceil(0.5)`.
+///
+/// A fractional bound is left out when the compared value holds a float literal, which it would misjudge, and
+/// between -1 and 0, where `null < -0.5` holds but `null < 0` does not.
+fn get_float_bound(
+    artifacts: &AnalysisArtifacts,
+    expression: &Expression,
+    variable: &Expression,
+    round_down: bool,
+) -> Option<TInteger> {
+    let value = match unwrap_expression(expression) {
+        Expression::Literal(Literal::Float(float)) => *float.value,
+        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Negation(_), operand }) => {
+            let Expression::Literal(Literal::Float(float)) = unwrap_expression(operand) else {
+                return None;
+            };
+
+            -*float.value
+        }
+        _ => match artifacts.get_expression_type(expression)?.types.as_ref() {
+            [TAtomic::Scalar(TScalar::Float(TFloat::Literal(value)))] => **value,
+            _ => return None,
+        },
+    };
+
+    if !value.is_finite() {
+        return None;
+    }
+
+    let bound = if round_down { value.floor() } else { value.ceil() };
+    if bound != value
+        && ((-1.0 < value && value < 0.0)
+            || artifacts.get_expression_type(variable).is_none_or(|variable_type| {
+                variable_type
+                    .types
+                    .iter()
+                    .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Literal(_)))))
+            }))
+    {
+        return None;
+    }
+
+    let two_pow_63 = 2f64.powi(63);
+    (-two_pow_63..two_pow_63).contains(&bound).then_some(TInteger::Literal(bound as i64))
 }
 
 fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<TInteger> {
-    if let Some(int) = artifacts
+    artifacts
         .get_expression_type(expression)
-        .and_then(mago_codex::ttype::union::TUnion::get_single_int)
+        .and_then(TUnion::get_single_int)
         .filter(|integer| !integer.is_unspecified())
-    {
-        return Some(int);
-    }
+        .or_else(|| get_literal_integer_value(expression))
+}
 
+fn get_literal_integer_value(expression: &Expression) -> Option<TInteger> {
     match expression {
         Expression::Literal(Literal::Integer(lit)) => lit.value.map(|v| TInteger::Literal(v as i64)),
         Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Negation(_), operand }) => {
@@ -2412,7 +2764,7 @@ fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expr
     }
 }
 
-fn get_isset_expression_id<A>(
+pub(crate) fn get_isset_expression_id<A>(
     expression: &Expression,
     artifacts: &AnalysisArtifacts,
     assertion_context: AssertionContext<'_, '_, A>,
@@ -2423,24 +2775,7 @@ fn get_isset_expression_id<A>(
 
     let array_id = get_isset_expression_id(access.array, artifacts, assertion_context)?;
     let index_id = if let Some(key) = get_literal_array_key(access.index, artifacts) {
-        if let ArrayKey::String(value) = key
-            && memchr::memchr2(b'\'', b'\\', value.as_bytes()).is_some()
-        {
-            let mut escaped = Vec::with_capacity(value.len() + 2);
-            escaped.push(b'\'');
-            for &byte in value.as_bytes() {
-                if matches!(byte, b'\'' | b'\\') {
-                    escaped.push(b'\\');
-                }
-
-                escaped.push(byte);
-            }
-
-            escaped.push(b'\'');
-            word(&escaped)
-        } else {
-            key.id_word()
-        }
+        get_array_key_id(key)
     } else if expression_has_observable_side_effect(access.index) {
         return None;
     } else {
@@ -2455,18 +2790,47 @@ fn get_isset_expression_id<A>(
     Some(concat_word!(array_id.as_bytes(), b"[", index_id.as_bytes(), b"]"))
 }
 
+pub(crate) fn get_isset_array_id<A>(
+    expression: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<Word> {
+    let Expression::ArrayAccess(access) = unwrap_expression(expression) else {
+        return None;
+    };
+
+    get_isset_expression_id(access.array, artifacts, assertion_context)
+        .or_else(|| get_isset_array_id(access.array, artifacts, assertion_context))
+}
+
 fn get_expression_array_key(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<ArrayKey> {
     artifacts.get_expression_type(expression).and_then(mago_codex::ttype::union::TUnion::get_single_array_key)
 }
 
-fn is_count_or_size_of_call<A>(expression: &Expression, assertion_context: AssertionContext<'_, '_, A>) -> bool
+fn is_count_or_size_of_call<A>(
+    expression: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> bool
 where
     A: Arena,
 {
     const COUNT_FUNCTIONS: &[&[u8]] = &[b"count", b"sizeof"];
 
-    if let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression
-        && argument_list.arguments.len() == 2
+    let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression else {
+        return false;
+    };
+
+    if argument_list
+        .arguments
+        .first()
+        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+        .is_some_and(|argument_type| argument_type.has_object_type() && !argument_type.has_array())
+    {
+        return false;
+    }
+
+    if argument_list.arguments.len() == 2
         && let Some(mode) = argument_list.arguments.get(1)
         && !mode.is_unpacked()
         && is_count_normal(mode.value())
@@ -2548,6 +2912,50 @@ where
 
     let mut if_types = WordMap::default();
     if_types.insert(argument_id, assertions);
+
+    Some(vec![if_types])
+}
+
+fn scrape_string_function_result_assertions<A>(
+    left: &Expression,
+    right: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    negated: bool,
+) -> Option<Vec<WordMap<AssertionSet>>>
+where
+    A: Arena,
+{
+    let literal = |expression: &Expression| {
+        artifacts
+            .get_expression_type(expression)
+            .and_then(|expression_type| expression_type.get_single_literal_string_value())
+    };
+
+    let (call, value) = match (literal(left), literal(right)) {
+        (None, Some(value)) => (left, value),
+        (Some(value), None) => (right, value),
+        _ => return None,
+    };
+
+    // PHPStan narrows the argument of `trim()` compared with `''`, not of a case function (`strtolower($s) === ''`
+    // leaves `$s` a `string`), so upstream's case functions are left out.
+    if !is_function_call_with_arguments_to_one_of(call, assertion_context, &[b"trim", b"ltrim", b"rtrim"], 1)
+        && !is_function_call_with_arguments_to_one_of(call, assertion_context, &[b"trim", b"ltrim", b"rtrim"], 2)
+    {
+        return None;
+    }
+
+    let subject_id = get_first_argument_expression_id(assertion_context, call)?;
+    let non_empty = TAtomic::Scalar(TScalar::String(TString::non_empty()));
+    let assertion = match (value.is_empty(), negated) {
+        (true, false) => Assertion::IsNotIdentical(non_empty),
+        (true, true) => Assertion::IsIdentical(non_empty),
+        _ => return None,
+    };
+
+    let mut if_types = WordMap::default();
+    if_types.insert(subject_id, vec![vec![assertion]]);
 
     Some(vec![if_types])
 }
@@ -2718,6 +3126,43 @@ where
     vec![]
 }
 
+/// For an access `$array[$key]` known to hold a value, narrows `$key` to the keys `$array` can have.
+fn get_existing_key_assertion<A>(
+    value: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<(Word, Assertion)>
+where
+    A: Arena,
+{
+    let Expression::ArrayAccess(array_access) = unwrap_expression(value) else {
+        return None;
+    };
+
+    if !matches!(unwrap_expression(array_access.index), Expression::Variable(_)) {
+        return None;
+    }
+
+    let key_id = assertion_context.get_expression_id(array_access.index)?;
+    let array_type = artifacts.get_expression_type(array_access.array)?;
+    if !array_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))) {
+        return None;
+    }
+
+    let input_key_type = artifacts.get_expression_type(array_access.index)?;
+    if !input_key_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_))))
+    {
+        return None;
+    }
+
+    let key_type = get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)?;
+
+    Some((key_id, Assertion::InArray(key_type)))
+}
+
 fn get_typed_value_equality_assertions<A>(
     left: &Expression,
     is_identity: bool,
@@ -2754,8 +3199,21 @@ where
         return vec![];
     };
 
+    let loosely_compares_arrays = !is_identity
+        && (other_value_type.types.iter().any(TAtomic::is_array)
+            || var_type.is_some_and(|var_type| var_type.types.iter().any(TAtomic::is_array)));
+    if loosely_compares_arrays {
+        return vec![];
+    }
+
     // has_typed_value_comparison selected this single atomic type.
-    let other_value_atomic = other_value_type.get_single().clone();
+    let mut other_value_atomic = other_value_type.get_single().clone();
+    if !is_identity
+        && let TAtomic::GenericParameter(parameter) = &other_value_atomic
+        && parameter.constraint.is_single()
+    {
+        other_value_atomic = parameter.constraint.get_single().clone();
+    }
     let orred_types = if is_identity {
         vec![Assertion::IsIdentical(other_value_atomic)]
     } else {
@@ -2783,6 +3241,17 @@ where
     {
         let comparison_id = Word::from(format!("*{}-{}", left.span().start.offset, right.span().end.offset).as_str());
         if_types.insert(comparison_id, vec![vec![Assertion::Truthy]]);
+    }
+
+    if is_identity && !other_value_type.has_nullish() {
+        let value = match typed_value_position {
+            OtherValuePosition::Right => left,
+            OtherValuePosition::Left => right,
+        };
+
+        if let Some((key_id, assertion)) = get_existing_key_assertion(value, artifacts, assertion_context) {
+            if_types.entry(key_id).or_default().push(vec![assertion]);
+        }
     }
 
     if if_types.is_empty() { vec![] } else { vec![if_types] }
@@ -2871,27 +3340,47 @@ where
     if if_types.is_empty() { vec![] } else { vec![if_types] }
 }
 
-/// The `$a` of `count($a ?? [])`. A count other than 0 rules the `[]` out, so the count is `$a`'s and `$a` is not null
-/// (CoalesceHandler's `createTypesCallback()`).
-fn get_coalesced_count_argument_id<A>(assertion_context: AssertionContext<'_, '_, A>, expression: &Expression) -> Option<Word>
+#[inline]
+fn get_coalesced_count_argument_id<A>(
+    assertion_context: AssertionContext<'_, '_, A>,
+    expression: &Expression,
+) -> Option<Word>
 where
     A: Arena,
 {
-    let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression else { return None };
-    let [argument] = argument_list.arguments.as_slice() else { return None };
-    let Expression::Binary(mago_syntax::cst::Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs }) = unwrap_expression(argument.value())
+    let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression else {
+        return None;
+    };
+
+    let argument = argument_list.arguments.first()?;
+    if argument.is_unpacked() {
+        return None;
+    }
+
+    let Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs }) =
+        unwrap_expression(argument.value())
     else {
         return None;
     };
-    let empty = match unwrap_expression(rhs) {
+
+    let is_empty_array = match unwrap_expression(rhs) {
         Expression::Array(array) => array.elements.is_empty(),
         Expression::LegacyArray(array) => array.elements.is_empty(),
         _ => false,
     };
-    empty.then(|| assertion_context.get_expression_id(lhs)).flatten()
+
+    if !is_empty_array {
+        return None;
+    }
+
+    get_expression_id(
+        lhs,
+        assertion_context.this_class_name,
+        assertion_context.resolved_names,
+        Some(assertion_context.codebase),
+    )
 }
 
-#[inline]
 fn get_first_argument_expression_id<A>(
     assertion_context: AssertionContext<'_, '_, A>,
     expression: &Expression,
@@ -3029,4 +3518,113 @@ pub fn has_empty_array_variable(left: &Expression, right: &Expression) -> Option
     }
 
     None
+}
+
+/// Pun: IdenticalNarrowingHelper's string functions. `strtolower($x) === 'http'` (or the needle of a strict
+/// `in_array()` over literals) means a string argument was non-empty, and non-falsy when every literal is: the
+/// argument is narrowed to that. An argument `$a['k'] ?? ''` narrows its left side instead when the right side is
+/// ruled out, and the offset's key is set on a shape, as TypeSpecifier::create() does for a coalesce.
+fn string_function_argument_assertions<A>(
+    call: &Expression,
+    values: &[Vec<u8>],
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<WordMap<AssertionSet>>
+where
+    A: Arena,
+{
+    const FUNCTIONS: &[&[u8]] = &[
+        b"substr",
+        b"strstr",
+        b"stristr",
+        b"strchr",
+        b"strrchr",
+        b"strtolower",
+        b"strtoupper",
+        b"ucfirst",
+        b"lcfirst",
+        b"mb_substr",
+        b"mb_strstr",
+        b"mb_stristr",
+        b"mb_strchr",
+        b"mb_strrchr",
+        b"mb_strtolower",
+        b"mb_strtoupper",
+        b"mb_ucfirst",
+        b"mb_lcfirst",
+        b"ucwords",
+        b"mb_convert_case",
+        b"mb_convert_kana",
+    ];
+    let call = unwrap_expression(call);
+    let Expression::Call(Call::Function(FunctionCall { function: Expression::Identifier(identifier), argument_list })) =
+        call
+    else {
+        return None;
+    };
+    let resolved = assertion_context.resolved_names.get(identifier);
+    let known = FUNCTIONS.iter().any(|name| resolved.eq_ignore_ascii_case(name))
+        || (!assertion_context.codebase.function_exists(resolved)
+            && FUNCTIONS.iter().any(|name| identifier.value().eq_ignore_ascii_case(name)));
+    if !known || values.iter().any(Vec::is_empty) {
+        return None;
+    }
+    let argument = argument_list.arguments.first().map(mago_syntax::cst::Argument::value)?;
+    if !artifacts.get_expression_type(argument)?.is_string() {
+        return None;
+    }
+    let truthy = values.iter().all(|value| value.as_slice() != b"0");
+    let asserted = TString::general_with_props(false, truthy, true, false, TStringCasing::Unspecified);
+    let asserted_union = TUnion::from_atomic(TAtomic::Scalar(TScalar::String(asserted)));
+    let assertion = || vec![vec![Assertion::IsType(TAtomic::Scalar(TScalar::String(asserted)))]];
+    let mut if_types = WordMap::default();
+    if let Some(id) = assertion_context.get_expression_id(argument) {
+        if_types.insert(id, assertion());
+        return Some(if_types);
+    }
+    let Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs }) = unwrap_expression(argument)
+    else {
+        return None;
+    };
+    let right = artifacts.get_expression_type(rhs)?;
+    if union_comparator::can_expression_types_be_identical(assertion_context.codebase, right, &asserted_union, false, false)
+    {
+        return None;
+    }
+    let left = assertion_context.get_expression_id(lhs)?;
+    if_types.insert(left, assertion());
+    let mut fetch = *lhs;
+    while let Expression::ArrayAccess(access) = unwrap_expression(fetch) {
+        let (Some(index), Some(array_id), Some(array_type)) = (
+            artifacts.get_expression_type(access.index),
+            assertion_context.get_expression_id(access.array),
+            artifacts.get_expression_type(access.array),
+        ) else {
+            break;
+        };
+        let Some(key) = index
+            .get_single_literal_int_value()
+            .map(ArrayKey::Integer)
+            .or_else(|| index.get_single_literal_string_value().map(|key| ArrayKey::String(word(key))))
+        else {
+            break;
+        };
+        let is_shape = !array_type.types.is_empty()
+            && array_type.types.iter().all(|atomic| match atomic {
+                TAtomic::Array(TArray::Keyed(keyed)) => keyed.known_items.is_some(),
+                TAtomic::Array(TArray::List(list)) => list.known_elements.is_some(),
+                _ => false,
+            });
+        if is_shape {
+            if_types.entry(array_id).or_insert_with(|| vec![vec![Assertion::HasNonnullEntryForKey(key)]]);
+        }
+        fetch = access.array;
+    }
+    Some(if_types)
+}
+
+/// Whether an assertion is the implicit `< PHP_INT_MAX` or `> PHP_INT_MIN` that `strict_arithmetic` derives from
+/// comparing with any int; it never makes a condition redundant.
+pub(crate) fn is_int_range_bound(assertion: &Assertion) -> bool {
+    matches!(assertion, Assertion::IsLessThanFromBound(i64::MAX) | Assertion::IsGreaterThanFromBound(i64::MIN))
 }

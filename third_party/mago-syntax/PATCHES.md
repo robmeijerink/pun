@@ -1,14 +1,14 @@
-# Mago syntax 1.61.0: maintained patch
+# Mago syntax 1.66.2: maintained patch
 
 ## Source
 
-The library source and normalized manifest come from the published `mago-syntax` 1.61.0 package
-(checksum `16c140f687755e7e1b0f8ed92315178a2b6a3383023a673c9ccad4f8fe8ebd74`). Its
+The library source and normalized manifest come from the published `mago-syntax` 1.66.2 package
+(checksum `b4862a62e3ceeb81c19370ce49f60107f1386fd75fcb4f0456bb121d296aee15`). Its
 `.cargo_vcs_info.json` identifies upstream revision
-[`08934a6e`](https://github.com/carthage-software/mago/tree/08934a6e3925cc1c836041efc931505330911f6e/crates/syntax).
+[`08eaa50e`](https://github.com/carthage-software/mago/tree/08eaa50e7d0eb3432b49423aaf21840e40ee84db/crates/syntax).
 Both license files come from that revision. Registry bookkeeping, the package lockfile, external
 tests, and benchmarks are omitted, along with their manifest targets and development dependencies.
-Sibling Mago dependencies remain pinned to `=1.61.0`. The root manifest patches this crate and
+Sibling Mago dependencies remain pinned to `=1.66.2`. The root manifest patches this crate and
 excludes its directory from Pun's workspace members.
 
 ## Opening tags within leading shebang text
@@ -76,3 +76,10 @@ Mago's `sorted-integer-keys` rule still orders lexical integer tokens using its 
 Its Pun port recovers that value from the preserved raw bytes, excluding decimal-point and exponent
 spellings. Fresh Mago 1.57.0 captures in `pun-lint/tests/mago/style-require-sorted-integer-keys/Own/wide.*`
 cover all radices, separators, clamping and ordinary-float negative controls. Existing captures are unchanged.
+
+## Mago 1.65.0 changes rejected for PHPStan parity
+
+- `lexer/mod.rs`: a heredoc or nowdoc body line whose indentation mixes tabs and spaces is a lexer
+  `UnexpectedToken` error upstream (`document_indentation_error()`). PHP reports "Invalid indentation - tabs and
+  spaces cannot be mixed", which `crates/pun-analyse/src/parser.rs` already reports from the tokens, so the lexer
+  keeps reading the body as before and the function is deleted.

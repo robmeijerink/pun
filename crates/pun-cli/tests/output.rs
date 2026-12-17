@@ -1128,6 +1128,38 @@ fn fixer_exception_like_pint() {
 }
 
 #[test]
+fn header_comment_without_options_like_pint() {
+    let Some(cx) = Cx::new("header-comment") else {
+        return;
+    };
+    let t = [
+        (
+            "pint.json",
+            r#"{"preset":"laravel","rules":{"header_comment":true}}"#,
+        ),
+        ("app/A.php", "<?php\n$a=1;\n"),
+        ("app/B.php", "<?php\n\n$b = 2;\n"),
+    ];
+    for args in [
+        &[][..],
+        &["--test"],
+        &["--format=json"],
+        &["--test", "--format=json"],
+        &["--test", "--format=checkstyle"],
+    ] {
+        let r = cx.same_exit(&CHECK_FIX, &t, args, PLAIN, Some(2));
+        assert_eq!(r.code, Some(2), "{args:?}");
+    }
+    // A config mistake, not a fixer bug: the hint points at pun.toml, not at the issue tracker.
+    let got = run(&[PUN[0], "format", "--test"], &cx.dir, PLAIN);
+    assert!(
+        got.stdout.contains("✖ app/A.php  [header_comment] Configuration is required.\n  give `format/comments/header` its options in pun.toml\n"),
+        "{got:?}"
+    );
+    assert_eq!(got.code, Some(2));
+}
+
+#[test]
 fn github_annotations() {
     let dir = scratch("out", "github");
     reset(
@@ -1364,4 +1396,33 @@ fn run_errors_exit_2() {
             Some(2)
         )
     );
+}
+
+/// A crash is a run error: a panic exits 2, not Rust's 101, and still prints its message (output.md §2). `print!`
+/// panics when stdout is a pipe whose reader is gone; with a reader, the same run succeeds.
+#[test]
+fn a_panic_exits_2() {
+    let dir = scratch("out", "panic");
+    std::fs::write(dir.join("pun.toml"), "").unwrap();
+    let mut config = Command::new(env!("CARGO_BIN_EXE_pun"));
+    config
+        .args(["config", "--format=json"])
+        .current_dir(&dir)
+        .env("PUN_AGENT", "0");
+    let ok = config.output().unwrap();
+    assert_eq!(
+        ok.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let out = config.stdout(writer).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("panicked at") && err.contains("failed printing to stdout"),
+        "{err}"
+    );
+    assert_eq!(out.status.code(), Some(2), "{err}");
 }

@@ -160,7 +160,8 @@ pub(crate) fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-fn php_files(dir: &Path, extensions: &[String]) -> Vec<PathBuf> {
+/// The files under `dir` with one of `extensions`, sorted, as PHPStan's directory walk finds them.
+pub fn php_files(dir: &Path, extensions: &[String]) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };

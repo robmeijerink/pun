@@ -1047,6 +1047,57 @@ fn phpstan_baseline_extensions_options_and_ignores() {
     );
 }
 
+/// Larastan included through a package's shared config (only `includes` and `parameters`, its include relative to
+/// it, as PHPStan resolves it) migrates as the direct include does; a package config with services is still an
+/// extension Pun doesn't have built in.
+#[test]
+fn phpstan_shared_config_in_a_package_is_followed() {
+    let Some(larastan) = oracle("phpstan/vendor/larastan/larastan") else {
+        return;
+    };
+    let lock = r#"{"packages":[{"name":"laravel/framework","version":"v13.0.0"}],"packages-dev":[{"name":"larastan/larastan","version":"v3.16.0"}]}"#;
+    let shared = "vendor/acme/standards/resources/phpstan-package.neon";
+    let run = |name: &str, neon: &str, package: &str| {
+        let d = project(
+            name,
+            &[
+                ("phpstan.neon", neon),
+                (shared, package),
+                ("composer.lock", lock),
+                ("src/a.php", "<?php\n"),
+            ],
+        );
+        std::fs::create_dir_all(d.join("vendor/larastan")).unwrap();
+        std::os::unix::fs::symlink(&larastan, d.join("vendor/larastan/larastan")).unwrap();
+        let (out, _, code) = pun(&d, &["migrate", "--yes", "--from", "phpstan"]);
+        assert_eq!(code, Some(0), "{out}");
+        (out, read(&d, "pun.toml"))
+    };
+    let (out, toml) = run(
+        "phpstan-larastan-direct",
+        "includes:\n    - vendor/larastan/larastan/extension.neon\nparameters:\n    level: 6\n    paths:\n        - src\n",
+        "",
+    );
+    assert!(!toml.contains("\"laravel\" = \"off\""), "{toml}");
+    let via_package = run(
+        "phpstan-larastan-shared",
+        &format!("includes:\n    - {shared}\nparameters:\n    paths:\n        - src\n"),
+        "includes:\n    - ../../../larastan/larastan/extension.neon\n\nparameters:\n    level: 6\n",
+    );
+    assert_eq!(via_package, (out, toml));
+    let (out, _) = run(
+        "phpstan-larastan-extension",
+        &format!(
+            "includes:\n    - {shared}\nparameters:\n    level: 6\n    paths:\n        - src\n"
+        ),
+        "includes:\n    - ../../../larastan/larastan/extension.neon\n\nservices:\n    -\n        class: Acme\\Standards\\Rule\n        tags:\n            - phpstan.rules.rule\n",
+    );
+    assert!(
+        out.contains("   a PHPStan extension Pun doesn't have built in\n     acme/standards\n"),
+        "{out}"
+    );
+}
+
 /// rector.php read through Rector 2.9.2 (`.oracle/rector-bin`): its paths become `[lint] exclude` for the files
 /// outside them, a rule skipped for a path an override, and what Pun can't run is listed (a reason shared by more
 /// than three rules once, with the count).
@@ -1256,6 +1307,62 @@ fn rector_warnings_on_stdout() {
         toml.contains("sets = [\"rector/php82\", \"rector/php83\", \"rector/php84\"]\n"),
         "{toml}"
     );
+}
+
+/// Issue #342: PHPStan prints an object type through its reflection, which PHPStan 2.3.5 (`.oracle/rector-bin`) does
+/// for an intersection and 2.4.0 (installed with Rector 2.9.4) for every object type, such as the Laravel sets'
+/// `AddParamTypeDeclaration`s. `vendor/bin/rector` accepts this rector.php; migrate read it as an empty reason. A plain
+/// object type is the control. When PHP fails, the reason is never empty: an exception without a message names
+/// itself, and with no reason after the marker the error is PHP's stdout, else its exit status.
+#[test]
+fn rector_types_needing_reflection_and_silent_failures() {
+    let Some(vendor) = oracle("rector-bin/vendor") else {
+        return;
+    };
+    let rector = "<?php\n\nuse PHPStan\\Type\\IntersectionType;\nuse PHPStan\\Type\\ObjectType;\nuse Rector\\Config\\RectorConfig;\nuse Rector\\TypeDeclaration\\Rector\\ClassMethod\\AddParamTypeDeclarationRector;\nuse Rector\\TypeDeclaration\\ValueObject\\AddParamTypeDeclaration;\n\nreturn RectorConfig::configure()\n    ->withPaths([__DIR__.'/src'])\n    ->withConfiguredRule(AddParamTypeDeclarationRector::class, [\n        new AddParamTypeDeclaration('App\\Repository', 'save', 0, new IntersectionType([new ObjectType('App\\Model'), new ObjectType('Countable')])),\n        new AddParamTypeDeclaration('App\\Repository', 'find', 0, new ObjectType('App\\Model')),\n    ]);\n";
+    let d = project(
+        "rector-type-reflection",
+        &[
+            ("composer.json", "{\"require\":{\"php\":\"^8.4\"}}"),
+            ("rector.php", rector),
+            ("src/a.php", "<?php\n"),
+        ],
+    );
+    std::os::unix::fs::symlink(vendor, d.join("vendor")).unwrap();
+    let (out, err, code) = pun(&d, &["migrate", "--yes"]);
+    assert_eq!((err.as_str(), code), ("", Some(0)), "{out}");
+    let toml = read(&d, "pun.toml");
+    assert!(
+        toml.contains("\"refactor/add-param-type\" = { items = [{ class-name = 'App\\Repository', method-name = \"save\", position = 0, param-type = '(\\App\\Model & \\Countable)' }, { class-name = 'App\\Repository', method-name = \"find\", position = 0, param-type = '\\App\\Model' }] }\n"),
+        "{toml}"
+    );
+    std::fs::remove_file(d.join("pun.toml")).unwrap();
+    let file = d.join("rector.php");
+    for (php, reason) in [
+        (
+            "<?php\nthrow new RuntimeException();\n",
+            format!("RuntimeException thrown in {} on line 2", file.display()),
+        ),
+        (
+            "<?php\necho \"no reason\\n\";\nexit(3);\n",
+            "no reason".into(),
+        ),
+        (
+            "<?php\nexit(3);\n",
+            "PHP printed nothing and ended with exit status: 3".into(),
+        ),
+    ] {
+        std::fs::write(&file, php).unwrap();
+        let (_, err, code) = pun(&d, &["migrate", "--yes"]);
+        assert_eq!(
+            (err, code),
+            (
+                format!("x can't read rector.php with Rector: {reason}\n"),
+                Some(2)
+            ),
+            "{php}"
+        );
+    }
 }
 
 /// Issue #22: rector.php's settings that pun.toml has no equivalent for are listed under "Not migrated", by the

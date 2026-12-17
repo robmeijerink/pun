@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "box.php",
+   "line": 19,
+   "identifier": "return.type",
+   "message": "Function App\\box() should return App\\Box but returns mixed.",
+   "tip": null
+  },
+  {
+   "file": "box.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "box.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "box.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  }
+ ]
+}

@@ -65,6 +65,10 @@ pub struct ClassLikeMetadata {
     pub aliases: Vec<Word>,
     pub span: Span,
     pub direct_parent_interfaces: WordSet,
+    /// The interfaces a class implements or an interface extends, in the order the declaration lists them:
+    /// `direct_parent_interfaces` is a hash set, and PHPDoc inheritance takes the first listed interface.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub listed_parent_interfaces: Vec<Word>,
     pub all_parent_interfaces: WordSet,
     pub direct_parent_class: Option<Word>,
     pub require_extends: WordSet,
@@ -145,6 +149,8 @@ pub struct ClassLikeMetadata {
     pub mixins: Vec<TypeMetadata>,
     #[cfg_attr(feature = "serde", serde(default))]
     declared_mixin_count: Option<usize>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub yield_type: Option<TypeMetadata>,
     pub version_constraint: VersionConstraint,
 }
 
@@ -197,6 +203,7 @@ impl ClassLikeMetadata {
             explicit_docblock_flags: MetadataFlags::empty(),
             kind: SymbolKind::Class,
             direct_parent_interfaces: WordSet::default(),
+            listed_parent_interfaces: Vec::new(),
             all_parent_classes: WordSet::default(),
             appearing_method_ids: WordMap::default(),
             attributes: Vec::new(),
@@ -251,6 +258,7 @@ impl ClassLikeMetadata {
             imported_type_aliases: WordMap::default(),
             mixins: Vec::default(),
             declared_mixin_count: None,
+            yield_type: None,
             version_constraint: VersionConstraint::unconstrained(),
         }
     }
@@ -341,6 +349,20 @@ impl ClassLikeMetadata {
     pub fn add_direct_parent_interface(&mut self, interface: Word) {
         self.direct_parent_interfaces.insert(interface);
         self.all_parent_interfaces.insert(interface);
+    }
+
+    /// Where `interface` stands among the interfaces this declaration lists that no other listed one extends, the
+    /// order PHPStan's `ClassReflection::getImmediateInterfaces()` gives; `None` for any other interface. `get` finds
+    /// a listed name's class-like, so an alias resolves to its class.
+    pub fn immediate_interface_position<'a>(
+        &self,
+        interface: Word,
+        get: impl Fn(Word) -> Option<&'a ClassLikeMetadata>,
+    ) -> Option<usize> {
+        let listed = || self.listed_parent_interfaces.iter().filter_map(|name| get(*name));
+        listed()
+            .filter(|candidate| !listed().any(|other| other.all_parent_interfaces.contains(&candidate.name)))
+            .position(|candidate| candidate.name == interface)
     }
 
     /// Adds a single used trait. Returns `true` if the trait was not already present.

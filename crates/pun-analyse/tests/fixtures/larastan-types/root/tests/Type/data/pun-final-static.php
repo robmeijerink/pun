@@ -7,6 +7,7 @@ namespace PunFinalStatic;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 trait HasStatus
 {
@@ -45,5 +46,26 @@ function makeModel(): Model
 {
     return new class () extends Model {
         use HasStatus;
+    };
+}
+
+final class Folder extends Model
+{
+}
+
+function owner(): Model
+{
+    return new class () extends Model {
+        /** @return HasMany<Folder, $this> */
+        public function children(): HasMany
+        {
+            return $this->hasMany(Folder::class);
+        }
+
+        /** @return HasMany<Folder, $this> */
+        public function posts(): HasMany
+        {
+            return $this->hasMany(Post::class);
+        }
     };
 }

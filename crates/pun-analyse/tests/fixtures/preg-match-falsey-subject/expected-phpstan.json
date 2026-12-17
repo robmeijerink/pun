@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "subject.php",
+   "line": 10,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{non-empty-string, numeric-string}",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subject.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

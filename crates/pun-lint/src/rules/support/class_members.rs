@@ -536,7 +536,7 @@ fn is_call_of(
     if self_static && should_skip(selector, method) {
         return true;
     }
-    caller.names[0] == class.name && should_skip(selector, method)
+    caller.names[0].eq_ignore_ascii_case(&class.name) && should_skip(selector, method)
 }
 
 fn static_caller(
@@ -875,7 +875,7 @@ fn is_used_by_trait(source: &str, trait_name: &str, class_name: &str, method: &[
                                 Expression::Identifier(id) => {
                                     let mut full: Vec<Node<'_, '_>> = path.to_vec();
                                     full.extend_from_slice(inner);
-                                    resolve_class_name(&full, id) == class_name
+                                    resolve_class_name(&full, id).eq_ignore_ascii_case(class_name)
                                 }
                                 _ => false,
                             };

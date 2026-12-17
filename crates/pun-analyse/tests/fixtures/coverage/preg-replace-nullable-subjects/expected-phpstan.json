@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "replace.php",
+   "line": 12,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 32,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $subject of function preg_replace expects array<float|int|string>|string, int|string|null given.",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>|string|null",
+   "tip": null
+  },
+  {
+   "file": "replace.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

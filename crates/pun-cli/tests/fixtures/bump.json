@@ -1,0 +1,614 @@
+{
+  "packages": [
+    {
+      "name": "acme/a",
+      "version": "1.2.3",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/a.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    },
+    {
+      "name": "acme/c",
+      "version": "dev-main",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/c.zip",
+        "reference": "abc",
+        "shasum": ""
+      },
+      "extra": {
+        "branch-alias": {
+          "dev-main": "3.1.x-dev"
+        }
+      }
+    },
+    {
+      "name": "acme/e",
+      "version": "1.4.0",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/e.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    },
+    {
+      "name": "acme/f",
+      "version": "2.0.0",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/f.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    },
+    {
+      "name": "acme/g",
+      "version": "v4.5.6",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/g.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    },
+    {
+      "name": "acme/h",
+      "version": "dev-feature",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/h.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    }
+  ],
+  "packages-dev": [
+    {
+      "name": "acme/b",
+      "version": "2.4.0",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/b.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    },
+    {
+      "name": "acme/d",
+      "version": "1.0.0",
+      "type": "library",
+      "dist": {
+        "type": "zip",
+        "url": "https://example.com/acme/d.zip",
+        "reference": "abc",
+        "shasum": ""
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "everything",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.1\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=2 <3\",\n        \"acme/g\": \"^4.5.6 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "3796fa85c4706b7511bce90857fa2fe7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "dry run",
+      "args": [
+        "--dry-run"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 1,
+      "would": [
+        [
+          "require",
+          "acme/a",
+          "^1.2.3"
+        ],
+        [
+          "require",
+          "acme/c",
+          "^3.1"
+        ],
+        [
+          "require",
+          "acme/e",
+          "^1.4"
+        ],
+        [
+          "require",
+          "acme/f",
+          ">=2 <3"
+        ],
+        [
+          "require",
+          "acme/g",
+          "^4.5.6 || ^5.0"
+        ],
+        [
+          "require-dev",
+          "acme/b",
+          "^2.4"
+        ]
+      ],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "dev only",
+      "args": [
+        "--dev-only"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "e2ceb93bab19dec6f47b56e60af5e0b0",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "dev only short",
+      "args": [
+        "-D"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "e2ceb93bab19dec6f47b56e60af5e0b0",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "no dev only",
+      "args": [
+        "--no-dev-only"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.1\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=2 <3\",\n        \"acme/g\": \"^4.5.6 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "fd026f921533b2e740ba2688d8891660",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "no dev only short, dry run",
+      "args": [
+        "-R",
+        "--dry-run"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 1,
+      "would": [
+        [
+          "require",
+          "acme/a",
+          "^1.2.3"
+        ],
+        [
+          "require",
+          "acme/c",
+          "^3.1"
+        ],
+        [
+          "require",
+          "acme/e",
+          "^1.4"
+        ],
+        [
+          "require",
+          "acme/f",
+          ">=2 <3"
+        ],
+        [
+          "require",
+          "acme/g",
+          "^4.5.6 || ^5.0"
+        ]
+      ],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "both scopes",
+      "args": [
+        "--dev-only",
+        "--no-dev-only"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "one package",
+      "args": [
+        "acme/a"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "73655d913af9992927a922f4c67aac7e",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "wildcard",
+      "args": [
+        "acme/[ab]*",
+        "acme/*"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.1\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=2 <3\",\n        \"acme/g\": \"^4.5.6 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "3796fa85c4706b7511bce90857fa2fe7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "package with a constraint",
+      "args": [
+        "acme/a:^2",
+        "acme/b=3",
+        "acme/e 1"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "32e429c602ec36078de3297aeff77540",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "uppercase filter",
+      "args": [
+        "ACME/E"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "5bf6938155f11197df3d794ee50d57af",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "filter matching nothing",
+      "args": [
+        "nope/*"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "library",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"library\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": true,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"library\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.1\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=2 <3\",\n        \"acme/g\": \"^4.5.6 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "3796fa85c4706b7511bce90857fa2fe7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "library dev only",
+      "args": [
+        "--dev-only"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"library\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"library\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "e2ceb93bab19dec6f47b56e60af5e0b0",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "no type",
+      "args": [
+        "--dry-run"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 1,
+      "would": [
+        [
+          "require",
+          "acme/a",
+          "^1.2.3"
+        ],
+        [
+          "require",
+          "acme/c",
+          "^3.1"
+        ],
+        [
+          "require",
+          "acme/e",
+          "^1.4"
+        ],
+        [
+          "require",
+          "acme/f",
+          ">=2 <3"
+        ],
+        [
+          "require",
+          "acme/g",
+          "^4.5.6 || ^5.0"
+        ],
+        [
+          "require-dev",
+          "acme/b",
+          "^2.4"
+        ]
+      ],
+      "library": true,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "already bumped",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/a\": \"^1.2.3\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"dfa9aa567c9a5eaf07b4924c039b9050\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/a\": \"^1.2.3\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\"\n    }\n}\n",
+      "lock_hash_after": "dfa9aa567c9a5eaf07b4924c039b9050",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "already bumped, dry run",
+      "args": [
+        "--dry-run"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/a\": \"^1.2.3\"\n    },\n    \"require-dev\": {}\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"c41f0115df8584292fd2c5b02fa62ffd\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/a\": \"^1.2.3\"\n    },\n    \"require-dev\": {}\n}\n",
+      "lock_hash_after": "c41f0115df8584292fd2c5b02fa62ffd",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "stale lock",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"00000000000000000000000000000000\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 2,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "00000000000000000000000000000000",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "stale lock, dry run",
+      "args": [
+        "--dry-run"
+      ],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"00000000000000000000000000000000\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 2,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": "00000000000000000000000000000000",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "lock disabled",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 1,
+      "would": [],
+      "library": false,
+      "crashed": true,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock_hash_after": "d99ccc2beed9a1ea71c209f74303c6a7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "lock disabled, no lock, installed",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock": null,
+      "installed": true,
+      "exit": 1,
+      "would": [],
+      "library": false,
+      "crashed": true,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock_hash_after": null,
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": null
+    },
+    {
+      "name": "lock disabled, nothing installed",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock": null,
+      "installed": false,
+      "exit": 1,
+      "would": [],
+      "library": false,
+      "crashed": true,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    },\n    \"config\": {\n        \"lock\": false\n    }\n}\n",
+      "lock_hash_after": null,
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": null
+    },
+    {
+      "name": "no lock",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": null,
+      "installed": "dirs",
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.2.3\",\n        \"acme/c\": \"^3.1\",\n        \"acme/e\": \"^1.4\",\n        \"acme/f\": \">=2 <3\",\n        \"acme/g\": \"^4.5.6 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"^2.4\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": null,
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": null
+    },
+    {
+      "name": "no lock, installed directories missing",
+      "args": [],
+      "manifest": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock": null,
+      "installed": true,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n    \"name\": \"acme/app\",\n    \"type\": \"project\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"acme/a\": \"^1.0\",\n        \"acme/c\": \"^3.0\",\n        \"acme/e\": \"~1.0\",\n        \"acme/f\": \">=1.5 <3\",\n        \"acme/g\": \"^4.0 || ^5.0\",\n        \"acme/h\": \"dev-feature\",\n        \"acme/missing\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/b\": \"2.*\",\n        \"acme/d\": \"^1.0\"\n    }\n}\n",
+      "lock_hash_after": null,
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": null
+    },
+    {
+      "name": "tabs and odd layout",
+      "args": [],
+      "manifest": "{\n\t\"name\" :  \"acme/app\",\n\t\"type\" :  \"project\",\n\t\"require\" :  {\n\t\t\"php\" :  \">=8.1\",\n\t\t\"acme/a\" :  \"^1.0\",\n\t\t\"acme/c\" :  \"^3.0\",\n\t\t\"acme/e\" :  \"~1.0\",\n\t\t\"acme/f\" :  \">=1.5 <3\",\n\t\t\"acme/g\" :  \"^4.0 || ^5.0\",\n\t\t\"acme/h\" :  \"dev-feature\",\n\t\t\"acme/missing\" :  \"^1.0\"\n\t},\n\t\"require-dev\" :  {\n\t\t\"acme/b\" :  \"2.*\",\n\t\t\"acme/d\" :  \"^1.0\"\n\t}\n}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\n\t\"name\" :  \"acme/app\",\n\t\"type\" :  \"project\",\n\t\"require\" :  {\n\t\t\"php\" :  \">=8.1\",\n\t\t\"acme/a\" :  \"^1.2.3\",\n\t\t\"acme/c\" :  \"^3.1\",\n\t\t\"acme/e\" :  \"^1.4\",\n\t\t\"acme/f\" :  \">=2 <3\",\n\t\t\"acme/g\" :  \"^4.5.6 || ^5.0\",\n\t\t\"acme/h\" :  \"dev-feature\",\n\t\t\"acme/missing\" :  \"^1.0\"\n\t},\n\t\"require-dev\" :  {\n\t\t\"acme/b\" :  \"^2.4\",\n\t\t\"acme/d\" :  \"^1.0\"\n\t}\n}\n",
+      "lock_hash_after": "3796fa85c4706b7511bce90857fa2fe7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    },
+    {
+      "name": "inline",
+      "args": [],
+      "manifest": "{\"name\": \"acme/app\", \"type\": \"project\", \"require\": {\"php\": \">=8.1\", \"acme/a\": \"^1.0\", \"acme/c\": \"^3.0\", \"acme/e\": \"~1.0\", \"acme/f\": \">=1.5 <3\", \"acme/g\": \"^4.0 || ^5.0\", \"acme/h\": \"dev-feature\", \"acme/missing\": \"^1.0\"}, \"require-dev\": {\"acme/b\": \"2.*\", \"acme/d\": \"^1.0\"}}\n",
+      "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\"\n    ],\n    \"content-hash\": \"d99ccc2beed9a1ea71c209f74303c6a7\",\n    \"packages\": [\n        {\n            \"name\": \"acme/a\",\n            \"version\": \"1.2.3\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/a.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/c\",\n            \"version\": \"dev-main\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/c.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            },\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"3.1.x-dev\"\n                }\n            }\n        },\n        {\n            \"name\": \"acme/e\",\n            \"version\": \"1.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/e.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/f\",\n            \"version\": \"2.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/f.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/g\",\n            \"version\": \"v4.5.6\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/g.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/h\",\n            \"version\": \"dev-feature\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/h.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"packages-dev\": [\n        {\n            \"name\": \"acme/b\",\n            \"version\": \"2.4.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/b.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        },\n        {\n            \"name\": \"acme/d\",\n            \"version\": \"1.0.0\",\n            \"type\": \"library\",\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://example.com/acme/d.zip\",\n                \"reference\": \"abc\",\n                \"shasum\": \"\"\n            }\n        }\n    ],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.6.0\"\n}\n",
+      "installed": false,
+      "exit": 0,
+      "would": [],
+      "library": false,
+      "crashed": false,
+      "manifest_after": "{\"name\": \"acme/app\", \"type\": \"project\", \"require\": {\"php\": \">=8.1\", \"acme/a\": \"^1.2.3\", \"acme/c\": \"^3.1\", \"acme/e\": \"^1.4\", \"acme/f\": \">=2 <3\", \"acme/g\": \"^4.5.6 || ^5.0\", \"acme/h\": \"dev-feature\", \"acme/missing\": \"^1.0\"}, \"require-dev\": {\"acme/b\": \"^2.4\", \"acme/d\": \"^1.0\"}}\n",
+      "lock_hash_after": "3796fa85c4706b7511bce90857fa2fe7",
+      "lock_rest_unchanged": true,
+      "lock_mtime_kept": true
+    }
+  ]
+}

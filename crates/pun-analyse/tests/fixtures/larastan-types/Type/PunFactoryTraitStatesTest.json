@@ -1,0 +1,56 @@
+{
+    "test": "Type/PunFactoryTraitStatesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-factory-trait-states.php",
+            "declares": [
+                "punfactorytraitstates\\widget1states",
+                "punfactorytraitstates\\widget1factory",
+                "punfactorytraitstates\\widget1",
+                "punfactorytraitstates\\widget2states",
+                "punfactorytraitstates\\widget2factory",
+                "punfactorytraitstates\\widget2",
+                "punfactorytraitstates\\widget3states",
+                "punfactorytraitstates\\widget3factory",
+                "punfactorytraitstates\\widget3",
+                "punfactorytraitstates\\widget4states",
+                "punfactorytraitstates\\widget4factory",
+                "punfactorytraitstates\\widget4",
+                "punfactorytraitstates\\widget5states",
+                "punfactorytraitstates\\widget5factory",
+                "punfactorytraitstates\\widget5",
+                "punfactorytraitstates\\widget6states",
+                "punfactorytraitstates\\widget6factory",
+                "punfactorytraitstates\\widget6",
+                "punfactorytraitstates\\widget7states",
+                "punfactorytraitstates\\widget7factory",
+                "punfactorytraitstates\\widget7",
+                "punfactorytraitstates\\widget8states",
+                "punfactorytraitstates\\widget8factory",
+                "punfactorytraitstates\\widget8"
+            ],
+            "asserts": [
+                245,
+                246,
+                247,
+                248,
+                249,
+                250,
+                251,
+                252,
+                253,
+                254,
+                255,
+                256,
+                257,
+                258,
+                259,
+                260
+            ],
+            "errors": []
+        }
+    ]
+}

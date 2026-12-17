@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::union::NeverKind;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_word::WordMap;
@@ -37,7 +38,7 @@ where
     A: Arena,
 {
     let in_body = block_context.scope.get_function_like().is_some();
-    let declared = fetch_declared_invocation_return_type(context, invocation, template_result, parameters, in_body);
+    let mut declared = fetch_declared_invocation_return_type(context, invocation, template_result, parameters, in_body);
     // PHPStan resolves forwarding as a value rewrite after reading the builtin's mixed acceptor.
     // Mago's prelude instead expresses that rewrite as a generic return; it must not become an exit edge.
     let forwarded = matches!(
@@ -46,6 +47,18 @@ where
             if name.as_bytes().eq_ignore_ascii_case(b"call_user_func")
                 || name.as_bytes().eq_ignore_ascii_case(b"call_user_func_array")
     );
+    // Likewise PHPStan's built-in signatures (functionMap.php) are not generic where Mago's prelude is: `array_rand([])`,
+    // `max([])` or `array_reduce([], ...)` resolve the prelude's template to the empty array's explicit never. A built-in
+    // not declared `never` keeps that bottom implicit, so neither the call nor its statement becomes an exit edge. A
+    // nonaccepting never (`call_user_func(fn () => exit())`) comes from the callback, not from an empty array.
+    if declared.never_kind() == Some(NeverKind::Explicit)
+        && invocation.target.get_function_like_metadata().is_some_and(|metadata| {
+            metadata.flags.is_built_in()
+                && !metadata.return_type_metadata.as_ref().is_some_and(|declared| declared.type_union.is_explicit_never())
+        })
+    {
+        declared.set_never_kind(NeverKind::Implicit);
+    }
     let always_terminates = declared.is_explicit_never() && !forwarded;
     // Forwarding uses the callback's scope-aware acceptor too, not its inaccessible generic R bound.
     let declared = if forwarded
@@ -62,7 +75,9 @@ where
         None => None,
     };
     let artifacts = priced.as_ref().unwrap_or(artifacts);
-    let ty = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation).unwrap_or(declared);
+    let ty = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation)
+        .map(|return_type| return_type.with_from_docblock(parameters.values().any(TUnion::from_docblock)))
+        .unwrap_or(declared);
     Ok(InvocationReturnType { ty, always_terminates })
 }
 
@@ -79,7 +94,7 @@ where
     A: Arena,
 {
     let requests = context.plugin_registry.callback_invocations(
-        context.codebase, context.source_file, block_context, artifacts, identifier, invocation,
+        context.codebase, context.source_file, block_context, artifacts, context.settings, identifier, invocation,
     );
     if requests.is_empty() {
         return Ok(None);
@@ -132,6 +147,7 @@ where
         context.source_file,
         block_context,
         artifacts,
+        context.settings,
         identifier,
         invocation,
         context.external_analysis_session,
@@ -181,9 +197,29 @@ where
                 && !docblock_return.type_union.has_iterable()
                 && !docblock_return.type_union.has_mixed()))
     {
-        Some(native_return.type_union.clone())
+        (Some(native_return.type_union.clone()), true)
     } else {
-        invocation.target.get_return_type().cloned()
+        (invocation.target.get_return_type().cloned(), false)
+    };
+    let (target_return_type, uses_native_return) = target_return_type;
+
+    let from_docblock = match invocation.target.get_function_like_metadata() {
+        Some(metadata) => match metadata.return_type_metadata.as_ref() {
+            Some(return_metadata) if return_metadata.type_union.types.iter().any(TAtomic::is_conditional) => {
+                parameters.values().any(TUnion::from_docblock)
+            }
+            Some(return_metadata) => {
+                return_metadata.from_docblock
+                    && metadata.flags.is_user_defined()
+                    && !uses_native_return
+                    && metadata
+                        .return_type_declaration_metadata
+                        .as_ref()
+                        .is_none_or(|native| native.type_union != return_metadata.type_union)
+            }
+            None => false,
+        },
+        None => false,
     };
 
     // CalledOnTypeUnresolvedMethodPrototypeReflection: a method returning `$this` returns its `@phpstan-this-out`
@@ -228,7 +264,7 @@ where
         resulting_type.set_by_reference(true);
     }
 
-    resulting_type
+    resulting_type.with_from_docblock(from_docblock)
 }
 
 /// ResolvedFunctionVariantWithOriginal::getReturnTypeWithUnresolvedTemplateArguments() under the bleeding-edge

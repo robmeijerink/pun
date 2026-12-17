@@ -1,0 +1,6 @@
+includes:
+    - config-with-migrations.neon
+
+parameters:
+    featureToggles:
+        unresolvedTemplateArguments: true

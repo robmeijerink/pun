@@ -196,6 +196,12 @@ fn equal_types(left: &TUnion, right: &TUnion) -> bool {
     without_certainty(left) == without_certainty(right)
 }
 
+/// A holder for `$a->b` or `$a?->b`, not a remembered call on it (`$a->b()`), which the join keeps by its own rule.
+fn is_property_fetch_holder(name: Word) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.ends_with(b")") && memchr::memmem::find(bytes, b"->").is_some()
+}
+
 // ConstantArrayType::isSuperTypeOf returns Yes/Maybe in both directions when
 // same-key values differ only by null, recursively through plain keyed shapes.
 // This proves non-No without substituting Mago's coercive containment or its
@@ -265,6 +271,13 @@ impl BlockContext<'_> {
                 !var_has_root(holder.guard, name) && !var_references_dynamic(holder.guard, name)
                     && !var_has_root(holder.target, name) && !var_references_dynamic(holder.target, name)
             });
+    }
+
+    /// PHPStan starts each pass of a loop from its entry scope joined with the back edge, and the join keeps only the
+    /// holders both have: a holder the body built, guarded by a value of one iteration, does not reach the next pass.
+    /// The loop analyzes its body again from the previous pass's end instead, so the holders the entry lacks go.
+    pub(crate) fn forget_iteration_conditions(&mut self, entry: &Self) {
+        self.variable_state.conditional.retain(|holder| entry.variable_state.conditional.contains(holder));
     }
 
     /// enterFunctionLike's definite conditional formal, installed after parameter writes.
@@ -468,8 +481,10 @@ impl BlockContext<'_> {
         }
         // get_array_access_id ends an offset holder with ']'. A stored value's
         // possibly-undefined flag is not the certainty of this expression holder.
+        // A property fetch holder is the same: MutatingScope::mergeWith keeps it with Maybe certainty when a branch
+        // lacks it (a method call there invalidated it), and getType reads a Maybe holder from the declaration (#163).
         self.locals.retain(|name, _| {
-            !name.as_bytes().ends_with(b"]")
+            !(name.as_bytes().ends_with(b"]") || is_property_fetch_holder(*name))
                 || branches.iter().filter(|branch| !branch.state.impossible)
                     .all(|branch| branch.locals.contains_key(name))
         });

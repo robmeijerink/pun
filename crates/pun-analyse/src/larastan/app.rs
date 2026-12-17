@@ -64,7 +64,7 @@ pub(crate) struct App {
 
 impl App {
     pub(crate) fn load(root: &Path) -> App {
-        let framework = root.join("vendor/laravel/framework");
+        let framework = super::testbench::vendor(root).join("laravel/framework");
         let env = dot_env(root);
         let auth = auth_config(root, &framework, &env);
         let mut app = App {
@@ -276,7 +276,7 @@ fn core_aliases(path: &Path) -> Vec<(String, Vec<String>)> {
 
 /// The string bindings of the framework's service providers, each with the class its closure instantiates.
 pub(crate) fn framework_bindings(root: &Path) -> Vec<(String, String)> {
-    let framework = root.join("vendor/laravel/framework/src/Illuminate");
+    let framework = super::testbench::vendor(root).join("laravel/framework/src/Illuminate");
     crate::php_files(&framework, &["php".to_string()])
         .iter()
         .filter(|path| path.to_string_lossy().ends_with("ServiceProvider.php"))
@@ -285,12 +285,29 @@ pub(crate) fn framework_bindings(root: &Path) -> Vec<(String, String)> {
 }
 
 /// The class bindings of booting: the discovered packages' providers, which register after bootstrap/app.php and so
-/// replace its bindings, then ApplicationBuilder::withExceptions()'s handler when bootstrap/app.php calls it.
+/// replace its bindings, then the kernels, then ApplicationBuilder::withExceptions()'s handler when bootstrap/app.php
+/// calls it. The Testbench skeleton binds Testbench's kernels (Foundation\Application::resolveApplicationHttpKernel()
+/// and resolveApplicationConsoleKernel()); an app's `Application::configure()` calls ApplicationBuilder::withKernels(),
+/// which binds the framework's.
 pub(crate) fn bootstrap_bindings(root: &Path) -> Vec<(String, String)> {
     let mut bindings = package_bindings(root);
-    if std::fs::read_to_string(root.join("bootstrap/app.php"))
-        .is_ok_and(|app| app.contains("->withExceptions("))
-    {
+    let app = std::fs::read_to_string(root.join("bootstrap/app.php")).unwrap_or_default();
+    let kernels = if super::testbench::package(root).is_some() {
+        Some("Orchestra\\Testbench")
+    } else if app.contains("Application::configure(") {
+        Some("Illuminate\\Foundation")
+    } else {
+        None
+    };
+    if let Some(namespace) = kernels {
+        for kind in ["Http", "Console"] {
+            bindings.push((
+                format!("Illuminate\\Contracts\\{kind}\\Kernel"),
+                format!("{namespace}\\{kind}\\Kernel"),
+            ));
+        }
+    }
+    if app.contains("->withExceptions(") {
         bindings.push((
             "Illuminate\\Contracts\\Debug\\ExceptionHandler".to_string(),
             "Illuminate\\Foundation\\Exceptions\\Handler".to_string(),
@@ -394,11 +411,19 @@ fn class_constant(names: &ResolvedNames, e: &Expression) -> Option<String> {
     }
 }
 
+/// The app's `.env`, then the `env` of `testbench.yaml`, which Testbench sets afterwards in Laravel's immutable
+/// repository, so a variable the `.env` sets keeps its value.
 fn dot_env(root: &Path) -> HashMap<String, String> {
-    let Ok(text) = std::fs::read_to_string(root.join(".env")) else {
-        return HashMap::new();
-    };
-    text.lines()
+    let text = std::fs::read_to_string(root.join(".env")).unwrap_or_default();
+    let mut env = env_lines(text.lines());
+    for (k, v) in env_lines(super::testbench::env(root).iter().map(String::as_str)) {
+        env.entry(k).or_insert(v);
+    }
+    env
+}
+
+fn env_lines<'a>(lines: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
+    lines
         .filter_map(|line| {
             let line = line.trim();
             let line = line.strip_prefix("export ").unwrap_or(line);

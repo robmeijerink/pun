@@ -1,0 +1,57 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 7
+    },
+    "files": {
+        "parts.php": {
+            "errors": 7,
+            "messages": [
+                {
+                    "message": "Parameter #1 $parts of static method ObjectShapeGenericOrder\\Parts::count() expects ObjectShapeGenericOrder\\Box<object{name: string, id: int}>, ObjectShapeGenericOrder\\Box<object{id: int, name: string, extra: bool}> given.",
+                    "line": 76,
+                    "ignorable": true,
+                    "tip": "Template type TValue on class ObjectShapeGenericOrder\\Box is not covariant. Learn more: https://phpstan.org/blog/whats-up-with-template-covariant",
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $parts of static method ObjectShapeGenericOrder\\Parts::count() expects ObjectShapeGenericOrder\\Box<object{name: string, id: int}>, ObjectShapeGenericOrder\\Box<object{id: string, name: string}> given.",
+                    "line": 81,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $parts of static method ObjectShapeGenericOrder\\Parts::count() expects ObjectShapeGenericOrder\\Box<object{name: string, id: int}>, ObjectShapeGenericOrder\\Box<object{name: string, id?: int}> given.",
+                    "line": 86,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: ObjectShapeGenericOrder\\Box<object{name: string, id: int}>",
+                    "line": 93,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: ObjectShapeGenericOrder\\Box<object{name: string, id: int}>",
+                    "line": 102,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: ObjectShapeGenericOrder\\Box<object{name: string, id: int}>",
+                    "line": 111,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: ObjectShapeGenericOrder\\Box<object{name: string, id: int}>",
+                    "line": 119,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

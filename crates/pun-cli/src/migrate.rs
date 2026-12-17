@@ -1295,8 +1295,18 @@ fn read_php<T: serde::de::DeserializeOwned>(
     let at = (out.stdout.windows(MARKER.len())).rposition(|w| w == MARKER);
     let own = at.map(|at| &out.stdout[at + MARKER.len()..]);
     match own {
+        // PHP's reason: its stderr, else what it printed to stdout (rector.php can send errors there), else the exit
+        // status.
         _ if !out.status.success() && own.is_none_or(<[u8]>::is_empty) => {
-            bail!("{}", String::from_utf8_lossy(&out.stderr).trim())
+            let before = &out.stdout[..at.unwrap_or(out.stdout.len())];
+            match [&out.stderr[..], before]
+                .map(|o| String::from_utf8_lossy(o).trim().to_owned())
+                .into_iter()
+                .find(|o| !o.is_empty())
+            {
+                Some(reason) => bail!("{reason}"),
+                None => bail!("PHP printed nothing and ended with {}", out.status),
+            }
         }
         Some(own) if !out.status.success() => bail!("{}", String::from_utf8_lossy(own)),
         Some(own) => {

@@ -1,0 +1,27 @@
+{
+    "test": "Type/PunRequireExtendsIntersectionsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-require-extends-intersections.php",
+            "declares": [
+                "punrequireextendsintersections\\anothermember",
+                "punrequireextendsintersections\\assertsubuser",
+                "punrequireextendsintersections\\classstring",
+                "punrequireextendsintersections\\plain",
+                "punrequireextendsintersections\\realancestor",
+                "punrequireextendsintersections\\seoable",
+                "punrequireextendsintersections\\subseoable",
+                "punrequireextendsintersections\\user"
+            ],
+            "asserts": [
+                46,
+                57,
+                68
+            ],
+            "errors": []
+        }
+    ]
+}

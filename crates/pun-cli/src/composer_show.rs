@@ -1,0 +1,1285 @@
+//! `pun composer show` (alias `info`) and `pun composer outdated`: Composer 2.11.2's `ShowCommand` and
+//! `OutdatedCommand`, without `--all` and `--available` (which list every package of the repositories). The packages
+//! come from vendor/composer/installed.json, composer.lock (`--locked`), the platform (`--platform`) or the root
+//! (`--self`); `--latest` asks the repositories for those packages' versions only, all in one batch. The output is
+//! Pun's own; `--format=json` keeps Composer's fields.
+
+use crate::Exit;
+use crate::composer::Globals;
+use crate::install::{Project, fetcher, php_binary, project};
+use anyhow::{Result, bail};
+use pcre2::bytes::{Regex, RegexBuilder};
+use pun_packages::constraint::{self, Constraint};
+use pun_packages::query::{
+    Repo, View, best_candidate, load_remote, root_package, root_stabilities,
+};
+use pun_packages::resolver::package::{Origin, Package};
+use pun_packages::resolver::pool::Stabilities;
+use pun_packages::resolver::{platform, repos};
+use pun_packages::version::{IgnorePlatform, compare, is_platform};
+use serde_json::{Map, Value, json};
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+#[derive(clap::Args, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one bool per command-line flag"
+)]
+pub(crate) struct ShowArgs {
+    /// The package to show, or a name with `*` wildcards to filter the list.
+    package: Option<String>,
+    /// The version or constraint of the package to show.
+    version: Option<String>,
+    /// List every package of the repositories (not built).
+    #[arg(long)]
+    all: bool,
+    /// List the packages of composer.lock.
+    #[arg(long)]
+    locked: bool,
+    /// List the installed packages (the default).
+    #[arg(short = 'i', long)]
+    installed: bool,
+    /// List the platform packages.
+    #[arg(short = 'p', long)]
+    platform: bool,
+    /// List the packages the repositories have (not built).
+    #[arg(short = 'a', long)]
+    available: bool,
+    /// Show the root package.
+    #[arg(short = 's', long = "self")]
+    root: bool,
+    /// List the names only.
+    #[arg(short = 'N', long)]
+    name_only: bool,
+    /// Show each package's path.
+    #[arg(short = 'P', long)]
+    path: bool,
+    /// Show the dependencies as a tree.
+    #[arg(short = 't', long)]
+    tree: bool,
+    /// Show the latest version.
+    #[arg(short = 'l', long)]
+    latest: bool,
+    /// Show the latest version, and only the packages that are outdated.
+    #[arg(short = 'o', long)]
+    outdated: bool,
+    /// With --outdated, leave out these packages (`*` wildcards allowed); repeatable.
+    #[arg(long, value_name = "PACKAGE")]
+    ignore: Vec<String>,
+    /// With --latest, only packages with a new major version.
+    #[arg(short = 'M', long)]
+    major_only: bool,
+    /// With --latest, only packages with a new minor version.
+    #[arg(short = 'm', long)]
+    minor_only: bool,
+    /// With --latest, only packages with a new patch version.
+    #[arg(long)]
+    patch_only: bool,
+    /// With --latest, show the installed version's release date and sort the oldest first.
+    #[arg(short = 'A', long)]
+    sort_by_age: bool,
+    /// Accepted as Composer takes it; Pun applies no cooldown to the latest versions.
+    #[arg(long, value_name = "PERIOD")]
+    cooldown_period: Option<String>,
+    /// Only the packages the root requires.
+    #[arg(short = 'D', long)]
+    direct: bool,
+    /// Exit 1 when a package is outdated.
+    #[arg(long)]
+    strict: bool,
+    /// The output: `text` or `json`.
+    #[arg(short = 'f', long, default_value = "text")]
+    format: String,
+    /// Leave out the require-dev packages.
+    #[arg(long)]
+    no_dev: bool,
+    /// With --latest, ignore this platform requirement of the newer versions; repeatable.
+    #[arg(long, value_name = "REQ")]
+    ignore_platform_req: Vec<String>,
+    /// With --latest, ignore every platform requirement of the newer versions.
+    #[arg(long)]
+    ignore_platform_reqs: bool,
+}
+
+#[derive(clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one bool per command-line flag"
+)]
+pub(crate) struct OutdatedArgs {
+    /// The package to show, or a name with `*` wildcards.
+    package: Option<String>,
+    /// Only the outdated packages (the default).
+    #[arg(short = 'o', long)]
+    outdated: bool,
+    /// Every installed package with its latest version.
+    #[arg(short = 'a', long)]
+    all: bool,
+    /// The packages of composer.lock, not the installed ones.
+    #[arg(long)]
+    locked: bool,
+    /// Only the packages the root requires.
+    #[arg(short = 'D', long)]
+    direct: bool,
+    /// Exit 1 when a package is outdated.
+    #[arg(long)]
+    strict: bool,
+    /// Only packages with a new major version.
+    #[arg(short = 'M', long)]
+    major_only: bool,
+    /// Only packages with a new minor version.
+    #[arg(short = 'm', long)]
+    minor_only: bool,
+    /// Only packages with a new patch version.
+    #[arg(short = 'p', long)]
+    patch_only: bool,
+    /// Show the installed version's release date and sort the oldest first.
+    #[arg(short = 'A', long)]
+    sort_by_age: bool,
+    /// Accepted as Composer takes it; Pun applies no cooldown to the latest versions.
+    #[arg(long, value_name = "PERIOD")]
+    cooldown_period: Option<String>,
+    /// The output: `text` or `json`.
+    #[arg(short = 'f', long, default_value = "text")]
+    format: String,
+    /// Leave out these packages (`*` wildcards allowed); repeatable.
+    #[arg(long, value_name = "PACKAGE")]
+    ignore: Vec<String>,
+    /// Leave out the require-dev packages.
+    #[arg(long)]
+    no_dev: bool,
+    /// Ignore this platform requirement of the newer versions; repeatable.
+    #[arg(long, value_name = "REQ")]
+    ignore_platform_req: Vec<String>,
+    /// Ignore every platform requirement of the newer versions.
+    #[arg(long)]
+    ignore_platform_reqs: bool,
+}
+
+/// `OutdatedCommand`: `show --latest`, with `--outdated` unless `--all`.
+pub(crate) fn outdated(a: OutdatedArgs, globals: &Globals) -> Result<Exit> {
+    let show = ShowArgs {
+        package: a.package,
+        latest: true,
+        outdated: !a.all,
+        locked: a.locked,
+        direct: a.direct,
+        strict: a.strict,
+        major_only: a.major_only,
+        minor_only: a.minor_only,
+        patch_only: a.patch_only,
+        sort_by_age: a.sort_by_age,
+        cooldown_period: a.cooldown_period,
+        format: a.format,
+        ignore: a.ignore,
+        no_dev: a.no_dev,
+        ignore_platform_req: a.ignore_platform_req,
+        ignore_platform_reqs: a.ignore_platform_reqs,
+        ..ShowArgs::default()
+    };
+    run(&show, globals)
+}
+
+/// Which packages are listed: Composer's repository types.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Installed,
+    Locked,
+    Platform,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Installed => "installed",
+            Kind::Locked => "locked",
+            Kind::Platform => "platform",
+        }
+    }
+}
+
+/// A newer version found for a package: the package, its JSON, and whether the platform rejected every newer one.
+struct Latest {
+    package: Package,
+    data: Map<String, Value>,
+}
+
+impl Latest {
+    fn view(&self) -> View<'_> {
+        View {
+            package: &self.package,
+            data: &self.data,
+        }
+    }
+}
+
+/// What the command reads: the project, its root, the packages it lists, and where they are installed.
+struct Context {
+    project: Project,
+    root: Package,
+    root_data: Map<String, Value>,
+    vendor: PathBuf,
+    /// The root's requirements, lower-cased: the direct dependencies.
+    direct: Vec<String>,
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "ShowCommand::execute's branches, in its order"
+)]
+pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
+    let fail = |message: &str| {
+        eprintln!("{message}");
+        Ok(Exit::Failure)
+    };
+    if a.installed && !a.root {
+        eprintln!(
+            "You are using the deprecated option \"installed\". Only installed packages are shown by default now. The --all option can be used to show all packages."
+        );
+    }
+    let latest = a.latest || a.outdated;
+    if !a.outdated && !a.ignore.is_empty() {
+        eprintln!(
+            "You are using the option \"ignore\" for action other than \"outdated\", it will be ignored."
+        );
+    }
+    if a.direct && (a.all || a.available || a.platform) {
+        return fail(
+            "The --direct (-D) option is not usable in combination with --all, --platform (-p) or --available (-a)",
+        );
+    }
+    if a.tree && (a.all || a.available) {
+        return fail(
+            "The --tree (-t) option is not usable in combination with --all or --available (-a)",
+        );
+    }
+    if [a.patch_only, a.minor_only, a.major_only]
+        .iter()
+        .filter(|o| **o)
+        .count()
+        > 1
+    {
+        return fail("Only one of --major-only, --minor-only or --patch-only can be used at once");
+    }
+    if a.tree && latest {
+        return fail("The --tree (-t) option is not usable in combination with --latest (-l)");
+    }
+    if a.tree && a.path {
+        return fail("The --tree (-t) option is not usable in combination with --path (-P)");
+    }
+    let json = match a.format.as_str() {
+        "json" => true,
+        "text" => false,
+        format => {
+            return fail(&format!(
+                "Unsupported format \"{format}\". See help for supported formats."
+            ));
+        }
+    };
+    if a.all || a.available {
+        bail!(
+            "`pun composer show --all` and `--available` are not built yet: they list every package of the repositories"
+        );
+    }
+
+    let project = project(globals.working_dir.as_ref(), false)?;
+    let env = |k: &str| std::env::var(k).ok();
+    let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
+    let (root, root_data) = root_package(&project.manifest, &root)?;
+    let vendor = PathBuf::from(
+        pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor,
+    );
+    let direct: Vec<String> = (root.requires.iter().chain(&root.dev_requires))
+        .map(|l| l.target.clone())
+        .collect();
+    let cx = Context {
+        project,
+        root,
+        root_data,
+        vendor,
+        direct,
+    };
+    let root_view = View {
+        package: &cx.root,
+        data: &cx.root_data,
+    };
+    let overrides = (cx.project.manifest.get("config"))
+        .and_then(|c| c.get("platform"))
+        .and_then(Value::as_object);
+    let platform_repo = || -> Result<Repo<'static>> {
+        let detected = platform::detect(
+            &php_binary(),
+            overrides,
+            crate::composer::pun_cache().as_deref(),
+        )?;
+        Ok(Repo::of(detected, Origin::Platform)?)
+    };
+
+    // The packages listed, and their kind.
+    let mut owned: Option<Repo> = None;
+    let self_only = a.root && !a.installed && !a.locked;
+    let (kind, mut views): (Kind, Vec<View>) = if self_only {
+        if a.name_only {
+            println!("{}", cx.root.name);
+            return Ok(Exit::Success);
+        }
+        if a.package.is_some() {
+            bail!("You cannot use --self together with a package name");
+        }
+        (Kind::Installed, vec![root_view])
+    } else if a.platform {
+        let repo = owned.insert(platform_repo()?);
+        (Kind::Platform, repo.packages().collect())
+    } else if a.locked {
+        let Some(lock) = &cx.project.lock else {
+            bail!(
+                "A valid composer.json and composer.lock files is required to run this command with --locked"
+            );
+        };
+        let repo = owned.insert(Repo::locked(lock, !a.no_dev)?);
+        let mut views: Vec<View> = repo.packages().collect();
+        if a.root {
+            views.push(root_view);
+        }
+        (Kind::Locked, views)
+    } else {
+        let repo = owned.insert(Repo::installed(&cx.vendor)?);
+        let mut views: Vec<View> = if a.root { vec![root_view] } else { vec![] };
+        if a.no_dev {
+            views.extend(
+                repo.required_by(&cx.root, false)
+                    .into_iter()
+                    .map(|i| repo.view(i)),
+            );
+        } else {
+            views.extend(repo.packages());
+        }
+        let non_platform = |links: &[pun_packages::resolver::package::Link]| {
+            links.iter().any(|l| !is_platform(&l.target))
+        };
+        if views.is_empty()
+            && (non_platform(&cx.root.requires) || non_platform(&cx.root.dev_requires))
+        {
+            eprintln!("No dependencies installed. Try running composer install or update.");
+        }
+        (Kind::Installed, views)
+    };
+
+    let ignore_platform =
+        IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs);
+    let target = Targets {
+        major: a.major_only,
+        minor: a.minor_only,
+        patch: a.patch_only,
+    };
+
+    // One package: the root under --self, else by its name.
+    let single = if self_only {
+        let versions = vec![(cx.root.pretty_version.clone(), cx.root.version.clone())];
+        Some((root_view, versions))
+    } else if let Some(filter) = a.package.as_deref().filter(|f| !f.contains('*')) {
+        let Some((package, versions)) = find(&views, filter, a.version.as_deref())? else {
+            let mut hint = String::new();
+            if a.locked {
+                hint.push_str(" in lock file");
+            }
+            if let Some(dir) = &globals.working_dir {
+                let _ = write!(hint, " in {}/composer.json", dir.display());
+            }
+            if is_platform(filter) && !a.platform {
+                hint.push_str(", try using --platform (-p) to show platform packages");
+            }
+            hint.push_str(", try using --available (-a) to show all available packages");
+            bail!("Package \"{filter}\" not found{hint}.");
+        };
+        if a.direct && !cx.direct.contains(&package.package.name) {
+            bail!(
+                "Package \"{}\" is installed but not a direct dependent of the root package.",
+                package.package.name
+            );
+        }
+        Some((package, versions))
+    } else {
+        None
+    };
+    if let Some((package, versions)) = single {
+        if a.tree {
+            let tree = tree(&package, &TreeIndex::new(&views));
+            print_trees(&[tree], json);
+            return Ok(Exit::Success);
+        }
+        let newest = if latest {
+            let platform = platform_repo()?;
+            let mut found = latests(&cx, &[package], &platform, &target, &ignore_platform)?;
+            found.pop().flatten()
+        } else {
+            None
+        };
+        let mut exit = Exit::Success;
+        if a.outdated
+            && a.strict
+            && let Some(l) = &newest
+            && l.view().full_pretty_version() != package.full_pretty_version()
+            && !l.package.abandoned
+        {
+            exit = Exit::Failure;
+        }
+        if a.path {
+            let path = install_path(&cx, &package);
+            println!(
+                "{} {}",
+                package.package.name,
+                path.as_deref().unwrap_or("null")
+            );
+            return Ok(exit);
+        }
+        let installed = !is_platform(&package.package.name)
+            && views
+                .iter()
+                .any(|v| std::ptr::eq(v.package, package.package));
+        let details = details(&cx, &package, &versions, installed, newest.as_ref());
+        if json {
+            println!("{}", Value::Object(details));
+        } else {
+            print_details(&details);
+        }
+        return Ok(exit);
+    }
+
+    // The dependencies of the root, as trees.
+    if a.tree {
+        let mut roots: Vec<&View> = (views.iter())
+            .filter(|v| cx.direct.contains(&v.package.name))
+            .collect();
+        roots.sort_by_key(|x| unique_name(x.package));
+        let index = TreeIndex::new(&views);
+        let trees: Vec<Value> = roots.iter().map(|p| tree(p, &index)).collect();
+        print_trees(&trees, json);
+        return Ok(Exit::Success);
+    }
+
+    // The list: the newest of each name, aliases unwrapped, filtered and sorted by name.
+    let regex = match a.package.as_deref() {
+        Some(f) => Some(wildcard(&format!(
+            "^{}$",
+            pun_packages::php::preg_quote(f).replace(r"\*", ".*?")
+        ))?),
+        None => None,
+    };
+    let mut by_name: Vec<View> = vec![];
+    for v in views.drain(..) {
+        let v = match v.package.alias_of {
+            Some(_) => continue,
+            None => v,
+        };
+        if regex
+            .as_ref()
+            .is_some_and(|r| !r.is_match(v.package.name.as_bytes()).unwrap_or(false))
+            || (a.direct && !cx.direct.contains(&v.package.name))
+        {
+            continue;
+        }
+        match by_name
+            .iter_mut()
+            .find(|w| w.package.name == v.package.name)
+        {
+            Some(w) if compare(&w.package.version, &v.package.version) < 0 => *w = v,
+            Some(_) => {}
+            None => by_name.push(v),
+        }
+    }
+    by_name.sort_by(|x, y| x.package.name.cmp(&y.package.name));
+    if a.sort_by_age {
+        by_name.sort_by_key(released);
+    }
+
+    let ignored = names_regex(&a.ignore)?;
+    let is_ignored = |v: &View| {
+        ignored.as_ref().is_some_and(|r| {
+            r.is_match(v.package.pretty_name.as_bytes())
+                .unwrap_or(false)
+        })
+    };
+    let newest: Vec<Option<Latest>> = if latest && !by_name.is_empty() {
+        let platform = platform_repo()?;
+        let looked: Vec<View> = by_name.iter().copied().filter(|v| !is_ignored(v)).collect();
+        let mut found = latests(&cx, &looked, &platform, &target, &ignore_platform)?.into_iter();
+        (by_name.iter())
+            .map(|v| {
+                if is_ignored(v) {
+                    None
+                } else {
+                    found.next().flatten()
+                }
+            })
+            .collect()
+    } else {
+        by_name.iter().map(|_| None).collect()
+    };
+
+    let write_version = !a.name_only && !a.path;
+    let write_latest = write_version && latest;
+    let write_description = !a.name_only && !a.path;
+    let write_release_date = write_latest && (a.sort_by_age || json);
+    let mut outdated_found = false;
+    let mut rows: Vec<Map<String, Value>> = vec![];
+    for (p, newest) in by_name.iter().zip(&newest) {
+        let newest = newest.as_ref().map(Latest::view);
+        let up_to_date = newest.as_ref().is_some_and(|l| {
+            l.full_pretty_version() == p.full_pretty_version() && !l.package.abandoned
+        }) || (newest.is_none() && a.major_only);
+        if a.outdated && (is_ignored(p) || up_to_date) {
+            continue;
+        }
+        if (a.outdated || a.strict) && !up_to_date {
+            outdated_found = true;
+        }
+        let mut row = Map::new();
+        row.insert("name".into(), p.package.pretty_name.clone().into());
+        row.insert(
+            "direct-dependency".into(),
+            cx.direct.contains(&p.package.name).into(),
+        );
+        if !json || !a.name_only {
+            row.insert("homepage".into(), p.homepage().into());
+            row.insert("source".into(), p.source_url().into());
+        }
+        if write_version {
+            let mut version = p.full_pretty_version().into_owned();
+            if !json {
+                version = version.trim_start_matches('v').to_string();
+            }
+            row.insert("version".into(), version.into());
+        }
+        if write_release_date {
+            let date = released(p).unwrap_or_default();
+            row.insert("release-date".into(), date.into());
+        }
+        if write_latest {
+            if let Some(l) = &newest {
+                let mut shown = l.full_pretty_version().into_owned();
+                if !json {
+                    shown = shown.trim_start_matches('v').to_string();
+                }
+                row.insert("latest".into(), shown.into());
+                row.insert(
+                    "latest-release-date".into(),
+                    released(l).unwrap_or_default().into(),
+                );
+                row.insert("latest-status".into(), update_status(l, p).into());
+            } else {
+                row.insert("latest".into(), "[none matched]".into());
+                row.insert("latest-status".into(), "up-to-date".into());
+            }
+        }
+        if write_description && p.package.origin != Origin::Platform {
+            row.insert("description".into(), p.description().into());
+        }
+        if a.path && !a.name_only {
+            row.insert("path".into(), install_path(&cx, p).into());
+        }
+        let mut abandoned = Value::Bool(false);
+        if let Some(l) = newest.as_ref().filter(|l| l.package.abandoned) {
+            let replacement = l.data.get("abandoned").and_then(Value::as_str);
+            let suggestion = replacement.map_or_else(
+                || "No replacement was suggested".to_string(),
+                |r| format!("Use {r} instead"),
+            );
+            row.insert(
+                "warning".into(),
+                format!(
+                    "Package {} is abandoned, you should avoid using it. {suggestion}.",
+                    p.package.pretty_name
+                )
+                .into(),
+            );
+            abandoned = replacement.map_or(Value::Bool(true), Value::from);
+        }
+        row.insert("abandoned".into(), abandoned);
+        rows.push(row);
+    }
+    let exit = if a.strict && outdated_found {
+        Exit::Failure
+    } else {
+        Exit::Success
+    };
+
+    if json {
+        let mut out = Map::new();
+        if !by_name.is_empty() {
+            out.insert(
+                kind.name().into(),
+                rows.into_iter().map(Value::Object).collect(),
+            );
+        }
+        println!("{}", Value::Object(out));
+    } else {
+        print_rows(&rows, write_latest, a.outdated, a.direct);
+    }
+    Ok(exit)
+}
+
+/// `ShowCommand::getPackage` among the listed packages: the packages named `name` that match `version`, and the one to show: the last when no version is given, else the newest.
+fn find<'v>(
+    views: &[View<'v>],
+    name: &str,
+    version: Option<&str>,
+) -> Result<Option<(View<'v>, Versions)>> {
+    let name = name.to_ascii_lowercase();
+    let constraint = version.map(constraint::parse).transpose()?;
+    let mut matches: Vec<View> = vec![];
+    for v in views {
+        // The pool Composer builds for one name holds only the packages of that name.
+        let p = v.package;
+        if p.name != name
+            || !constraint
+                .as_ref()
+                .is_none_or(|c| c.matches(&Constraint::exact(&p.version)))
+        {
+            continue;
+        }
+        // A default branch's alias stands for the branch.
+        let v = match p.alias_of {
+            Some(_) if p.version == "9999999-dev" => {
+                match views
+                    .iter()
+                    .find(|w| w.package.alias_of.is_none() && std::ptr::eq(w.data, v.data))
+                {
+                    Some(w) => *w,
+                    None => *v,
+                }
+            }
+            _ => *v,
+        };
+        matches.push(v);
+    }
+    let mut versions: Vec<(String, String)> = vec![];
+    for m in &matches {
+        if !versions
+            .iter()
+            .any(|(pretty, _)| *pretty == m.package.pretty_version)
+        {
+            versions.push((m.package.pretty_version.clone(), m.package.version.clone()));
+        }
+    }
+    versions.sort_by(|x, y| compare(&y.1, &x.1).cmp(&0));
+    let chosen = if version.is_none() {
+        matches.last().copied()
+    } else {
+        matches
+            .iter()
+            .copied()
+            .max_by(|x, y| compare(&x.package.version, &y.package.version).cmp(&0))
+    };
+    Ok(chosen.map(|c| (c, versions)))
+}
+
+/// A package's versions: each pretty version with its normalized one, the newest first.
+type Versions = Vec<(String, String)>;
+
+/// `--major-only`, `--minor-only` and `--patch-only`.
+struct Targets {
+    major: bool,
+    minor: bool,
+    patch: bool,
+}
+
+/// `ShowCommand::findLatestPackage` for each package: the repositories asked once for all of them.
+#[expect(
+    clippy::too_many_lines,
+    reason = "findLatestPackage's steps, for every package at once"
+)]
+fn latests(
+    cx: &Context,
+    packages: &[View],
+    platform: &Repo,
+    target: &Targets,
+    ignore: &IgnorePlatform,
+) -> Result<Vec<Option<Latest>>> {
+    static ZERO_MAJOR: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"^((?:0\.)+)?(\d+)\.").expect("valid pattern"));
+    static TRAILING_ZEROS: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(\.0)+$").expect("valid pattern"));
+    let (minimum, flags) = root_stabilities(&cx.project.manifest)?;
+    let prefer_stable = cx.project.manifest.get("prefer-stable") == Some(&Value::Bool(true));
+    let mut batch: Vec<(String, Constraint)> = vec![];
+    // Each package's target constraint, or `None` when it has no candidate to look for.
+    let mut targets: Vec<Option<Option<Constraint>>> = vec![];
+    for p in packages {
+        let version = p.package.version.as_str();
+        let text: Option<String> = if version.starts_with("dev-") {
+            if target.major {
+                targets.push(None);
+                continue;
+            }
+            Some(version.to_string())
+        } else if target.minor {
+            Some(format!("^{version}"))
+        } else if target.patch {
+            let mut trimmed = match TRAILING_ZEROS.find(version.as_bytes())? {
+                Some(m) => version[..m.start()].to_string(),
+                None => version.to_string(),
+            };
+            let needed = if trimmed.starts_with('0') { 4 } else { 3 };
+            while trimmed.matches('.').count() + 1 < needed {
+                trimmed.push_str(".0");
+            }
+            Some(format!("~{trimmed}"))
+        } else if target.major {
+            ZERO_MAJOR.captures(version.as_bytes())?.map(|c| {
+                let zeros = c
+                    .get(1)
+                    .map_or("", |m| std::str::from_utf8(m.as_bytes()).unwrap_or(""));
+                let first: u64 = std::str::from_utf8(&c[2])
+                    .unwrap_or("0")
+                    .parse()
+                    .unwrap_or(0);
+                format!(">={zeros}{},<9999999-dev", first + 1)
+            })
+        } else {
+            None
+        };
+        let constraint = text.as_deref().map(constraint::parse).transpose()?;
+        // Only the versions that can be the answer are loaded: the target's, else those from the installed one up
+        // (the installed version meets the platform, so no older one is ever picked).
+        let loaded = match &constraint {
+            Some(c) => c.clone(),
+            None => constraint::parse(&format!(">={version}"))?,
+        };
+        if !batch.iter().any(|(n, _)| *n == p.package.name) {
+            batch.push((p.package.name.clone(), loaded));
+        }
+        targets.push(Some(constraint));
+    }
+
+    let fetcher = fetcher(&cx.project.root, &cx.project.manifest);
+    let global = crate::update::global_config()?;
+    let env = |k: &str| std::env::var(k).ok();
+    let mut repos = repos::open_keeping(
+        &cx.project.root,
+        &cx.project.manifest,
+        global.as_ref().and_then(|g| g.get("repositories")),
+        &fetcher,
+        &env,
+        cx.project.lock.as_ref(),
+    )?;
+    let stabilities = Stabilities {
+        minimum,
+        flags: flags.clone(),
+    };
+    let (arena, found) = load_remote(&mut repos, &batch, &stabilities)?;
+    let platform: Vec<&Package> = platform.packages().map(|v| v.package).collect();
+
+    let mut out = vec![];
+    for (p, t) in packages.iter().zip(targets) {
+        let Some(t) = t else {
+            out.push(None);
+            continue;
+        };
+        let name = &p.package.name;
+        let candidates: Vec<usize> = (found.iter().copied())
+            .filter(|i| {
+                let c = &arena[*i];
+                c.name == *name
+                    && t.as_ref()
+                        .is_none_or(|t| t.matches(&Constraint::exact(&c.version)))
+            })
+            .collect();
+        let preferred = if prefer_stable {
+            p.package.stability
+        } else {
+            flags.get(name).copied().unwrap_or(minimum)
+        };
+        let (best, rejected) = best_candidate(&arena, candidates, preferred, &platform, ignore);
+        let mut best = best;
+        while let Some(of) = best.and_then(|b| arena[b].alias_of) {
+            best = Some(of);
+        }
+        out.push(match best {
+            Some(b) => Some(Latest {
+                package: arena[b].clone(),
+                data: arena[b].data(),
+            }),
+            // Every newer version needs another platform: the installed one is the latest.
+            None if rejected => Some(Latest {
+                package: p.package.clone(),
+                data: p.data.clone(),
+            }),
+            None => None,
+        });
+    }
+    Ok(out)
+}
+
+/// `ShowCommand::getUpdateStatus`.
+fn update_status(latest: &View, package: &View) -> &'static str {
+    if latest.full_pretty_version() == package.full_pretty_version() {
+        return "up-to-date";
+    }
+    let version = &package.package.version;
+    let constraint = if version.starts_with("dev-") {
+        version.clone()
+    } else {
+        format!("^{version}")
+    };
+    let safe = constraint::parse(&constraint)
+        .is_ok_and(|c| c.matches(&Constraint::exact(&latest.package.version)));
+    if safe {
+        "semver-safe-update"
+    } else {
+        "update-possible"
+    }
+}
+
+/// `BasePackage::packageNamesToRegexp` for `--ignore`: any of the names, `*` matching anything; `None` for none.
+fn names_regex(names: &[String]) -> Result<Option<Regex>> {
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let alternatives: Vec<String> = (names.iter())
+        .map(|n| pun_packages::php::preg_quote(&n.to_ascii_lowercase()).replace(r"\*", ".*"))
+        .collect();
+    Ok(Some(wildcard(&format!(
+        "^(?:{})$",
+        alternatives.join("|")
+    ))?))
+}
+
+fn wildcard(pattern: &str) -> Result<Regex> {
+    Ok(RegexBuilder::new().caseless(true).build(pattern)?)
+}
+
+/// A package's install path, as Composer resolves it (`null` for a metapackage, which has none).
+fn install_path(cx: &Context, p: &View) -> Option<String> {
+    if p.package.kind == "metapackage" {
+        return None;
+    }
+    let path = match p.data.get("install-path").and_then(Value::as_str) {
+        Some(relative) => cx.vendor.join("composer").join(relative),
+        None => cx.vendor.join(&p.package.pretty_name),
+    };
+    Some(
+        std::fs::canonicalize(&path)
+            .map_or_else(|_| String::new(), |p| p.to_string_lossy().into_owned()),
+    )
+}
+
+/// The release date of a package's `time`, in ISO 8601 with its offset, as `DateTimeInterface::ATOM` writes it.
+fn released(p: &View) -> Option<String> {
+    let time = p.data.get("time").and_then(Value::as_str)?;
+    let (date, rest) = time.split_at_checked(10)?;
+    let rest = rest.strip_prefix(['T', ' ']).unwrap_or(rest);
+    let (clock, offset) = rest.split_at_checked(8).unwrap_or((rest, ""));
+    let clock = if clock.len() == 8 { clock } else { "00:00:00" };
+    let offset = match offset.trim() {
+        "" | "Z" | "UTC" => "+00:00",
+        o => o,
+    };
+    Some(format!("{date}T{clock}{offset}"))
+}
+
+/// `(string) $package`: the name and the normalized version.
+fn unique_name(p: &Package) -> String {
+    format!("{}-{}", p.name, p.version)
+}
+
+/// `ShowCommand::generatePackageTree`: the package and each requirement, with the installed version and the
+/// requirements of the installed package that meets it, down to a requirement already in the branch.
+fn tree(package: &View, index: &TreeIndex) -> Value {
+    let children = requirements(package.package, index, &[package.package.name.as_str()]);
+    let mut tree = json!({
+        "name": package.package.pretty_name,
+        "version": package.package.pretty_version,
+        "description": package.description(),
+    });
+    if !children.is_empty() {
+        tree["requires"] = Value::Array(children);
+    }
+    tree
+}
+
+/// The listed packages by each name they have, worked out once for a tree.
+struct TreeIndex<'v> {
+    /// `getInstalledVersion`: the first package that is, provides or replaces a name, an alias as its package.
+    installed: HashMap<&'v str, &'v str>,
+    /// The packages of each name, and those providing or replacing a platform name.
+    named: HashMap<&'v str, Vec<&'v Package>>,
+}
+
+impl<'v> TreeIndex<'v> {
+    fn new(views: &[View<'v>]) -> TreeIndex<'v> {
+        let mut index = TreeIndex {
+            installed: HashMap::new(),
+            named: HashMap::new(),
+        };
+        for v in views {
+            let shown = match v.package.alias_of {
+                Some(_) => (views.iter())
+                    .find(|w| std::ptr::eq(w.data, v.data) && w.package.alias_of.is_none())
+                    .map_or(v.package, |w| w.package),
+                None => v.package,
+            };
+            for name in v.package.names(true) {
+                index.installed.entry(name).or_insert(&shown.pretty_version);
+                if name == v.package.name || is_platform(name) {
+                    index.named.entry(name).or_default().push(v.package);
+                }
+            }
+        }
+        index
+    }
+}
+
+fn requirements(package: &Package, index: &TreeIndex, branch: &[&str]) -> Vec<Value> {
+    let mut links: Vec<&pun_packages::resolver::package::Link> = package.requires.iter().collect();
+    links.sort_by(|x, y| x.target.cmp(&y.target));
+    let mut out = vec![];
+    for link in links {
+        let target = link.target.as_str();
+        let mut child = json!({"name": target, "version": link.pretty});
+        if let Some(version) = index.installed.get(target) {
+            child["installed"] = (*version).into();
+        }
+        if !branch.contains(&target) {
+            let mut branch = branch.to_vec();
+            branch.push(target);
+            // For a platform name, Composer's pool holds every package, so a package providing it meets it too.
+            let meets = (index.named.get(target).into_iter().flatten()).find(|p| {
+                (p.name == target && link.constraint.matches(&Constraint::exact(&p.version)))
+                    || (p.provides.iter().chain(&p.replaces))
+                        .any(|l| l.target == target && link.constraint.matches(&l.constraint))
+            });
+            if let Some(m) = meets {
+                let deeper = requirements(m, index, &branch);
+                if !deeper.is_empty() {
+                    child["requires"] = Value::Array(deeper);
+                }
+            }
+        }
+        out.push(child);
+    }
+    out
+}
+
+fn print_trees(trees: &[Value], json: bool) {
+    if json {
+        println!("{}", json!({ "installed": trees }));
+        return;
+    }
+    let mut out = String::new();
+    for t in trees {
+        let _ = writeln!(
+            out,
+            "{} {} {}",
+            t["name"].as_str().unwrap_or_default(),
+            t["version"].as_str().unwrap_or_default(),
+            t["description"]
+                .as_str()
+                .unwrap_or_default()
+                .lines()
+                .next()
+                .unwrap_or_default()
+        );
+        branch(&mut out, t, "", &[t["name"].as_str().unwrap_or_default()]);
+    }
+    print!("{out}");
+}
+
+fn branch(out: &mut String, node: &Value, prefix: &str, seen: &[&str]) {
+    let children = node["requires"].as_array().map_or(&[][..], Vec::as_slice);
+    for (i, child) in children.iter().enumerate() {
+        let last = i + 1 == children.len();
+        let name = child["name"].as_str().unwrap_or_default();
+        let circular = if seen.contains(&name) {
+            " (circular dependency aborted here)"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            out,
+            "{prefix}{}{name} {}{circular}",
+            if last { "└──" } else { "├──" },
+            child["version"].as_str().unwrap_or_default()
+        );
+        let mut seen = seen.to_vec();
+        seen.push(name);
+        branch(
+            out,
+            child,
+            &format!("{prefix}{}", if last { "   " } else { "│  " }),
+            &seen,
+        );
+    }
+}
+
+/// `printPackageInfoAsJson`'s fields for one package.
+#[expect(
+    clippy::too_many_lines,
+    reason = "printPackageInfoAsJson's fields, in its order"
+)]
+fn details(
+    cx: &Context,
+    p: &View,
+    versions: &[(String, String)],
+    installed: bool,
+    latest: Option<&Latest>,
+) -> Map<String, Value> {
+    let d = p.data;
+    let mut out = Map::new();
+    out.insert("name".into(), p.package.pretty_name.clone().into());
+    out.insert("description".into(), p.description().into());
+    out.insert(
+        "keywords".into(),
+        d.get("keywords")
+            .filter(|k| k.is_array())
+            .cloned()
+            .unwrap_or(json!([])),
+    );
+    out.insert("type".into(), p.package.kind.clone().into());
+    out.insert("homepage".into(), p.homepage().into());
+    out.insert("names".into(), p.package.names(true).into());
+    out.insert(
+        "versions".into(),
+        versions.iter().map(|v| v.0.clone()).collect(),
+    );
+    let licenses = p.licenses();
+    if !licenses.is_empty() {
+        out.insert("licenses".into(), licenses.into());
+    }
+    if let Some(l) = latest {
+        out.insert("latest".into(), l.package.pretty_version.clone().into());
+    }
+    for kind in ["source", "dist"] {
+        if let Some(Value::Object(s)) = d.get(kind)
+            && s.get("type").is_some_and(|t| !t.is_null())
+        {
+            out.insert(
+                kind.into(),
+                json!({"type": s.get("type"), "url": s.get("url"), "reference": s.get("reference")}),
+            );
+        }
+    }
+    if installed && p.package.origin != Origin::Root {
+        match install_path(cx, p) {
+            Some(path) if !path.is_empty() => {
+                out.insert("path".into(), path.into());
+            }
+            Some(_) => {}
+            None => {
+                out.insert("path".into(), Value::Null);
+            }
+        }
+        if let Some(date) = released(p) {
+            out.insert("released".into(), date.into());
+        }
+    }
+    let shown = latest.map_or(*p, Latest::view);
+    if shown.package.abandoned {
+        out.insert(
+            "replacement".into(),
+            shown.data.get("abandoned").and_then(Value::as_str).into(),
+        );
+    }
+    for (key, field) in [("suggests", "suggest"), ("support", "support")] {
+        if let Some(Value::Object(m)) = d.get(field)
+            && !m.is_empty()
+        {
+            out.insert(key.into(), Value::Object(m.clone()));
+        }
+    }
+    if let Some(Value::Object(autoload)) = d.get("autoload")
+        && !autoload.is_empty()
+    {
+        let mut shown = Map::new();
+        for (kind, rules) in autoload {
+            match (kind.as_str(), rules) {
+                ("psr-0" | "psr-4", Value::Object(rules)) => {
+                    let psr: Map<String, Value> = (rules.iter())
+                        .map(|(prefix, path)| {
+                            let path = match path {
+                                Value::String(s) if s.is_empty() => ".".into(),
+                                Value::Null | Value::Bool(false) => ".".into(),
+                                other => other.clone(),
+                            };
+                            let prefix = if prefix.is_empty() {
+                                "*".to_string()
+                            } else {
+                                prefix.clone()
+                            };
+                            (prefix, path)
+                        })
+                        .collect();
+                    shown.insert(kind.clone(), Value::Object(psr));
+                }
+                ("classmap", rules) => {
+                    shown.insert("classmap".into(), rules.clone());
+                }
+                _ => {}
+            }
+        }
+        out.insert("autoload".into(), Value::Object(shown));
+    }
+    if let Some(Value::Array(paths)) = d.get("include-path")
+        && !paths.is_empty()
+    {
+        out.insert("include_path".into(), Value::Array(paths.clone()));
+    }
+    for (key, links) in [
+        ("requires", &p.package.requires),
+        ("devRequires", &p.package.dev_requires),
+        ("provides", &p.package.provides),
+        ("conflicts", &p.package.conflicts),
+        ("replaces", &p.package.replaces),
+    ] {
+        if !links.is_empty() {
+            let m: Map<String, Value> = (links.iter())
+                .map(|l| (l.target.clone(), l.pretty.clone().into()))
+                .collect();
+            out.insert(key.into(), Value::Object(m));
+        }
+    }
+    out
+}
+
+fn print_details(details: &Map<String, Value>) {
+    let mut out = String::new();
+    for (key, value) in details {
+        match value {
+            Value::Object(m) => {
+                let _ = writeln!(out, "{key}");
+                for (k, v) in m {
+                    let v = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                    let _ = writeln!(out, "  {k}  {v}");
+                }
+            }
+            Value::Array(list) => {
+                let items: Vec<Cow<str>> = (list.iter())
+                    .map(|v| {
+                        v.as_str()
+                            .map_or_else(|| Cow::Owned(v.to_string()), Cow::Borrowed)
+                    })
+                    .collect();
+                let _ = writeln!(out, "{key}: {}", items.join(", "));
+            }
+            Value::String(s) => {
+                let _ = writeln!(out, "{key}: {s}");
+            }
+            Value::Null => {
+                let _ = writeln!(out, "{key}: null");
+            }
+            other => {
+                let _ = writeln!(out, "{key}: {other}");
+            }
+        }
+    }
+    print!("{out}");
+}
+
+/// The list in text: name, version, latest version with its status (`=` up to date, `!` semver-compatible update,
+/// `~` breaking update), description, path; under `--latest`, the direct dependencies first.
+fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct: bool) {
+    let cell = |r: &Map<String, Value>, k: &str| -> String {
+        match r.get(k) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) => "null".into(),
+            _ => String::new(),
+        }
+    };
+    let width = |k: &str| {
+        rows.iter()
+            .map(|r| cell(r, k).chars().count())
+            .max()
+            .unwrap_or(0)
+    };
+    let (name, version, newest) = (width("name"), width("version"), width("latest") + 2);
+    let mut out = String::new();
+    let line = |r: &Map<String, Value>, out: &mut String| {
+        let mut l = format!("{:name$}", cell(r, "name"));
+        if r.contains_key("version") {
+            let _ = write!(l, "  {:version$}", cell(r, "version"));
+        }
+        if latest {
+            let mark = match r.get("latest-status").and_then(Value::as_str) {
+                Some("semver-safe-update") => "!",
+                Some("update-possible") => "~",
+                _ => "=",
+            };
+            let _ = write!(l, "  {:newest$}", format!("{mark} {}", cell(r, "latest")));
+        }
+        if r.contains_key("description") {
+            let _ = write!(
+                l,
+                "  {}",
+                cell(r, "description").lines().next().unwrap_or_default()
+            );
+        }
+        if r.contains_key("path") {
+            let _ = write!(l, " {}", cell(r, "path"));
+        }
+        let _ = writeln!(out, "{}", l.trim_end());
+        if let Some(w) = r.get("warning").and_then(Value::as_str) {
+            let _ = writeln!(out, "  ⚠ {w}");
+        }
+    };
+    if latest && !direct {
+        for (title, is_direct) in [
+            ("Direct dependencies:", true),
+            ("Transitive dependencies:", false),
+        ] {
+            let group: Vec<&Map<String, Value>> = (rows.iter())
+                .filter(|r| r.get("direct-dependency") == Some(&Value::Bool(is_direct)))
+                .collect();
+            let _ = writeln!(out, "{title}");
+            if group.is_empty() {
+                let _ = writeln!(out, "  Everything up to date");
+            }
+            for r in group {
+                line(r, &mut out);
+            }
+        }
+    } else if latest && outdated && rows.is_empty() {
+        let _ = writeln!(out, "All your direct dependencies are up to date");
+    } else {
+        for r in rows {
+            line(r, &mut out);
+        }
+    }
+    print!("{out}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_dates_read_as_atom() {
+        let date = |time: &str| {
+            let data: Map<String, Value> = serde_json::from_value(json!({"time": time})).unwrap();
+            let package = pun_packages::query::Repo::of(
+                vec![serde_json::from_value(json!({"name": "a/b", "version": "1.0.0"})).unwrap()],
+                Origin::Locked,
+            )
+            .unwrap();
+            released(&View {
+                package: package.packages().next().unwrap().package,
+                data: &data,
+            })
+        };
+        // Values from PHP's `(new DateTime($time, new DateTimeZone('UTC')))->format(DATE_ATOM)`.
+        assert_eq!(
+            date("2024-01-02T03:04:05+00:00").as_deref(),
+            Some("2024-01-02T03:04:05+00:00")
+        );
+        assert_eq!(
+            date("2024-01-02 03:04:05").as_deref(),
+            Some("2024-01-02T03:04:05+00:00")
+        );
+        assert_eq!(
+            date("2024-01-02T03:04:05Z").as_deref(),
+            Some("2024-01-02T03:04:05+00:00")
+        );
+    }
+}

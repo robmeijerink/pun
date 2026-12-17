@@ -10,6 +10,17 @@ mod analyse_report;
 mod baseline;
 mod cache;
 mod composer;
+mod composer_audit;
+mod composer_bump;
+mod composer_check_platform_reqs;
+mod composer_config;
+mod composer_depends;
+mod composer_fund;
+mod composer_licenses;
+mod composer_reinstall;
+mod composer_show;
+mod composer_status;
+mod composer_suggests;
 mod console;
 mod create_project;
 mod exec;
@@ -32,6 +43,7 @@ mod run;
 mod sampler;
 mod self_update;
 mod update;
+mod validate;
 mod watch;
 mod workspace;
 mod x;
@@ -176,20 +188,23 @@ enum Cmd {
     Migrate(migrate::MigrateArgs),
     /// Install dependencies from composer.lock
     ///
-    /// Without a lock file, resolves one first.
-    Install(install::InstallArgs),
+    /// Without a lock file, resolves one first. Also runs as `pun i`.
+    #[command(visible_alias = "i")]
+    Install(install::InstallCmd),
     /// Update dependencies
     ///
-    /// Updates every package, or only the ones named, then installs them.
+    /// Updates every package, or only the ones named, then installs them. Also runs as `pun u` and `pun upgrade`.
+    #[command(visible_aliases = ["u", "upgrade"])]
     Update(update::UpdateArgs),
     /// Add a package
     ///
-    /// Use --dev to add it as a dev dependency.
+    /// Use --dev to add it as a dev dependency. Also runs as `pun r`.
+    #[command(visible_alias = "r")]
     Require(update::RequireArgs),
     /// Remove a package
     ///
-    /// Also runs as `pun rm`.
-    #[command(visible_alias = "rm")]
+    /// Also runs as `pun rm` and `pun uninstall`.
+    #[command(visible_aliases = ["rm", "uninstall"])]
     Remove(update::RemoveArgs),
     /// Run a package's command without installing it
     ///
@@ -398,8 +413,15 @@ pub(crate) enum Exit {
     /// Problems found, or files changed under `--test` or `--repair`.
     Failure = 1,
     RunError = 2,
+    /// `pun composer validate`: the composer.json is missing or unreadable (Composer's exit 3).
+    Unreadable = 3,
     /// The lock doesn't meet composer.json's requirements (Composer's `Installer::ERROR_LOCK_FILE_INVALID`).
     LockInvalid = 4,
+    /// `install --audit` and the audit failed (Composer's `Installer::ERROR_AUDIT_FAILED`).
+    AuditFailed = 5,
+    /// `--strict-psr-autoloader` and the autoloader has PSR violations (Composer's
+    /// `Installer::ERROR_PSR_AUTOLOAD_VIOLATION`).
+    PsrViolation = 6,
 }
 
 impl From<Exit> for ExitCode {
@@ -413,21 +435,25 @@ impl From<Exit> for ExitCode {
 pub(crate) const STACK: usize = 36 * 1024 * 1024;
 
 /// Runs `pun` on the process's arguments, on a thread with a stack deep enough for the parser, and returns its exit
-/// code.
+/// code. A panic in the run (rayon and the other worker threads hand theirs on to it) is a crash: the panic hook
+/// has printed it, and Pun exits 2 like any run error, not Rust's 101.
 ///
 /// # Panics
 ///
-/// When the thread can't start, or when the run panics outside a file's isolated fixing.
+/// When the thread can't start.
 pub fn main() -> ExitCode {
     let run = std::thread::Builder::new()
         .name("main".into())
         .stack_size(STACK)
         .spawn(run)
         .expect("the main thread starts");
-    run.join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    run.join().unwrap_or_else(|_| Exit::RunError.into())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "long; to be split (code audit: functions over 100 lines)"
+)]
 fn run() -> ExitCode {
     #[cfg(feature = "pprof")]
     let sampler = sampler::start();
@@ -438,6 +464,7 @@ fn run() -> ExitCode {
     {
         args.insert(1, "x".into());
     }
+    composer_verb(&mut args);
     let matches = command().get_matches_from(args);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Some((_, sub)) = matches.subcommand() {
@@ -482,6 +509,21 @@ fn run() -> ExitCode {
         .num_threads(threads.map_or(0, NonZeroUsize::get))
         .stack_size(STACK)
         .build_global();
+    let common = match &cmd {
+        Cmd::Install(c) => Some(&c.install.common),
+        Cmd::Update(a) => Some(a.common()),
+        Cmd::Require(a) => Some(a.common()),
+        Cmd::Remove(a) => Some(a.common()),
+        Cmd::Composer(a) => Some(a.common()),
+        _ => None,
+    };
+    if let Some(common) = common {
+        common.apply();
+        // `pun composer` silences itself, so the scripts' warnings still reach the terminal under -q.
+        if !matches!(cmd, Cmd::Composer(_)) {
+            composer::silence();
+        }
+    }
     let result = match cmd {
         Cmd::Format(a) if a.pun.watch => watch::run(*a),
         Cmd::Format(a) => run::stage(&a, Stage::Format, &LintOpts::default()),
@@ -492,7 +534,7 @@ fn run() -> ExitCode {
         Cmd::Analyse(a) => analyse::run(&a),
         Cmd::Migrate(a) => migrate::run(&a),
         Cmd::Init(a) => init::run(a),
-        Cmd::Install(a) => install::run(&a),
+        Cmd::Install(a) => install::run(a),
         Cmd::Update(a) => update::run(a),
         Cmd::Require(a) => update::require(a),
         Cmd::Remove(a) => update::remove(a),
@@ -516,7 +558,51 @@ fn run() -> ExitCode {
     if let Some(s) = sampler {
         s.report();
     }
-    result.unwrap_or_else(|e| report::fail(e, &failure)).into()
+    result
+        .unwrap_or_else(|e| {
+            // Composer prints a run's error under -q too.
+            composer::unquiet();
+            report::fail(e, &failure)
+        })
+        .into()
+}
+
+/// `pun composer install` (and `update`, `require`, `remove` and their aliases) is the top-level command: the
+/// command's name moves to the front, so the options given before it are the command's own.
+fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
+    const VERBS: [&str; 10] = [
+        "install",
+        "i",
+        "update",
+        "u",
+        "upgrade",
+        "require",
+        "r",
+        "remove",
+        "rm",
+        "uninstall",
+    ];
+    if args.get(1).is_none_or(|a| a != "composer") {
+        return;
+    }
+    let mut at = 2;
+    while let Some(word) = args.get(at).and_then(|a| a.to_str()) {
+        if word == "-d" || word == "--working-dir" {
+            at += 2;
+        } else if word.starts_with('-') && word != "-" && word != "--" {
+            at += 1;
+        } else {
+            break;
+        }
+    }
+    if args
+        .get(at)
+        .and_then(|a| a.to_str())
+        .is_some_and(|w| VERBS.contains(&w))
+    {
+        let verb = args.remove(at);
+        args[1] = verb;
+    }
 }
 
 /// `pun lint` / `pun check`: a `pun format` run over other rules; without `--fix` nothing is written.

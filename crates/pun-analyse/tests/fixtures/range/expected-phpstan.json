@@ -1,0 +1,320 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "types.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 1, 2, 3}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{3, 2, 1, 0}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 3, 6, 9}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{10, 7, 4, 1}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0.0, 0.25, 0.5, 0.75, 1.0}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0.0, 0.3, 0.6, 0.8999999999999999}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{1.5, 2.5}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 1, 2, 3}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{5}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{'a', 'b', 'c', 'd', 'e'}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{'e', 'c', 'a'}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{'A', 'K', 'U', '_', 'i', 's'}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{'1', '2', '3'}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{10, 11, 12}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{1.5, 2.5}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 1, 2, 3}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0.0}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int<0, 100>>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int<0, 1000>>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<float>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int<2147483645, 9223372036854775807>>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int<-9223372036854775808, 2147483647>>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 1, 2, 3}|array{1, 2, 3}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0, 1, 2}",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int<0, 9>>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<float|int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<float>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<float|int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<float|int>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<string>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<string>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<(float|int|string)>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<(float|int|string)>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<(float|int|string)>",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 57,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $start of function range expects float|int|string, bool given.",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 81,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between non-empty-list<int> and array{} will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "types.php",
+   "line": 86,
+   "identifier": "greater.alwaysTrue",
+   "message": "Comparison operation \">\" between int<1, max> and 0 is always true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  }
+ ]
+}

@@ -105,19 +105,27 @@ impl Cache {
             others: vec![],
             kept: Mutex::new(vec![]),
         };
-        let sections = std::fs::read(&cache.file)
+        cache.read();
+        cache
+    }
+
+    /// Reads the cache file into `old`, `old_body` and `others`.
+    fn read(&mut self) {
+        let sections = std::fs::read(&self.file)
             .ok()
             .and_then(|bytes| sections(&bytes))
             .unwrap_or_default();
+        self.old = HashMap::new();
+        self.old_body = None;
+        self.others = vec![];
         for (i, (key, body)) in sections.into_iter().enumerate() {
-            if key != run {
-                cache.others.push((key, body));
+            if key != self.run {
+                self.others.push((key, body));
             } else if let Some(entries) = entries(&body) {
-                cache.old = entries;
-                cache.old_body = Some((body, i == 0));
+                self.old = entries;
+                self.old_body = Some((body, i == 0));
             }
         }
-        cache
     }
 
     /// The default cache file of the project at `root`: `<cache dir>/results/<hash of the root>.bin`.
@@ -165,7 +173,13 @@ impl Cache {
 
     /// Writes the entries of this run (and the earlier entries of files it didn't check that still exist) through
     /// a temporary file, so a concurrent run reads the old cache or the new one, never a mix.
-    pub(crate) fn save(self, checked: &HashSet<&str>) {
+    ///
+    /// Another run may have saved since this one opened the cache (`pun format` beside `pun lint`, an editor beside
+    /// a terminal): under a lock on `<file>.lock` the file is read again, so the sections and the entries that run
+    /// wrote are kept, not replaced by what this run read at the start.
+    pub(crate) fn save(mut self, checked: &HashSet<&str>) {
+        let _lock = lock(&self.file);
+        self.read();
         let mut entries: HashMap<String, Entry> =
             (self.kept.into_inner().expect("the cache's entries"))
                 .into_iter()
@@ -205,6 +219,29 @@ impl Cache {
         let bytes = [MAGIC.as_slice(), &hash(&rest), &rest].concat();
         let _ = write(&self.file, &bytes);
     }
+}
+
+/// An exclusive lock on `<file>.lock` (created owner-only), held while the guard lives; none when it can't be taken,
+/// which only brings back the race the lock is for.
+fn lock(file: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let dir = file.parent()?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .ok()?;
+    let mut name = file.as_os_str().to_owned();
+    name.push(".lock");
+    let lock = (std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false))
+    .mode(0o600)
+    .open(PathBuf::from(name))
+    .ok()?;
+    lock.lock().ok()?;
+    Some(lock)
 }
 
 /// Writes the cache owner-only: it holds diffs and fixed source of the checked files, which their own permissions may
@@ -506,6 +543,52 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    /// Two runs open the cache at once (format and lint, or two of the same): each save keeps what the other saved.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the test's two runs and two files"
+    )]
+    fn concurrent_runs_keep_each_others_entries() {
+        let d = dir("concurrent");
+        let file = d.join("results/x.bin");
+        for f in ["a.php", "b.php"] {
+            std::fs::write(d.join(f), "<?php\n").unwrap();
+        }
+        let (a, b) = (hash(b"a"), hash(b"b"));
+        let format = Key::default().add("stage", "format").digest();
+        let lint = Key::default().add("stage", "lint").digest();
+
+        let (f, l) = (
+            Cache::open(file.clone(), &d, format, None),
+            Cache::open(file.clone(), &d, lint, None),
+        );
+        f.keep("a.php", &a, false, vec![]);
+        l.keep("a.php", &a, false, vec![]);
+        f.save(&HashSet::from(["a.php"]));
+        l.save(&HashSet::from(["a.php"]));
+        assert!(
+            Cache::open(file.clone(), &d, format, None)
+                .hit("a.php", &a)
+                .is_some(),
+            "the other key"
+        );
+
+        let (one, two) = (
+            Cache::open(file.clone(), &d, lint, None),
+            Cache::open(file.clone(), &d, lint, None),
+        );
+        one.keep("b.php", &b, false, vec![]);
+        one.save(&HashSet::from(["b.php"]));
+        two.save(&HashSet::new());
+        let c = Cache::open(file, &d, lint, None);
+        assert!(
+            c.hit("a.php", &a).is_some() && c.hit("b.php", &b).is_some(),
+            "the same key"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     /// The cache holds diffs and fixed source, so it is owner-only under a umask that lets others read (022): a new
     /// cache, its new directory, and a save over a cache another version left readable.
     #[test]
@@ -524,7 +607,11 @@ mod tests {
         c.keep("b.php", &hash(b"b"), false, vec![]);
         c.save(&HashSet::new());
         assert_eq!(mode(&file), 0o600);
-        assert_eq!(std::fs::read_dir(d.join("results")).unwrap().count(), 1);
+        let names: Vec<_> = (std::fs::read_dir(d.join("results")).unwrap())
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names.len(), 2, "the cache and its lock: {names:?}");
+        assert_eq!(mode(&d.join("results/x.bin.lock")), 0o600);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

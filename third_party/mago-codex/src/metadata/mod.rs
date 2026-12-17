@@ -35,6 +35,7 @@ use crate::metadata::patch::PATCHABLE_FUNCTION_DOCBLOCK_FLAGS;
 use crate::metadata::patch::merge_explicit_docblock_flags;
 use crate::metadata::patch::propagate_inherited_docblock_flags;
 use crate::metadata::property::PropertyMetadata;
+use crate::metadata::property_hook::PropertyHookMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::SymbolReferences;
 use crate::signature::FileSignature;
@@ -143,6 +144,10 @@ pub struct CodebaseMetadata {
     pub patch_function_likes: shared::Shared<HashMap<(Word, Word), Box<FunctionLikeMetadata>>>,
     /// Per-patch constant metadata, keyed by FQN.
     pub patch_constants: shared::Shared<WordMap<ConstantMetadata>>,
+    /// The user-defined functions `function_likes` does not keep because another file declares a function of the
+    /// same name, keyed by span: PHPStan analyses each declaration's body against its own signature.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub shadowed_functions: shared::Shared<HashMap<Span, Box<FunctionLikeMetadata>>>,
 }
 
 impl CodebaseMetadata {
@@ -1169,6 +1174,45 @@ impl CodebaseMetadata {
         &[]
     }
 
+    #[must_use]
+    pub fn get_property_hook_thrown_types<'meta>(
+        &'meta self,
+        class_like: &'meta ClassLikeMetadata,
+        property_name: Word,
+        hook: &'meta PropertyHookMetadata,
+    ) -> &'meta [TypeMetadata] {
+        if !hook.thrown_types.is_empty() {
+            return hook.thrown_types.as_slice();
+        }
+
+        let Some(parent_class_names) = class_like.overridden_property_ids.get(&property_name) else {
+            return &[];
+        };
+
+        for parent_class_name in parent_class_names {
+            if *parent_class_name == class_like.name {
+                continue;
+            }
+
+            let Some(parent_class) = self.class_likes.get(parent_class_name) else {
+                continue;
+            };
+
+            let Some(parent_hook) =
+                parent_class.properties.get(&property_name).and_then(|property| property.hooks.get(&hook.name))
+            else {
+                continue;
+            };
+
+            let thrown = self.get_property_hook_thrown_types(parent_class, property_name, parent_hook);
+            if !thrown.is_empty() {
+                return thrown;
+            }
+        }
+
+        &[]
+    }
+
     /// Gets the class where a property is declared.
     /// Sees real declarations only; magic `@property*` tags are reachable through
     /// `ClassLikeMetadata::magic_property_ids`.
@@ -1311,7 +1355,8 @@ impl CodebaseMetadata {
 
         self.merge_class_like_alias_declarations(other.class_like_alias_declarations);
 
-        merge_function_likes(&mut self.function_likes, other.function_likes);
+        merge_function_likes(&mut self.function_likes, other.function_likes, &mut self.shadowed_functions);
+        self.shadowed_functions.extend(other.shadowed_functions);
 
         for (k, mut v) in other.constants {
             match self.constants.entry(k) {
@@ -1366,6 +1411,7 @@ impl CodebaseMetadata {
         }
 
         let mut function_likes = std::mem::take(&mut self.function_likes);
+        let mut shadowed_functions = std::mem::take(&mut self.shadowed_functions);
         let mut symbols = std::mem::take(&mut self.symbols);
         let (functions, partial_symbols): (Vec<_>, Vec<_>) = others
             .par_iter_mut()
@@ -1374,7 +1420,7 @@ impl CodebaseMetadata {
         rayon::join(
             || {
                 for incoming in functions {
-                    merge_function_likes(&mut function_likes, incoming);
+                    merge_function_likes(&mut function_likes, incoming, &mut shadowed_functions);
                 }
             },
             || {
@@ -1393,6 +1439,7 @@ impl CodebaseMetadata {
             },
         );
         self.function_likes = function_likes;
+        self.shadowed_functions.extend(shadowed_functions);
         self.symbols = symbols;
     }
 
@@ -1434,9 +1481,11 @@ impl CodebaseMetadata {
                     if should_replace_metadata(entry.get().flags, entry.get().span, v.flags, v.span) {
                         let mut new = v.clone();
                         new.version_constraint.merge(entry.get().version_constraint.clone());
-                        entry.insert(new);
+                        let replaced = entry.insert(new);
+                        shadow_function(&mut self.shadowed_functions, replaced, v);
                     } else {
                         entry.get_mut().version_constraint.merge(v.version_constraint.clone());
+                        shadow_function(&mut self.shadowed_functions, v.clone(), entry.get());
                     }
                 }
                 Entry::Vacant(entry) => {
@@ -1486,6 +1535,7 @@ impl CodebaseMetadata {
         self.merge_patch_class_likes(other.patch_class_likes.iter().map(|(k, v)| (*k, v.clone())));
         self.merge_patch_function_likes(other.patch_function_likes.iter().map(|(k, v)| (*k, v.clone())));
         self.merge_patch_constants(other.patch_constants.iter().map(|(k, v)| (*k, v.clone())));
+        self.shadowed_functions.extend(other.shadowed_functions.iter().map(|(k, v)| (*k, v.clone())));
     }
 
     fn merge_class_like_alias_declarations(
@@ -1804,6 +1854,7 @@ impl CodebaseMetadata {
         self.patch_class_likes.retain(|_, m| !removed_files.contains(&m.span.file_id));
         self.patch_function_likes.retain(|_, m| !removed_files.contains(&m.span.file_id));
         self.patch_constants.retain(|_, m| !removed_files.contains(&m.span.file_id));
+        self.shadowed_functions.retain(|_, m| !removed_files.contains(&m.span.file_id));
     }
 
     /// Takes all issues from the codebase metadata.
@@ -1933,21 +1984,41 @@ fn orphan_patch_constant_diagnostic(meta: &ConstantMetadata) -> Issue {
 fn merge_function_likes(
     target: &mut function_likes::FunctionLikeTable,
     incoming: function_likes::FunctionLikeTable,
+    shadowed: &mut HashMap<Span, Box<FunctionLikeMetadata>>,
 ) {
     for (key, mut metadata) in incoming {
         match target.entry(key) {
             Entry::Occupied(mut entry) => {
                 if should_replace_metadata(entry.get().flags, entry.get().span, metadata.flags, metadata.span) {
                     metadata.version_constraint.merge(entry.get().version_constraint.clone());
-                    entry.insert(metadata);
+                    let replaced = entry.insert(metadata);
+                    shadow_function(shadowed, replaced, entry.get());
                 } else {
-                    entry.get_mut().version_constraint.merge(metadata.version_constraint);
+                    entry.get_mut().version_constraint.merge(metadata.version_constraint.clone());
+                    shadow_function(shadowed, metadata, entry.get());
                 }
             }
             Entry::Vacant(entry) => {
                 entry.insert(metadata);
             }
         }
+    }
+}
+
+/// Keeps a user-defined function that lost its name to another user-defined function in
+/// [`CodebaseMetadata::shadowed_functions`], so its body is still analysed against its own signature.
+fn shadow_function(
+    shadowed: &mut HashMap<Span, Box<FunctionLikeMetadata>>,
+    lost: Box<FunctionLikeMetadata>,
+    kept: &FunctionLikeMetadata,
+) {
+    if lost.kind.is_function()
+        && kept.kind.is_function()
+        && lost.flags.is_user_defined()
+        && kept.flags.is_user_defined()
+        && lost.span != kept.span
+    {
+        shadowed.insert(lost.span, lost);
     }
 }
 

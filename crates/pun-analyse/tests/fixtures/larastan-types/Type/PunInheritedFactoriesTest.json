@@ -1,0 +1,27 @@
+{
+    "test": "Type/PunInheritedFactoriesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-inherited-factories.php",
+            "declares": [
+                "database\\factories\\punfactoryanimalfactory",
+                "database\\factories\\punfactorydogfactory",
+                "app\\models\\punfactoryanimal",
+                "app\\models\\punfactorydog",
+                "app\\models\\punfactorycat",
+                "app\\models\\punfactorypuppy"
+            ],
+            "asserts": [
+                72,
+                73,
+                74,
+                75,
+                76
+            ],
+            "errors": []
+        }
+    ]
+}

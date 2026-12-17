@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "unions.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\TagContract",
+   "tip": null
+  },
+  {
+   "file": "unions.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\TagContract",
+   "tip": null
+  },
+  {
+   "file": "unions.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\TagContract",
+   "tip": null
+  },
+  {
+   "file": "unions.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\Plain",
+   "tip": null
+  },
+  {
+   "file": "unions.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\TagContract",
+   "tip": null
+  },
+  {
+   "file": "unions.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RequireExtendsUnions\\Tag",
+   "tip": null
+  }
+ ]
+}

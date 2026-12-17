@@ -10,6 +10,7 @@ use mago_analyzer::Analyzer;
 use mago_analyzer::analysis_result::AnalysisResult;
 use mago_analyzer::plugin::PluginRegistry;
 use mago_analyzer::settings::Settings;
+use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
@@ -26,6 +27,7 @@ use mago_codex::scanner::scan_program;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::get_empty;
 use mago_codex::ttype::get_error;
 use mago_codex::ttype::get_false;
@@ -416,17 +418,40 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
         if !scope.is_empty() || !function.flags.is_built_in() {
             continue;
         }
-        let Some(declared) = function
+        let Some(mut declared) = function
             .return_type_metadata
             .as_ref()
             .or(function.return_type_declaration_metadata.as_ref())
         else {
             continue;
         };
-        let [TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array))] =
-            declared.type_union.types.as_ref()
-        else {
-            continue;
+        // A docblock of only arrays and `false`, without templates, refines the native type, which decides: Mago
+        // 1.66's `dns_get_record()` documents `list<array<string, mixed>>|false` over a native `array|false`.
+        if let Some(native) = function.return_type_declaration_metadata.as_ref()
+            && !declared.type_union.has_template_types()
+            && declared
+                .type_union
+                .types
+                .iter()
+                .all(|atomic| atomic.is_array() || atomic.is_false())
+        {
+            declared = native;
+        }
+        // A plain `array`, or `array|false` (`dns_get_record()`, `file()`), takes PHPStan's arrays, with the same
+        // `false` when the stub has it.
+        let (array, falsable) = match declared.type_union.types.as_ref() {
+            [TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array))] => {
+                (array, false)
+            }
+            [
+                TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array)),
+                other,
+            ]
+            | [
+                other,
+                TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array)),
+            ] if other.is_false() => (array, true),
+            _ => continue,
         };
         if array.known_items.is_some()
             || array.non_empty
@@ -445,9 +470,178 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
             continue;
         };
         if let Some(reflected) = crate::larastan::config::type_from_text(variant.ret.as_bytes())
-            .filter(|t| t.types.iter().all(TAtomic::is_array))
+            .filter(|t| {
+                t.types
+                    .iter()
+                    .all(|atomic| atomic.is_array() || (falsable && atomic.is_false()))
+                    && t.types.iter().any(TAtomic::is_false) == falsable
+            })
         {
             let span = declared.span;
+            function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
+        }
+    }
+    // Mago's stubs give `getimagesize()`'s shape `bits` and `channels` as always set, where PHP adds each only for a
+    // format that has it (carthage-software/mago#2844): they take PHPStan's shape, with both optional.
+    // `openssl_pkey_get_details()`'s stub shape makes `bits`, `key` and `type`, always set on success, optional:
+    // it takes PHPStan's `array|false`.
+    for name in [
+        "getimagesize",
+        "getimagesizefromstring",
+        "openssl_pkey_get_details",
+    ] {
+        if let Some(function) = metadata
+            .function_likes
+            .get_mut(&(mago_word::empty_word(), mago_word::word(name)))
+            && let Some(span) = function.return_type_metadata.as_ref().map(|t| t.span)
+            && let Some([variant]) = builtins.functions.get(name).map(|f| f.variants.as_slice())
+            && let Some(reflected) = crate::larastan::config::type_from_text(variant.ret.as_bytes())
+        {
+            function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
+        }
+    }
+    // Mago's stubs narrow the filename of `is_file()`, `is_dir()`, `is_link()`, `file_exists()` and `is_writeable()`
+    // to `non-empty-string|Stringable` when true; PHPStan's stubs/file.stub asserts nothing on them.
+    for name in [
+        "file_exists",
+        "is_dir",
+        "is_file",
+        "is_link",
+        "is_writeable",
+    ] {
+        if let Some(function) = metadata
+            .function_likes
+            .get_mut(&(mago_word::empty_word(), mago_word::word(name)))
+        {
+            function.if_true_assertions.clear();
+        }
+    }
+    // Mago's stubs narrow `enum_exists()`'s argument to `enum-string` when true; PHPStan's
+    // ClassExistsFunctionTypeSpecifyingExtension narrows it to `class-string<UnitEnum>`, which `is_a()` then
+    // intersects to `class-string<Translatable&UnitEnum>` in either order.
+    if let Some(function) = metadata
+        .function_likes
+        .get_mut(&(mago_word::empty_word(), mago_word::word("enum_exists")))
+    {
+        let unit_enum = TAtomic::Scalar(TScalar::ClassLikeString(
+            TClassLikeString::class_string_of_type(
+                get_named_object(mago_word::word("UnitEnum"), None).get_single_owned(),
+            ),
+        ));
+        for assertion in function.if_true_assertions.values_mut().flatten() {
+            if let Assertion::IsIdentical(atomic) = assertion {
+                *atomic = unit_enum.clone();
+            }
+        }
+    }
+    // Mago's stubs type `getallheaders()` and `apache_request_headers()` as `array<string, string>|false`, where
+    // PHPStan's function map says `array` (PHP 8 never returns false).
+    for name in ["getallheaders", "apache_request_headers"] {
+        if let Some(function) = metadata
+            .function_likes
+            .get_mut(&(mago_word::empty_word(), mago_word::word(name)))
+            && let Some(span) = function
+                .return_type_metadata
+                .as_ref()
+                .or(function.return_type_declaration_metadata.as_ref())
+                .map(|t| t.span)
+            && let Some([variant]) = builtins.functions.get(name).map(|f| f.variants.as_slice())
+            && let Some(reflected) = crate::larastan::config::type_from_text(variant.ret.as_bytes())
+        {
+            function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
+        }
+    }
+    // `DOMXPath::query()`'s nodes are `DOMNode` in Mago's stubs and `DOMNameSpaceNode|DOMNode` in PHPStan's, where
+    // `DOMNameSpaceNode` does not extend `DOMNode`. The keys keep the declared case of a class name.
+    if let Some(query) = metadata
+        .function_likes
+        .iter_mut()
+        .find(|((class, name), _)| {
+            class.as_bytes().eq_ignore_ascii_case(b"DOMXPath")
+                && name.as_bytes().eq_ignore_ascii_case(b"query")
+        })
+        .map(|(_, query)| query)
+        && let Some(span) = query
+            .return_type_metadata
+            .as_ref()
+            .or(query.return_type_declaration_metadata.as_ref())
+            .map(|t| t.span)
+    {
+        let object = |name: &str| {
+            get_named_object(mago_word::word(name), None)
+                .types
+                .first()
+                .cloned()
+        };
+        if let (Some(namespace_node), Some(node)) = (object("DOMNameSpaceNode"), object("DOMNode"))
+        {
+            let list = TAtomic::Object(mago_codex::ttype::atomic::object::TObject::Named(
+                mago_codex::ttype::atomic::object::named::TNamedObject::new_with_type_parameters(
+                    mago_word::word("DOMNodeList"),
+                    Some(vec![TUnion::from_vec(vec![namespace_node, node])]),
+                ),
+            ));
+            query.return_type_metadata = Some(TypeMetadata::new(
+                TUnion::from_vec(vec![list, get_false().types[0].clone()]),
+                span,
+            ));
+        }
+    }
+    // Mago's stubs give `RecursiveIteratorIterator` the key and value types of the iterator it wraps, which for a
+    // `RecursiveDirectoryIterator` are `string` and `SplFileInfo|string` whatever its flags. PHPStan's
+    // stubs/iterable.stub declares it with one template, the wrapped iterator, and no `Traversable` types, so its
+    // keys and values are `mixed`, from `foreach` and from `key()` and `current()` alike (#269).
+    if let Some(class) = (metadata.class_likes.values_mut()).find(|k| {
+        k.name
+            .as_bytes()
+            .eq_ignore_ascii_case(b"RecursiveIteratorIterator")
+    }) {
+        let offsets = class.template_extended_offsets.values_mut().flatten();
+        let parameters =
+            (class.template_extended_parameters.values_mut()).flat_map(|p| p.values_mut());
+        for t in offsets.chain(parameters) {
+            *t = mago_codex::ttype::get_explicit_mixed();
+        }
+    }
+    for ((class, name), method) in &mut metadata.function_likes {
+        if class
+            .as_bytes()
+            .eq_ignore_ascii_case(b"RecursiveIteratorIterator")
+            && (name.as_bytes().eq_ignore_ascii_case(b"key")
+                || name.as_bytes().eq_ignore_ascii_case(b"current"))
+        {
+            method.return_type_metadata = None;
+        }
+    }
+    // Mago's stubs key the rows of `mysqli_result::fetch_assoc()` and `fetch_all()` (and their functions) by
+    // `int|string`, where PHPStan's function map keys `fetch_assoc()`'s by column name (`string`) and lists
+    // `fetch_all()`'s as plain `array`s.
+    for (class, name) in [
+        ("mysqli_result", "fetch_assoc"),
+        ("mysqli_result", "fetch_all"),
+        ("", "mysqli_fetch_assoc"),
+        ("", "mysqli_fetch_all"),
+    ] {
+        let variants = if class.is_empty() {
+            builtins.functions.get(name).map(|f| f.variants.as_slice())
+        } else {
+            builtins
+                .classes
+                .get(class)
+                .and_then(|c| c.methods.get(name))
+                .map(|m| m.variants.as_slice())
+        };
+        if let Some(function) = metadata
+            .function_likes
+            .get_mut(&(mago_word::word(class), mago_word::word(name)))
+            && let Some(span) = function
+                .return_type_metadata
+                .as_ref()
+                .or(function.return_type_declaration_metadata.as_ref())
+                .map(|t| t.span)
+            && let Some([variant]) = variants
+            && let Some(reflected) = crate::larastan::config::type_from_text(variant.ret.as_bytes())
+        {
             function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
         }
     }
@@ -551,6 +745,66 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
             )),
             span,
         ));
+    }
+    // A built-in method whose stub returns a plain `array`, or `array|false`, takes PHPStan's arrays, with the same
+    // `false` when the stub has it, as a built-in function does (`ZipArchive::statIndex()`'s shape).
+    for ((class, name), method) in &mut metadata.function_likes {
+        if class.is_empty() || !method.flags.is_built_in() {
+            continue;
+        }
+        let Some(declared) = method
+            .return_type_metadata
+            .as_ref()
+            .or(method.return_type_declaration_metadata.as_ref())
+        else {
+            continue;
+        };
+        let (array, falsable) = match declared.type_union.types.as_ref() {
+            [TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array))] => {
+                (array, false)
+            }
+            [
+                TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array)),
+                other,
+            ]
+            | [
+                other,
+                TAtomic::Array(mago_codex::ttype::atomic::array::TArray::Keyed(array)),
+            ] if other.is_false() => (array, true),
+            _ => continue,
+        };
+        if array.known_items.is_some()
+            || array.non_empty
+            || !array
+                .parameters
+                .as_ref()
+                .is_some_and(|(k, v)| k.is_array_key() && v.is_mixed())
+        {
+            continue;
+        }
+        let Some([variant]) = builtins
+            .classes
+            .get(&String::from_utf8_lossy(class.as_bytes()).to_ascii_lowercase())
+            .and_then(|class| {
+                class
+                    .methods
+                    .get(&String::from_utf8_lossy(name.as_bytes()).to_ascii_lowercase())
+            })
+            .map(|method| method.variants.as_slice())
+        else {
+            continue;
+        };
+        let span = declared.span;
+        if let Some(reflected) = crate::larastan::config::type_from_text(variant.ret.as_bytes())
+            .filter(|t| {
+                t.types
+                    .iter()
+                    .all(|atomic| atomic.is_array() || (falsable && atomic.is_false()))
+                    && t.types.iter().any(TAtomic::is_false) == falsable
+            })
+        {
+            method.return_type_metadata = Some(TypeMetadata::new(reflected, span));
+        }
     }
     for ((class, name), constructor) in &mut metadata.function_likes {
         if !name.as_bytes().eq_ignore_ascii_case(b"__construct") {
@@ -888,6 +1142,21 @@ pub(crate) fn build(
     );
     let (scanned, mut sources, mut used_aliases, mut api) = scanned?;
     for chunk in scanned {
+        // BetterReflectionProvider::getFunction(): a package's function is located in its file before the stubs, and
+        // NativeFunctionReflectionProvider gives way to it unless its path names a polyfill, so Laravel's `defer()`
+        // is not Swoole's
+        for (key, function) in &chunk.function_likes {
+            if key.0.is_empty()
+                && (metadata.function_likes.get(key)).is_some_and(|f| f.flags.is_built_in())
+                && (sources.scanned.get(&function.span.file_id))
+                    .and_then(|s| s.file.path.as_ref())
+                    .is_some_and(|p| {
+                        !(p.to_string_lossy().to_ascii_lowercase()).contains("polyfill")
+                    })
+            {
+                metadata.function_likes.remove(key);
+            }
+        }
         metadata.extend(chunk);
     }
     if !used_aliases.is_empty() {
@@ -2047,6 +2316,7 @@ impl InitializerInference<'_> {
                     self.metadata,
                     self.class,
                     &types,
+                    self.version,
                 )
                 .unwrap_or_else(get_mixed),
             };
@@ -2069,6 +2339,7 @@ impl InitializerInference<'_> {
             self.metadata,
             self.class,
             &types,
+            self.version,
         )
         .unwrap_or_else(get_mixed)
     }

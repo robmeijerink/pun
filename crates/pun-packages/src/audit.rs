@@ -1,0 +1,1103 @@
+//! Composer 2.11.2's audit (`Auditor`, with the audit side of `PolicyConfig` and the `FilterListAuditor`): the
+//! security advisories, abandoned packages and filter-list entries (malware and custom lists) of a set of packages,
+//! read from each Composer repository's security-advisories and filter APIs, and what the policy ignores.
+
+use crate::Env;
+use crate::constraint::{self, Constraint};
+use crate::error::{Error, Result, bail};
+use crate::fetch::Fetcher;
+use crate::lock::LockedPackage;
+use crate::resolver::composer_repo::{ComposerRepository, Raw};
+use crate::version::{branch_alias, is_platform, name_matches, normalize};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+/// What a policy list does in an audit (`ListPolicyConfig::AUDITS`); a value that is none of the three acts as
+/// `report`, as Composer only compares with `ignore` and `fail`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Ignore,
+    Report,
+    Fail,
+}
+
+impl Mode {
+    fn of(v: Option<&Value>) -> Mode {
+        match v.and_then(Value::as_str) {
+            None | Some("fail") => Mode::Fail,
+            Some("ignore") => Mode::Ignore,
+            Some(_) => Mode::Report,
+        }
+    }
+
+    /// The `--abandoned` option and `COMPOSER_AUDIT_ABANDONED`: one of the three words.
+    pub fn parse(word: &str) -> Option<Mode> {
+        match word {
+            "ignore" => Some(Mode::Ignore),
+            "report" => Some(Mode::Report),
+            "fail" => Some(Mode::Fail),
+            _ => None,
+        }
+    }
+}
+
+/// An `IgnorePackageRule`: a package name pattern (`*` globs) at versions, with a reason, for audits or not.
+#[derive(Debug, Clone)]
+struct Rule {
+    pattern: String,
+    constraint: Constraint,
+    reason: Option<String>,
+    on_audit: bool,
+}
+
+/// A filter list's audit side: malware or a custom list.
+#[derive(Debug, Clone)]
+struct List {
+    name: String,
+    audit: Mode,
+    ignore: Vec<Rule>,
+    /// Malware's `ignore-source`.
+    ignore_source: Vec<String>,
+    /// A custom list's `sources`: the URLs of filter APIs.
+    sources: Vec<String>,
+}
+
+/// The audit side of Composer's `PolicyConfig` (`PolicyConfig::fromConfig` and the audit command's options).
+#[derive(Debug, Clone)]
+pub struct Policy {
+    /// `policy` is not false: the filter lists are read.
+    enabled: bool,
+    /// `getIgnoreListForOperation('audit')`: advisory IDs, CVEs, remote IDs and package names, with their reasons.
+    ignore: Vec<(String, Option<String>)>,
+    /// `getIgnoreSeverityForOperation('audit')`.
+    ignore_severity: Vec<(String, Option<String>)>,
+    pub abandoned: Mode,
+    /// `abandoned->getFlatIgnoreForOperation('audit')`: package name patterns.
+    ignore_abandoned: Vec<String>,
+    lists: Vec<List>,
+    /// `ignoreUnreachable->audit`.
+    pub ignore_unreachable: bool,
+}
+
+fn debug_type(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(n) if n.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "string",
+        _ => "array",
+    }
+}
+
+/// A PHP array's entries: a list's by index, an object's by key, with whether the key is an integer.
+fn entries(v: Option<&Value>) -> Vec<(String, &Value, bool)> {
+    match v {
+        Some(Value::Array(items)) => (items.iter().enumerate())
+            .map(|(i, v)| (i.to_string(), v, true))
+            .collect(),
+        Some(Value::Object(m)) => (m.iter())
+            .map(|(k, v)| {
+                (
+                    k.clone(),
+                    v,
+                    k.parse::<i64>().is_ok_and(|i| i.to_string() == *k),
+                )
+            })
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// `ListPolicyConfig::parseLegacySingleIgnore`: the reason, and whether the entry applies to audits.
+fn legacy_single(key: &str, int_key: bool, value: &Value) -> Result<(Option<String>, bool)> {
+    match value {
+        Value::String(_) if int_key => Ok((None, true)),
+        Value::String(s) => Ok((Some(s.clone()), true)),
+        Value::Array(_) | Value::Object(_) => {
+            let apply = value.get("apply").unwrap_or(&Value::Null);
+            let apply = match apply {
+                Value::Null => "all",
+                Value::String(s) if ["audit", "block", "all"].contains(&s.as_str()) => s,
+                other => bail!(
+                    "Invalid 'apply' value for '{key}': {}. Expected 'audit', 'block', or 'all'.",
+                    other.as_str().unwrap_or_else(|| debug_type(other))
+                ),
+            };
+            let reason = value
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(String::from);
+            Ok((reason, apply != "block"))
+        }
+        _ => Ok((None, true)),
+    }
+}
+
+/// PHP's `(string)` of an array key's value, for a list entry.
+fn key_of(key: String, int_key: bool, value: &Value) -> String {
+    match value {
+        Value::String(s) if int_key => s.clone(),
+        Value::Number(n) if int_key => n.to_string(),
+        _ => key,
+    }
+}
+
+/// `IgnorePackageRule::parseIgnoreMap`.
+fn ignore_map(config: Option<&Value>) -> Result<Vec<Rule>> {
+    let rule = |name: &str, v: Option<&Value>| -> Result<Rule> {
+        let constraint = match v.and_then(|v| v.get("constraint")) {
+            Some(c) => constraint::parse(&c.as_str().map_or_else(|| c.to_string(), String::from))?,
+            None => Constraint::Any,
+        };
+        let flag = |k: &str| {
+            v.and_then(|v| v.get(k))
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        };
+        Ok(Rule {
+            pattern: name.to_string(),
+            constraint,
+            reason: v
+                .and_then(|v| v.get("reason"))
+                .and_then(Value::as_str)
+                .map(String::from),
+            on_audit: flag("on-audit"),
+        })
+    };
+    let mut rules = vec![];
+    for (key, value, int_key) in entries(config) {
+        match value {
+            Value::Null => rules.push(rule(&key, None)?),
+            Value::String(s) if int_key => rules.push(rule(s, None)?),
+            Value::String(s) => {
+                let mut r = rule(&key, None)?;
+                r.reason = Some(s.clone());
+                rules.push(r);
+            }
+            Value::Array(list) if !int_key && !list.is_empty() => {
+                for item in list {
+                    if !(item.is_object() || item.is_array()) {
+                        bail!(
+                            "Invalid ignore rule for \"{key}\": expected an object, got {}.",
+                            debug_type(item)
+                        );
+                    }
+                    rules.push(rule(&key, Some(item))?);
+                }
+            }
+            Value::Object(_) | Value::Array(_) if !int_key => rules.push(rule(&key, Some(value))?),
+            _ => bail!(
+                "Invalid ignore entry at key \"{key}\": value of type {} is not a supported shape. Expected null, a reason string, a rule object, or a list of rule objects.",
+                debug_type(value)
+            ),
+        }
+    }
+    Ok(rules)
+}
+
+/// `IgnoreIdRule::parseIgnoreIdMap` and `IgnoreSeverityRule::parseIgnoreSeverityMap`: each key with its reason, for
+/// the ones that apply to audits.
+fn id_map(
+    config: Option<&Value>,
+    what: &str,
+    expected: &str,
+) -> Result<Vec<(String, Option<String>)>> {
+    let mut out = vec![];
+    for (key, value, int_key) in entries(config) {
+        if int_key {
+            let Value::String(s) = value else {
+                bail!(
+                    "Invalid {what} entry at index {key}: expected {expected} string, got {}.",
+                    debug_type(value)
+                );
+            };
+            out.push((s.clone(), None));
+            continue;
+        }
+        match value {
+            Value::Null => out.push((key, None)),
+            Value::String(s) => out.push((key, Some(s.clone()))),
+            Value::Array(_) | Value::Object(_) => {
+                if value
+                    .get("on-audit")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true)
+                {
+                    let reason = value
+                        .get("reason")
+                        .and_then(Value::as_str)
+                        .map(String::from);
+                    out.push((key, reason));
+                }
+            }
+            _ => bail!(
+                "Invalid {what} entry for \"{key}\": value of type {} is not a supported shape. Expected null, a reason string, or a rule object.",
+                debug_type(value)
+            ),
+        }
+    }
+    Ok(out)
+}
+
+/// `ListPolicyConfig::mergeReason`: `key`'s reason in `map` with `reason` added.
+fn merge_reason(map: &mut Vec<(String, Option<String>)>, key: &str, reason: Option<String>) {
+    let Some(at) = map.iter().position(|(k, _)| k == key) else {
+        map.push((key.to_string(), reason));
+        return;
+    };
+    let existing = &mut map[at].1;
+    match (existing.as_mut(), reason) {
+        (_, None) => {}
+        (None, new) => *existing = new,
+        (Some(old), Some(new)) => {
+            if *old != new && !old.split(';').any(|p| p.trim() == new) {
+                old.push_str("; ");
+                old.push_str(&new);
+            }
+        }
+    }
+}
+
+/// `getFlatIgnoreForOperation('audit')` of package rules: each name with its merged reason.
+fn flat(rules: &[Rule]) -> Vec<(String, Option<String>)> {
+    let mut out = vec![];
+    for r in rules.iter().filter(|r| r.on_audit) {
+        merge_reason(&mut out, &r.pattern, r.reason.clone());
+    }
+    out
+}
+
+impl Policy {
+    /// `PolicyConfig::fromConfig` for an audit: `audit` and `policy` are the merged config's values
+    /// (`Config::get`, which applies `COMPOSER_AUDIT_ABANDONED` and `COMPOSER_POLICY`).
+    #[expect(clippy::too_many_lines, reason = "one PHP method, ported in order")]
+    pub fn from_config(audit: &Value, policy: &Value, env: Env) -> Result<Policy> {
+        if *policy == Value::Bool(false) {
+            return Ok(Policy {
+                enabled: false,
+                ignore: vec![],
+                ignore_severity: vec![],
+                abandoned: Mode::Ignore,
+                ignore_abandoned: vec![],
+                lists: vec![],
+                ignore_unreachable: true,
+            });
+        }
+        let empty = Value::Object(Map::new());
+        let policy = if policy.is_object() || policy.is_array() {
+            policy
+        } else {
+            &empty
+        };
+        let audit_set = audit.as_object().is_some_and(|a| !a.is_empty())
+            || audit.as_array().is_some_and(|a| !a.is_empty());
+        let get = |k: &str| policy.get(k);
+
+        // Advisories.
+        let (ignore, ignore_severity) = if get("advisories").is_none() && audit_set {
+            let mut ids = vec![];
+            let mut packages = vec![];
+            for (key, value, int_key) in entries(audit.get("ignore")) {
+                let (reason, on_audit) = legacy_single(&key, int_key, value)?;
+                let id = key_of(key, int_key, value);
+                if !on_audit {
+                    continue;
+                }
+                if id.contains('/') {
+                    packages.push(Rule {
+                        pattern: id,
+                        constraint: Constraint::Any,
+                        reason,
+                        on_audit,
+                    });
+                } else {
+                    ids.retain(|(k, _): &(String, Option<String>)| *k != id);
+                    ids.push((id, reason));
+                }
+            }
+            let mut severities = vec![];
+            for (key, value, int_key) in entries(audit.get("ignore-severity")) {
+                let (reason, on_audit) = legacy_single(&key, int_key, value)?;
+                if on_audit {
+                    severities.push((key_of(key, int_key, value), reason));
+                }
+            }
+            let mut list = ids;
+            for (name, reason) in flat(&packages) {
+                merge_reason(&mut list, &name, reason);
+            }
+            (list, severities)
+        } else {
+            match get("advisories") {
+                Some(Value::Bool(false)) => (vec![], vec![]),
+                a => {
+                    let a = a
+                        .filter(|a| a.is_object() || a.is_array())
+                        .unwrap_or(&empty);
+                    let mut list = id_map(a.get("ignore-id"), "ignore-id", "an advisory ID")?;
+                    for (name, reason) in flat(&ignore_map(a.get("ignore"))?) {
+                        merge_reason(&mut list, &name, reason);
+                    }
+                    let severities =
+                        id_map(a.get("ignore-severity"), "ignore-severity", "a severity")?;
+                    (list, severities)
+                }
+            }
+        };
+
+        // Abandoned packages.
+        let (mut abandoned, ignore_abandoned) = if get("abandoned").is_none() && audit_set {
+            let mut names = vec![];
+            for (key, value, int_key) in entries(audit.get("ignore-abandoned")) {
+                let (_, on_audit) = legacy_single(&key, int_key, value)?;
+                if on_audit {
+                    names.push(key_of(key, int_key, value));
+                }
+            }
+            (Mode::of(audit.get("abandoned")), names)
+        } else {
+            match get("abandoned") {
+                Some(Value::Bool(false)) => (Mode::Ignore, vec![]),
+                a => {
+                    let a = a
+                        .filter(|a| a.is_object() || a.is_array())
+                        .unwrap_or(&empty);
+                    let names = flat(&ignore_map(a.get("ignore"))?)
+                        .into_iter()
+                        .map(|(n, _)| n)
+                        .collect();
+                    (Mode::of(a.get("audit")), names)
+                }
+            }
+        };
+        if let Some(v) = env("COMPOSER_AUDIT_ABANDONED") {
+            abandoned = Mode::parse(&v).ok_or_else(|| {
+                Error::msg(format!(
+                    "Invalid value for COMPOSER_AUDIT_ABANDONED: {v}. Expected one of ignore, report, fail."
+                ))
+            })?;
+        }
+
+        // Filter lists: malware, then the custom ones.
+        let mut lists = vec![];
+        let malware = match get("malware") {
+            Some(Value::Bool(false)) => None,
+            m => Some(
+                m.filter(|m| m.is_object() || m.is_array())
+                    .unwrap_or(&empty),
+            ),
+        };
+        if let Some(m) = malware {
+            lists.push(List {
+                name: "malware".into(),
+                audit: Mode::of(m.get("audit")),
+                ignore: ignore_map(m.get("ignore"))?,
+                ignore_source: (m
+                    .get("ignore-source")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten())
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect(),
+                sources: vec![],
+            });
+        }
+        for (name, config) in policy.as_object().into_iter().flatten() {
+            if [
+                "advisories",
+                "abandoned",
+                "malware",
+                "cooldown",
+                "ignore-unreachable",
+            ]
+            .contains(&name.as_str())
+            {
+                continue;
+            }
+            check_list_name(name)?;
+            let config = match config {
+                Value::Bool(true) => &empty,
+                Value::Object(_) | Value::Array(_) => config,
+                _ => continue,
+            };
+            let mut sources = vec![];
+            for source in config
+                .get("sources")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if !(source.is_object() || source.is_array()) {
+                    continue;
+                }
+                match source.get("type") {
+                    None => bail!("Source configuration is missing the \"type\" field."),
+                    Some(Value::String(t)) if t == "url" => {}
+                    Some(t) => bail!(
+                        "Unsupported source type \"{}\". Only \"url\" is currently supported.",
+                        t.as_str().map_or_else(|| t.to_string(), String::from)
+                    ),
+                }
+                let Some(url) = source.get("url").and_then(Value::as_str) else {
+                    bail!("Source configuration is missing a string \"url\" field.");
+                };
+                if !url.starts_with("https://") {
+                    bail!(
+                        "Source URL for policy list \"{name}\" must start with \"https://\"; got \"{url}\"."
+                    );
+                }
+                sources.push(url.to_string());
+            }
+            if let Some(scope) = config.get("block-scope")
+                && !["update", "install", "all"].contains(&scope.as_str().unwrap_or_default())
+            {
+                bail!(
+                    "Invalid block-scope for policy list \"{name}\": expected one of \"update\", \"install\", \"all\", got {scope}."
+                );
+            }
+            lists.push(List {
+                name: name.clone(),
+                audit: Mode::of(config.get("audit")),
+                ignore: ignore_map(config.get("ignore"))?,
+                ignore_source: vec![],
+                sources,
+            });
+        }
+
+        let ignore_unreachable = match (get("ignore-unreachable"), audit.get("ignore-unreachable"))
+        {
+            (Some(Value::Array(scopes)), _) => scopes.iter().any(|s| s.as_str() == Some("audit")),
+            (Some(v), _) if !v.is_null() => v.as_bool().unwrap_or_else(|| crate_truthy(v)),
+            (_, Some(v)) if !v.is_null() => crate_truthy(v),
+            _ => false,
+        };
+        Ok(Policy {
+            enabled: true,
+            ignore,
+            ignore_severity,
+            abandoned,
+            ignore_abandoned,
+            lists,
+            ignore_unreachable,
+        })
+    }
+
+    /// `withIgnoreSeverity`: `--ignore-severity`, for each severity not ignored yet.
+    pub fn ignore_severities(&mut self, severities: &[String]) {
+        for s in severities {
+            if !self.ignore_severity.iter().any(|(k, _)| k == s) {
+                self.ignore_severity.push((s.clone(), None));
+            }
+        }
+    }
+}
+
+/// PHP's `(bool)`.
+fn crate_truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !(s.is_empty() || s == "0"),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// `PolicyConfig::assertCustomListNameAllowed`.
+fn check_list_name(name: &str) -> Result<()> {
+    const FUTURE: [&str; 10] = [
+        "package",
+        "packages",
+        "license",
+        "licence",
+        "licenses",
+        "licences",
+        "support",
+        "maintenance",
+        "security",
+        "minimum-release-age",
+    ];
+    if ["advisories", "abandoned", "cooldown"].contains(&name) {
+        bail!(
+            "Invalid custom dependency policy name \"{name}\": this name is reserved for a built-in dependency policy."
+        );
+    }
+    if name.starts_with("ignore") {
+        bail!(
+            "Invalid custom dependency policy name: \"{name}\" starts with reserved prefix \"ignore\"."
+        );
+    }
+    if FUTURE.contains(&name) {
+        bail!("Invalid custom dependency policy name: \"{name}\" is reserved for future use.");
+    }
+    Ok(())
+}
+
+/// A package as the audit sees it: a package of the lock or of installed.json, or the alias its `branch-alias`
+/// gives it.
+#[derive(Debug, Clone)]
+pub struct Audited<'a> {
+    /// The lowercase name.
+    pub name: String,
+    pub pretty: &'a str,
+    /// The normalized version (the alias's for an alias).
+    pub version: String,
+    pub alias: bool,
+    pub package: &'a LockedPackage,
+}
+
+impl<'a> Audited<'a> {
+    /// `packages` with their branch aliases after each, as Composer's loader makes them.
+    pub fn all(packages: &[&'a LockedPackage]) -> Vec<Audited<'a>> {
+        let mut out = vec![];
+        for p in packages {
+            let version = (p
+                .get("version_normalized")
+                .and_then(Value::as_str)
+                .map(String::from))
+            .or_else(|| normalize(p.version()).ok())
+            .unwrap_or_else(|| p.version().to_string());
+            let alias = branch_alias(&p.0);
+            out.push(Audited {
+                name: p.name(),
+                pretty: p.pretty_name(),
+                version,
+                alias: false,
+                package: p,
+            });
+            if let Some((normalized, _)) = alias {
+                out.push(Audited {
+                    name: p.name(),
+                    pretty: p.pretty_name(),
+                    version: normalized,
+                    alias: true,
+                    package: p,
+                });
+            }
+        }
+        out
+    }
+
+    /// `abandoned`: `None` when the package is not abandoned, else its suggested replacement.
+    #[expect(
+        clippy::option_option,
+        reason = "not abandoned, or abandoned with or without a replacement"
+    )]
+    fn abandoned(&self) -> Option<Option<&'a str>> {
+        match self.package.get("abandoned") {
+            Some(Value::String(s)) if !s.is_empty() => Some(Some(s.as_str())),
+            Some(v) if crate_truthy(v) => Some(None),
+            _ => None,
+        }
+    }
+}
+
+/// A package's names: its own, and the names it replaces and provides (`getNames()`).
+pub fn names(p: &LockedPackage) -> Vec<String> {
+    let mut out = vec![p.name()];
+    for kind in ["replace", "provide"] {
+        out.extend(p.link_targets(kind));
+    }
+    out
+}
+
+/// `RepositoryUtils::filterRequiredPackages`: the packages `requires` (the root's) need, directly or through each
+/// other, in the order Composer finds them.
+pub fn required<'a>(packages: &[&'a LockedPackage], requires: &[String]) -> Vec<&'a LockedPackage> {
+    fn walk<'a>(
+        packages: &[&'a LockedPackage],
+        names: &[Vec<String>],
+        requires: &[String],
+        seen: &mut [bool],
+        out: &mut Vec<&'a LockedPackage>,
+    ) {
+        let matches: Vec<usize> = (0..packages.len())
+            .filter(|&i| names[i].iter().any(|n| requires.contains(n)))
+            .collect();
+        for i in matches {
+            if !seen[i] {
+                seen[i] = true;
+                out.push(packages[i]);
+                let next: Vec<String> = packages[i].link_targets("require").collect();
+                walk(packages, names, &next, seen, out);
+            }
+        }
+    }
+    let names: Vec<Vec<String>> = packages.iter().map(|p| names(p)).collect();
+    let mut seen = vec![false; packages.len()];
+    let mut out = vec![];
+    walk(packages, &names, requires, &mut seen, &mut out);
+    out
+}
+
+/// A security advisory as Composer's `PartialSecurityAdvisory`, `SecurityAdvisory` and `IgnoredSecurityAdvisory`
+/// serialize it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Advisory {
+    pub advisory_id: String,
+    pub package_name: String,
+    pub affected_versions: String,
+    #[serde(flatten)]
+    pub details: Option<Details>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_reason: Option<String>,
+    #[serde(skip)]
+    constraint: Constraint,
+}
+
+/// What a full advisory has beyond a partial one.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Details {
+    pub title: String,
+    pub cve: Option<String>,
+    pub link: Option<String>,
+    pub reported_at: String,
+    pub sources: Value,
+    pub severity: Option<String>,
+}
+
+impl Advisory {
+    /// `PartialSecurityAdvisory::create`.
+    fn create(package: &str, data: &Map<String, Value>) -> Advisory {
+        let s = |k: &str| data.get(k).and_then(Value::as_str).map(String::from);
+        let affected = s("affectedVersions").unwrap_or_default();
+        let (constraint, pretty) = if let Ok(c) = constraint::parse(&affected) {
+            (c, affected)
+        } else {
+            {
+                let lead: String = {
+                    let ops = affected.trim_start_matches(['>', '=', '<', '^', '~']);
+                    let digits = ops.len()
+                        - ops
+                            .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')
+                            .len();
+                    if digits == 0 {
+                        String::new()
+                    } else {
+                        affected[..affected.len() - ops.len() + digits].to_string()
+                    }
+                };
+                match constraint::parse(&lead) {
+                    Ok(c) if !lead.is_empty() => (c, lead),
+                    _ => (
+                        Constraint::Single(constraint::Op::Eq, "0.0.0-invalid-version".into()),
+                        "== 0.0.0-invalid-version".into(),
+                    ),
+                }
+            }
+        };
+        let details = match (s("title"), data.get("sources"), s("reportedAt")) {
+            (Some(title), Some(sources), Some(reported)) if !sources.is_null() => Some(Details {
+                title,
+                cve: s("cve"),
+                link: s("link"),
+                reported_at: rfc3339(&reported),
+                sources: sources.clone(),
+                severity: s("severity"),
+            }),
+            _ => None,
+        };
+        Advisory {
+            advisory_id: s("advisoryId").unwrap_or_default(),
+            package_name: package.to_string(),
+            affected_versions: pretty,
+            details,
+            ignore_reason: None,
+            constraint,
+        }
+    }
+}
+
+/// `reportedAt` as `DateTimeImmutable($reportedAt, UTC)->format(DATE_RFC3339)` gives it, for the forms Packagist
+/// sends (`Y-m-d H:i:s`, or ISO 8601 with a zone); any other text is kept.
+fn rfc3339(at: &str) -> String {
+    let b = at.as_bytes();
+    let date = b.len() >= 19
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && (b[10] == b' ' || b[10] == b'T')
+        && b[13] == b':'
+        && b[16] == b':';
+    if !date {
+        return at.to_string();
+    }
+    let rest = &at[19..];
+    let zone = match rest {
+        "" | "Z" | "+00:00" | "UTC" | " UTC" => "+00:00".to_string(),
+        z if z.len() == 6 && (z.starts_with('+') || z.starts_with('-')) => z.to_string(),
+        _ => return at.to_string(),
+    };
+    format!("{}T{}{zone}", &at[..10], &at[11..19])
+}
+
+/// A filter-list entry that matched a package (`FilterListEntry`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub package_name: String,
+    pub list_name: String,
+    pub constraint: String,
+    pub url: Option<String>,
+    pub reason: Option<String>,
+    pub id: Option<String>,
+    pub source: Option<String>,
+}
+
+/// What an audit found, in Composer's order: advisories and ignored ones by package name (sorted), abandoned and
+/// filtered packages in the packages' order.
+#[derive(Debug, Default, Serialize)]
+pub struct Report {
+    pub advisories: BTreeMap<String, Vec<Advisory>>,
+    #[serde(
+        rename = "ignored-advisories",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub ignored: BTreeMap<String, Vec<Advisory>>,
+    #[serde(
+        rename = "unreachable-repositories",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub unreachable: Vec<String>,
+    /// Each abandoned package's pretty name, with its suggested replacement.
+    #[serde(serialize_with = "pairs")]
+    pub abandoned: Vec<(String, Option<String>)>,
+    /// Each package that matched a filter list, with its entries.
+    #[serde(serialize_with = "pairs")]
+    pub filter: Vec<(String, Vec<Entry>)>,
+    /// Whether the audit fails: an advisory not ignored, or abandoned packages or filtered ones whose policy fails.
+    #[serde(skip)]
+    pub failed: bool,
+    /// Whether an abandoned package counts against the audit (`--abandoned=fail`).
+    #[serde(skip)]
+    pub abandoned_fail: bool,
+    /// The filter entries in lists that fail the audit.
+    #[serde(skip)]
+    pub filtered_failing: usize,
+}
+
+fn pairs<S: serde::Serializer, T: Serialize>(
+    v: &[(String, T)],
+    s: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = s.serialize_map(Some(v.len()))?;
+    for (k, item) in v {
+        map.serialize_entry(k, item)?;
+    }
+    map.end()
+}
+
+/// The Composer repositories of a project, as its `repositories` (and the global config's) and Packagist give
+/// them: each one's URL and the filter lists its config turns off (`filter: false`, or a list set to false).
+pub fn repositories(
+    manifest: &Map<String, Value>,
+    global: Option<&Value>,
+) -> Result<Vec<(String, Option<Vec<String>>)>> {
+    let mut sources = vec![];
+    if let Some(r) = manifest.get("repositories") {
+        sources.push(r);
+    }
+    if let Some(r) = global.and_then(|g| g.get("repositories")) {
+        sources.push(r);
+    }
+    let configs = crate::resolver::repos::configs(&sources)?;
+    Ok((configs.iter())
+        .filter(|c| c.get("type").and_then(Value::as_str) == Some("composer"))
+        .filter_map(|c| {
+            let url = c.get("url")?.as_str()?.to_string();
+            let skipped = match c.get("filter") {
+                Some(Value::Bool(false)) => None,
+                Some(Value::Object(m)) => Some(
+                    (m.iter())
+                        .filter(|(_, v)| **v == Value::Bool(false))
+                        .map(|(k, _)| k.clone())
+                        .collect(),
+                ),
+                _ => Some(vec![]),
+            };
+            Some((url, skipped))
+        })
+        .collect())
+}
+
+/// Adds `version` to `name`'s versions in `list`, once.
+fn add_version<'a>(list: &mut Vec<(&'a str, Vec<&'a str>)>, name: &'a str, version: &'a str) {
+    match list.iter_mut().find(|(n, _)| *n == name) {
+        Some((_, v)) if !v.contains(&version) => v.push(version),
+        Some(_) => {}
+        None => list.push((name, vec![version])),
+    }
+}
+
+/// Runs `Auditor::audit` (without the cooldown) on `packages` against `repositories`.
+#[expect(clippy::too_many_lines, reason = "one PHP method, ported in order")]
+pub fn audit(
+    fetcher: &Fetcher,
+    repositories: &[(String, Option<Vec<String>>)],
+    policy: &Policy,
+    packages: &[Audited],
+) -> Result<Report> {
+    // `getMatchingSecurityAdvisories`: each name with the versions it is at, unversioned branches left out.
+    let mut versions: Vec<(&str, Vec<&str>)> = vec![];
+    let mut all_versions: Vec<(&str, Vec<&str>)> = vec![];
+    for p in packages {
+        add_version(&mut all_versions, &p.name, &p.version);
+        if !(p.version.starts_with("dev-") || p.version == "9999999-dev") {
+            add_version(&mut versions, &p.name, &p.version);
+        }
+    }
+    let names: Vec<&str> = versions.iter().map(|(n, _)| *n).collect();
+    let lists: Vec<&List> = (policy.lists.iter())
+        .filter(|l| policy.enabled && l.audit != Mode::Ignore)
+        .collect();
+    let list_names: Vec<String> = lists.iter().map(|l| l.name.clone()).collect();
+
+    let mut report = Report::default();
+    let mut found: Vec<(String, Advisory)> = vec![];
+    let mut entries: Vec<(String, Map<String, Value>)> = vec![];
+    // One thread per repository: its advisories and filter entries are asked for at once.
+    let answers: Vec<(Result<Raw>, Result<Raw>)> = std::thread::scope(|scope| {
+        // Collected first, so every repository's thread starts before any is joined.
+        #[expect(clippy::needless_collect, reason = "the threads run at once")]
+        let jobs: Vec<_> = (repositories.iter())
+            .map(|(url, skipped)| {
+                let (names, all_versions, list_names) = (&names, &all_versions, &list_names);
+                scope.spawn(move || {
+                    let mut repo = ComposerRepository::open(fetcher, url);
+                    let advisories = match repo.has_advisories() {
+                        Ok(true) => repo.security_advisories(names),
+                        Ok(false) => Ok(vec![]),
+                        Err(e) => Err(e),
+                    };
+                    let filter = (|| {
+                        let Some(skipped) = skipped else {
+                            return Ok(vec![]);
+                        };
+                        if list_names.is_empty() {
+                            return Ok(vec![]);
+                        }
+                        let served = repo.filter_lists(skipped)?;
+                        let wanted: Vec<String> = list_names
+                            .iter()
+                            .filter(|l| served.contains(l))
+                            .cloned()
+                            .collect();
+                        if wanted.is_empty() {
+                            return Ok(vec![]);
+                        }
+                        repo.filter_entries(all_versions, &wanted)
+                    })();
+                    (advisories, filter)
+                })
+            })
+            .collect();
+        let mut out: Vec<_> = jobs
+            .into_iter()
+            .map(|j| j.join().expect("an audit thread"))
+            .collect();
+        // Each custom list's URL sources.
+        for list in &lists {
+            for url in &list.sources {
+                let purls: Vec<String> = all_versions
+                    .iter()
+                    .map(|(n, _)| format!("pkg://composer/{n}"))
+                    .collect();
+                let body = serde_json::json!({"packages": purls, "lists": [list.name]}).to_string();
+                let answer = fetcher
+                    .post(url, "application/json", body.as_bytes())
+                    .map(|b| {
+                        let decoded: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                        let mut raw = vec![];
+                        for e in decoded
+                            .get("filter")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                        {
+                            if let Some(e) = e.as_object()
+                                && e.contains_key("constraint")
+                                && e.contains_key("package")
+                            {
+                                raw.push((list.name.clone(), e.clone()));
+                            }
+                        }
+                        raw
+                    });
+                out.push((Ok(vec![]), answer));
+            }
+        }
+        out
+    });
+    for (advisories, filter) in answers {
+        match advisories {
+            Ok(raw) => {
+                for (name, data) in raw {
+                    let a = Advisory::create(&name, &data);
+                    let at = versions.iter().find(|(n, _)| *n == name);
+                    if at.is_some_and(|(_, v)| {
+                        v.iter()
+                            .any(|v| a.constraint.matches(&Constraint::exact(v)))
+                    }) {
+                        found.push((name, a));
+                    }
+                }
+            }
+            Err(e) if policy.ignore_unreachable => report.unreachable.push(e.to_string()),
+            Err(e) => return Err(e),
+        }
+        match filter {
+            Ok(raw) => entries.extend(raw),
+            Err(e) if policy.ignore_unreachable => report.unreachable.push(e.to_string()),
+            Err(e) => return Err(e),
+        }
+    }
+
+    // `processAdvisories`.
+    let ignored_by = |a: &Advisory| -> Option<Option<String>> {
+        let key = |k: &str| {
+            policy
+                .ignore
+                .iter()
+                .find(|(i, _)| i == k)
+                .map(|(_, r)| r.clone())
+        };
+        let mut reason = None;
+        if let Some(r) = key(&a.package_name) {
+            reason = Some(r);
+        }
+        if let Some(r) = key(&a.advisory_id) {
+            reason = Some(r);
+        }
+        if let Some(d) = &a.details {
+            if let Some(sev) = &d.severity
+                && let Some((_, r)) = policy.ignore_severity.iter().find(|(s, _)| s == sev)
+            {
+                reason = Some(Some(
+                    r.clone()
+                        .unwrap_or_else(|| format!("{sev} severity is ignored")),
+                ));
+            }
+            if let Some(cve) = &d.cve
+                && let Some(r) = key(cve)
+            {
+                reason = Some(r);
+            }
+            for source in d.sources.as_array().into_iter().flatten() {
+                if let Some(id) = source.get("remoteId").and_then(Value::as_str)
+                    && let Some(r) = key(id)
+                {
+                    reason = Some(r);
+                    break;
+                }
+            }
+        }
+        reason
+    };
+    for (name, mut a) in found {
+        match ignored_by(&a) {
+            None => report.advisories.entry(name).or_default().push(a),
+            Some(reason) => {
+                if a.details.is_some() {
+                    a.ignore_reason = reason;
+                }
+                report.ignored.entry(name).or_default().push(a);
+            }
+        }
+    }
+
+    // `filterAbandonedPackages`.
+    if policy.abandoned != Mode::Ignore {
+        for p in packages.iter().filter(|p| !p.alias) {
+            if let Some(replacement) = p.abandoned()
+                && !policy
+                    .ignore_abandoned
+                    .iter()
+                    .any(|i| name_matches(i, &p.name))
+            {
+                report
+                    .abandoned
+                    .push((p.pretty.to_string(), replacement.map(String::from)));
+            }
+        }
+        report.abandoned_fail = policy.abandoned == Mode::Fail && !report.abandoned.is_empty();
+    }
+
+    // `FilterListAuditor`: the entries that match each package, per list, less what the list ignores.
+    for p in packages {
+        if is_platform(&p.name) {
+            continue;
+        }
+        let exact = Constraint::exact(&p.version);
+        for (list_name, data) in &entries {
+            let Some(list) = lists.iter().find(|l| l.name == *list_name) else {
+                continue;
+            };
+            let package = data
+                .get("package")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if package != p.name {
+                continue;
+            }
+            let source = data.get("source").and_then(Value::as_str);
+            if list.name == "malware"
+                && source.is_some_and(|s| list.ignore_source.iter().any(|i| i == s))
+            {
+                continue;
+            }
+            if (list.ignore.iter()).any(|r| {
+                r.on_audit && name_matches(&r.pattern, &p.name) && r.constraint.matches(&exact)
+            }) {
+                continue;
+            }
+            let pretty = data
+                .get("constraint")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let Ok(constraint) = constraint::parse(pretty) else {
+                continue;
+            };
+            // `collectFilterLists` keeps an entry that matches one of the name's versions, and the package
+            // takes it when it matches its own.
+            let at = all_versions.iter().find(|(n, _)| *n == p.name);
+            if !at.is_some_and(|(_, v)| v.iter().any(|v| constraint.matches(&Constraint::exact(v))))
+                || !constraint.matches(&exact)
+            {
+                continue;
+            }
+            let s = |k: &str| data.get(k).and_then(Value::as_str).map(String::from);
+            let entry = Entry {
+                package_name: package,
+                list_name: list.name.clone(),
+                constraint: pretty.to_string(),
+                url: s("url"),
+                reason: s("reason"),
+                id: s("id"),
+                source: s("source"),
+            };
+            let at = (report.filter.iter().position(|(n, _)| *n == p.name)).unwrap_or_else(|| {
+                report.filter.push((p.name.clone(), vec![]));
+                report.filter.len() - 1
+            });
+            let slot = &mut report.filter[at].1;
+            if slot.contains(&entry) {
+                continue;
+            }
+            if list.audit == Mode::Fail {
+                report.filtered_failing += 1;
+            }
+            slot.push(entry);
+        }
+    }
+
+    report.failed =
+        !report.advisories.is_empty() || report.abandoned_fail || report.filtered_failing > 0;
+    Ok(report)
+}

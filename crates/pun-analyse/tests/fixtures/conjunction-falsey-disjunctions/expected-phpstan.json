@@ -1,0 +1,103 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "rows.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|int|numeric-string",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~(float|int|numeric-string)",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 18,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between 'invalid weight: ' and mixed results in an error.",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|int|numeric-string",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~(float|int|numeric-string)",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|int|numeric-string",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 41,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_int() with string will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 41,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_int() with string will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

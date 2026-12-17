@@ -7,17 +7,25 @@
         {
             "file": "tests/Type/data/pun-final-static.php",
             "declares": [
+                "punfinalstatic\\folder",
                 "punfinalstatic\\hasstatus",
                 "punfinalstatic\\makemodel",
                 "punfinalstatic\\openpost",
+                "punfinalstatic\\owner",
                 "punfinalstatic\\post"
             ],
             "asserts": [],
             "errors": [
                 {
-                    "line": 40,
+                    "line": 41,
                     "identifier": "return.type",
                     "message": "Method PunFinalStatic\\OpenPost::prunable() should return Illuminate\\Database\\Eloquent\\Builder<static(PunFinalStatic\\OpenPost)> but returns Illuminate\\Database\\Eloquent\\Builder<PunFinalStatic\\OpenPost>.",
+                    "tip": null
+                },
+                {
+                    "line": 68,
+                    "identifier": "return.type",
+                    "message": "Method Illuminate\\Database\\Eloquent\\Model@anonymous/pun-final-static.php:58::posts() should return Illuminate\\Database\\Eloquent\\Relations\\HasMany<PunFinalStatic\\Folder, $this(Illuminate\\Database\\Eloquent\\Model@anonymous/pun-final-static.php:58)> but returns Illuminate\\Database\\Eloquent\\Relations\\HasMany<PunFinalStatic\\Post, $this(Illuminate\\Database\\Eloquent\\Model@anonymous/pun-final-static.php:58)>.",
                     "tip": null
                 }
             ]

@@ -4,8 +4,9 @@ use pun_analyse::{Project, run};
 use serde_json::Value;
 
 // PHPStan's ArrayMergeFunctionDynamicReturnTypeExtension: merging arrays whose keys are all integers renumbers them,
-// so the result is a list, non-empty when an array always merged is (#103), while a string-keyed input keeps its
-// keys: PHPStan 2.3.5's errors on merge.php at level 10
+// so the result is a list, non-empty when an array always merged is (#103), also when a constant list is merged with
+// one (`array_merge($list, ['x'])`, #253), while a string-keyed input keeps its keys: PHPStan 2.3.5's errors on
+// merge.php at level 10
 #[test]
 fn merged_lists_and_int_keyed_arrays_are_lists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/array-merge-lists");

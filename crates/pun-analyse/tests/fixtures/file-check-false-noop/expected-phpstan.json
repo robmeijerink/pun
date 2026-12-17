@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "dirs.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "dirs.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: true",
+   "tip": null
+  },
+  {
+   "file": "dirs.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: false",
+   "tip": null
+  }
+ ]
+}

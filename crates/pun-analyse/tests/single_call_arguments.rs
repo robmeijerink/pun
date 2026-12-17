@@ -752,7 +752,7 @@ fn signature_worker() -> PluginRegistry {
     let worker =
         include_str!("../../../third_party/mago-analyzer/tests/failed-method-provider.php")
             .replace(
-                "pack('nnnn', 2, 1, $kind, 0)",
+                "pack('nnnn', 2, 3, $kind, 0)",
                 &format!(
                     "pack('nnnn', {ANALYZER_PROTOCOL_MAJOR}, {ANALYZER_PROTOCOL_MINOR}, $kind, 0)"
                 ),
@@ -769,6 +769,7 @@ fn signature_worker() -> PluginRegistry {
     let external = ExternalAnalyzer::initialize(
         [Arc::new(pool)],
         mago_php_version::PHPVersion::PHP85,
+        false,
         &[],
         false,
     )

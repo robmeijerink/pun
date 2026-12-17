@@ -1,0 +1,30 @@
+{
+ "phpstan": "2.3.5",
+ "level": 10,
+ "errors": [
+  {
+   "file": "vars.php",
+   "line": 48,
+   "identifier": "missingType.generics",
+   "message": "Class TraitVarTemplates\\AnyMaker uses generic trait TraitVarTemplates\\MakesRows but does not specify its types: TRow"
+  },
+  {
+   "file": "vars.php",
+   "line": 60,
+   "identifier": "return.type",
+   "message": "Function TraitVarTemplates\\pears() should return TraitVarTemplates\\Box<TraitVarTemplates\\Pear> but returns TraitVarTemplates\\Box<TraitVarTemplates\\Apple>."
+  },
+  {
+   "file": "vars.php (in context of class TraitVarTemplates\\AnyMaker)",
+   "line": 36,
+   "identifier": "return.type",
+   "message": "Method TraitVarTemplates\\AnyMaker::makeWrong() should return TraitVarTemplates\\Box<object> but returns TraitVarTemplates\\Box<TraitVarTemplates\\Pear>."
+  },
+  {
+   "file": "vars.php (in context of class TraitVarTemplates\\AppleMaker)",
+   "line": 36,
+   "identifier": "return.type",
+   "message": "Method TraitVarTemplates\\AppleMaker::makeWrong() should return TraitVarTemplates\\Box<TraitVarTemplates\\Apple> but returns TraitVarTemplates\\Box<TraitVarTemplates\\Pear>."
+  }
+ ]
+}

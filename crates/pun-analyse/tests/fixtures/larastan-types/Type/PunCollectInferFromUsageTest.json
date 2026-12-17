@@ -1,0 +1,35 @@
+{
+    "test": "Type/PunCollectInferFromUsageTest",
+    "configs": [
+        "tests/Type/data/config-infer-from-usage.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-collect-infer-from-usage.php",
+            "declares": [
+                "puncollectinferfromusage\\takesstring",
+                "puncollectinferfromusage\\test"
+            ],
+            "asserts": [
+                11,
+                12,
+                13,
+                14
+            ],
+            "errors": [
+                {
+                    "line": 15,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $s of function PunCollectInferFromUsage\\takesString expects string, array given.",
+                    "tip": null
+                },
+                {
+                    "line": 16,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $s of function PunCollectInferFromUsage\\takesString expects string, array given.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

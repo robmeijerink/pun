@@ -1,0 +1,20 @@
+{
+ "phpstan": "2.3.7",
+ "larastan": "3.15.0",
+ "laravel": "13.44.1",
+ "level": "max",
+ "errors": [
+  {
+   "file": "app/Team.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (App\\Member&object{pivot: App\\Membership})|null"
+  },
+  {
+   "file": "app/Team.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (App\\Member&object{membership: App\\Membership})|null"
+  }
+ ]
+}

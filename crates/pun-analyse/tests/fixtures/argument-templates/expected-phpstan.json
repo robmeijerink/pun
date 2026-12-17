@@ -1,0 +1,47 @@
+{
+  "level": 10,
+  "errors": [
+    {
+      "line": 51,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>",
+      "tip": null
+    },
+    {
+      "line": 52,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>",
+      "tip": null
+    },
+    {
+      "line": 53,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>",
+      "tip": null
+    },
+    {
+      "line": 64,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: TQuery of ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)> (method ArgumentTemplates\\Rows::methodTemplate(), argument)",
+      "tip": null
+    },
+    {
+      "line": 66,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: TQuery of ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)> (method ArgumentTemplates\\Rows::methodTemplate(), argument)",
+      "tip": null
+    },
+    {
+      "line": 75,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: ArgumentTemplates\\Query<ArgumentTemplates\\User>",
+      "tip": null
+    },
+    {
+      "line": 76,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: ArgumentTemplates\\User",
+      "tip": null
+    }
+  ]
+}

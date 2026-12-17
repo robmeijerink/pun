@@ -1,0 +1,29 @@
+{
+  "level": 10,
+  "errors": [
+    {
+      "line": 48,
+      "identifier": "argument.type",
+      "message": "Parameter #1 $answer of function ClosureUnionTemplates\\pick expects (Closure(ClosureUnionTemplates\\Apple, int): (array<string, mixed>|null))|(Closure(ClosureUnionTemplates\\Pear, int): (array<string, mixed>|null)), Closure(ClosureUnionTemplates\\Apple): 1 given.",
+      "tip": null
+    },
+    {
+      "line": 55,
+      "identifier": "method.templateTypeNotInParameter",
+      "message": "Template type TPicked of function ClosureUnionTemplates\\named() is not referenced in a parameter.",
+      "tip": null
+    },
+    {
+      "line": 57,
+      "identifier": "argument.type",
+      "message": "Parameter #1 $answer of function ClosureUnionTemplates\\named expects Closure(ClosureUnionTemplates\\Pear, int): (array<string, mixed>|null), Closure(ClosureUnionTemplates\\Apple): array{name: string} given.",
+      "tip": null
+    },
+    {
+      "line": 64,
+      "identifier": "argument.type",
+      "message": "Parameter #1 $plain of function ClosureUnionTemplates\\plain expects Closure(ClosureUnionTemplates\\Pear): mixed, Closure(ClosureUnionTemplates\\Apple): string given.",
+      "tip": null
+    }
+  ]
+}

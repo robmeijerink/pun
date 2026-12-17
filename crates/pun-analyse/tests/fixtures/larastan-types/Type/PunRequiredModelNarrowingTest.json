@@ -1,0 +1,32 @@
+{
+    "test": "Type/PunRequiredModelNarrowingTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-required-model-narrowing.php",
+            "declares": [
+                "punrequiredmodelnarrowing\\labelled",
+                "punrequiredmodelnarrowing\\plain",
+                "punrequiredmodelnarrowing\\label",
+                "punrequiredmodelnarrowing\\types"
+            ],
+            "asserts": [
+                29,
+                30,
+                38,
+                41,
+                43
+            ],
+            "errors": [
+                {
+                    "line": 32,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Database\\Eloquent\\Collection<int, Illuminate\\Database\\Eloquent\\Model&PunRequiredModelNarrowing\\Labelled>|(Illuminate\\Database\\Eloquent\\Model&PunRequiredModelNarrowing\\Labelled)::label().",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

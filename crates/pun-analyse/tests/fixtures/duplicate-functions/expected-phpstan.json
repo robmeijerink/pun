@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "guarded-one.php",
+   "line": 6,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $string of function strlen expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "one.php",
+   "line": 7,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $string of function strlen expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "two.php",
+   "line": 7,
+   "identifier": "return.type",
+   "message": "Function App\\duplicated() should return string but returns int<0, max>.",
+   "tip": null
+  }
+ ]
+}

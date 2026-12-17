@@ -53,6 +53,9 @@ pub trait Fixer: Send + Sync {
     }
     fn set_whitespaces_config(&mut self, _config: &WhitespacesFixerConfig) {}
     fn set_preset(&mut self, _preset: &str) {}
+    /// The run's resolved rules, after `configure`. Pint/laravel_blade formats the PHP inside Blade with them, as
+    /// Pint's PhpFragmentFormatter runs the preset merged with pint.json's rules (ConfigurationFactory::preset()).
+    fn set_rules(&mut self, _rules: &[Rule]) {}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -290,6 +293,7 @@ impl Pipeline {
                 Some(mut f) => {
                     f.set_whitespaces_config(&whitespaces);
                     f.configure(&rule.options)?;
+                    f.set_rules(&rules);
                     if target != rule.name {
                         f = Box::new(Proxy {
                             name: "visibility_required",

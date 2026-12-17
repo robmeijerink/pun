@@ -17,6 +17,7 @@ mod php_block_formatting;
 
 use anyhow::Result;
 use line_formatters::*;
+use pun_config::Rule;
 use pun_format::Fixer;
 use pun_tokens::Tokens;
 use std::path::Path;
@@ -25,12 +26,16 @@ struct LaravelBladeFixer {
     preset: String,
     /// `[format] blade = "native"`: the Rust port of prettier-plugin-blade instead of Prettier on Node.
     native: bool,
+    /// The run's rules, which PhpBlockFormatting runs on the PHP in the file. `None` (no pipeline set them) falls
+    /// back to the preset's.
+    rules: Option<Vec<Rule>>,
 }
 
 pub(crate) fn fixer() -> Box<dyn Fixer> {
     Box::new(LaravelBladeFixer {
         preset: "laravel".into(),
         native: false,
+        rules: None,
     })
 }
 
@@ -46,6 +51,9 @@ impl Fixer for LaravelBladeFixer {
     }
     fn set_preset(&mut self, preset: &str) {
         self.preset = preset.into();
+    }
+    fn set_rules(&mut self, rules: &[Rule]) {
+        self.rules = Some(rules.to_vec());
     }
     fn configure(&mut self, options: &serde_json::Value) -> Result<()> {
         match options {
@@ -67,8 +75,14 @@ impl Fixer for LaravelBladeFixer {
         if is_ignored(&path_str) {
             return;
         }
-        let content = format(&path_str, &content, &self.preset, self.native)
-            .unwrap_or_else(|e| panic!("{e}"));
+        let content = format(
+            &path_str,
+            &content,
+            &self.preset,
+            self.rules.as_deref(),
+            self.native,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         if content.is_empty() {
             for index in 0..tokens.count() {
                 tokens.clear_at(index);
@@ -89,7 +103,13 @@ fn is_ignored(path: &str) -> bool {
         || path.contains("resources/views/mail/")
 }
 
-fn format(path: &str, content: &[u8], preset: &str, native: bool) -> Result<Vec<u8>> {
+fn format(
+    path: &str,
+    content: &[u8],
+    preset: &str,
+    rules: Option<&[Rule]>,
+    native: bool,
+) -> Result<Vec<u8>> {
     let mut spacing = escaped_directive_spacing::EscapedDirectiveSpacing::default();
     spacing.pre_format(content);
     let mut masker = embedded_blade_masker::EmbeddedBladeMasker::default();
@@ -117,7 +137,7 @@ fn format(path: &str, content: &[u8], preset: &str, native: bool) -> Result<Vec<
         return Ok(content.to_vec());
     };
     let blocks = php_block_formatting::PhpBlockFormatting::new(
-        php_block_formatting::PhpFragmentFormatter::new(preset.into()),
+        php_block_formatting::PhpFragmentFormatter::new(preset.into(), rules),
     );
     Ok(blocks.post_format(&formatted))
 }
@@ -160,6 +180,7 @@ mod tests {
                         case.get("preset")
                             .map_or("laravel", |p| p.as_str().unwrap())
                             .into(),
+                        None,
                     ),
                 )
                 .post_format(input),

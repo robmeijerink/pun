@@ -1,6 +1,7 @@
-//! PHPStan's `ArrayMergeFunctionDynamicReturnTypeExtension` for arrays that are not constant: merging arrays whose
-//! keys are all integers renumbers them, so the result is a list, non-empty when an array that is always merged is
-//! non-empty. Constant arrays and string keys keep the stub's return type.
+//! PHPStan's `ArrayMergeFunctionDynamicReturnTypeExtension` when an array that is not constant is merged: merging
+//! arrays whose keys are all integers renumbers them, so the result is a list, non-empty when an array that is always
+//! merged is non-empty. A constant array merged with one (`array_merge($list, ['x'])`) adds its values. Only constant
+//! arrays, and string keys, keep the stub's return type.
 
 use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
@@ -38,14 +39,14 @@ fn is_empty(array: &TArray) -> bool {
     matches!(array, TArray::Keyed(keyed) if keyed.known_items.is_none() && keyed.parameters.is_none())
 }
 
-/// The arrays of a union, `None` unless every member is an array that is not constant (the empty array merges
-/// nothing, so it is left out).
-fn arrays(ty: &TUnion) -> Option<Vec<&TArray>> {
+/// The arrays of a union, `None` unless every member is an array, and one that is not constant unless `constant`
+/// allows it (the empty array merges nothing, so it is left out).
+fn arrays(ty: &TUnion, constant: bool) -> Option<Vec<&TArray>> {
     ty.types
         .iter()
         .filter(|atomic| !matches!(atomic, TAtomic::Array(array) if is_empty(array)))
         .map(|atomic| match atomic {
-            TAtomic::Array(array) if !is_constant(array) => Some(array),
+            TAtomic::Array(array) if constant || !is_constant(array) => Some(array),
             _ => None,
         })
         .collect()
@@ -87,18 +88,23 @@ impl FunctionReturnTypeProvider for ArrayMerge {
             }
             let mut value = None;
             let mut non_empty = true;
-            for array in arrays(ty)? {
+            for array in arrays(ty, false)? {
                 non_empty &= array.is_non_empty();
                 value = Some(combine(value, &get_array_parameters(array, codebase).1));
             }
             merged.push((value?, non_empty));
         }
-        if merged.is_empty() {
+        // the constant arrays' own merge (`$allConstant`) is the stub's
+        if merged.iter().all(|(ty, _)| {
+            ty.types
+                .iter()
+                .all(|atomic| matches!(atomic, TAtomic::Array(array) if is_constant(array)))
+        }) {
             return None;
         }
         let (mut values, mut non_empty) = (None, false);
         for (ty, always) in &merged {
-            for array in arrays(ty)? {
+            for array in arrays(ty, true)? {
                 let (key, value) = get_array_parameters(array, codebase);
                 if !key
                     .types

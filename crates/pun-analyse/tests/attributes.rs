@@ -213,6 +213,7 @@ fn scanner_flags(source: &'static str, oracle: &str, resolved_globals: bool) {
                 expressions.0[&argument.value_span.unwrap()],
                 &codebase.constants,
                 &HashMap::new(),
+                PHPVersion::new(8, 4, 0),
             )
         } else {
             argument.value_type.clone()

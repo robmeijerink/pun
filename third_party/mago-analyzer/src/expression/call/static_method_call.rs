@@ -18,11 +18,13 @@ use crate::error::AnalysisError;
 use crate::expression::call::analyze_invocation_targets;
 use crate::expression::call::method_call::analyze_undocumented_method_return_type;
 use crate::expression::call::method_call::prepare_unresolved_method_targets;
+use crate::expression::call::narrow_remembered_call;
 use crate::expression::call::record_external_method_call;
 use crate::expression::call::record_external_method_call_targets;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::post_process::clear_object_property_narrowings;
+use crate::invocation::post_process::method_has_side_effects;
 use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
@@ -30,6 +32,8 @@ use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
 use crate::resolver::static_method::resolve_static_method_targets;
 use crate::utils::expression::expression_is_nullsafe;
+use crate::utils::expression::get_remembered_static_method_call_id;
+use crate::utils::symbol_existence::method_exists_key;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
     #[allow(clippy::expect_used)]
@@ -59,6 +63,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                     return Ok(());
                 }
             }
+        }
+
+        if block_context.flags.collect_initializations()
+            && matches!(self.class, Expression::Self_(_) | Expression::Static(_))
+            && let ClassLikeMemberSelector::Identifier(method) = &self.method
+        {
+            let method_name = mago_word::ascii_lowercase_word(method.value);
+            block_context.definitely_called_methods.insert(method_name);
+            block_context.called_methods.insert(method_name);
         }
 
         if let Expression::Access(Access::StaticProperty(access)) = self.class
@@ -129,12 +142,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 resolved_method.method_identifier.get_class_name(),
                 resolved_method.method_identifier.get_method_name(),
             );
-            crate::utils::availability::check_method_availability(
-                context,
-                method_metadata,
-                &method_display,
-                self.span(),
-            );
+            if method_metadata.is_available_in_version(context.settings.version)
+                || !block_context
+                    .known_functions
+                    .contains(&method_exists_key(resolved_method.method_identifier.get_method_name()))
+            {
+                crate::utils::availability::check_method_availability(
+                    context,
+                    method_metadata,
+                    &method_display,
+                    self.span(),
+                );
+            }
 
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,
@@ -171,6 +190,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         }
 
         let has_resolved_methods = !invocation_targets.is_empty();
+        // TypeSpecifier::callIsNotPure(): a static call (`parent::method()` of an instance method too) of methods
+        // without side effects keeps the type an earlier condition on the same call narrowed, as a function's does
+        // (FuncCallHandler); an unknown method does not
+        let remembered_id = (has_resolved_methods
+            && method_resolution.undocumented_methods.is_empty()
+            && invocation_targets.iter().all(|target| {
+                matches!(target, InvocationTarget::FunctionLike { metadata, method_context: Some(_), .. }
+                    if !metadata.flags.suspends_fiber())
+                    && !method_has_side_effects(context, target)
+            }))
+        .then(|| get_remembered_static_method_call_id(self, context.resolved_names))
+        .flatten();
 
         record_external_method_call(context, artifacts, &invocation_targets, self.span());
         if !method_resolution.undocumented_methods.is_empty() {
@@ -183,6 +214,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         }
 
         let class_has_nullsafe_null = artifacts.get_expression_type(self.class).is_some_and(|t| t.has_nullsafe_null());
+        let calls_instance_method = !invocation_targets.is_empty()
+            && invocation_targets.iter().all(|target| {
+                matches!(target, InvocationTarget::FunctionLike { metadata, .. } if metadata.method_metadata.as_ref().is_some_and(|method| !method.is_static))
+            });
+        let this_variable = (calls_instance_method
+            && matches!(self.class, Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)))
+        .then(|| mago_word::word("$this"))
+        .filter(|this| block_context.locals.contains_key(this));
 
         // pun: StaticCallHandler invalidates `$this` after a `Name::method()` call with side effects whose declaring
         // class the scope's class is (a static method keeps the property fetches)
@@ -214,7 +253,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),
-                None,
+                this_variable,
                 method_resolution.encountered_mixed,
                 expression_is_nullsafe(self.class) || method_resolution.encountered_null,
                 class_has_nullsafe_null,
@@ -257,6 +296,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 get_error()
             };
             artifacts.set_resolved_expression_type(&self.span(), return_type);
+        }
+
+        if let Some(id) = remembered_id {
+            if let Some(assertions) = block_context.stable_method_call_assertions.get(&id).cloned()
+                && let Some(return_type) = artifacts.get_expression_type(&self.span()).cloned()
+            {
+                let narrowed = narrow_remembered_call(context, block_context, &assertions, return_type);
+                artifacts.set_resolved_expression_type(&self.span(), narrowed);
+            }
+            block_context.stable_method_calls.insert(id);
         }
 
         // StaticCallHandler: a call it reflects no method for (an instance method called statically, an unknown

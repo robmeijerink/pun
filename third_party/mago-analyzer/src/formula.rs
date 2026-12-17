@@ -21,6 +21,8 @@ use mago_word::word;
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
 use crate::assertion::assigned_expression_id;
+use crate::assertion::get_isset_array_id;
+use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
 use crate::assertion::scrape_assertions;
 use crate::context::assertion::AssertionContext;
@@ -32,6 +34,7 @@ use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_non_nullsafe_expression_id;
+use crate::utils::expression::remembered_call_reads_variables;
 use crate::utils::misc::unwrap_expression;
 
 /// Recursively traverses a conditional expression to generate a corresponding logical formula.
@@ -82,7 +85,10 @@ fn get_boolean_literal_comparison_formula<A>(
 where
     A: Arena,
 {
-    if let Some(var_name) = assertion_context.get_expression_id(other_side) {
+    // a remembered call that reads variables (`is_string($v) === false`) also narrows what it asserts on them
+    if let Some(var_name) = assertion_context.get_expression_id(other_side)
+        && !remembered_call_reads_variables(var_name.as_bytes())
+    {
         let assertion = if is_identical == literal_is_true { Assertion::Truthy } else { Assertion::Falsy };
 
         let mut clause_map = AssertionMap::default();
@@ -195,8 +201,10 @@ where
             if !matches!(coalesce.operator, BinaryOperator::NullCoalesce(_)) {
                 return None;
             }
-            let v = literal(value)?;
-            if literal(coalesce.rhs) == Some(v) {
+            // Pun: TypeSpecifier::create() takes any compared type, so `($a ?? null) === $string` narrows too
+            if let Some(v) = literal(value)
+                && literal(coalesce.rhs) == Some(v)
+            {
                 return Some((coalesce, value, false));
             }
             disjoint(coalesce, value).then_some((coalesce, value, true))
@@ -422,6 +430,7 @@ where
 
         // Pun: no `$lhs ?? false` shortcut to the formula of `$lhs`. PHPStan's coalesce narrows only the truthy
         // branch, and only to isset (`hasOffsetValue('k', bool)`); the falsy branch keeps the type, the key included.
+        // Upstream 1.62's offset formula (348a3c3) still narrows the falsy branch to `!isset || falsy`.
 
         if matches!(binary.operator, BinaryOperator::And(_) | BinaryOperator::LowAnd(_)) {
             return handle_binary_and_operation(
@@ -471,7 +480,9 @@ where
             return Some(formula);
         }
 
-        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) = binary.operator {
+        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::Equal(_) =
+            binary.operator
+        {
             let check_boolean = |expr: &Expression| -> (bool, bool) {
                 if expr.is_true() {
                     return (true, false);
@@ -492,7 +503,7 @@ where
                 })
             };
 
-            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_));
+            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::Equal(_));
             let (left_is_true, left_is_false) = check_boolean(binary.lhs);
             let (right_is_true, right_is_false) = check_boolean(binary.rhs);
 
@@ -698,6 +709,17 @@ where
         formula_size_threshold,
     )?;
 
+    // PregMatchTypeSpecifyingExtension specifies the subject (`non-empty-string`) only in the truthy context: a
+    // synthetic clause keeps the call's negation a disjunction, so the falsey side does not narrow the subject to what
+    // the truthy side excludes (`*NEVER*` after `$value === '' || preg_match(...)`)
+    if preg_match_arguments(expression, true).is_some() {
+        let span = expression.span();
+        let synthetic = Word::from(format!("*{}-{}", span.start.offset, span.end.offset).as_str());
+        let mut map = AssertionMap::default();
+        map.insert(synthetic, AssertionMap::from_iter([(Assertion::Truthy.to_hash(), Assertion::Truthy)]));
+        formula.push(Clause::new(map, conditional_object_id, creating_object_id, None, None, None));
+    }
+
     add_access_condition_clauses(
         expression,
         &mut formula,
@@ -723,7 +745,7 @@ fn add_access_condition_clauses<A>(
     match unwrap_expression(expression) {
         Expression::Binary(binary) if matches!(binary.operator, BinaryOperator::Instanceof(_)) => {
             add_access_base_clauses(
-                binary.lhs,
+                unwrap_coalesced_with_null(binary.lhs),
                 formula,
                 conditional_object_id,
                 creating_object_id,
@@ -758,6 +780,16 @@ fn add_access_condition_clauses<A>(
             let operand = match position {
                 OtherValuePosition::Left => binary.rhs,
                 OtherValuePosition::Right => binary.lhs,
+            };
+
+            let operand = match unwrap_expression(operand) {
+                Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+                    if expression_is_nullsafe(lhs)
+                        && matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+                {
+                    lhs
+                }
+                _ => operand,
             };
 
             add_null_equality_base_clauses(operand, formula, assertion_context, artifacts);
@@ -883,11 +915,24 @@ fn add_access_condition_clauses<A>(
             let resolved_name = assertion_context.resolved_names.get(name);
             let is_null = resolved_name.eq_ignore_ascii_case(b"is_null")
                 || (name.is_local()
+                    && !assertion_context.resolved_names.is_imported(name)
                     && name.value().eq_ignore_ascii_case(b"is_null")
                     && assertion_context.codebase.get_function(resolved_name).is_none());
 
             if is_null && let Some(argument) = call.argument_list.arguments.first() {
                 add_null_equality_base_clauses(argument.value(), formula, assertion_context, artifacts);
+            } else if let Some(argument) = call.argument_list.arguments.first()
+                && is_non_null_type_check(resolved_name)
+                && !matches!(argument, mago_syntax::cst::Argument::Named(_))
+            {
+                add_access_base_clauses(
+                    unwrap_coalesced_with_null(argument.value()),
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
             }
         }
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
@@ -909,6 +954,41 @@ fn add_access_condition_clauses<A>(
             artifacts,
         ),
     }
+}
+
+fn unwrap_coalesced_with_null<'ast, 'arena>(expression: &'ast Expression<'arena>) -> &'ast Expression<'arena> {
+    match unwrap_expression(expression) {
+        Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+            if matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+        {
+            lhs
+        }
+        expression => expression,
+    }
+}
+
+/// The built-in type checks that are false for `null`, so a true one says the value was read.
+fn is_non_null_type_check(name: &[u8]) -> bool {
+    let name = name.strip_prefix(b"\\").unwrap_or(name);
+    [
+        b"is_int".as_slice(),
+        b"is_integer",
+        b"is_long",
+        b"is_string",
+        b"is_float",
+        b"is_double",
+        b"is_bool",
+        b"is_array",
+        b"is_object",
+        b"is_numeric",
+        b"is_scalar",
+        b"is_iterable",
+        b"is_countable",
+        b"is_callable",
+        b"is_resource",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
 fn argument_may_mutate(node: Node<'_, '_>) -> bool {
@@ -1183,6 +1263,20 @@ pub(crate) fn add_access_base_clauses<A>(
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
     }
 
+    if get_isset_expression_id(expression, artifacts, assertion_context).is_none()
+        && let Some(array_id) = get_isset_array_id(expression, artifacts, assertion_context)
+    {
+        let assertion = Assertion::IsEqualIsset;
+        formula.push(Clause::new(
+            AssertionMap::from_iter([(array_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+            conditional_object_id,
+            creating_object_id,
+            Some(false),
+            Some(true),
+            Some(true),
+        ));
+    }
+
     push_non_nullsafe_not_null_clause(
         expression,
         formula,
@@ -1404,7 +1498,12 @@ fn get_formula_from_assertions(
         }
     }
 
-    if !clauses.is_empty() {
+    // A condition known only through one-way bounds, like `$i < count($items)`, keeps its opaque clause too:
+    // negating drops one-way bounds, and `!($i < count($items) && $ok)` must not read as `!$ok`.
+    let exact = clauses
+        .iter()
+        .any(|clause| clause.possibilities.values().all(|assertions| assertions.values().all(Assertion::is_negatable)));
+    if exact {
         return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
@@ -1412,7 +1511,7 @@ fn get_formula_from_assertions(
     let conditional_ref =
         Word::from(format!("*{}-{}", conditional_span.start.offset, conditional_span.end.offset).as_str());
 
-    Some(vec![Clause::new(
+    clauses.push(Clause::new(
         {
             let mut map = AssertionMap::default();
             map.insert(conditional_ref, AssertionMap::from_iter([(Assertion::Truthy.to_hash(), Assertion::Truthy)]));
@@ -1423,7 +1522,31 @@ fn get_formula_from_assertions(
         None,
         None,
         None,
-    )])
+    ));
+
+    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
+}
+
+/// The `in_array()` call `expression` negates, as `!in_array(...)`.
+fn negated_in_array_call<'expression, 'arena, A>(
+    expression: &'expression Expression<'arena>,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<&'expression Expression<'arena>>
+where
+    A: Arena,
+{
+    let Expression::UnaryPrefix(unary_prefix) = unwrap_expression(expression) else { return None };
+    if !unary_prefix.operator.is_not() {
+        return None;
+    }
+    let operand = unwrap_expression(unary_prefix.operand);
+    matches!(operand, Expression::Call(Call::Function(call)) if crate::resolver::function::is_builtin_function_call(
+        call,
+        b"in_array",
+        assertion_context.resolved_names,
+        assertion_context.codebase,
+    ))
+    .then_some(operand)
 }
 
 /// A function call with an argument `$a = <expression with an id>`: `TypeSpecifier::create()` specifies both sides.
@@ -1481,6 +1604,18 @@ where
 {
     let negated_clauses = if assigns_to_expression(conditional, assertion_context) {
         negate_each_clause(clauses, algebra_thresholds)
+    } else if let Some(call) = negated_in_array_call(conditional, assertion_context) {
+        // A false `!in_array()` is the call's truthy context, which PHPStan specifies on its own: negating the
+        // negation would lose the haystack's non-empty fact, which has no falsey counterpart.
+        get_formula(
+            conditional.span(),
+            conditional.span(),
+            call,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )
     } else if collect_conditional_assertions(conditional, true, artifacts, formula_size_threshold).is_empty() {
         negate_formula(clauses, algebra_thresholds)
     } else {
@@ -1499,6 +1634,17 @@ where
     match negated_clauses {
         Some(mut negated_clauses) => {
             normalize_array_key_clauses(&mut negated_clauses);
+            if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(conditional) {
+                add_access_base_clauses(
+                    empty.value,
+                    &mut negated_clauses,
+                    conditional.span(),
+                    conditional.span(),
+                    assertion_context,
+                    artifacts,
+                );
+            }
+
             add_conditional_assertion_clauses(
                 conditional,
                 false,
@@ -1566,30 +1712,45 @@ fn handle_binary_or_operation<A>(
 where
     A: Arena,
 {
-    let mut left_clauses = get_base_formula(
+    let mut operands = vec![(left, right)];
+    let mut innermost = left;
+    while let Expression::Binary(binary) = unwrap_expression(innermost)
+        && matches!(binary.operator, BinaryOperator::Or(_) | BinaryOperator::LowOr(_))
+    {
+        operands.push((binary.lhs, binary.rhs));
+        innermost = binary.lhs;
+    }
+
+    let mut clauses = get_base_formula(
         conditional_object_id,
-        left.span(),
-        left,
+        innermost.span(),
+        innermost,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
     )?;
 
-    forget_overwritten_assertions(left, right, &mut left_clauses, artifacts);
+    for (left, right) in operands.into_iter().rev() {
+        forget_overwritten_assertions(left, right, &mut clauses, artifacts);
 
-    let right_clauses = get_base_formula(
-        conditional_object_id,
-        right.span(),
-        right,
-        assertion_context,
-        artifacts,
-        algebra_thresholds,
-        formula_size_threshold,
-    )?;
-    let clauses = disjoin_clauses(left_clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        let right_clauses = get_base_formula(
+            conditional_object_id,
+            right.span(),
+            right,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )?;
 
-    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
+        clauses = disjoin_clauses(clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        if clauses.len() > usize::from(formula_size_threshold) {
+            return None;
+        }
+    }
+
+    Some(clauses)
 }
 
 fn normalize_array_key_clauses(clauses: &mut [Clause]) {

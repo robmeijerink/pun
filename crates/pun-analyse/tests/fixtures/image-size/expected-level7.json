@@ -1,0 +1,32 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 3
+    },
+    "files": {
+        "Image.php": {
+            "errors": 3,
+            "messages": [
+                {
+                    "message": "Offset 'channels' might not exist on array{0: int<0, max>, 1: int<0, max>, 2: int, 3: string, mime: string, channels?: int, bits?: int}.",
+                    "line": 25,
+                    "ignorable": true,
+                    "identifier": "offsetAccess.notFound"
+                },
+                {
+                    "message": "Offset 'mime' on array{0: int<0, max>, 1: int<0, max>, 2: int, 3: string, mime: string, channels?: int, bits?: int} on left side of ?? always exists and is not nullable.",
+                    "line": 39,
+                    "ignorable": true,
+                    "identifier": "nullCoalesce.offset"
+                },
+                {
+                    "message": "Offset 0 on array{0: int<0, max>, 1: int<0, max>, 2: int, 3: string, mime: string, channels?: int, bits?: int} in isset() always exists and is not nullable.",
+                    "line": 46,
+                    "ignorable": true,
+                    "identifier": "isset.offset"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

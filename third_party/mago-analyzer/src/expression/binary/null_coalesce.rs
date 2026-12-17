@@ -16,6 +16,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::Binary;
+use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::UnaryPrefixOperator;
@@ -36,6 +37,7 @@ use crate::context::non_nullability::may_be_null;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
 use crate::reconciler::simple_negated_assertion_reconciler::offset_is_required;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_literal_array_key;
 use crate::utils::expression::get_root_expression_id;
@@ -63,10 +65,11 @@ where
 {
     let was_inside_isset = block_context.flags.inside_isset();
     let was_inside_coalesce = block_context.flags.inside_coalesce();
-    block_context.flags.set_inside_isset(matches!(
-        binary.lhs,
-        Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_)
-    ));
+    block_context.flags.set_inside_isset(match binary.lhs {
+        Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_) => true,
+        Expression::Call(Call::NullSafeMethod(call)) => matches!(call.object, Expression::Variable(_)),
+        _ => false,
+    });
     block_context.flags.set_inside_coalesce(true);
     binary.lhs.analyze(context, block_context, artifacts)?;
     block_context.flags.set_inside_isset(was_inside_isset);
@@ -92,7 +95,12 @@ where
     let left_is_absent = get_variable_name(binary.lhs)
         .is_some_and(|name| block_context.variable_certainty(name).is_absent())
         || offset_is_absent(binary.lhs, artifacts);
-    let is_static_var = is_rooted_in_static_local(binary.lhs, &block_context.static_locals);
+    // Without bleeding edge's `staticVariablesFromUsages` a `static` variable is `mixed` and stays so; with it, it is
+    // an ordinary variable. A by-reference capture is typed from its usages either way.
+    let is_static_var = is_rooted_in_static_local(binary.lhs, &block_context.static_locals)
+        && !(context.settings.static_variables_from_usages
+            && get_root_expression_id(binary.lhs)
+                .is_some_and(|root| !block_context.references_to_external_scope.contains(&root)));
     let lhs_id = evaluated_offset_id(binary.lhs, context, block_context, artifacts);
     // Array refinement uses evaluated, coerced keys. ScopeOps::nodeKey instead
     // remembers the expression itself, for arrays as well as string receivers.
@@ -301,7 +309,7 @@ where
         rhs_scope = block_context.variable_scope();
         native_right_scope = block_context.native_locals.clone();
     } else if left_is_set {
-        context.collector.propose_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::RedundantNullCoalesce,
             Issue::help(
                 "Redundant null coalesce: left-hand side can never be `null` or undefined."
@@ -317,12 +325,13 @@ where
                 "The null coalesce operator `??` only evaluates the right-hand side if the left-hand side is `null` or not set.",
             )
             .with_help("Consider removing the `??` operator and the right-hand side expression."),
-            |edits| {
-                edits.push(TextEdit::delete(
-                    binary.operator.span().join(binary.rhs.span())
-                ).with_safety(Safety::PotentiallyUnsafe));
-            },
+            lhs_type.from_docblock(),
         );
+        context.collector.propose_with_code(code, issue, |edits| {
+            edits.push(
+                TextEdit::delete(binary.operator.span().join(binary.rhs.span())).with_safety(Safety::PotentiallyUnsafe),
+            );
+        });
 
         result_type = non_null_lhs_type;
 

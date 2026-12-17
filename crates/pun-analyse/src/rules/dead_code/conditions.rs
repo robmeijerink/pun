@@ -479,7 +479,11 @@ impl Checker<'_, '_> {
     }
 
     fn exact(&self, span: Span) -> Option<bool> {
-        self.types.get(&span).and_then(|t| {
+        self.exact_in(span, CheckTypes::Full)
+    }
+
+    fn exact_in(&self, span: Span, types: CheckTypes) -> Option<bool> {
+        types.map(self).get(&span).and_then(|t| {
             if t.is_true() {
                 Some(true)
             } else {
@@ -816,7 +820,13 @@ fn compare(c: &mut Checker, b: &Binary) {
             return;
         }
     }
-    let value = c.exact(b.span());
+    // ImpossibleInstanceOfRule, StrictComparisonOfDifferentTypesRule, ConstantLooseComparisonRule and
+    // NumberComparisonOperatorsConstantConditionRule read the native types when treatPhpDocTypesAsCertain is off
+    let types = if c.on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN) {
+        CheckTypes::Full
+    } else {
+        CheckTypes::Native
+    };
     let right = match (kind, b.rhs) {
         ("Instanceof", Expression::Identifier(id)) => {
             Some(Type::Object(c.resolved(id), vec![], false))
@@ -824,9 +834,43 @@ fn compare(c: &mut Checker, b: &Binary) {
         ("Instanceof", Expression::Self_(_) | Expression::Static(_)) => c
             .class_scope()
             .map(|k| Type::Object(c.display(k), vec![], false)),
-        _ => c.phpstan_type(b.rhs),
+        _ => native_operand(c, b.rhs, types),
     };
-    let (Some(value), Some(left), Some(right)) = (value, c.phpstan_type(b.lhs), right) else {
+    let left = native_operand(c, b.lhs, types);
+    let value = match types {
+        CheckTypes::Full => c.exact(b.span()),
+        // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
+        CheckTypes::Native if kind == "Strict" => c.exact_in(b.span(), types).or_else(|| {
+            let (Some(left), Some(right)) = (&left, &right) else {
+                return None;
+            };
+            if c.in_trait().is_some() {
+                return None;
+            }
+            let identical = super::super::declared::with_classes(c, || identical(left, right))?;
+            Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
+        }),
+        CheckTypes::Native if kind != "Instanceof" => c.exact_in(b.span(), types),
+        // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
+        CheckTypes::Native => c.exact_in(b.span(), types).or_else(|| {
+            let (Some(left), Some(right)) = (&left, &right) else {
+                return None;
+            };
+            if c.in_trait().is_some() || !matches!(b.rhs, Expression::Identifier(_)) {
+                return None;
+            }
+            if matches!(left, Type::Never(_)) {
+                return Some(false);
+            }
+            let is = super::super::declared::with_classes(c, || is_super_type_of(right, left));
+            if is.no() {
+                Some(false)
+            } else {
+                is.yes().then_some(true)
+            }
+        }),
+    };
+    let (Some(value), Some(left), Some(right)) = (value, left, right) else {
         c.no_condition(b.span(), &format!("{identifier}.alwaysTrue"));
         return;
     };
@@ -848,6 +892,19 @@ fn compare(c: &mut Checker, b: &Binary) {
     });
     let message = if kind == "Instanceof" {
         if value && last == Some(true) {
+            return;
+        }
+        // Mago expands an interface that requires a class (`@phpstan-require-extends Tag`) to `TagContract&Tag`, which
+        // is always a `Tag`; PHPStan's `Tag` is only maybe a supertype of `TagContract`
+        let requires = |t: &Type| {
+            matches!(t, Type::Object(name, ..) if c.codebase.get_class_like(name.as_bytes()).is_some_and(|k| {
+                !k.require_extends.is_empty() || !k.require_implements.is_empty()
+            }))
+        };
+        if value
+            && requires(&left)
+            && !super::super::declared::with_classes(c, || is_super_type_of(&right, &left)).yes()
+        {
             return;
         }
         format!("Instanceof between {l} and {r} will always evaluate to {text}.")
@@ -987,15 +1044,20 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     }
     let name = c.written(call.function.span());
     let subject = format!("function {}", name.trim_start_matches('\\'));
-    let value = c
-        .function_decision(call, CheckTypes::Full)
-        .and_then(Verdict::always);
-    let phpdoc = value.is_some()
+    // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
+    let types = if c.on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN) {
+        CheckTypes::Full
+    } else {
+        CheckTypes::Native
+    };
+    let value = c.function_decision(call, types).and_then(Verdict::always);
+    let phpdoc = matches!(types, CheckTypes::Full)
+        && value.is_some()
         && c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided);
     impossible_check(
         c,
         call.span(),
-        value,
+        (value, types),
         "function",
         subject,
         &call.argument_list,
@@ -1047,13 +1109,21 @@ fn method_report(
         _ => return,
     };
     let value = c.exact(span).or(asserted);
-    impossible_check(c, span, value, identifier, subject, args, false);
+    impossible_check(
+        c,
+        span,
+        (value, CheckTypes::Full),
+        identifier,
+        subject,
+        args,
+        false,
+    );
 }
 
 fn impossible_check(
     c: &mut Checker,
     span: Span,
-    value: Option<bool>,
+    (value, lane): (Option<bool>, CheckTypes),
     identifier: &str,
     subject: String,
     args: &ArgumentList,
@@ -1067,7 +1137,7 @@ fn impossible_check(
     let types: Option<Vec<_>> = args
         .arguments
         .iter()
-        .map(|a| c.phpstan_type(a.value()))
+        .map(|a| native_operand(c, a.value(), lane))
         .collect();
     let Some(types) = types else { return };
     let mut described: Vec<String> = super::super::declared::with_classes(c, || {
@@ -1102,6 +1172,19 @@ fn impossible_check(
         format!("Call to {subject}(){with} will always evaluate to {text}."),
         tip,
     );
+}
+
+/// The operand's type in `types`; the native lane records no type for a literal, whose type is the same in both.
+fn native_operand(c: &Checker, e: &Expression, types: CheckTypes) -> Option<Type> {
+    types.argument(c, e).or_else(|| {
+        (matches!(types, CheckTypes::Native)
+            && matches!(
+                unparen(e),
+                Expression::Literal(_) | Expression::ConstantAccess(_)
+            ))
+        .then(|| c.phpstan_type(e))
+        .flatten()
+    })
 }
 
 fn has_yield(statements: &[Statement]) -> bool {
@@ -2302,7 +2385,9 @@ pub(in super::super) fn match_subject_types(
     let (file, program) = (run.file, run.program);
     // The subject's type is read from a copy whose arms are `default => 1`, so arm conditions don't narrow it. A
     // rewritten match yields `1` to the code after it, so one copy rewrites at most one match of each depth in
-    // each function-like body; a later match's subject still sees an earlier match's real result (#38 item 3).
+    // each function or method body; a later match's subject still sees an earlier match's real result (#38 item 3).
+    // A closure or arrow function counts with its enclosing body, since it reads that body's values through its
+    // captures and through the arrays passed to a builtin that calls it (#280).
     struct Matches {
         found: Vec<(Span, usize, usize, usize, Option<Span>)>,
         depth: usize,
@@ -2334,18 +2419,6 @@ pub(in super::super) fn match_subject_types(
             self.bodies.push(m.span());
         }
         fn walk_out_method(&mut self, _: &'ast Method<'arena>, (): &mut ()) {
-            self.bodies.pop();
-        }
-        fn walk_in_closure(&mut self, c: &'ast Closure<'arena>, (): &mut ()) {
-            self.bodies.push(c.span());
-        }
-        fn walk_out_closure(&mut self, _: &'ast Closure<'arena>, (): &mut ()) {
-            self.bodies.pop();
-        }
-        fn walk_in_arrow_function(&mut self, f: &'ast ArrowFunction<'arena>, (): &mut ()) {
-            self.bodies.push(f.span());
-        }
-        fn walk_out_arrow_function(&mut self, _: &'ast ArrowFunction<'arena>, (): &mut ()) {
             self.bodies.pop();
         }
     }

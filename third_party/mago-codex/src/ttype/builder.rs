@@ -25,6 +25,7 @@ use crate::ttype::atomic::derived::index_access::TIndexAccess;
 use crate::ttype::atomic::derived::int_mask::TIntMask;
 use crate::ttype::atomic::derived::int_mask_of::TIntMaskOf;
 use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
+use crate::ttype::atomic::derived::iterable_union::TIterableUnion;
 use crate::ttype::atomic::derived::key_of::TKeyOf;
 use crate::ttype::atomic::derived::new::TNew;
 use crate::ttype::atomic::derived::properties_of::TPropertiesOf;
@@ -34,9 +35,11 @@ use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::iterable::TIterable;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
+use crate::ttype::atomic::object::with_properties::TObjectWithProperties;
 use crate::ttype::atomic::reference::*;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::*;
+use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::error::TypeError;
@@ -62,6 +65,60 @@ fn get_nullable_union_from_type(
         Type::Scalar(_) => get_nullable_scalar(),
         _ => get_union_from_type(inner, scope, type_context, classname)?.as_nullable(),
     })
+}
+
+/// The members of a PHPDoc union with `X[]` members, when another member is a plain class, an array or an iterable,
+/// the members [`TIterableUnion::resolve()`] may give the value type of the `X[]` members.
+fn get_iterable_union(
+    ttype: &Type<'_>,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<Option<TIterableUnion>, TypeError> {
+    let mut nodes = vec![ttype];
+    let mut leaves = Vec::new();
+    while let Some(node) = nodes.pop() {
+        match node {
+            Type::Union(UnionType { left, right, .. }) => {
+                nodes.push(right);
+                nodes.push(left);
+            }
+            leaf => leaves.push(leaf),
+        }
+    }
+
+    if !leaves.iter().any(|leaf| matches!(leaf, Type::Slice(_))) {
+        return Ok(None);
+    }
+
+    let mut members = Vec::new();
+    let mut values = Vec::new();
+    for leaf in leaves {
+        match leaf {
+            Type::Slice(slice) => {
+                values.extend(get_union_from_type(slice.inner, scope, type_context, classname)?.types.into_owned());
+            }
+            member => members.push(get_union_from_type(member, scope, type_context, classname)?),
+        }
+    }
+
+    // A class without type arguments (`\Generator` gets template defaults), an array or an iterable.
+    let is_plain = |parameters: &[TUnion]| parameters.iter().all(TUnion::from_template_default);
+    let may_take_value = |member: &TUnion| match member.types.as_ref() {
+        [TAtomic::Reference(TReference::Symbol { parameters, intersection_types: None, .. })] => {
+            parameters.as_deref().is_none_or(is_plain)
+        }
+        [TAtomic::Object(TObject::Named(named))] => {
+            named.get_type_parameters().is_none_or(is_plain) && !named.has_intersection_types()
+        }
+        [TAtomic::Array(_) | TAtomic::Iterable(_)] => true,
+        _ => false,
+    };
+    if !members.iter().any(may_take_value) {
+        return Ok(None);
+    }
+
+    Ok(Some(TIterableUnion::new(members, TUnion::from_vec(values))))
 }
 
 fn get_union_from_union_type(
@@ -93,6 +150,12 @@ fn get_union_from_union_type(
             variances: None,
             intersection_types: None,
         })));
+    }
+
+    // TypeNodeResolver::resolveUnionTypeNode(): `X[]` members may give another member their value type
+    // (`\Generator|Order[]` is `Generator&iterable<Order>`), which needs the codebase, so expansion decides it.
+    if let Some(iterable_union) = get_iterable_union(ttype, scope, type_context, classname)? {
+        return Ok(wrap_atomic(TAtomic::Derived(TDerived::IterableUnion(iterable_union))));
     }
 
     // Keep each binary reduction, not just its atoms: nullable operations preserve
@@ -324,14 +387,18 @@ pub fn get_union_from_type(
             return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span()));
         }
         Type::MemberReference(member_reference) => {
-            let class_like_name = get_reference_class_name(
-                &member_reference.kind,
-                scope,
-                classname,
-                ttype,
-                member_reference.span(),
-                false,
-            )?;
+            let class_like_name = if matches!(member_reference.kind, ReferenceKind::Static(_)) && classname.is_some() {
+                word("static")
+            } else {
+                get_reference_class_name(
+                    &member_reference.kind,
+                    scope,
+                    classname,
+                    ttype,
+                    member_reference.span(),
+                    false,
+                )?
+            };
 
             let member_selector = match member_reference.member {
                 MemberReferenceSelector::Wildcard(_) => TReferenceMemberSelector::Wildcard,
@@ -343,6 +410,9 @@ pub fn get_union_from_type(
                 }
                 MemberReferenceSelector::EndsWith(_, identifier) => {
                     TReferenceMemberSelector::EndsWith(word(identifier.value))
+                }
+                MemberReferenceSelector::Contains(_, identifier, _) => {
+                    TReferenceMemberSelector::Contains(word(identifier.value))
                 }
             };
 
@@ -480,22 +550,7 @@ pub fn get_union_from_type(
             TAtomic::Object(TObject::Named(TNamedObject::new(word("Closure")))),
             TAtomic::Object(TObject::new_has_method(word("__invoke"))),
         ]),
-        Type::CallableArray(_) => wrap_atomic(TAtomic::Array(TArray::List(TList {
-            element_type: Arc::new(get_never()),
-            known_elements: Some(Arc::new(BTreeMap::from([
-                (
-                    0,
-                    (
-                        false,
-                        TUnion::from_vec(vec![TAtomic::Object(TObject::Any), TAtomic::Scalar(TScalar::class_string())]),
-                    ),
-                ),
-                (1, (false, get_non_empty_string())),
-            ]))),
-            known_count: None,
-            non_empty: true,
-            callable: None,
-        }))),
+        Type::CallableArray(_) => wrap_atomic(get_callable_array()),
         Type::StringableObject(_) => {
             wrap_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(word("Stringable")))))
         }
@@ -513,20 +568,32 @@ pub fn get_union_from_type(
         Type::UppercaseString(_) => get_uppercase_string(),
         Type::UnspecifiedLiteralInt(_) => get_unspecified_literal_int(),
         Type::UnspecifiedLiteralFloat(_) => get_unspecified_literal_float(),
+        Type::FiniteFloat(_) => get_finite_float(),
+        Type::InfiniteFloat(_) => TUnion::from_vec(vec![
+            TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite)),
+            TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite)),
+        ]),
+        Type::PositiveInfiniteFloat(_) => {
+            TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite)))
+        }
+        Type::NegativeInfiniteFloat(_) => {
+            TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite)))
+        }
+        Type::NanFloat(_) => TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::Nan))),
         Type::LiteralFloat(lit) => get_literal_float(*lit.value),
-        Type::LiteralInt(lit) => get_literal_int(lit.value as i64),
+        Type::LiteralInt(lit) => get_literal_number(lit.value, false),
         Type::LiteralString(lit) => {
             // PHPDoc's CST retains escapes; semantic literals must own the decoded PHP bytes,
             // using PHPStan's escape grammar rather than PHP's different source-string grammar.
             get_literal_string(word(pun_tokens::php_compat::unescape_phpdoc_string(lit.raw)))
         }
         Type::Negated(negated) => match negated.operand {
-            Type::LiteralInt(lit) => get_literal_int(i64::try_from(-(lit.value as i128)).unwrap_or(i64::MIN)),
+            Type::LiteralInt(lit) => get_literal_number(lit.value, true),
             Type::LiteralFloat(lit) => get_literal_float(-(*lit.value)),
             _ => return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span())),
         },
         Type::Posited(posited) => match posited.operand {
-            Type::LiteralInt(lit) => get_literal_int(lit.value as i64),
+            Type::LiteralInt(lit) => get_literal_number(lit.value, false),
             Type::LiteralFloat(lit) => get_literal_float(*lit.value),
             _ => return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span())),
         },
@@ -562,17 +629,14 @@ pub fn get_union_from_type(
         Type::NonZeroInt(_) => get_non_zero_int(),
         Type::TrailingPipe(trailing) => get_union_from_type(trailing.inner, scope, type_context, classname)?,
         Type::IntRange(range) => {
-            let min = match range.min {
-                IntOrKeyword::NegativeInt { int, .. } => Some(i64::try_from(-(int.value as i128)).unwrap_or(i64::MIN)),
-                IntOrKeyword::Int(literal_int_type) => Some(literal_int_type.value as i64),
+            let bound = |value: &IntOrKeyword| match value {
+                IntOrKeyword::NegativeInt { int, .. } => i64::try_from(-i128::from(int.value)).ok(),
+                IntOrKeyword::Int(literal_int_type) => i64::try_from(literal_int_type.value).ok(),
                 IntOrKeyword::Keyword(_) => None,
             };
 
-            let max = match range.max {
-                IntOrKeyword::NegativeInt { int, .. } => Some(i64::try_from(-(int.value as i128)).unwrap_or(i64::MIN)),
-                IntOrKeyword::Int(literal_int_type) => Some(literal_int_type.value as i64),
-                IntOrKeyword::Keyword(_) => None,
-            };
+            let min = bound(&range.min);
+            let max = bound(&range.max);
 
             if let (Some(min_value), Some(max_value)) = (min, max)
                 && min_value > max_value
@@ -710,7 +774,13 @@ fn get_reference_class_name(
 fn get_array_key_from_shape_key(key: &ShapeKey<'_>, scope: &NamespaceScope, classname: Option<Word>) -> ArrayKey {
     match key {
         ShapeKey::String { value, raw, .. } => {
-            let value = raw.map_or_else(|| word(value), |raw| word(pun_tokens::php_compat::unescape_phpdoc_string(raw)));
+            // Pun: a quoted key (`raw` keeps its quotes) is decoded with PHPStan's StringUnescaper; a bare key is
+            // read as written.
+            let value = if matches!(raw.first(), Some(b'\'' | b'"')) {
+                word(pun_tokens::php_compat::unescape_phpdoc_string(raw))
+            } else {
+                word(value)
+            };
             ArrayKey::from_string(value)
         }
         ShapeKey::Integer { value, .. } => ArrayKey::Integer(*value),
@@ -795,7 +865,15 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
                 continue;
             }
 
-            let (mut intersection, intersected_type) = if left_type.can_be_intersected() {
+            let named_on_right = matches!(left_type, TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)))
+                && matches!(
+                    right_type,
+                    TAtomic::Reference(TReference::Symbol { .. }) | TAtomic::Object(TObject::Named(_))
+                );
+
+            let (mut intersection, intersected_type) = if named_on_right {
+                (right_type.clone(), left_type.clone())
+            } else if left_type.can_be_intersected() {
                 if !right_type.can_be_intersected()
                     && let Some(deferred) = create_deferred_intersection(right_type.clone())
                 {
@@ -837,23 +915,57 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
 }
 
 /// `array{a: T}&array<K, V>` is the older spelling of the open shape `array{a: T, ...<K, V>}`.
-fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtomic> {
+pub(crate) fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtomic> {
     let (TAtomic::Array(TArray::Keyed(left)), TAtomic::Array(TArray::Keyed(right))) = (left, right) else {
         return None;
     };
 
-    let (shape, generic) = match (left.known_items.is_some(), right.known_items.is_some()) {
-        (true, false) => (left, right),
-        (false, true) => (right, left),
-        _ => return None,
+    let (shape, generic) = match (&left.known_items, &right.known_items) {
+        (Some(_), None) => (left, right),
+        (None, Some(_)) => (right, left),
+        (Some(left_items), Some(right_items)) => {
+            if left.parameters.is_none()
+                || left.parameters != right.parameters
+                || left_items.keys().any(|key| right_items.contains_key(key))
+            {
+                return None;
+            }
+
+            let mut merged = left.clone();
+            Arc::make_mut(merged.known_items.as_mut()?).extend(right_items.iter().map(|(k, v)| (*k, v.clone())));
+            merged.non_empty |= right.non_empty;
+
+            return Some(TAtomic::Array(TArray::Keyed(merged)));
+        }
+        (None, None) => return None,
     };
 
     if shape.parameters.is_some() {
         return None;
     }
 
+    let parameters = generic.parameters.clone()?;
+    let key_types = parameters.0.types.as_ref();
+    let takes = |int: bool| {
+        key_types.iter().any(|key| match key {
+            TAtomic::Scalar(TScalar::Integer(_)) => int,
+            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => !int,
+            _ => true,
+        })
+    };
+
+    if shape.known_items.as_ref().is_some_and(|items| {
+        items.keys().any(|key| match key {
+            ArrayKey::Integer(_) => !takes(true),
+            ArrayKey::String(_) => !takes(false),
+            _ => false,
+        })
+    }) {
+        return None;
+    }
+
     let mut open_shape = shape.clone();
-    open_shape.parameters = Some(generic.parameters.clone()?);
+    open_shape.parameters = Some(parameters);
     open_shape.non_empty |= generic.non_empty;
 
     Some(TAtomic::Array(TArray::Keyed(open_shape)))
@@ -865,6 +977,7 @@ fn create_deferred_intersection(atomic: TAtomic) -> Option<TAtomic> {
         TAtomic::Variable(_)
             | TAtomic::Conditional(_)
             | TAtomic::Alias(_)
+            | TAtomic::Reference(TReference::Member { .. })
             | TAtomic::Derived(
                 TDerived::IndexAccess(_)
                     | TDerived::ValueOf(_)
@@ -891,6 +1004,7 @@ fn get_object_from_type(
     };
 
     let mut known_properties = BTreeMap::new();
+    let mut template_keys = BTreeMap::new();
     for property in &properties.fields {
         let property_is_optional = property.is_optional();
 
@@ -899,7 +1013,17 @@ fn get_object_from_type(
         };
 
         let key = match field_key.key {
-            ShapeKey::String { value, .. } => word(unescape_shape_key(value)),
+            // Pun: a bare key naming a template (`object{TKey: int}`) refers to it, as in PHPStan's TypeNodeResolver
+            ShapeKey::String { value, raw, .. } => {
+                let key = word(unescape_shape_key(value));
+                if !matches!(raw.first(), Some(b'\'' | b'"'))
+                    && let Some(defining_entities) = type_context.get_template_definition(key)
+                {
+                    template_keys.insert(key, wrap_atomic(get_template_atomic(defining_entities, key)));
+                }
+
+                key
+            }
             ShapeKey::Integer { value, .. } => i64_word(value),
             ShapeKey::ClassLikeConstant { class_name, constant_name, .. } => {
                 concat_word!(class_name.value, b"::", constant_name.value)
@@ -911,7 +1035,11 @@ fn get_object_from_type(
         known_properties.insert(key, (property_is_optional, property_type));
     }
 
-    Ok(TAtomic::Object(TObject::new_with_properties(properties.ellipsis.is_none(), known_properties)))
+    Ok(TAtomic::Object(TObject::WithProperties(TObjectWithProperties {
+        known_properties,
+        sealed: properties.ellipsis.is_none(),
+        template_keys,
+    })))
 }
 
 #[inline]
@@ -990,23 +1118,22 @@ fn get_shape_from_type(
 
         keyed_array.parameters = match &shape.additional_fields {
             Some(additional_fields) => Some(match &additional_fields.parameters {
-                // TypeNodeResolver leaves a single unsealed parameter in the value slot.
-                Some(parameters) if parameters.entries.len() == 1 => (
-                    Arc::new(get_arraykey()),
-                    Arc::new(get_union_from_type(&parameters.entries[0].inner, scope, type_context, classname)?),
-                ),
-                Some(parameters) => (
-                    Arc::new(if let Some(k) = parameters.entries.first().map(|g| &g.inner) {
-                        get_union_from_type(k, scope, type_context, classname)?
-                    } else {
-                        get_mixed()
-                    }),
-                    Arc::new(if let Some(v) = parameters.entries.get(1).map(|g| &g.inner) {
-                        get_union_from_type(v, scope, type_context, classname)?
-                    } else {
-                        get_mixed()
-                    }),
-                ),
+                Some(parameters) => match (parameters.entries.first(), parameters.entries.get(1)) {
+                    (Some(value), None) => (
+                        Arc::new(get_arraykey()),
+                        Arc::new(get_union_from_type(&value.inner, scope, type_context, classname)?),
+                    ),
+                    (key, value) => (
+                        Arc::new(match key {
+                            Some(key) => get_union_from_type(&key.inner, scope, type_context, classname)?,
+                            None => get_mixed(),
+                        }),
+                        Arc::new(match value {
+                            Some(value) => get_union_from_type(&value.inner, scope, type_context, classname)?,
+                            None => get_mixed(),
+                        }),
+                    ),
+                },
                 None => (Arc::new(get_arraykey()), Arc::new(get_mixed())),
             }),
             None => None,
@@ -1151,7 +1278,15 @@ fn get_reference_from_kind(
                 }
             }
 
-            let (fq_reference_name, _) = scope.resolve_word(NameKind::Default, reference_name);
+            let (fq_reference_name, imported) = scope.resolve_word(NameKind::Default, reference_name);
+            if !imported
+                && generics.is_none()
+                && let Some(constant_name) = scope.resolve_alias(NameKind::Constant, reference_name)
+            {
+                return Ok(TAtomic::Reference(TReference::Global {
+                    selector: TGlobalReferenceSelector::Identifier(ascii_lowercase_constant_name_word(&constant_name)),
+                }));
+            }
 
             // `Closure` -> `Closure(mixed...): mixed`, the native hint's TCallableSignature::mixed(true)
             if generics.is_none() && fq_reference_name.as_bytes().eq_ignore_ascii_case(b"Closure") {
@@ -1353,19 +1488,46 @@ fn get_class_string_type(
                     TAtomic::Object(TObject::Any) => {
                         class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::any(kind))));
                     }
+                    TAtomic::Callable(TCallable::Signature(signature)) if signature.is_closure() => {
+                        class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::of_type(
+                            kind,
+                            TAtomic::Object(TObject::Named(TNamedObject::new(word("Closure")))),
+                        ))));
+                    }
                     TAtomic::GenericParameter(TGenericParameter {
                         parameter_name,
                         defining_entity,
                         constraint: nested_constraint,
                         ..
                     }) => {
+                        let class_strings_before = class_strings.len();
                         for constraint_atomic in Arc::unwrap_or_clone(nested_constraint).types.into_owned() {
+                            if matches!(
+                                constraint_atomic,
+                                TAtomic::Null
+                                    | TAtomic::Void
+                                    | TAtomic::Never
+                                    | TAtomic::Scalar(_)
+                                    | TAtomic::Array(_)
+                                    | TAtomic::Resource(_)
+                            ) {
+                                continue;
+                            }
+
                             class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
                                 kind,
                                 parameter_name,
                                 defining_entity,
                                 constraint_atomic,
                             ))));
+                        }
+
+                        if class_strings.len() == class_strings_before {
+                            return Err(TypeError::InvalidType(
+                                kind.to_string(),
+                                format!("class string parameter must target an object type, found `{parameter_name}`."),
+                                span,
+                            ));
                         }
                     }
                     _ => {
@@ -1397,4 +1559,16 @@ fn get_template_atomic(defining_entities: &[GenericTemplate], parameter_name: Wo
         defining_entity: *template_source,
         intersection_types: None,
     })
+}
+
+/// The type of an integer literal written in a docblock, negated when `negative`: an `int`, or a `float` once the
+/// value leaves the range of `int`, as PHP does.
+fn get_literal_number(value: u64, negative: bool) -> TUnion {
+    match (i64::try_from(value), negative) {
+        (Ok(value), false) => get_literal_int(value),
+        (Ok(value), true) => get_literal_int(-value),
+        (Err(_), true) if value == i64::MIN.unsigned_abs() => get_literal_int(i64::MIN),
+        (Err(_), true) => get_literal_float(-(value as f64)),
+        (Err(_), false) => get_literal_float(value as f64),
+    }
 }

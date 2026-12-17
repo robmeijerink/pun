@@ -37,12 +37,6 @@ tests/Type/data/eloquent-builder-l12-19.php:45
 tests/Type/data/eloquent-builder-l12-19.php:46
 tests/Type/data/eloquent-where.php:27
 tests/Type/data/model-l11-42.php
-tests/Type/data/model-l11-42.php:28
-tests/Type/data/model-l11-42.php:29
-tests/Type/data/model-l11-42.php:30
-tests/Type/data/model-l11-42.php:31
-tests/Type/data/model-l11-42.php:32
-tests/Type/data/model-l11-42.php:33
 tests/Type/data/model-l11-42.php:165
 tests/Type/data/model-l11-42.php:168
 tests/Type/data/model-l11-42.php:250
@@ -188,11 +182,7 @@ tests/Type/data/model-collections-l13-4.php:19
 tests/Type/data/model-collections-l13-4.php:20
 tests/Type/data/model-collections-l13-4.php:21
 tests/Type/data/model-collections-l13-4.php:22
-tests/Type/data/model-factories.php:112
-tests/Type/data/model-factories.php:113
 tests/Type/data/model-factories.php:116
-tests/Type/data/model-factories.php:118
-tests/Type/data/model-factories.php:121
 # new in Larastan 3.11+: config file resolution (nested and replaced config files, `config()` of a whole file) is not ported
 tests/Type/data/config-file-resolution.php:14
 tests/Type/data/config-file-resolution.php:17
@@ -225,15 +215,7 @@ tests/Type/data/helpers.php:222
 tests/Type/data/collection-generic-static-methods.php:90
 tests/Type/data/collection-generic-static-methods.php:91
 tests/Type/data/collection-generic-static-methods.php:92
-tests/Type/data/collection-generic-static-methods.php:131
-tests/Type/data/collection-generic-static-methods.php:132
-tests/Type/data/collection-generic-static-methods.php:134
-tests/Type/data/collection-key-types.php:52
-tests/Type/data/collection-key-types.php:53
 tests/Type/data/collection-key-types.php:97
-tests/Type/data/collection-nullsafe-chain.php:20
-tests/Type/data/collection-nullsafe-chain.php:21
-tests/Type/data/collection-nullsafe-chain.php:27
 tests/Type/data/collection-of-type.php
 tests/Type/data/eloquent-collection-map.php:49
 tests/Type/data/eloquent-collection-map.php:50
@@ -252,8 +234,6 @@ tests/Type/data/eloquent-collection-map.php:188
 tests/Type/data/eloquent-collection-map.php:217
 tests/Type/data/higher-order-collection-proxy-methods.php:41
 tests/Type/data/higher-order-collection-proxy-methods.php:68
-tests/Type/data/higher-order-collection-proxy-methods.php:83
-tests/Type/data/higher-order-collection-proxy-methods.php:84
 tests/Type/data/paginator-extension.php
 tests/Type/data/paginator-extension.php:57
 tests/Type/data/paginator-extension.php:58

@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "scheme.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "scheme.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'|'b'",
+   "tip": null
+  },
+  {
+   "file": "scheme.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'",
+   "tip": null
+  },
+  {
+   "file": "scheme.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'|'b'",
+   "tip": null
+  }
+ ]
+}

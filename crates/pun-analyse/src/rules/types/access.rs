@@ -66,10 +66,17 @@ impl<'a> Checker<'a, '_> {
         let xml = std::iter::once(&k.name)
             .chain(k.all_parent_classes.iter())
             .any(|n| n.as_bytes().eq_ignore_ascii_case(b"SimpleXMLElement"));
+        // A mixin of classes (`@mixin Model&Authenticatable` too) answers through hasInstanceProperty(); any other
+        // mixin (`@mixin T`) is not resolved, so it has every property.
+        let resolved = |t: &Type| match t {
+            Type::Object(..) => true,
+            Type::Intersection(ts) => ts.iter().all(|t| matches!(t, Type::Object(..))),
+            _ => false,
+        };
         let extended = || {
             self.mixins(k)
                 .iter()
-                .any(|t| !matches!(t, Type::Object(..)) || self.mixin_has_property(t, property))
+                .any(|t| !resolved(t) || self.mixin_has_property(t, property))
                 || xml
                 || self
                     .required(k)
@@ -394,9 +401,13 @@ pub(in super::super) fn property_fetch(
     ) {
         return;
     }
+    // ClassReflection::getProperty(): a native property the scope cannot read leaves the read to a `@property` tag or
+    // an extension's property (Larastan's relation `changes` beside Model's protected `$changes`)
     let tagged = t.object_class_names().iter().any(|n| {
         matches!(c.class_like(n), Lookup::Found(k)
-            if k.magic_property_ids.contains_key(&word(property)) && property_access::allows_dynamic_properties(c, k))
+            if property_access::allows_dynamic_properties(c, k)
+                && (k.magic_property_ids.contains_key(&word(property))
+                    || (c.class_reflection_extensions()).any(|e| e.has_property(c, k, property))))
     });
     if tagged {
         return;

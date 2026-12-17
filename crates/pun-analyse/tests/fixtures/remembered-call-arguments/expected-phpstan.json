@@ -1,0 +1,47 @@
+{
+  "level": 10,
+  "errors": [
+    {
+      "line": 71,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on object|false.",
+      "tip": null
+    },
+    {
+      "line": 82,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on object|false.",
+      "tip": null
+    },
+    {
+      "line": 87,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on App\\Box|null.",
+      "tip": null
+    },
+    {
+      "line": 98,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on App\\Box|null.",
+      "tip": null
+    },
+    {
+      "line": 103,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on App\\Box|null.",
+      "tip": null
+    },
+    {
+      "line": 113,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on App\\Box|null.",
+      "tip": null
+    },
+    {
+      "line": 122,
+      "identifier": "property.nonObject",
+      "message": "Cannot access property $open on App\\Box|null.",
+      "tip": null
+    }
+  ]
+}

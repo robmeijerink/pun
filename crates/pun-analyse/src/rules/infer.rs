@@ -255,6 +255,7 @@ fn observe_template_arguments<'arena>(
     let mut registry = super::return_types::registry(&file.contents, names, extensions);
     super::regex_shapes::register(&mut registry, php_version);
     registry.register_function_provider(super::ini_get::IniGet { php_version });
+    registry.register_function_provider(super::mb_encoding::MbEncoding { php_version });
     let mut settings = settings.clone();
     settings.template_arguments = TemplateArgumentMode::Observe;
     settings.call_scope_observations = Vec::new();
@@ -328,6 +329,7 @@ fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
     let mut registry = super::return_types::registry(&file.contents, names, extensions);
     super::regex_shapes::register(&mut registry, php_version);
     registry.register_function_provider(super::ini_get::IniGet { php_version });
+    registry.register_function_provider(super::mb_encoding::MbEncoding { php_version });
     let found = Arc::new(Mutex::new(Found {
         allowed: if observe_variables {
             variables::allowed_expressions(program)
@@ -379,6 +381,8 @@ fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
     settings.pollute_scope_with_always_iterable_foreach =
         switches.contains(Switches::POLLUTE_SCOPE_WITH_ALWAYS_ITERABLE_FOREACH);
     settings.pollute_scope_with_block = switches.contains(Switches::POLLUTE_SCOPE_WITH_BLOCK);
+    settings.static_variables_from_usages =
+        switches.contains(Switches::STATIC_VARIABLES_FROM_USAGES);
     settings.track_native_types = true;
     settings.track_variable_flow = observe_variables;
     settings.call_scope_observations = calls;
@@ -582,6 +586,57 @@ fn merge(
     }
 }
 
+impl Definedness {
+    fn record_definedness(
+        &self,
+        span: Span,
+        id: &[u8],
+        variable: bool,
+        context: &HookContext<'_, '_>,
+    ) {
+        let block = context.block_context();
+        let name = mago_word::word(id);
+        let local = block.locals.get(&name);
+        let now = if variable {
+            let certainty = block.variable_certainty(name);
+            if certainty.is_defined() {
+                Tri::Yes
+            } else if certainty.is_absent() {
+                Tri::No
+            } else {
+                Tri::Maybe
+            }
+        } else {
+            match local {
+                Some(t) if t.possibly_undefined() || t.possibly_undefined_from_try() => Tri::Maybe,
+                Some(_) => Tri::Yes,
+                None => Tri::No,
+            }
+        };
+        let mut found = self
+            .found
+            .lock()
+            .expect("no hook panics while holding the lock");
+        if let Some(t) = local.filter(|_| variable) {
+            found.read.insert(span, (**t).clone());
+        }
+        // A scope that never runs, such as the right operand of an always true `||` in a loop's first pass, observes
+        // nothing a reachable pass must agree with
+        let impossible = block.variable_state.impossible || block.flags.has_returned();
+        let found = &mut *found;
+        let inserted = !found.defined.contains_key(&span);
+        let entry = found.defined.entry(span).or_insert(now);
+        merge(
+            entry,
+            now,
+            span,
+            impossible,
+            &mut found.possible_defined,
+            inserted,
+        );
+    }
+}
+
 impl Provider for Definedness {
     fn meta() -> &'static ProviderMeta {
         static META: ProviderMeta =
@@ -708,47 +763,19 @@ impl ExpressionHook for Definedness {
             }
         }
         if let Some(id) = self.ids.get(&span) {
-            let block = context.block_context();
-            let name = mago_word::word(id);
-            let variable = matches!(expr, Expression::Variable(_));
-            let local = block.locals.get(&name);
-            let now = if variable {
-                let certainty = block.variable_certainty(name);
-                if certainty.is_defined() {
-                    Tri::Yes
-                } else if certainty.is_absent() {
-                    Tri::No
-                } else {
-                    Tri::Maybe
-                }
-            } else {
-                match local {
-                    Some(t) if t.possibly_undefined() || t.possibly_undefined_from_try() => {
-                        Tri::Maybe
-                    }
-                    Some(_) => Tri::Yes,
-                    None => Tri::No,
-                }
-            };
-            let mut found = self
-                .found
-                .lock()
-                .expect("no hook panics while holding the lock");
-            if let Some(t) = local.filter(|_| variable) {
-                found.read.insert(span, (**t).clone());
-            }
-            let impossible = block.variable_state.impossible;
-            let found = &mut *found;
-            let inserted = !found.defined.contains_key(&span);
-            let entry = found.defined.entry(span).or_insert(now);
-            merge(
-                entry,
-                now,
-                span,
-                impossible,
-                &mut found.possible_defined,
-                inserted,
-            );
+            self.record_definedness(span, id, matches!(expr, Expression::Variable(_)), context);
+        }
+        // The analyzer prepares a compound assignment's target before the write and reads it from that preparation,
+        // so the target never reaches this hook on its own: record its definedness at the assignment, where PHPStan
+        // checks the read half of `$counts[$field] += 1` against the scope (#243). `??=` reads nothing it requires
+        if let Expression::Assignment(assignment) = expr
+            && !matches!(
+                assignment.operator,
+                AssignmentOperator::Assign(_) | AssignmentOperator::Coalesce(_)
+            )
+            && let Some(id) = self.ids.get(&assignment.lhs.span())
+        {
+            self.record_definedness(assignment.lhs.span(), id, false, context);
         }
         Ok(ExpressionHookResult::Continue)
     }

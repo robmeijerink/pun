@@ -1,0 +1,632 @@
+{
+  "manifest": {
+    "name": "acme/app",
+    "require": {
+      "acme/a": "*",
+      "acme/c": "*",
+      "acme/meta": "*"
+    },
+    "require-dev": {
+      "acme/b": "*"
+    },
+    "repositories": [
+      {
+        "packagist.org": false
+      }
+    ],
+    "config": {
+      "secure-http": false
+    }
+  },
+  "lock": {
+    "content-hash": "0123456789abcdef0123456789abcdef",
+    "packages": [
+      {
+        "name": "acme/a",
+        "version": "1.0.0",
+        "type": "library",
+        "dist": {
+          "type": "zip",
+          "url": "http://127.0.0.1:{port}/dist/a.zip",
+          "reference": "ref-a",
+          "shasum": "b5cbc25ea048f2c145487dedbb127f3873c26740"
+        },
+        "autoload": {
+          "classmap": [
+            "src/"
+          ]
+        },
+        "bin": [
+          "bin/tool"
+        ]
+      },
+      {
+        "name": "acme/c",
+        "version": "1.0.0",
+        "type": "acme-thing",
+        "dist": {
+          "type": "zip",
+          "url": "http://127.0.0.1:{port}/dist/c.zip",
+          "reference": "ref-c",
+          "shasum": "3aad8324f4f6675eefa9817cf033a4777e607281"
+        },
+        "autoload": {
+          "classmap": [
+            "lib/"
+          ]
+        }
+      },
+      {
+        "name": "acme/meta",
+        "version": "1.0.0",
+        "type": "metapackage"
+      }
+    ],
+    "packages-dev": [
+      {
+        "name": "acme/b",
+        "version": "1.0.0",
+        "type": "library",
+        "dist": {
+          "type": "zip",
+          "url": "http://127.0.0.1:{port}/dist/b.zip",
+          "reference": "ref-b",
+          "shasum": "8ed458ec7748ce0ea39616275eedfe81fc079a6f"
+        },
+        "autoload": {
+          "classmap": [
+            "src/"
+          ]
+        }
+      }
+    ],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.6.0"
+  },
+  "archives": {
+    "acme/a": {
+      "src/A.php": "<?php\nclass A {}\n",
+      "README.md": "# A\n",
+      "bin/tool": "#!/bin/sh\necho a\n"
+    },
+    "acme/b": {
+      "src/B.php": "<?php\nclass B {}\n",
+      "src/Sub/C.php": "<?php\nclass C {}\n"
+    },
+    "acme/c": {
+      "lib/C.php": "<?php\nclass CC {}\n"
+    }
+  },
+  "zips": {
+    "acme/a": "UEsDBBQAAAAAAAAAIVp2DjmiBAAAAAQAAAAYAAAAYWNtZS1hLTEyMzQ1NjcvUkVBRE1FLm1kIyBBClBLAwQUAAAAAAAAACFageGMsxEAAAARAAAAFwAAAGFjbWUtYS0xMjM0NTY3L2Jpbi90b29sIyEvYmluL3NoCmVjaG8gYQpQSwMEFAAAAAAAAAAhWuSgq6URAAAAEQAAABgAAABhY21lLWEtMTIzNDU2Ny9zcmMvQS5waHA8P3BocApjbGFzcyBBIHt9ClBLAQIUAxQAAAAAAAAAIVp2DjmiBAAAAAQAAAAYAAAAAAAAAAAAAACkAQAAAABhY21lLWEtMTIzNDU2Ny9SRUFETUUubWRQSwECFAMUAAAAAAAAACFageGMsxEAAAARAAAAFwAAAAAAAAAAAAAA7QE6AAAAYWNtZS1hLTEyMzQ1NjcvYmluL3Rvb2xQSwECFAMUAAAAAAAAACFa5KCrpREAAAARAAAAGAAAAAAAAAAAAAAApAGAAAAAYWNtZS1hLTEyMzQ1Njcvc3JjL0EucGhwUEsFBgAAAAADAAMA0QAAAMcAAAAAAA==",
+    "acme/b": "UEsDBBQAAAAAAAAAIVo02gviEQAAABEAAAAYAAAAYWNtZS1iLTEyMzQ1Njcvc3JjL0IucGhwPD9waHAKY2xhc3MgQiB7fQpQSwMEFAAAAAAAAAAhWoTza98RAAAAEQAAABwAAABhY21lLWItMTIzNDU2Ny9zcmMvU3ViL0MucGhwPD9waHAKY2xhc3MgQyB7fQpQSwECFAMUAAAAAAAAACFaNNoL4hEAAAARAAAAGAAAAAAAAAAAAAAApAEAAAAAYWNtZS1iLTEyMzQ1Njcvc3JjL0IucGhwUEsBAhQDFAAAAAAAAAAhWoTza98RAAAAEQAAABwAAAAAAAAAAAAAAKQBRwAAAGFjbWUtYi0xMjM0NTY3L3NyYy9TdWIvQy5waHBQSwUGAAAAAAIAAgCQAAAAkgAAAAAA",
+    "acme/c": "UEsDBBQAAAAAAAAAIVrkPLB+EgAAABIAAAAYAAAAYWNtZS1jLTEyMzQ1NjcvbGliL0MucGhwPD9waHAKY2xhc3MgQ0Mge30KUEsBAhQDFAAAAAAAAAAhWuQ8sH4SAAAAEgAAABgAAAAAAAAAAAAAAKQBAAAAAGFjbWUtYy0xMjM0NTY3L2xpYi9DLnBocFBLBQYAAAAAAQABAEYAAABIAAAAAAA="
+  },
+  "cases": [
+    {
+      "name": "edited file restored",
+      "args": [
+        "acme/a"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/a/src/A.php",
+          "content": "<?php\n// edited\n"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "deleted file restored, extra file removed",
+      "args": [
+        "acme/b"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "delete": "vendor/acme/b/src/B.php"
+        },
+        {
+          "write": "vendor/acme/b/extra.txt",
+          "content": "x\n"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/b"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "untouched package left alone",
+      "args": [
+        "acme/a"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/b/src/B.php",
+          "content": "<?php\n// edited\n"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\n// edited\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "wildcard",
+      "args": [
+        "acme/*"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/c/lib/C.php",
+          "content": "x"
+        },
+        {
+          "delete": "vendor/acme/a/README.md"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a",
+        "acme/b",
+        "acme/c",
+        "acme/meta"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "wildcard in the middle, case-insensitive",
+      "args": [
+        "ACME/*a"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a",
+        "acme/meta"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "type",
+      "args": [
+        "--type",
+        "acme-thing"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/c/lib/C.php",
+          "content": "x"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/c"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "two types",
+      "args": [
+        "--type",
+        "library",
+        "--type",
+        "metapackage"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/a/src/A.php",
+          "content": "x"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a",
+        "acme/b",
+        "acme/meta"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "type matching nothing",
+      "args": [
+        "--type",
+        "project"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 1,
+      "reinstalled": [],
+      "unmatched": [],
+      "nothing": true,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "pattern matching nothing",
+      "args": [
+        "nope/x"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 1,
+      "reinstalled": [],
+      "unmatched": [
+        "nope/x"
+      ],
+      "nothing": true,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "one pattern of two matching",
+      "args": [
+        "nope/*",
+        "acme/c"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/c/lib/C.php",
+          "content": "x"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/c"
+      ],
+      "unmatched": [
+        "nope/*"
+      ],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "same package twice",
+      "args": [
+        "acme/a",
+        "acme/*a"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a",
+        "acme/meta"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "dev package after --no-dev",
+      "args": [
+        "acme/b"
+      ],
+      "no_dev": true,
+      "steps": [],
+      "exit": 1,
+      "reinstalled": [],
+      "unmatched": [
+        "acme/b"
+      ],
+      "nothing": true,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "no-dev install keeps no-dev",
+      "args": [
+        "acme/*"
+      ],
+      "no_dev": true,
+      "steps": [
+        {
+          "write": "vendor/acme/a/src/A.php",
+          "content": "x"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a",
+        "acme/c",
+        "acme/meta"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "no autoloader",
+      "args": [
+        "acme/a",
+        "--no-autoloader",
+        "--no-scripts",
+        "--no-plugins",
+        "--no-progress"
+      ],
+      "no_dev": false,
+      "steps": [
+        {
+          "write": "vendor/acme/a/src/A.php",
+          "content": "x"
+        }
+      ],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "optimized autoloader",
+      "args": [
+        "acme/a",
+        "-o",
+        "--prefer-dist"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 0,
+      "reinstalled": [
+        "acme/a"
+      ],
+      "unmatched": [],
+      "nothing": false,
+      "classes": [
+        "A",
+        "B",
+        "C",
+        "CC",
+        "Composer\\\\InstalledVersions"
+      ],
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "no arguments",
+      "args": [],
+      "no_dev": false,
+      "steps": [],
+      "exit": 1,
+      "reinstalled": [],
+      "unmatched": [],
+      "nothing": false,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    },
+    {
+      "name": "names and type",
+      "args": [
+        "acme/a",
+        "--type",
+        "library"
+      ],
+      "no_dev": false,
+      "steps": [],
+      "exit": 1,
+      "reinstalled": [],
+      "unmatched": [],
+      "nothing": false,
+      "classes": null,
+      "files": {
+        "acme/a/README.md": "# A\n",
+        "acme/a/bin/tool": "#!/bin/sh\necho a\n",
+        "acme/a/src/A.php": "<?php\nclass A {}\n",
+        "acme/b/src/B.php": "<?php\nclass B {}\n",
+        "acme/b/src/Sub/C.php": "<?php\nclass C {}\n",
+        "acme/c/lib/C.php": "<?php\nclass CC {}\n"
+      }
+    }
+  ]
+}

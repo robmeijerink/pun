@@ -23,6 +23,9 @@ enum Separate {
 }
 
 struct HeaderCommentFixer {
+    /// Whether `configure` got options. PHP-CS-Fixer's `AbstractFixer::fix()` throws "Configuration is required." on
+    /// every file the unconfigured fixer reaches, before `isCandidate`, so Pint reports it per file instead of at load.
+    configured: bool,
     header: Vec<u8>,
     validator: Option<String>,
     phpdoc: bool,
@@ -33,6 +36,7 @@ struct HeaderCommentFixer {
 
 pub(crate) fn fixer() -> Box<dyn Fixer> {
     Box::new(HeaderCommentFixer {
+        configured: false,
         header: vec![],
         validator: None,
         phpdoc: false,
@@ -52,9 +56,16 @@ impl Fixer for HeaderCommentFixer {
     fn is_candidate(&self, tokens: &Tokens) -> bool {
         tokens.is_monolithic_php() && !tokens.is_token_kind_found(T_OPEN_TAG_WITH_ECHO)
     }
+    fn apply(&self, file: &Path, tokens: &mut Tokens) {
+        assert!(self.configured, "[header_comment] Configuration is required.");
+        if tokens.count() > 0 && self.supports(file) && self.is_candidate(tokens) {
+            self.fix(file, tokens);
+        }
+    }
     fn configure(&mut self, options: &Value) -> Result<()> {
         if options.is_null() {
-            bail!("[header_comment] Configuration is required.");
+            self.configured = false;
+            return Ok(());
         }
         let o = resolve(
             self.name(),
@@ -116,6 +127,7 @@ impl Fixer for HeaderCommentFixer {
         )?;
         self.header = header;
         self.validator = validator;
+        self.configured = true;
         Ok(())
     }
     fn set_whitespaces_config(&mut self, config: &WhitespacesFixerConfig) {
@@ -402,7 +414,19 @@ mod tests {
             {
                 continue;
             }
-            let error = fixer().configure(config).unwrap_err().to_string();
+            // A null configuration is upstream's `doTest('<?php echo 1;')`: configure() takes it, fix() throws.
+            let error = if config.is_null() {
+                let mut f = fixer();
+                f.configure(config).unwrap();
+                let mut tokens = Tokens::from_code(b"<?php echo 1;");
+                let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    f.apply(Path::new("test.php"), &mut tokens);
+                }))
+                .unwrap_err();
+                (*panic.downcast_ref::<&str>().unwrap()).to_string()
+            } else {
+                fixer().configure(config).unwrap_err().to_string()
+            };
             let pattern = format!("#^\\[header_comment\\] {message}$#");
             assert!(
                 Preg::r#match(&pattern, &error),

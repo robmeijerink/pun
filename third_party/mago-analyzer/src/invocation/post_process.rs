@@ -18,6 +18,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::function_like::ReflectedSideEffects;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -26,6 +27,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::resource::TResource;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
@@ -33,6 +35,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::comparator::union_comparator::is_contained_by;
+use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
@@ -84,6 +87,7 @@ use crate::invocation::arguments::is_array_multisort;
 use crate::invocation::resolver::resolve_invocation_type;
 use crate::plugin::provider::assertion::InvocationAssertions;
 use crate::reconciler::assertion_reconciler::intersect_union_with_union;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::exception::get_throw_type_atomics;
 use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::exception::is_structural_throw_type;
@@ -92,6 +96,7 @@ use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
+use crate::utils::expression::uses_property_as_offset;
 use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::unwrap_expression;
 
@@ -136,11 +141,15 @@ pub(crate) fn post_invocation_metadata<'ctx, 'arena, A>(
 where
     A: Arena,
 {
+    // MethodCallHandler and FuncCallHandler take the call's throw point from the scope after its arguments, before the
+    // call invalidates what it may change: a catch still sees `$this->pending` as it was when the call threw.
+    let throw_scope = block_context.flags.inside_try().then(|| block_context.variable_scope());
+    forget_closure_captured_properties(block_context, artifacts, invoication);
     clear_object_property_narrowings(context, block_context, invoication, this_variable);
 
     if block_context.flags.inside_try() && invoication.target.get_function_like_metadata().is_none() {
         artifacts.variable_throw_scopes.entry((invoication.span, VariableThrowKind::Implicit)).or_default()
-            .insert(mago_word::word(b"Throwable"), block_context.variable_scope());
+            .insert(mago_word::word(b"Throwable"), throw_scope.clone().unwrap_or_else(|| block_context.variable_scope()));
     }
     let Some(identifier) = invoication.target.get_function_like_identifier() else {
         return Ok(());
@@ -260,7 +269,7 @@ where
                         .variable_throw_scopes
                         .entry((invoication.span, VariableThrowKind::Declared))
                         .or_default()
-                        .insert(exception, block_context.variable_scope());
+                        .insert(exception, throw_scope.clone().unwrap_or_else(|| block_context.variable_scope()));
                 }
             }
         } else {
@@ -283,7 +292,7 @@ where
                     && metadata.parameters.iter().all(|parameter| parameter.flags.has_default() || parameter.flags.is_variadic());
                 if !exception_constructor && !no_argument_builtin {
                     artifacts.variable_throw_scopes.entry((invoication.span, VariableThrowKind::Implicit)).or_default()
-                        .insert(mago_word::word(b"Throwable"), block_context.variable_scope());
+                        .insert(mago_word::word(b"Throwable"), throw_scope.clone().unwrap_or_else(|| block_context.variable_scope()));
                 }
             }
 
@@ -340,7 +349,7 @@ where
                                     .variable_throw_scopes
                                     .entry((invoication.span, VariableThrowKind::Declared))
                                     .or_default()
-                                    .insert(exception, block_context.variable_scope());
+                                    .insert(exception, throw_scope.clone().unwrap_or_else(|| block_context.variable_scope()));
                             }
                         }
 
@@ -727,6 +736,62 @@ fn record_callback_throw_types<'ctx, A>(
     }
 }
 
+/// Forgets the property narrowings of the objects a closure created in this scope may change, once a call may run
+/// it (calling a Closure value, or passing a callable): PHPStan's closure impure points invalidate them.
+fn forget_closure_captured_properties(
+    block_context: &mut BlockContext<'_>,
+    artifacts: &AnalysisArtifacts,
+    invocation: &Invocation<'_, '_, '_>,
+) {
+    let writes_static_properties = block_context.closure_writes_static_properties;
+    if block_context.closure_captured_variables.is_empty() && !writes_static_properties {
+        return;
+    }
+
+    let runs_closure = matches!(invocation.target, InvocationTarget::Callable { .. })
+        || matches!(invocation.target.get_function_like_identifier(), Some(FunctionLikeIdentifier::Closure(_)))
+        || (0..invocation.arguments_source.argument_count()).any(|offset| {
+            invocation
+                .arguments_source
+                .get_argument(offset)
+                .and_then(|argument| argument.value())
+                .and_then(|value| artifacts.get_expression_type(value))
+                .is_some_and(|argument_type| {
+                    argument_type.types.iter().any(|atomic| {
+                        atomic.is_callable()
+                            || matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"Closure"))
+                    })
+                })
+        });
+
+    if !runs_closure {
+        return;
+    }
+
+    let captured = &block_context.closure_captured_variables;
+    let is_captured_property = |variable_id: Word| {
+        let bytes = variable_id.as_bytes();
+        if writes_static_properties && memchr::memmem::find(bytes, b"::$").is_some() {
+            return true;
+        }
+
+        captured.iter().any(|captured| {
+            bytes
+                .strip_prefix(captured.as_bytes())
+                .is_some_and(|rest| rest.starts_with(b"->") || rest.starts_with(b"?->"))
+                || uses_property_as_offset(bytes, captured.as_bytes())
+        })
+    };
+
+    let forgotten: Vec<Word> = block_context.locals.keys().copied().filter(|key| is_captured_property(*key)).collect();
+    let references_forgotten = |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(is_captured_property);
+    block_context.clauses.retain(|clause| !references_forgotten(clause));
+    block_context.reconciled_expression_clauses.retain(|clause| !references_forgotten(clause));
+    for key in forgotten {
+        block_context.locals.remove(&key);
+    }
+}
+
 fn immediate_callback_parameter_offset(identifier: &FunctionLikeIdentifier) -> Option<usize> {
     let FunctionLikeIdentifier::Function(name) = identifier else {
         return None;
@@ -824,7 +889,7 @@ where
     !bound_type.has_template_types() && (has_explicit_inference || has_explicit_default)
 }
 
-fn display_callable_name<A>(
+pub(crate) fn display_callable_name<A>(
     context: &Context<'_, '_, A>,
     identifier: &FunctionLikeIdentifier,
     original_name: Word,
@@ -957,29 +1022,6 @@ fn openssl_encrypt_tag(
     Some(TUnion::from_vec(types))
 }
 
-/// FuncCallScopeEffectsHelper::getArrayFunctionAppendingType(): `array_push()` and `array_unshift()` with only
-/// unpacked values that may be empty may add nothing, so a possibly empty array stays possibly empty. The stub's
-/// `@param-out` always makes it non-empty.
-fn appends_only_possibly_empty_values(invocation: &Invocation<'_, '_, '_>, artifacts: &AnalysisArtifacts, array_type: &TUnion) -> bool {
-    let is_appending = matches!(
-        invocation.target.get_function_like_identifier(),
-        Some(FunctionLikeIdentifier::Function(name))
-            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
-    );
-    let values = invocation.arguments_source.get_arguments().into_iter().skip(1).collect::<Vec<_>>();
-
-    is_appending
-        && !values.is_empty()
-        && !array_type.types.iter().all(TAtomic::is_non_empty_array)
-        && values.iter().all(|argument| {
-            argument.is_unpacked()
-                && !argument
-                    .value()
-                    .and_then(|value| artifacts.get_expression_type(value))
-                    .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
-        })
-}
-
 /// Unpacking an array into by-reference parameters binds each of its values, so the out type replaces the values.
 fn with_unpacked_values(array_type: &TUnion, value_type: TUnion, codebase: &CodebaseMetadata) -> TUnion {
     let value_type = Arc::new(value_type);
@@ -1009,6 +1051,36 @@ fn with_unpacked_values(array_type: &TUnion, value_type: TUnion, codebase: &Code
     )
 }
 
+/// FuncCallScopeEffectsHelper::getArrayFunctionAppendingType(): `array_push()` and `array_unshift()` with only
+/// unpacked values that may be empty may add nothing, so a possibly empty array stays possibly empty. The stub's
+/// `@param-out` always makes it non-empty.
+fn appends_only_possibly_empty_values(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array_type: &TUnion,
+) -> bool {
+    let is_appending = matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+    );
+
+    if !is_appending || array_type.types.iter().all(TAtomic::is_non_empty_array) {
+        return false;
+    }
+
+    let arguments = invocation.arguments_source.get_arguments();
+
+    arguments.len() > 1
+        && arguments.iter().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && !argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
+        })
+}
+
 pub(crate) fn update_by_reference_argument_types<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1022,8 +1094,19 @@ where
     A: Arena,
 {
     let constraint_type = invocation.target.is_method_call();
+    let argument_count = invocation.arguments_source.iter_arguments().count();
+    let parameter_refs =
+        invocation.target.iter_parameters().enumerate().flat_map(|(parameter_offset, parameter_ref)| {
+            let last_offset = if parameter_ref.is_variadic() {
+                argument_count.max(parameter_offset + 1)
+            } else {
+                parameter_offset + 1
+            };
 
-    for (parameter_offset, parameter_ref) in invocation.target.iter_parameters().enumerate() {
+            (parameter_offset..last_offset).map(move |offset| (offset, parameter_ref))
+        });
+
+    for (parameter_offset, parameter_ref) in parameter_refs {
         if !parameter_ref.is_by_reference() {
             continue;
         }
@@ -1043,6 +1126,10 @@ where
                 parameter_ref.get_name().map(|name| name.0),
             )
         };
+
+        if argument_id.is_some_and(|id| id.as_bytes() == b"$this") {
+            continue;
+        }
 
         if let Some(argument) = argument {
             // An input reference cannot create its source. Query the post-argument running scope:
@@ -1085,12 +1172,17 @@ where
                     context.source_file,
                     block_context,
                     artifacts,
+                    context.settings,
                     invocation,
                     name.0.as_bytes(),
                     false,
                 )
             }) {
                 out
+            } else if !block_context.flags.inside_loop()
+                && let Some(remaining) = remaining_after_shift_or_pop(&invocation.target, &argument_type)
+            {
+                remaining
             } else {
                 parameter_ref
                     .get_out_type()
@@ -1126,7 +1218,8 @@ where
             }
 
             if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
-                new_type = add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
+                new_type =
+                    add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
             }
 
             new_type.set_by_reference(true);
@@ -1151,6 +1244,7 @@ where
                     Rc::clone(&new_type),
                     false,
                     PropertyWriteKind::Mutation,
+                    true,
                 )?;
 
                 block_context.assigned_variable_ids.insert(argument_id, argument.start_offset());
@@ -1183,6 +1277,7 @@ where
                     Rc::clone(&new_type),
                     false,
                     PropertyWriteKind::Mutation,
+                    true,
                 )?;
 
                 if let Some(argument_id) = argument_id {
@@ -1194,6 +1289,58 @@ where
     }
 
     Ok(())
+}
+
+/// The list `array_shift()` or `array_pop()` leaves behind when the items at its ends are known and required.
+/// Outside loops only: in a loop the shrinking list never converges, where PHPStan generalizes it.
+fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &TUnion) -> Option<TUnion> {
+    let Some(FunctionLikeIdentifier::Function(name)) = target.get_function_like_identifier() else {
+        return None;
+    };
+
+    let shifts = name.as_bytes().eq_ignore_ascii_case(b"array_shift");
+    if !shifts && !name.as_bytes().eq_ignore_ascii_case(b"array_pop") {
+        return None;
+    }
+
+    let TAtomic::Array(array) = argument_type.get_single() else {
+        return None;
+    };
+
+    if array.is_empty() {
+        return Some(get_empty_keyed_array());
+    }
+
+    let TArray::List(list) = array else {
+        return None;
+    };
+
+    let elements = list.known_elements.as_ref()?;
+    if elements.values().any(|(optional, _)| *optional) || (!shifts && !list.element_type.is_never()) {
+        return None;
+    }
+
+    let remaining: BTreeMap<usize, (bool, TUnion)> = if shifts {
+        elements.iter().skip(1).map(|(index, element)| (index - 1, element.clone())).collect()
+    } else {
+        elements
+            .iter()
+            .take(elements.len().saturating_sub(1))
+            .map(|(index, element)| (*index, element.clone()))
+            .collect()
+    };
+
+    if remaining.is_empty() && list.element_type.is_never() {
+        return Some(get_empty_keyed_array());
+    }
+
+    Some(TUnion::from_atomic(TAtomic::Array(TArray::List(TList {
+        element_type: Arc::clone(&list.element_type),
+        non_empty: !remaining.is_empty(),
+        known_elements: (!remaining.is_empty()).then(|| Arc::new(remaining)),
+        known_count: None,
+        callable: None,
+    }))))
 }
 
 fn refresh_array_root_type<A>(
@@ -1284,6 +1431,28 @@ where
     })
 }
 
+/// ArgumentsHandler invalidates an object argument only for a callee whose hasSideEffects() is yes: a void or impure
+/// function, or a method by `method_has_side_effects()`. A closure has no callee reflection there.
+fn callee_has_side_effects<A>(context: &Context<'_, '_, A>, target: &InvocationTarget<'_>) -> bool
+where
+    A: Arena,
+{
+    let Some(metadata) = target.get_function_like_metadata() else {
+        return false;
+    };
+    if metadata.method_metadata.is_some() {
+        return method_has_side_effects(context, target);
+    }
+    if matches!(target.get_function_like_identifier(), Some(FunctionLikeIdentifier::Closure(_))) {
+        return false;
+    }
+    metadata.return_type_metadata.as_ref().is_some_and(|ty| ty.type_union.is_void())
+        || metadata.reflected_side_effects.map_or_else(
+            || metadata.declared_purity() == Some(false),
+            |effects| effects == ReflectedSideEffects::Yes,
+        )
+}
+
 /// Clears observations dependent on receivers or arguments that may have changed.
 pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
@@ -1341,16 +1510,27 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
         })
         .collect();
     let is_self_method_call = invalidated_receiver.is_some_and(|receiver| receiver.as_bytes() == b"$this");
-    let clears_this = is_self_method_call || (suspends_fiber && block_context.scope.get_class_like_name().is_some());
+    // FuncCallScopeEffectsHelper: calling a Closure value that may be impure, inside a class, invalidates `$this`
+    let invokes_impure_closure = matches!(
+        &invocation.target,
+        InvocationTarget::Callable { signature, .. } if signature.is_closure && !signature.is_pure
+    );
+    let clears_this = is_self_method_call
+        || ((suspends_fiber || invokes_impure_closure) && block_context.scope.get_class_like_name().is_some());
     if is_self_method_call {
         block_context.definitely_uninitialized_property_ids.clear();
     }
+    // FuncCallScopeEffectsHelper invalidates volatile expressions (superglobals) only after a call that is not a
+    // built-in function: `$_GET['a']` stays narrowed after `session_start()`, `extract()` or `array_map('g', $a)`.
+    let keeps_superglobals = metadata.is_some_and(|metadata| metadata.kind.is_function() && metadata.flags.is_built_in());
+    let forgets_superglobal = |key: Word| {
+        !keeps_superglobals && (is_superglobal_index_key(key) || is_superglobal_name(key.as_bytes()))
+    };
 
     block_context.invalidate_expression_holders(|key, guard| {
         (clears_this && ((guard && key.as_bytes() == b"$this")
                 || (key.as_bytes().starts_with(b"$this->") && (guard || !preserved.contains(&key)))))
-            || is_superglobal_index_key(key)
-            || is_superglobal_name(key.as_bytes())
+            || forgets_superglobal(key)
     });
     let mut resource_ids = WordSet::default();
     block_context.locals.retain(|var_id, current_type| {
@@ -1375,6 +1555,9 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
         if clears_this && var_id.as_bytes().starts_with(b"$this->") && !preserved.contains(var_id) {
             return false;
         }
+        if keeps_superglobals {
+            return true;
+        }
         if is_superglobal_index_key(*var_id) {
             return false;
         }
@@ -1395,8 +1578,7 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
                     || (clears_this
                         && var_id.as_bytes().starts_with(b"$this->")
                         && !preserved.contains(&var_id))
-                    || is_superglobal_index_key(var_id)
-                    || is_superglobal_name(var_id.as_bytes()))
+                    || forgets_superglobal(var_id))
         })
     };
     block_context.clauses.retain(retains_clause);
@@ -1449,7 +1631,8 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 })
         })
     });
-    for argument in invocation.arguments_source.iter_arguments().filter(|_| !keeps_arguments) {
+    let invalidates_arguments = !keeps_arguments && callee_has_side_effects(context, &invocation.target);
+    for argument in invocation.arguments_source.iter_arguments().filter(|_| invalidates_arguments) {
         let Some(expression) = argument.value() else {
             continue;
         };
@@ -1472,6 +1655,7 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
 
             if is_plain_variable(argument_id) {
                 container_escapes = true;
+                forget_std_class_shapes(block_context, argument_id);
             } else {
                 escaped_roots.push(argument_id);
             }
@@ -1522,6 +1706,41 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
         .reconciled_expression_clauses
         .retain(|clause| clause.wedge || !clause.possibilities.keys().copied().any(|key| should_wipe(key, false)));
     block_context.retain_valid_class_type_relations();
+}
+
+fn forget_std_class_shapes(block_context: &mut BlockContext<'_>, variable_id: Word) {
+    let is_shape = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::WithProperties(_)));
+    let is_std_class_shape = |atomic: &TAtomic| {
+        matches!(
+            atomic,
+            TAtomic::Object(TObject::Named(named))
+                if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass")
+                    && named.intersection_types.as_ref().is_some_and(|intersections| intersections.iter().any(is_shape))
+        )
+    };
+
+    let Some(variable_type) = block_context.locals.get_mut(&variable_id) else {
+        return;
+    };
+
+    if !variable_type.types.iter().any(is_std_class_shape) {
+        return;
+    }
+
+    for atomic in Rc::make_mut(variable_type).types.to_mut() {
+        if !is_std_class_shape(atomic) {
+            continue;
+        }
+
+        if let TAtomic::Object(TObject::Named(named)) = atomic
+            && let Some(intersections) = named.intersection_types.as_mut()
+        {
+            intersections.retain(|intersection| !is_shape(intersection));
+            if intersections.is_empty() {
+                named.intersection_types = None;
+            }
+        }
+    }
 }
 
 fn array_has_string_keys(atomic: &TAtomic) -> bool {
@@ -1684,6 +1903,43 @@ fn is_superglobal_name(name: &[u8]) -> bool {
     )
 }
 
+/// `static` in an assertion of a call through an object whose class may have subclasses is the
+/// runtime class of that object, not the class itself. On the object itself, that is just its type.
+fn keep_late_static<A>(
+    context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
+    target: Word,
+    assertion_atomic: &TAtomic,
+    mut resolved: TUnion,
+) -> TUnion
+where
+    A: Arena,
+{
+    let is_late_static = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static);
+    if target.as_bytes() != InvocationAssertions::RECEIVER
+        && let Some(method_context) = invocation.target.get_method_context()
+        && let StaticClassType::Object(TObject::Named(receiver)) = &method_context.class_type
+        && !receiver.is_static
+        && (is_late_static(assertion_atomic)
+            || assertion_atomic
+                .any_child_node(|node| matches!(node, TypeRef::Atomic(atomic) if is_late_static(atomic))))
+        && context
+            .codebase
+            .get_class_like(receiver.name.as_bytes())
+            .is_some_and(|class| !class.flags.is_final() && !class.kind.is_enum())
+    {
+        for atomic in resolved.types.to_mut() {
+            if let TAtomic::Object(TObject::Named(named)) = atomic
+                && named.name.as_bytes().eq_ignore_ascii_case(receiver.name.as_bytes())
+            {
+                named.is_static = true;
+            }
+        }
+    }
+
+    resolved
+}
+
 fn resolve_invocation_assertion<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1741,6 +1997,26 @@ where
             assertion_variable = None;
         }
 
+        if assertion_variable.is_none()
+            && let Some(Expression::Binary(binary)) = assertion_expression.map(unwrap_expression)
+            && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+            && let Some(fallback_type) = artifacts.get_expression_type(binary.rhs)
+            && variable_assertions.iter().any(|assertion| {
+                matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_))
+                    && assertion.get_type().is_some_and(|asserted| {
+                        !can_expression_types_be_identical(
+                            context.codebase,
+                            fallback_type,
+                            &TUnion::from_atomic(asserted.clone()),
+                            false,
+                            false,
+                        )
+                    })
+            })
+        {
+            assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
+        }
+
         match assertion_variable {
             Some(assertion_variable) => {
                 let non_nullsafe_assertion_variable = get_non_nullsafe_expression_id(assertion_variable);
@@ -1776,12 +2052,18 @@ where
                         continue;
                     };
 
-                    let resolved_assertion_type = resolve_invocation_type(
+                    let resolved_assertion_type = keep_late_static(
                         context,
                         invocation,
-                        template_result,
-                        parameters,
-                        TUnion::from_atomic(assertion_atomic.to_owned()),
+                        *parameter_id,
+                        assertion_atomic,
+                        resolve_invocation_type(
+                            context,
+                            invocation,
+                            template_result,
+                            parameters,
+                            TUnion::from_atomic(assertion_atomic.to_owned()),
+                        ),
                     );
 
                     if !resolved_assertion_type.is_never() {
@@ -1803,11 +2085,18 @@ where
                         let assertion_loses_template_precision =
                             derived_assertion_loses_template_precision(assertion_atomic);
 
+                        let has_late_static = |union: &TUnion| {
+                            union.types.iter().any(
+                                |atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static),
+                            )
+                        };
+
                         if always_redundant
                             && let Some(asserted_type) = &asserted_type
                             && !asserted_type.is_mixed()
                             && !resolved_assertion_type.has_template()
                             && !assertion_loses_template_precision
+                            && (has_late_static(asserted_type) || !has_late_static(&resolved_assertion_type))
                         {
                             let mut comparison_result = ComparisonResult::default();
                             let is_subtype = is_contained_by(
@@ -1845,9 +2134,9 @@ where
                                 let asserted_type_id = asserted_type.get_id();
                                 let expected_type_id = resolved_assertion_type.get_id();
 
-                                context.collector.report_with_code(
-                                        IssueCode::ImpossibleTypeComparison,
-                                        Issue::error(format!(
+                                let (code, issue) = docblock_variant(
+                                    IssueCode::ImpossibleTypeComparison,
+                                    Issue::error(format!(
                                             "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be `{expected_type_id}`."
                                         ))
                                         .with_annotation(
@@ -1858,7 +2147,9 @@ where
                                             "The assertion expects `{assertion_variable}` to be `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                                         ))
                                         .with_help("Check that the correct variable is being passed, or update the assertion type."),
-                                    );
+                                    asserted_type.from_docblock(),
+                                );
+                                context.collector.report_with_code(code, issue);
                             }
                             Assertion::IsIdentical(_) => {
                                 let intersection = if let Some(intersection) =
@@ -1869,7 +2160,7 @@ where
                                     let asserted_type_id = asserted_type.get_id();
                                     let expected_type_id = resolved_assertion_type.get_id();
 
-                                    context.collector.report_with_code(
+                                    let (code, issue) = docblock_variant(
                                         IssueCode::ImpossibleTypeComparison,
                                         Issue::error(format!(
                                             "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be identical to `{expected_type_id}`."
@@ -1882,7 +2173,9 @@ where
                                             "The assertion expects `{assertion_variable}` to be identical to `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                                         ))
                                         .with_help("Check that the correct variable is being passed, or update the assertion type."),
+                                        asserted_type.from_docblock(),
                                     );
+                                    context.collector.report_with_code(code, issue);
 
                                     get_never()
                                 };
@@ -1918,7 +2211,7 @@ where
 
                     if all_negated {
                         if !any_possible && !suppress_redundant {
-                            pending_redundant_issues.push(
+                            pending_redundant_issues.push((asserted_type.from_docblock(),
                                 Issue::warning(format!(
                                     "Redundant type assertion: `{assertion_variable}` of type `{asserted_type_id}` is always not `{expected_type_id}`."
                                 ))
@@ -1930,14 +2223,14 @@ where
                                     "The negated assertion against `{expected_type_id}` always holds because `{assertion_variable}` is `{asserted_type_id}`."
                                 ))
                                 .with_help("Consider removing this assertion as it has no effect."),
-                            );
+                            ));
                         }
                     } else if always_redundant {
                         if suppress_redundant {
                             // Side effects or a meaningful return value mean removing the call
                             // would lose behavior. Skip the redundant warning.
                         } else {
-                            pending_redundant_issues.push(
+                            pending_redundant_issues.push((asserted_type.from_docblock(),
                                 Issue::warning(format!(
                                     "Redundant type assertion: `{assertion_variable}` is already `{asserted_type_id}`."
                                 ))
@@ -1949,10 +2242,10 @@ where
                                     "The assertion against `{expected_type_id}` always holds because `{assertion_variable}` is `{asserted_type_id}`."
                                 ))
                                 .with_help("Consider removing this assertion or replacing it with `default` if used in a `match` arm."),
-                            );
+                            ));
                         }
                     } else {
-                        context.collector.report_with_code(
+                        let (code, issue) = docblock_variant(
                             IssueCode::ImpossibleTypeComparison,
                             Issue::error(format!(
                                 "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be `{expected_type_id}`."
@@ -1965,7 +2258,9 @@ where
                                 "The assertion expects `{assertion_variable}` to be `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                             ))
                             .with_help("Check that the correct variable is being passed, or update the assertion type."),
+                            asserted_type.from_docblock(),
                         );
+                        context.collector.report_with_code(code, issue);
                     }
                 }
 
@@ -1974,6 +2269,25 @@ where
                 if !assertion_is_redundant {
                     has_non_redundant_assertion = true;
                 }
+
+                let asserts_set_value = !is_unconditional_assert
+                    && assertion_expression.is_some_and(is_coalesced_with_null)
+                    && !resolved_or_clause.is_empty()
+                    && resolved_or_clause.iter().all(|assertion| {
+                        matches!(assertion, Assertion::IsNotType(TAtomic::Null))
+                            || matches!(
+                                assertion,
+                                Assertion::IsType(atomic) | Assertion::IsIdentical(atomic)
+                                    if matches!(
+                                        atomic,
+                                        TAtomic::Scalar(_)
+                                            | TAtomic::Object(_)
+                                            | TAtomic::Array(_)
+                                            | TAtomic::Callable(_)
+                                            | TAtomic::Resource(_)
+                                    )
+                            )
+                    });
 
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);
@@ -2014,6 +2328,10 @@ where
                     } else {
                         add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
                     }
+                }
+
+                if asserts_set_value {
+                    add_and_assertion(&mut new_variable_possibilities, Assertion::IsIsset);
                 }
 
                 if !new_variable_possibilities.is_empty() {
@@ -2117,24 +2435,34 @@ where
                     );
 
                     let (truths, _) = find_satisfying_assignments(&clauses, None, &mut WordSet::default());
+                    let (own_truths, _) = find_satisfying_assignments(&new_clauses, None, &mut WordSet::default());
                     let mut previous_truths = None;
-                    for (variable, assertions) in truths {
+                    for (variable, mut assertions) in truths {
+                        let previous_truths = previous_truths.get_or_insert_with(|| {
+                            let previous_clauses = saturate_clauses(
+                                block_context.clauses[..previous_clause_count].iter().map(Rc::as_ref),
+                                &context.settings.algebra_thresholds(),
+                            );
+
+                            find_satisfying_assignments(&previous_clauses, None, &mut WordSet::default()).0
+                        });
+
                         if !new_clauses.iter().any(|clause| clause.possibilities.contains_key(&variable)) {
-                            let previous_truths = previous_truths.get_or_insert_with(|| {
-                                let previous_clauses = saturate_clauses(
-                                    block_context.clauses[..previous_clause_count].iter().map(Rc::as_ref),
-                                    &context.settings.algebra_thresholds(),
-                                );
-
-                                find_satisfying_assignments(&previous_clauses, None, &mut WordSet::default()).0
-                            });
-
                             if previous_truths.get(&variable) == Some(&assertions) {
                                 continue;
                             }
+                        } else if let Some(previous_assertions) = previous_truths.get(&variable) {
+                            let own_assertions = own_truths.get(&variable);
+                            assertions.retain(|assertion| {
+                                (assertion.len() < 2 && !assertion.iter().any(Assertion::is_negation))
+                                    || !previous_assertions.contains(assertion)
+                                    || own_assertions.is_some_and(|own| own.contains(assertion))
+                            });
                         }
 
-                        type_assertions.entry(variable).or_default().extend(assertions);
+                        if !assertions.is_empty() {
+                            type_assertions.entry(variable).or_default().extend(assertions);
+                        }
                     }
                 }
             }
@@ -2142,8 +2470,9 @@ where
     }
 
     if !has_non_redundant_assertion {
-        for issue in pending_redundant_issues {
-            context.collector.report_with_code(IssueCode::RedundantTypeComparison, issue);
+        for (from_docblock, issue) in pending_redundant_issues {
+            let (code, issue) = docblock_variant(IssueCode::RedundantTypeComparison, issue, from_docblock);
+            context.collector.report_with_code(code, issue);
         }
     }
 
@@ -2212,14 +2541,28 @@ fn assertion_excludes_null(assertion: &Assertion) -> bool {
 }
 
 fn generic_keyed_array_can_be_list(asserted_type: &TUnion, assertion_type: &TUnion) -> bool {
-    if !assertion_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Array(TArray::List(_)))) {
+    let mut lists = assertion_type.types.iter().filter_map(|atomic| match atomic {
+        TAtomic::Array(TArray::List(list)) => Some(list),
+        _ => None,
+    });
+
+    let Some(first_list) = lists.next() else {
         return false;
-    }
+    };
+
+    let empty_list_fits = !first_list.non_empty || lists.any(|list| !list.non_empty);
 
     asserted_type.types.iter().any(|atomic| {
         let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
             return false;
         };
+
+        if empty_list_fits
+            && !keyed.non_empty
+            && keyed.known_items.as_ref().is_none_or(|items| items.values().all(|(optional, _)| *optional))
+        {
+            return true;
+        }
 
         let Some((key_type, _)) = keyed.parameters.as_ref() else {
             return false;
@@ -2253,7 +2596,10 @@ where
 {
     let mut specified = Vec::new();
     for (parameter, parameter_assertions) in assertions {
-        let (Some(argument), None) = get_argument_for_parameter(context, block_context, invocation, None, Some(*parameter))
+        // Pun: an argument id is the coalesce's left side, which resolve_invocation_assertion() already narrows; the
+        // offsets it sets are still added below
+        let (Some(argument), narrowed) =
+            get_argument_for_parameter(context, block_context, invocation, None, Some(*parameter))
         else {
             continue;
         };
@@ -2273,10 +2619,51 @@ where
                 !asserted.has_template_types()
                     && !can_expression_types_be_identical(context.codebase, right_type, &asserted, false, false)
             }
+            // Pun: `!=null` (`filled($a['k'] ?? null)`) rules out a right side it contains
+            Assertion::IsNotType(atomic) | Assertion::IsNotIdentical(atomic) => {
+                let excluded = TUnion::from_atomic(atomic.clone());
+                !excluded.has_template_types()
+                    && !right_type.types.is_empty()
+                    && is_contained_by(context.codebase, right_type, &excluded, false, false, false, &mut ComparisonResult::new())
+            }
             _ => false,
         });
         if disjoint && !parameter_assertions.is_empty() {
-            specified.push((left, parameter_assertions.iter().map(|assertion| vec![assertion.clone()]).collect()));
+            if narrowed.is_none() {
+                specified.push((left, parameter_assertions.iter().map(|assertion| vec![assertion.clone()]).collect()));
+            }
+            // Pun: narrowing an offset fetch sets the offset (`setExistingOffsetValueType()`), at each level of a
+            // nested fetch: `is_string($a['n']['s'] ?? null)` gives `$a` the key `n` and `$a['n']` the key `s`
+            let mut fetch = binary.lhs;
+            while let Expression::ArrayAccess(access) = crate::utils::misc::unwrap_expression(fetch) {
+                let (Some(index), Some(array)) = (
+                    artifacts.get_expression_type(access.index),
+                    crate::utils::expression::get_block_expression_id(access.array, context, block_context),
+                ) else {
+                    break;
+                };
+                let Some(key) = index
+                    .get_single_literal_int_value()
+                    .map(ArrayKey::Integer)
+                    .or_else(|| index.get_single_literal_string_value().map(|key| ArrayKey::String(word(key))))
+                else {
+                    break;
+                };
+                // only on a shape: on an `array<K, V>` the `hasOffsetValue()` this would add does not survive two such
+                // calls remembered in variables (they intersect to `never`), so that level is left as it is
+                let is_shape = artifacts.get_expression_type(access.array).is_some_and(|array_type| {
+                    !array_type.types.is_empty()
+                        && array_type.types.iter().all(|atomic| match atomic {
+                            TAtomic::Array(TArray::Keyed(keyed)) => keyed.known_items.is_some(),
+                            TAtomic::Array(TArray::List(list)) => list.known_elements.is_some(),
+                            _ => false,
+                        })
+                });
+                if is_shape {
+                    specified.push((array, vec![vec![Assertion::HasNonnullEntryForKey(key)]]));
+                }
+                fetch = access.array;
+            }
         }
     }
     specified
@@ -2467,22 +2854,27 @@ where
     };
 
     // If an argument was found, resolve its expression ID.
-    let argument_id = get_block_expression_id(argument_expression, context, block_context);
-    let argument_id = match argument_id {
-        Some(id) => Some(id),
-        None => {
-            if let Expression::Binary(binary) = unwrap_expression(argument_expression)
-                && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
-                && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
-            {
-                get_block_expression_id(binary.lhs, context, block_context)
-            } else {
-                None
-            }
-        }
-    };
+    let argument_id = get_block_expression_id(argument_expression, context, block_context).or_else(|| {
+        let Expression::Binary(binary) = unwrap_expression(argument_expression) else {
+            return None;
+        };
+
+        is_coalesced_with_null(argument_expression)
+            .then(|| get_block_expression_id(binary.lhs, context, block_context))
+            .flatten()
+    });
 
     (Some(argument_expression), argument_id)
+}
+
+/// Whether the expression is `$x ?? null`, which reads `$x` when it is set and null when it is not.
+fn is_coalesced_with_null(expression: &Expression<'_>) -> bool {
+    matches!(
+        unwrap_expression(expression),
+        Expression::Binary(binary)
+            if matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+                && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
+    )
 }
 
 fn collect_plugin_throw_types<'ctx, 'arena, A>(
@@ -2500,6 +2892,7 @@ fn collect_plugin_throw_types<'ctx, 'arena, A>(
             context.source_file,
             block_context,
             artifacts,
+            context.settings,
             name.as_bytes(),
             invocation,
         ),
@@ -2509,6 +2902,7 @@ fn collect_plugin_throw_types<'ctx, 'arena, A>(
                 context.source_file,
                 block_context,
                 artifacts,
+                context.settings,
                 class_name.as_bytes(),
                 method_name.as_bytes(),
                 invocation,
@@ -2541,6 +2935,7 @@ where
         context.source_file,
         block_context,
         artifacts,
+        context.settings,
         identifier,
         invocation,
         context.external_analysis_session,

@@ -137,3 +137,27 @@ function probe_callback_column(LinkUntagged $model): void
     });
     \PHPStan\dumpType($result);
 }
+
+/** Columns from migration callbacks that are arrow functions (2099_01_03_000000_cover_arrow_functions.php). */
+function probe_arrow_functions(Models\ArrowThing $arrow, Models\ClosureThing $closure): void
+{
+    \PHPStan\dumpType($arrow->title);
+    \PHPStan\dumpType($arrow->after_arrow);
+    \PHPStan\dumpType($arrow->after_closure);
+    \PHPStan\dumpType($closure->body);
+    \PHPStan\dumpType($closure->author);
+    \PHPStan\dumpType($closure->not_blueprint);
+}
+
+/** Models whose table name Str::pluralStudly() takes from doctrine/inflector's irregular and uncountable words. */
+function probe_inflected_table_names(
+    Models\Analysis $analysis,
+    Models\Progress $progress,
+    Models\Person $person,
+    Models\UserStatus $status,
+): void {
+    \PHPStan\dumpType($analysis->name);
+    \PHPStan\dumpType($progress->name);
+    \PHPStan\dumpType($person->name);
+    \PHPStan\dumpType($status->name);
+}

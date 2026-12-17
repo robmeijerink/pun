@@ -164,7 +164,13 @@ fn should_inherit_docblock_type(
             return false;
         };
 
-        let parent_docblock_type = &parent_docblock.type_union;
+        let mut flattened_type;
+        let mut parent_docblock_type = &parent_docblock.type_union;
+        if parent_docblock_type.types.iter().any(TAtomic::is_conditional) {
+            flattened_type = parent_docblock_type.clone();
+            expander::expand_union(codebase, &mut flattened_type, &expander::TypeExpansionOptions::default());
+            parent_docblock_type = &flattened_type;
+        }
 
         if covariant {
             let child_contained_in_parent_docblock = union_comparator::is_contained_by(
@@ -502,12 +508,14 @@ fn collect_inheritance_work(
 
         let mut candidates: Vec<Word> = Vec::new();
 
-        // Pun: a cyclic hierarchy (`A extends B`, `B extends A`) ends the walk at the first repeated ancestor.
-        let mut visited = WordSet::default();
+        let mut visited = vec![class_metadata.name];
         let mut current_class = class_metadata.direct_parent_class;
-        while let Some(parent_name) = current_class
-            && visited.insert(parent_name)
-        {
+        while let Some(parent_name) = current_class {
+            if visited.contains(&parent_name) {
+                break;
+            }
+
+            visited.push(parent_name);
             if method_ids.contains_key(&parent_name) {
                 candidates.push(parent_name);
             }
@@ -520,23 +528,36 @@ fn collect_inheritance_work(
             .filter(|interface| method_ids.contains_key(*interface))
             .copied()
             .collect();
+        let listed_position = |interface: Word| {
+            class_metadata.immediate_interface_position(interface, |name| codebase.get_class_like_by_word(name))
+        };
         if interfaces.len() > 1 {
-            // Prefer a redeclaration on a derived interface over its ancestors.
-            // Alphabetical order alone can select an ancestor's broader PHPDoc.
+            // The class's immediate interfaces come first, in the order it lists them, as PHPStan's
+            // PhpDocInheritanceResolver walks getImmediateInterfaces(). Among the others, prefer a redeclaration on a
+            // derived interface over its ancestors: alphabetical order alone can select an ancestor's broader PHPDoc.
             interfaces.sort_unstable_by_key(|interface| {
                 let depth =
                     codebase.class_likes.get(interface).map_or(0, |metadata| metadata.all_parent_interfaces.len());
-                (std::cmp::Reverse(depth), *interface)
+                (listed_position(*interface).unwrap_or(usize::MAX), std::cmp::Reverse(depth), *interface)
             });
         }
+        // Two interfaces documenting the method differently leave it undocumented, unless the first is an immediate
+        // interface: PHPStan then takes its PHPDoc whatever the later ones say.
         if let Some(first) = candidates.first().or_else(|| interfaces.first()).copied()
+            && (!candidates.is_empty() || listed_position(first).is_none())
             && let Some(first_method) = codebase.function_likes.get(&(first, *method_name))
             && has_docblock_types(first_method)
             && interfaces.iter().any(|other| {
                 *other != first
                     && !codebase.is_instance_of(first.as_bytes(), other.as_bytes())
                     && codebase.function_likes.get(&(*other, *method_name)).is_some_and(|other_method| {
-                        has_docblock_types(other_method) && !documents_same_signature(first_method, other_method)
+                        has_docblock_types(other_method)
+                            && !documents_same_signature(
+                                codebase,
+                                class_metadata,
+                                (first, first_method),
+                                (*other, other_method),
+                            )
                     })
             })
         {
@@ -588,14 +609,51 @@ fn has_docblock_types(method: &FunctionLikeMetadata) -> bool {
             .any(|parameter| parameter.get_type_metadata().is_some_and(|metadata| metadata.from_docblock))
 }
 
-fn documents_same_signature(first: &FunctionLikeMetadata, second: &FunctionLikeMetadata) -> bool {
+fn documents_same_signature(
+    codebase: &CodebaseMetadata,
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    (first_class, first): (Word, &FunctionLikeMetadata),
+    (second_class, second): (Word, &FunctionLikeMetadata),
+) -> bool {
+    let template_result = |owner: Word| {
+        class_metadata.template_extended_parameters.get(&owner).filter(|parameters| !parameters.is_empty()).map(
+            |parameters| {
+                let mut result = TemplateResult::default();
+                for (name, concrete_type) in parameters {
+                    result.add_lower_bound(*name, GenericParent::ClassLike(owner), concrete_type.clone());
+                }
+
+                result
+            },
+        )
+    };
+
+    let first_result = template_result(first_class);
+    let second_result = template_result(second_class);
+    let same = |first_type: Option<&TypeMetadata>, second_type: Option<&TypeMetadata>| match (first_type, second_type) {
+        (Some(first_type), Some(second_type)) => {
+            localize(&first_type.type_union, first_result.as_ref(), codebase)
+                == localize(&second_type.type_union, second_result.as_ref(), codebase)
+        }
+        (first_type, second_type) => first_type.is_none() && second_type.is_none(),
+    };
+
     first.parameters.len() == second.parameters.len()
         && first.parameters.iter().zip(&second.parameters).all(|(first_parameter, second_parameter)| {
-            first_parameter.get_type_metadata().map(|metadata| &metadata.type_union)
-                == second_parameter.get_type_metadata().map(|metadata| &metadata.type_union)
+            same(first_parameter.get_type_metadata(), second_parameter.get_type_metadata())
         })
-        && first.return_type_metadata.as_ref().map(|metadata| &metadata.type_union)
-            == second.return_type_metadata.as_ref().map(|metadata| &metadata.type_union)
+        && same(first.return_type_metadata.as_ref(), second.return_type_metadata.as_ref())
+}
+
+fn localize<'union>(
+    union: &'union TUnion,
+    result: Option<&TemplateResult>,
+    codebase: &CodebaseMetadata,
+) -> Cow<'union, TUnion> {
+    match result {
+        Some(result) => Cow::Owned(inferred_type_replacer::replace(union, result, codebase)),
+        None => Cow::Borrowed(union),
+    }
 }
 
 struct MethodInheritance {
@@ -603,6 +661,7 @@ struct MethodInheritance {
     return_type: Option<TypeMetadata>,
     params_to_inherit: Vec<bool>,
     param_types: Vec<Option<(TUnion, Span, bool)>>,
+    param_out_types: Vec<Option<TypeMetadata>>,
     template_types: Option<TemplateTypes>,
     thrown_types: Option<Vec<TypeMetadata>>,
     clear_inferred_assertions: bool,
@@ -784,19 +843,19 @@ fn resolve_method_inheritance(
     let parent_parameters = &parent_method.parameters;
     let parent_template_types = &parent_method.template_types;
     let parent_thrown_types = &parent_method.thrown_types;
-    let parent_assertions = &parent_method.assertions;
-    // A parent's body predicate is not an inheritable PHPDoc contract.
-    let empty_assertions = BTreeMap::new();
-    let (parent_if_true_assertions, parent_if_false_assertions) = if parent_method.assertions_inferred {
-        (&empty_assertions, &empty_assertions)
-    } else {
-        (&parent_method.if_true_assertions, &parent_method.if_false_assertions)
-    };
+    // Assertions mago inferred from the parent's body describe that body, not an override's.
+    let no_assertions = BTreeMap::new();
+    let (parent_assertions, parent_if_true_assertions, parent_if_false_assertions) =
+        if parent_method.assertions_inferred {
+            (&no_assertions, &no_assertions, &no_assertions)
+        } else {
+            (&parent_method.assertions, &parent_method.if_true_assertions, &parent_method.if_false_assertions)
+        };
 
     let child_class = codebase.class_likes.get(&class_name)?;
 
     let parent_template_params = child_class.template_extended_parameters.get(&parent_class);
-    let template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
+    let mut template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
         let mut template_result = TemplateResult::default();
         for (template_name, concrete_type) in parent_params {
             template_result.add_lower_bound(
@@ -808,42 +867,34 @@ fn resolve_method_inheritance(
         template_result
     });
 
-    // A child method that declares its own templates: an inherited type's parent method template is the child's
-    // template of the same name, as PHPStan's TemplateTypeMap resolves templates by name.
-    let method_templates = codebase.function_likes.get(&child_method_id).and_then(|child_method| {
-        let mut result = TemplateResult::default();
-        for (name, template) in &child_method.template_types {
-            let Some(parent_template) = parent_template_types.get(name) else {
+    if let Some(child_method) = codebase.function_likes.get(&child_method_id) {
+        for (template_name, parent_template) in parent_template_types {
+            let Some(child_template) = child_method.template_types.get(template_name) else {
                 continue;
             };
-            result.add_lower_bound(
-                *name,
+
+            template_result.get_or_insert_with(TemplateResult::default).add_lower_bound(
+                *template_name,
                 parent_template.defining_entity,
-                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter {
-                    parameter_name: *name,
-                    constraint: Arc::new(template.constraint.clone()),
-                    defining_entity: template.defining_entity,
-                    intersection_types: None,
-                })),
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *template_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
             );
         }
-        (!result.lower_bounds.is_empty()).then_some(result)
-    });
+    }
 
     let substitute_type = |metadata: &TypeMetadata| {
-        let type_union = if let Some(template_result) = template_result.as_ref() {
+        if let Some(template_result) = template_result.as_ref() {
             inferred_type_replacer::replace(&metadata.type_union, template_result, codebase)
         } else {
             metadata.type_union.clone()
-        };
-        match method_templates.as_ref() {
-            Some(method_templates) => inferred_type_replacer::replace(&type_union, method_templates, codebase),
-            None => type_union,
         }
     };
 
     let parent_return_type = parent_return_type.map(|metadata| {
-        if template_result.is_some() || method_templates.is_some() {
+        if template_result.is_some() {
             Cow::Owned(TypeMetadata {
                 type_union: substitute_type(metadata),
                 span: metadata.span,
@@ -942,6 +993,7 @@ fn resolve_method_inheritance(
 
     if !should_inherit_return
         && !params_to_inherit.iter().any(|inherit| *inherit)
+        && !parent_parameters.iter().any(|parameter| parameter.out_type.is_some())
         && !should_inherit_templates
         && !should_inherit_thrown
         && !should_inherit_assertions
@@ -969,6 +1021,18 @@ fn resolve_method_inheritance(
                 .map(|metadata| {
                     (substitute_type(metadata), metadata.span, metadata.from_docblock || parent_method.flags.is_built_in())
                 })
+        })
+        .collect();
+
+    let substituted_param_out_types: Vec<Option<TypeMetadata>> = parent_parameters
+        .iter()
+        .map(|parameter| {
+            parameter.out_type.as_ref().map(|metadata| TypeMetadata {
+                type_union: substitute_type(metadata),
+                span: metadata.span,
+                from_docblock: true,
+                inferred: true,
+            })
         })
         .collect();
 
@@ -1070,6 +1134,7 @@ fn resolve_method_inheritance(
         return_type: narrowed_return,
         params_to_inherit,
         param_types: substituted_param_types,
+        param_out_types: substituted_param_out_types,
         template_types: parent_templates_to_apply,
         thrown_types: parent_thrown_to_apply,
         clear_inferred_assertions: should_clear_inferred_assertions,
@@ -1095,6 +1160,15 @@ fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: Method
         {
             child_param.type_metadata = Some(TypeMetadata { type_union, span, from_docblock, inferred: true });
             child_param.add_null_from_null_default();
+        }
+    }
+
+    for (child_param, parent_out_type) in child_method.parameters.iter_mut().zip(inheritance.param_out_types) {
+        if let Some(parent_out_type) = parent_out_type
+            && child_param.out_type.is_none()
+            && !child_param.type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock && !metadata.inferred)
+        {
+            child_param.out_type = Some(parent_out_type);
         }
     }
 
@@ -1189,8 +1263,14 @@ fn collect_property_inheritance_work(
     let depth = class_metadata.all_parent_classes.len() + class_metadata.all_parent_interfaces.len();
     for (property_name, parent_ids) in &class_metadata.overridden_property_ids {
         let mut parent_class = None;
+        let mut visited = vec![class_metadata.name];
         let mut current = class_metadata.direct_parent_class;
         while let Some(name) = current {
+            if visited.contains(&name) {
+                break;
+            }
+
+            visited.push(name);
             if parent_ids.contains(&name) {
                 parent_class = Some(name);
                 break;

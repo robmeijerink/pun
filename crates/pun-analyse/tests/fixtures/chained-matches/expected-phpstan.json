@@ -12,6 +12,18 @@
    "identifier": "match.alwaysFalse",
    "message": "Match arm comparison between 'support'|'whole' and 'nope' is always false.",
    "tip": null
+  },
+  {
+   "line": 131,
+   "identifier": "match.alwaysFalse",
+   "message": "Match arm comparison between 'whole' and 'nope' is always false.",
+   "tip": null
+  },
+  {
+   "line": 146,
+   "identifier": "match.alwaysFalse",
+   "message": "Match arm comparison between 'whole' and 'nope' is always false.",
+   "tip": null
   }
  ]
 }

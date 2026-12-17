@@ -20,6 +20,10 @@ pub struct TObjectWithProperties {
     pub known_properties: BTreeMap<Word, (bool, TUnion)>,
     /// Whether the object is sealed (no additional properties will exist beyond those known).
     pub sealed: bool,
+    /// Pun: keys of `known_properties` written as a template name (`object{TKey: int}`), with that template's
+    /// type. Template substitution renames such a key to the literal string the template resolves to, like
+    /// PHPStan's `LateResolvableObjectShapeType`.
+    pub template_keys: BTreeMap<Word, TUnion>,
 }
 
 impl TObjectWithProperties {
@@ -34,6 +38,11 @@ impl TType for TObjectWithProperties {
     fn append_child_nodes<'types>(&'types self, children: &mut Vec<TypeRef<'types>>) {
         for (_, item_type) in self.known_properties.values() {
             children.push(TypeRef::Union(item_type));
+        }
+
+        // Pun: a key's template is referenced like a value's, as in PHPStan's getReferencedTemplateTypes()
+        for key_type in self.template_keys.values() {
+            children.push(TypeRef::Union(key_type));
         }
     }
 

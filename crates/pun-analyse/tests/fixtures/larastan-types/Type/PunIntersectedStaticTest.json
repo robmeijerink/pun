@@ -1,0 +1,27 @@
+{
+    "test": "Type/PunIntersectedStaticTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-intersected-static.php",
+            "declares": [
+                "punintersectedstatic\\publishable",
+                "punintersectedstatic\\base",
+                "punintersectedstatic\\plain",
+                "punintersectedstatic\\types"
+            ],
+            "asserts": [
+                54,
+                55,
+                56,
+                57,
+                58,
+                59,
+                60
+            ],
+            "errors": []
+        }
+    ]
+}

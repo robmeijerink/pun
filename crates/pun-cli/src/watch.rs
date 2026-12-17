@@ -1,9 +1,9 @@
+use crate::cache::Digest;
 use crate::run::{self, LintOpts, Stage, load_config};
 use crate::{Exit, FormatArgs, root};
 use anyhow::Result;
 use notify::{EventKind, RecursiveMode, Watcher};
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, RandomState};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -14,10 +14,17 @@ pub(crate) fn run(mut a: FormatArgs) -> Result<Exit> {
     a.pun.watch = false;
     let started_by = parent();
     let root = root()?;
-    report(&a, run::stage(&a, Stage::Format, &LintOpts::default()));
+    // Watching starts before the first run, so a file saved during it still gets its event.
     let (tx, rx) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(tx)?;
     watcher.watch(&root, RecursiveMode::Recursive)?;
+    // The content each run left on disk, as that run saw it: an event for that content (Pun's own write) is
+    // skipped, and a save made after the run read or wrote the file is not mistaken for it.
+    let mut done: HashMap<PathBuf, Digest> = HashMap::new();
+    report(
+        &a,
+        run::stage_settling(&a, Stage::Format, &LintOpts::default(), Some(&mut done)),
+    );
     let rerun = FormatArgs {
         dirty: false,
         diff: None,
@@ -27,14 +34,7 @@ pub(crate) fn run(mut a: FormatArgs) -> Result<Exit> {
         },
         ..a.clone()
     };
-    let hasher = RandomState::new();
-    let hash = |p: &PathBuf| std::fs::read(p).ok().map(|c| hasher.hash_one(&c));
-    let mut done: HashMap<PathBuf, u64> = load_config(&a, &root)
-        .and_then(|cfg| crate::finder::discover(&cfg, &a.paths))
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|f| Some((f.clone(), hash(&f)?)))
-        .collect();
+    let hash = |p: &PathBuf| std::fs::read(p).ok().map(|c| crate::cache::hash(&c));
     loop {
         let first = loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
@@ -70,27 +70,26 @@ pub(crate) fn run(mut a: FormatArgs) -> Result<Exit> {
         let targets: Vec<PathBuf> = files
             .into_iter()
             .filter(|f| changed.contains(f) && !f.is_symlink())
-            .filter(|f| done.get(f).is_none_or(|&h| hash(f) != Some(h)))
+            .filter(|f| done.get(f).is_none_or(|h| hash(f).as_ref() != Some(h)))
             .collect();
         if targets.is_empty() {
             continue;
         }
+        for t in &targets {
+            done.remove(t);
+        }
         report(
             &rerun,
-            run::stage(
+            run::stage_settling(
                 &FormatArgs {
-                    paths: targets.clone(),
+                    paths: targets,
                     ..rerun.clone()
                 },
                 Stage::Format,
                 &LintOpts::default(),
+                Some(&mut done),
             ),
         );
-        for t in targets {
-            if let Some(h) = hash(&t) {
-                done.insert(t, h);
-            }
-        }
     }
 }
 

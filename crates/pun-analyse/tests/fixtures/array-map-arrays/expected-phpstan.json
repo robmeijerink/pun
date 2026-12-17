@@ -1,0 +1,89 @@
+{
+  "level": 5,
+  "errors": [
+    {
+      "line": 24,
+      "identifier": "return.type",
+      "message": "Method ArrayMapArrays\\MultiArrayMap::single() should return list<string> but returns array{a: 'x', b: 'y'}.",
+      "tip": "array{a: 'x', b: 'y'} is not a list."
+    },
+    {
+      "line": 34,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: array{a: 'x', b: 'y'}",
+      "tip": null
+    },
+    {
+      "line": 35,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: non-empty-list<'ax'|'ay'|'bx'|'by'>",
+      "tip": null
+    },
+    {
+      "line": 36,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<string>",
+      "tip": null
+    },
+    {
+      "line": 37,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<string>",
+      "tip": null
+    },
+    {
+      "line": 38,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<1>",
+      "tip": null
+    },
+    {
+      "line": 39,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: non-empty-list<string>",
+      "tip": null
+    },
+    {
+      "line": 40,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<array{string, string}>",
+      "tip": null
+    },
+    {
+      "line": 41,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<array{string|null, string|null}>",
+      "tip": null
+    },
+    {
+      "line": 42,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: non-empty-list<array{1|2, 3|4}>",
+      "tip": null
+    },
+    {
+      "line": 43,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: non-empty-list<array{1|null, 2|3|null}>",
+      "tip": null
+    },
+    {
+      "line": 44,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: array<string, string>",
+      "tip": null
+    },
+    {
+      "line": 45,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: array<string, string>",
+      "tip": null
+    },
+    {
+      "line": 46,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: array<int, string>",
+      "tip": null
+    }
+  ]
+}

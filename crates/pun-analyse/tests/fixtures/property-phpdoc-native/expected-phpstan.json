@@ -1,0 +1,407 @@
+{
+ "level": 6,
+ "errors": [
+  {
+   "line": 36,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$taxBreakdown with type App\\Coll<App\\TaxBreakdown>|null is not subtype of native type App\\TaxBreakdown|null.",
+   "tip": null
+  },
+  {
+   "line": 39,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$scalar with type int is incompatible with native type string.",
+   "tip": null
+  },
+  {
+   "line": 42,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$mixedDoc with type mixed is not subtype of native type App\\Circle.",
+   "tip": null
+  },
+  {
+   "line": 45,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$iterableDoc with type iterable<int> is not subtype of native type array.",
+   "tip": null
+  },
+  {
+   "line": 45,
+   "identifier": "missingType.iterableValue",
+   "message": "Property App\\Cart::$iterableDoc type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "line": 51,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$partial with type App\\Circle|App\\Other is not subtype of native type App\\Shape.",
+   "tip": null
+  },
+  {
+   "line": 54,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$unionNative with type App\\Other is not subtype of native type App\\Shape|int.",
+   "tip": null
+  },
+  {
+   "line": 60,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$nullableDoc with type App\\Circle|null is not subtype of native type App\\Shape.",
+   "tip": null
+  },
+  {
+   "line": 63,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$shared with type App\\Coll<int> is incompatible with native type App\\TaxBreakdown|null.",
+   "tip": null
+  },
+  {
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown|null",
+   "tip": null
+  },
+  {
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown",
+   "tip": null
+  },
+  {
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 80,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 81,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Shape",
+   "tip": null
+  },
+  {
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Shape|int",
+   "tip": null
+  },
+  {
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, App\\Other>",
+   "tip": null
+  },
+  {
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 87,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown|null",
+   "tip": null
+  },
+  {
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 96,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown",
+   "tip": null
+  },
+  {
+   "line": 108,
+   "identifier": "missingType.property",
+   "message": "Property App\\Box::$untyped has no type specified.",
+   "tip": null
+  },
+  {
+   "line": 119,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 120,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 121,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "line": 127,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Coercions::$float with type int is incompatible with native type float.",
+   "tip": null
+  },
+  {
+   "line": 130,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Coercions::$closure with type callable is not subtype of native type Closure.",
+   "tip": null
+  },
+  {
+   "line": 133,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Coercions::$onlyNull with type null is incompatible with native type string.",
+   "tip": null
+  },
+  {
+   "line": 149,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Holder::$unrelated with type App\\Other is incompatible with native type App\\Circle.",
+   "tip": null
+  },
+  {
+   "line": 165,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Bounds::$string with type TInt of int is incompatible with native type string.",
+   "tip": null
+  },
+  {
+   "line": 182,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float",
+   "tip": null
+  },
+  {
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: callable(int): string",
+   "tip": null
+  },
+  {
+   "line": 184,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 185,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 186,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Specific",
+   "tip": null
+  },
+  {
+   "line": 187,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 188,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 189,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Circle",
+   "tip": null
+  },
+  {
+   "line": 211,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TraitHolder::$invokable with type App\\Invokable is incompatible with native type Closure.",
+   "tip": null
+  },
+  {
+   "line": 214,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TraitHolder::$callableString with type callable&string is incompatible with native type Closure.",
+   "tip": null
+  },
+  {
+   "line": 217,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TraitHolder::$callableObject with type callable&object is not subtype of native type Closure.",
+   "tip": null
+  },
+  {
+   "line": 220,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TraitHolder::$callableArray with type callable&list is incompatible with native type Closure.",
+   "tip": null
+  },
+  {
+   "line": 225,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Specific",
+   "tip": null
+  },
+  {
+   "line": 226,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Invokable",
+   "tip": null
+  },
+  {
+   "line": 227,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: callable-string",
+   "tip": null
+  },
+  {
+   "line": 228,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "line": 229,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list&callable(): mixed",
+   "tip": null
+  },
+  {
+   "line": 239,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Edges::$float with type TInt of int is incompatible with native type float.",
+   "tip": null
+  },
+  {
+   "line": 245,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: never",
+   "tip": null
+  },
+  {
+   "line": 246,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float",
+   "tip": null
+  },
+  {
+   "line": 252,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Numbers::$numeric with type float|int|string is not subtype of native type float|string.",
+   "tip": null
+  },
+  {
+   "line": 257,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|string",
+   "tip": null
+  },
+  {
+   "line": 267,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\NullableBounds::$alone with type TNullable of string|null is not subtype of native type string.",
+   "tip": "Write @template TNullable of string to fix this."
+  },
+  {
+   "line": 270,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\NullableBounds::$notNull with type TInt of int|string is not subtype of native type string.",
+   "tip": "Write @template TInt of string to fix this."
+  },
+  {
+   "line": 273,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\NullableBounds::$orNull with type (TNullable of string|null)|null is not subtype of native type string.",
+   "tip": null
+  },
+  {
+   "line": 276,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\NullableBounds::$inUnion with type int|(TNullable of string|null) is not subtype of native type int|string.",
+   "tip": null
+  },
+  {
+   "line": 279,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\NullableBounds::$withNull with type int|(TNullable of string|null)|null is not subtype of native type int|string.",
+   "tip": null
+  },
+  {
+   "line": 285,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'literal'",
+   "tip": null
+  },
+  {
+   "line": 286,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "line": 287,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'literal'",
+   "tip": null
+  },
+  {
+   "line": 288,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "line": 289,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'literal'|int",
+   "tip": null
+  },
+  {
+   "line": 300,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TemplateChains::$nested with type TInner of TOuter of string|null is not subtype of native type string.",
+   "tip": "Write @template TInner of string to fix this."
+  },
+  {
+   "line": 303,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\TemplateChains::$onlyNull with type TNull of null is incompatible with native type string.",
+   "tip": null
+  },
+  {
+   "line": 309,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'literal'",
+   "tip": null
+  },
+  {
+   "line": 310,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

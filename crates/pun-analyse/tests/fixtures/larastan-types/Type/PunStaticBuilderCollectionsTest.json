@@ -1,0 +1,35 @@
+{
+    "test": "Type/PunStaticBuilderCollectionsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-static-builder-collections.php",
+            "declares": [
+                "punstaticbuildercollections\\finalpost",
+                "punstaticbuildercollections\\post"
+            ],
+            "asserts": [
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                31,
+                44,
+                53
+            ],
+            "errors": [
+                {
+                    "line": 39,
+                    "identifier": "return.type",
+                    "message": "Method PunStaticBuilderCollections\\Post::named() should return Illuminate\\Database\\Eloquent\\Collection<int, static(PunStaticBuilderCollections\\Post)> but returns Illuminate\\Database\\Eloquent\\Collection<int, PunStaticBuilderCollections\\Post>.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

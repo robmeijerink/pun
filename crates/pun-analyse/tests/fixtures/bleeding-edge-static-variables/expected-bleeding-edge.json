@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "box.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Box|null",
+   "tip": null
+  },
+  {
+   "file": "box.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|1",
+   "tip": null
+  },
+  {
+   "file": "box.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  }
+ ]
+}

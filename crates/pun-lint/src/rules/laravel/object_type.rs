@@ -94,7 +94,9 @@ fn known_lineage<'c>(
     Some(std::iter::once(metadata).chain(parents).collect())
 }
 
-fn mixin_method(
+/// The `@mixin` class (of the class, its parents or traits) that declares `method`, and whether it returns `static`:
+/// `None` when part of the lineage is unknown, `Some(None)` when no mixin declares it.
+pub(crate) fn mixin_method(
     codebase: &CodebaseMetadata,
     class: &str,
     method: &[u8],

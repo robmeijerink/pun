@@ -733,6 +733,8 @@ where
             } else {
                 get_parameter_of_argument(&invocation.target, &argument, offset)
             };
+            // Pun: only a closure written as the argument is deferred; PHPStan types no closure in a ternary,
+            // `match`, `??` or array literal from the parameter
             if matches!(argument.value(), Some(Expression::Closure(_) | Expression::ArrowFunction(_))) {
                 closure_arguments.push((offset, parameter));
             } else {
@@ -953,7 +955,7 @@ where
             && let Some((_, parameter_ref)) = parameter
             && parameter_ref.get_type().is_some_and(|ty| ty.is_expandable() || ty.has_template_types())
         {
-            let parameter_type = get_parameter_type(
+            let mut parameter_type = get_parameter_type(
                 context,
                 Some(parameter_ref),
                 base_class_metadata,
@@ -962,6 +964,10 @@ where
                 method_class_type,
                 false,
             );
+
+            if *argument_offset == 0 && !has_unpacked_arguments {
+                filter_array_map_callback_type(&invocation.target, &mut parameter_type, arg_count);
+            }
 
             if parameter_type.has_template_types() {
                 infer_parameter_templates_from_argument(
@@ -1007,6 +1013,88 @@ where
             if let Some(first) = template_result.template_types.get(name).and_then(|types| types.first()) {
                 bounds.retain(|scope, _| *scope == first.defining_entity);
             }
+        }
+    }
+
+    if !unpacked_arguments.is_empty()
+        && let Some(last_parameter_offset) = invocation.target.parameter_count().checked_sub(1)
+        && let Some(last_parameter_ref) = invocation.target.get_parameter(last_parameter_offset)
+        && last_parameter_ref.is_variadic()
+    {
+        let mut current_parameter_position = 0;
+        for argument in invocation.arguments_source.iter_arguments() {
+            let Some(argument_expression) = argument.value().filter(|_| argument.is_unpacked()) else {
+                current_parameter_position += 1;
+                continue;
+            };
+
+            // Pun: the unpacked operand was evaluated in its written order above; it is not evaluated again here
+            let argument_value_type =
+                artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
+            let templated_parameters: Vec<(usize, TUnion)> = (current_parameter_position.min(last_parameter_offset)
+                ..=last_parameter_offset)
+                .filter_map(|parameter_offset| {
+                    let parameter_type = get_parameter_type(
+                        context,
+                        invocation.target.get_parameter(parameter_offset),
+                        base_class_metadata,
+                        calling_class_like_metadata,
+                        calling_instance_type,
+                        method_class_type,
+                        false,
+                    );
+
+                    parameter_type.has_template_types().then_some((parameter_offset, parameter_type))
+                })
+                .collect();
+
+            if !templated_parameters.is_empty() {
+                let sealed_elements = match argument_value_type.types.as_ref() {
+                    [TAtomic::Array(TArray::List(list))] if list.element_type.is_never() => {
+                        list.known_elements.as_deref()
+                    }
+                    _ => None,
+                };
+
+                let unpacked_element_type = sealed_elements
+                    .is_none()
+                    .then(|| get_unpacked_argument_type(context, &argument_value_type, argument_expression.span()));
+
+                for (parameter_offset, parameter_type) in &templated_parameters {
+                    let element_types: Vec<&TUnion> = match sealed_elements {
+                        Some(elements) => elements
+                            .iter()
+                            .filter(|(index, _)| {
+                                (current_parameter_position + **index).min(last_parameter_offset) == *parameter_offset
+                            })
+                            .map(|(_, (_, element_type))| element_type)
+                            .collect(),
+                        None => unpacked_element_type.iter().collect(),
+                    };
+
+                    for element_type in element_types {
+                        infer_parameter_templates_from_argument(
+                            context,
+                            parameter_type,
+                            element_type,
+                            template_result,
+                            *parameter_offset,
+                            argument_expression.span(),
+                            false,
+                        );
+                    }
+                }
+            }
+
+            current_parameter_position += argument_value_type
+                .types
+                .iter()
+                .filter_map(|atomic| match atomic {
+                    TAtomic::Array(array) => Some(array.get_minimum_size()),
+                    _ => None,
+                })
+                .min()
+                .unwrap_or(0);
         }
     }
 
@@ -1113,6 +1201,7 @@ where
                     context.source_file,
                     block_context,
                     artifacts,
+                    context.settings,
                     invocation,
                     name.0.as_bytes(),
                     true,
@@ -1290,6 +1379,73 @@ where
                     parameter_types,
                 );
 
+                if let [TAtomic::Array(TArray::List(list))] = argument_value_type.types.as_ref()
+                    && list.element_type.is_never()
+                    && let Some(known_elements) = &list.known_elements
+                {
+                    for (index, (_, element_type)) in known_elements.iter() {
+                        let parameter_position = current_parameter_position + index;
+                        let Some(parameter_ref) = invocation.target.get_parameter(parameter_position) else {
+                            break;
+                        };
+
+                        let parameter_type = get_parameter_type(
+                            context,
+                            Some(parameter_ref),
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            false,
+                        );
+
+                        if parameter_type.has_template_types() {
+                            infer_parameter_templates_from_argument(
+                                context,
+                                &parameter_type,
+                                element_type,
+                                template_result,
+                                parameter_position,
+                                argument_expression.span(),
+                                false,
+                            );
+                        }
+                    }
+                } else if let [TAtomic::Array(TArray::List(list))] = argument_value_type.types.as_ref()
+                    && list.known_elements.is_none()
+                    && !list.element_type.is_never()
+                {
+                    for parameter_position in current_parameter_position..invocation.target.parameter_count() {
+                        let parameter = invocation.target.get_parameter(parameter_position);
+                        let parameter_type = get_parameter_type(
+                            context,
+                            parameter,
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            false,
+                        );
+
+                        if !parameter_type.has_template_types() {
+                            continue;
+                        }
+
+                        let default_type = parameter.and_then(|parameter| parameter.get_default_type());
+                        for supplied_type in std::iter::once(list.element_type.as_ref()).chain(default_type) {
+                            infer_parameter_templates_from_argument(
+                                context,
+                                &parameter_type,
+                                supplied_type,
+                                template_result,
+                                parameter_position,
+                                argument_expression.span(),
+                                false,
+                            );
+                        }
+                    }
+                }
+
                 current_parameter_position += argument_value_type
                     .types
                     .iter()
@@ -1368,7 +1524,30 @@ where
 
             if let Some(named_argument) = argument.get_named_argument() {
                 let named_value_display = BytesDisplay(named_argument.name.value);
-                if let Some(previous_span) = assigned_parameters_by_name.get(&parameter_offset) {
+                if parameter_ref.is_variadic()
+                    && invocation
+                        .target
+                        .get_function_like_metadata()
+                        .is_some_and(|metadata| metadata.flags.is_built_in())
+                    && !forwards_named_arguments(&invocation.target)
+                {
+                    has_named_argument_anomaly = true;
+                    let target_name_str = invocation.target.guess_name(context);
+                    context.collector.report_with_code(
+                        IssueCode::InvalidNamedArgument,
+                        Issue::error(format!(
+                            "Invalid named argument `${named_value_display}` for {target_kind_str} `{target_name_str}`"
+                        ))
+                        .with_annotation(
+                            Annotation::primary(named_argument.name.span())
+                                .with_message("This names the variadic parameter"),
+                        )
+                        .with_note(format!(
+                            "PHP throws an `ArgumentCountError`: `{target_name_str}` does not accept unknown named parameters, and its variadic parameter cannot be named."
+                        ))
+                        .with_help("Pass these values positionally, or unpack a list with `...`."),
+                    );
+                } else if let Some(previous_span) = assigned_parameters_by_name.get(&parameter_offset) {
                     has_named_argument_anomaly = true;
                     let target_name_str = invocation.target.guess_name(context);
                     context.collector.report_with_code(
@@ -1414,7 +1593,7 @@ where
                 assigned_parameters_by_position.insert(parameter_offset, argument.span());
             }
 
-            let base_parameter_type = get_parameter_type(
+            let mut base_parameter_type = get_parameter_type(
                 context,
                 Some(parameter_ref),
                 base_class_metadata,
@@ -1424,9 +1603,22 @@ where
                 true,
             );
 
+            if parameter_offset == 0 && !has_unpacked_arguments {
+                filter_array_map_callback_type(&invocation.target, &mut base_parameter_type, arg_count);
+            }
+
             let observed_parameter_type = (context.settings.template_arguments
                 == crate::template_arguments::TemplateArgumentMode::Observe)
                 .then(|| base_parameter_type.clone());
+            if analyzed_argument_types.get(2).is_none_or(|mode| {
+                mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
+            }) {
+                filter_array_filter_callback_type(
+                    &invocation.target,
+                    &mut base_parameter_type,
+                    &analyzed_argument_types,
+                );
+            }
 
             let final_parameter_type = resolve_parameter_type_for_invocation(
                 context,
@@ -1475,7 +1667,11 @@ where
                 .checked_sub(1)
                 .and_then(|idx| invocation.target.get_parameter(idx))
                 .is_some_and(|parameter| parameter.is_variadic())
-                && !invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_built_in());
+                && (!invocation
+                    .target
+                    .get_function_like_metadata()
+                    .is_some_and(|metadata| metadata.flags.is_built_in())
+                    || forwards_named_arguments(&invocation.target));
 
             if has_variadic_parameter {
                 let variadic_parameter = invocation.target.get_parameter(invocation.target.parameter_count() - 1);
@@ -1633,59 +1829,40 @@ where
         }
     }
 
-    if !unpacked_arguments.is_empty()
-        && let Some(last_parameter_offset) = invocation.target.parameter_count().checked_sub(1)
-        && let Some(last_parameter_ref) = invocation.target.get_parameter(last_parameter_offset)
-        && last_parameter_ref.is_variadic()
-    {
-        let base_variadic_parameter_type = get_parameter_type(
-            context,
-            Some(last_parameter_ref),
-            base_class_metadata,
-            calling_class_like_metadata,
-            calling_instance_type,
-            method_class_type,
-            false,
-        );
-
-        if base_variadic_parameter_type.has_template_types() {
-            for unpacked_argument in &unpacked_arguments {
-                let Some(argument_expression) = unpacked_argument.value() else {
-                    continue;
-                };
-
-                let argument_value_type =
-                    artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
-
-                let unpacked_element_type =
-                    get_unpacked_argument_type(context, &argument_value_type, argument_expression.span());
-
-                infer_parameter_templates_from_argument(
-                    context,
-                    &base_variadic_parameter_type,
-                    &unpacked_element_type,
-                    template_result,
-                    last_parameter_offset,
-                    argument_expression.span(),
-                    false,
-                );
-            }
-        }
-    }
-
     if let Some(template_types) = function_template_types {
-        for (template_name, template) in template_types {
-            if template_result.has_lower_bound(*template_name, &template.defining_entity) {
-                continue;
-            }
+        let mut pending: Vec<_> = template_types
+            .iter()
+            .map(|(name, template)| (*name, template))
+            .filter(|(name, template)| !template_result.has_lower_bound(*name, &template.defining_entity))
+            .collect();
 
-            let fallback = if let Some(default) = &template.default {
-                inferred_type_replacer::replace(default, template_result, context.codebase)
-            } else {
-                template.constraint.clone()
-            };
+        let mut stalled = false;
+        while !pending.is_empty() {
+            let waiting: Vec<Word> = pending.iter().map(|(name, _)| *name).collect();
+            let before = pending.len();
+            pending.retain(|(name, template)| {
+                let fallback = inferred_type_replacer::replace(
+                    template.default.as_ref().unwrap_or(&template.constraint),
+                    template_result,
+                    context.codebase,
+                );
 
-            template_result.add_lower_bound(*template_name, template.defining_entity, fallback);
+                let waits_for_another = fallback.get_template_types().iter().any(|atomic| {
+                    matches!(atomic, TAtomic::GenericParameter(parameter)
+                        if parameter.parameter_name != *name
+                            && parameter.defining_entity == template.defining_entity
+                            && waiting.contains(&parameter.parameter_name))
+                });
+
+                if waits_for_another && !stalled {
+                    return true;
+                }
+
+                template_result.add_lower_bound(*name, template.defining_entity, fallback);
+                false
+            });
+
+            stalled = pending.len() == before;
         }
     }
 
@@ -1804,6 +1981,37 @@ where
                         });
 
                     number_of_provided_parameters += minimum_unpacked_size.unwrap_or(0);
+
+                    let is_last_argument =
+                        invocation.arguments_source.iter_arguments().last().is_some_and(|last| {
+                            last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
+                        });
+                    if is_last_argument
+                        && (has_keyed_array_with_named_args
+                            || argument_value_type.types.iter().all(|atomic| {
+                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
+                            }))
+                    {
+                        let target_name_str = invocation.target.guess_name(context);
+
+                        validate_unpacked_argument_elements(
+                            context,
+                            &argument_value_type,
+                            argument_expression,
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            invocation,
+                            template_result,
+                            parameter_types,
+                            invocation.arguments_source.iter_arguments().count() - 1,
+                            target_kind_str,
+                            &target_name_str,
+                        );
+
+                        continue;
+                    }
 
                     // Skip union-based validation for keyed arrays with named arguments.
                     // Individual elements are properly validated in validate_keyed_array_elements.
@@ -2623,9 +2831,18 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
             TArray::List(list) => {
                 if let Some(known_elements) = &list.known_elements {
                     for (array_index, (_, element_type)) in known_elements.iter() {
-                        let parameter_position = starting_parameter_position + array_index;
+                        let mut parameter_position = starting_parameter_position + array_index;
                         if parameter_position >= invocation_target.parameter_count() {
-                            break;
+                            match invocation_target.parameter_count().checked_sub(1) {
+                                Some(last_position)
+                                    if invocation_target
+                                        .get_parameter(last_position)
+                                        .is_some_and(|parameter| parameter.is_variadic()) =>
+                                {
+                                    parameter_position = last_position;
+                                }
+                                _ => break,
+                            }
                         }
 
                         if let Some(parameter_ref) = invocation_target.get_parameter(parameter_position) {
@@ -2818,7 +3035,10 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
                 .checked_sub(1)
                 .and_then(|idx| invocation_target.get_parameter(idx))
                 .is_some_and(|parameter| parameter.is_variadic())
-                && !invocation_target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_built_in());
+                && (!invocation_target
+                    .get_function_like_metadata()
+                    .is_some_and(|metadata| metadata.flags.is_built_in())
+                    || forwards_named_arguments(invocation_target));
 
             if !has_variadic_parameter {
                 context.collector.report_with_code(
@@ -3114,6 +3334,19 @@ fn closure_parameter_bounds<A: Arena>(
     ))
 }
 
+fn filter_array_map_callback_type(target: &InvocationTarget<'_>, parameter_type: &mut TUnion, argument_count: usize) {
+    if !target.get_function_like_identifier().is_some_and(
+        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
+    ) {
+        return;
+    }
+
+    let parameter_count = if argument_count == 2 { 1 } else { 2 };
+    parameter_type.types.to_mut().retain(|atomic| {
+        !matches!(atomic, TAtomic::Callable(TCallable::Signature(signature)) if signature.parameters.len() != parameter_count)
+    });
+}
+
 /// In `callable(I, V): I` the parameter typed like the return is an accumulator: its first value
 /// is not its type on later calls, so the closure keeps its own declared type for it.
 fn drop_accumulator_parameter_hints(base_parameter_type: &TUnion, parameter_type: &mut TUnion) {
@@ -3141,5 +3374,27 @@ fn drop_accumulator_parameter_hints(base_parameter_type: &TUnion, parameter_type
                 *parameter = parameter.clone().with_type_signature(None);
             }
         }
+    }
+}
+
+/// Whether the target is a native that passes the named arguments its variadic collects on to the code it calls.
+fn forwards_named_arguments(target: &InvocationTarget<'_>) -> bool {
+    match target.get_function_like_identifier() {
+        Some(FunctionLikeIdentifier::Function(name)) => {
+            name.as_bytes().eq_ignore_ascii_case(b"call_user_func")
+                || name.as_bytes().eq_ignore_ascii_case(b"forward_static_call")
+        }
+        Some(FunctionLikeIdentifier::Method(class_name, method_name)) => {
+            let is = |class: &[u8], method: &[u8]| {
+                class_name.as_bytes().eq_ignore_ascii_case(class) && method_name.as_bytes().eq_ignore_ascii_case(method)
+            };
+
+            is(b"ReflectionClass", b"newInstance")
+                || is(b"ReflectionMethod", b"invoke")
+                || is(b"ReflectionFunction", b"invoke")
+                || is(b"Fiber", b"start")
+                || is(b"Closure", b"call")
+        }
+        _ => false,
     }
 }

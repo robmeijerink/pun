@@ -188,8 +188,6 @@
 5 Methods/CallMethodsRuleTest::testDynamicCall
 5 Methods/CallMethodsRuleTest::testEnums
 5 Methods/CallMethodsRuleTest::testGenericVariance
-5 Methods/CallMethodsRuleTest::testIterables#0
-5 Methods/CallMethodsRuleTest::testIterables#1
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
 5 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 5 Methods/CallMethodsRuleTest::testObjectShapes
@@ -244,8 +242,6 @@
 9 Methods/CallMethodsRuleTest::testGenericVariance
 9 Methods/CallMethodsRuleTest::testGenericsInferCollection
 9 Methods/CallMethodsRuleTest::testGenericsInferCollectionLevel8
-9 Methods/CallMethodsRuleTest::testIterables#0
-9 Methods/CallMethodsRuleTest::testIterables#1
 9 Methods/CallMethodsRuleTest::testNegatedInstanceof
 9 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 9 Methods/CallMethodsRuleTest::testObjectShapes
@@ -268,7 +264,6 @@
 # foreach.emptyArray: Mago keeps `array{}` where PHPStan's scope does not (a branch `!empty()` makes dead, a property
 # a called closure assigns, an array written through a reference)
 4 Arrays/DeadForeachRuleTest::testBug7913
-4 Arrays/DeadForeachRuleTest::testBug14888
 4 Arrays/DeadForeachRuleTest::testBug8056
 # class.notFound of an inline `@var` tag naming an unknown class (a variable its scope does not know yet)
 # expr.resultUnused: `null?->foo` printed `(null)?->foo`
@@ -321,9 +316,6 @@
 4 Comparison/MatchExpressionRuleTest::testBug9534
 # an-dead: constant conditions where Mago's types differ (closures writing $this properties, casts not narrowing, static:: constants, loops, method_exists() on @method, ImpossibleCheckType ownership)
 4 Comparison/ElseIfConstantConditionRuleTest::testBug11674
-4 Comparison/IfConstantConditionRuleTest::testBug4864
-4 Comparison/IfConstantConditionRuleTest::testBug8926
-4 Comparison/IfConstantConditionRuleTest::testBug10903
 4 Comparison/IfConstantConditionRuleTest::testBug6211
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug12167
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testStrictComparison
@@ -390,7 +382,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug5362
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug7555
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug5474
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug4993
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug2851b
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug8485
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug3633
@@ -450,7 +441,6 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testImpossibleMethodExistOnGenericClassString
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testObjectShapes
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testLooseComparisonAgainstEnums
-4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug4890b
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug10502
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBugPR3404
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug12755
@@ -497,8 +487,6 @@
 # class's use of its enclosing method's template are not resolved; Closure::bind() returns ?Closure (no dynamic return type extension)
 # class's use of its enclosing method's template are not resolved
 # an-types: binary operations where Mago's types differ (str_replace(), DateInterval::format() and unknown functions' return types, comparisons that narrow a float, a benevolent union plus an array, an array offset's value)
-2 Operators/InvalidBinaryOperationRuleTest::testRule
-2 Operators/InvalidBinaryOperationRuleTest::testBug5309
 2 Operators/InvalidBinaryOperationRuleTest::testBenevolentUnion
 2 Operators/InvalidBinaryOperationRuleTest::testBug1452
 2 PhpDoc/WrongVariableNameInVarTagRuleTest::testAssignOperator
@@ -583,12 +571,10 @@
 4 Classes/ImpossibleInstanceOfRuleTest::testBug3632
 4 Classes/ImpossibleInstanceOfRuleTest::testBug10353
 4 Classes/ImpossibleInstanceOfRuleTest::testNewIsAlwaysFinalClass
-4 Classes/ImpossibleInstanceOfRuleTest::testBug13975#0
 4 Classes/ImpossibleInstanceOfRuleTest::testInTrait
 # an-types: too-wide returns where Mago's types differ (is_subclass_of() narrowing a class-string, a $_GET element)
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug8954
 # an-dead: NullCoalesceRule: Mago keeps no assigned offset as its own expression, narrows offsets differently (after `?? null` comparisons, `non-empty-array` after a write), and loses a property's type on the right side of `??=`
-4 Variables/NullCoalesceRuleTest::testBug13488
 4 Variables/NullCoalesceRuleTest::testBug13488Loose
 # array_combine()'s dynamic throw type extension (ValueError on PHP 8) is not read.
 3 Exceptions/ThrowsVoidMethodWithExplicitThrowPointRuleTest::testBug13642
@@ -602,8 +588,6 @@
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testBug7799
 # Mago keeps a static property's narrowed type across method calls.
 4 Methods/NullsafeMethodCallRuleTest::testBug8523
-4 Methods/NullsafeMethodCallRuleTest::testBug8523b
-4 Methods/NullsafeMethodCallRuleTest::testBug8523c
 # Mago's explicit mixed and benevolent unions describe differently.
 # cross-branch after the nullsafe + NullCoalesce + templateType merges (owners notified)
 9 Functions/CallToFunctionParametersRuleTest::testBug10297
@@ -634,14 +618,12 @@
 # tests that differ by inference or another rule: explode() of a constant string is not folded to a
 # constant array (bug-15013, PHPStan's ExplodeFunctionDynamicReturnTypeExtension); `$mixed - $mixed` is mixed, not
 # float|int (bug-5169); a do-while condition's `++$offset` ranges (bug-5743); a static property is not invalidated
-# by a `$this` call (bug-3747); a `Closure` native type is `Closure(mixed ...): mixed` (bug-8068); `array_key_last()`
-# of `[]` keeps `list<*NEVER*>` (and return.type); assignOp.invalid of DOM offsets, method.tentativeReturnType of
-# anonymous classes (the exporter's absolute paths) and offsetAccess.invalidOffset of array_rand() (as testBug12981
-# above)
+# by a `$this` call (bug-3747); a `Closure` native type is `Closure(mixed ...): mixed` (bug-8068); assignOp.invalid
+# of DOM offsets, method.tentativeReturnType of anonymous classes (the exporter's absolute paths) and
+# offsetAccess.invalidOffset of array_rand() (as testBug12981 above)
 3 Arrays/ArrayDestructuringRuleTest::testBug15013
 3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testBug5743
 3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testBug3747
-3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testArrayDimFetchAfterArrayKeyFirstOrLast
 3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testBug12981
 # class.notFound (NonexistentOffsetInArrayDimFetchRule): Mago types a property by its `@psalm-var Params` where PHPStan
 # takes the `@phpstan-var array<string, mixed>` beside it, so the offset write's holder is an unknown class
@@ -656,10 +638,6 @@
 1 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
 4 Variables/EmptyRuleTest::testBug6974
 4 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
-# a falsy isset() of an offset that is always set and not nullable makes the key optional (`dim?: 1`) instead of
-# making the branch impossible, so the later message describes the array differently
-4 Variables/IssetRuleTest::testRule
-4 Variables/IssetRuleTest::testRuleWithoutTreatPhpDocTypesAsCertain
 # switch case conditions are not evaluated in order (an assignment in an earlier case condition, an always-true case
 # condition that makes the later cases unreachable), and `while (true)` keeps $a undefined after a `continue` branch
 1 Variables/IssetRuleTest::testVariableCertaintyInIsset
@@ -667,8 +645,7 @@
 # the conditional holders of $count match `!empty($whereParts)` although one of the non-empty shapes has no $count
 1 Variables/IssetRuleTest::testBug6997
 4 Variables/IssetRuleTest::testBug6997
-# as in NullCoalesceRuleTest::testBug13488: Mago narrows a string-keyed offset differently
-4 Variables/IssetRuleTest::testBug13488
+# as in NullCoalesceRuleTest::testBug13488Loose: Mago narrows a string-keyed offset differently
 4 Variables/IssetRuleTest::testBug13488Loose
 # a list shape's `isset($list[3])` does not imply offset 2 (and offset 4 does not exclude 3), and a property's nested
 # offset is not remembered across the `!isset()` branch that assigns it
@@ -685,9 +662,6 @@
 # return.type of a generic built from a callback's array_map()/array_combine() (new in the 2.3.5 fixtures): PHPStan keeps
 # `non-empty-array<string>` through the callable template and adds the invariance tip, Pun infers non-empty-array
 3 Functions/ReturnTypeRuleTest::testBug11507
-# new in the 2.3.5 fixtures (possibly-impure-tip.php after PHPStan 2.3.2 dropped the @phpstan-impure tip, 04247a5dd):
-# Pun does not remember a static method call's result for a later comparison
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testRememberedPossiblyImpureValues
 # new in the 2.3.5 fixtures: a closure in an array shape argument takes its parameter type from the template the
 # shape's other value infers (`callable(T): void` with T = 1); Pun leaves the parameter mixed
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug15432

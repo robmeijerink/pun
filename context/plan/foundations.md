@@ -6,7 +6,7 @@ Status: the housekeeping parts every command depends on (C0, C10-C14).
 
 **Today.** A Cargo workspace of 11 crates (`punphp-<x>` packages, all `publish = false`). Five use the shared
 `[workspace.lints]`; the six that port upstream PHP carry their own `[lints]` table. The Mago crates are pinned at
-`=1.61.0`. CI runs the rule-mapping and docs checks, shellcheck on the installer, rustfmt, clippy with
+`=1.66.2`. CI runs the rule-mapping and docs checks, shellcheck on the installer, rustfmt, clippy with
 `-D warnings`, the tests under cargo-nextest (`punphp-analyse` in its own job), parity, fuzz, and a macOS build on
 Rust 1.100 (the release toolchain). The Coverage workflow runs `scripts/coverage.sh` (100% per crate) on request.
 cargo-dist releases on tags. The oracle is pinned in `.oracle/` (reference/oracle.md); the corpus projects are in
@@ -42,7 +42,8 @@ use the brand colours. The rule pages and "Coming from" pages are plan/docs.md.
 
 - **Composer package `shipfastlabs/pun`.** `composer.json` sits at the repo root and `composer/bin/pun` is the shim.
   `.gitattributes` export-ignores everything else, so a tag's zipball holds only `composer.json`, the shim, the README,
-  LICENSE and the Laravel Boost guideline and skill (`resources/boost/`). On first run the shim downloads
+  LICENSE, the Laravel Boost guideline and skill (`resources/boost/`), and the setup action (`action.yml` and the
+  `docs/public/install` it runs, since GitHub Actions downloads the same archive). On first run the shim downloads
   `punphp-<target>.tar.gz` from the tag's GitHub release, checks its `.sha256` and caches the binary in Composer's
   bin directory (`vendor/bin/pun-<version>-<target>`). The shim's `PUN_VERSION` follows the workspace version.
 - **Standalone installer** `docs/public/install`, served as `https://punphp.com/install` (Pushpak).

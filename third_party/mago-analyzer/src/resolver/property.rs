@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_bytes::trim_start_byte;
+use mago_codex::context::ScopeContext;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
@@ -50,8 +51,10 @@ use crate::error::AnalysisError;
 use crate::external::PropertyAccessKind;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
+use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
+use crate::utils::symbol_existence::is_static_property_proven;
 use crate::utils::template::get_template_types_for_class_member;
 use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
@@ -114,10 +117,13 @@ where
 {
     let mut result = PropertyResolutionResult::default();
 
-    let was_inside_general_use = block_context.flags.inside_general_use();
-    block_context.flags.set_inside_general_use(true);
-    object_expression.analyze(context, block_context, artifacts)?;
-    block_context.flags.set_inside_general_use(was_inside_general_use);
+    // A compound write (`$o[$i++]->p .= 'x'`) has read the target already: PHP evaluates its object once.
+    if !for_assignment || artifacts.get_expression_type(object_expression).is_none() {
+        let was_inside_general_use = block_context.flags.inside_general_use();
+        block_context.flags.set_inside_general_use(true);
+        object_expression.analyze(context, block_context, artifacts)?;
+        block_context.flags.set_inside_general_use(was_inside_general_use);
+    }
 
     let short_circuit = (!is_null_safe
         && !matches!(property_selector, ClassLikeMemberSelector::Identifier(_))
@@ -161,6 +167,15 @@ where
         if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = object_atomic {
             object_atomics.extend(constraint.types.iter());
 
+            continue;
+        }
+
+        if object_atomic.is_null()
+            && object_type.ignore_nullable_issues()
+            && !is_all_null
+            && !is_null_safe
+            && !block_context.flags.inside_isset()
+        {
             continue;
         }
 
@@ -344,10 +359,10 @@ where
                     let mut property_type = value.1.clone();
 
                     if is_optional {
-                        if !block_context.flags.inside_isset() {
+                        if !for_assignment && !block_context.flags.inside_isset() {
                             report_possibly_non_existent_property(
                                 context,
-                                &object_type,
+                                object_type.get_id(),
                                 *prop_name,
                                 property_selector.span(),
                                 object_expression.span(),
@@ -442,6 +457,20 @@ where
             }
 
             if let Some(declaring_class_id) = resolved_property.declaring_class_id {
+                if !resolved_property.is_magic
+                    && let Some(declaring_class) = context.codebase.get_class_like(declaring_class_id.as_bytes())
+                {
+                    add_property_hook_thrown_exceptions(
+                        context.codebase,
+                        block_context,
+                        object_expression,
+                        declaring_class,
+                        *prop_name,
+                        for_assignment,
+                        property_selector.span(),
+                    );
+                }
+
                 if for_assignment {
                     artifacts.symbol_references.add_reference_for_property_write(
                         &block_context.scope,
@@ -642,6 +671,34 @@ pub fn get_enum_builtin_property_type(
     if types.is_empty() { None } else { Some(TUnion::from_vec(types)) }
 }
 
+pub(crate) fn add_property_hook_thrown_exceptions(
+    codebase: &CodebaseMetadata,
+    block_context: &mut BlockContext<'_>,
+    object_expression: &Expression,
+    declaring_class: &ClassLikeMetadata,
+    prop_name: Word,
+    for_assignment: bool,
+    span: Span,
+) {
+    let Some(hook) = declaring_class
+        .properties
+        .get(&prop_name)
+        .and_then(|property| property.hooks.get(&word(if for_assignment { b"set" } else { b"get" })))
+    else {
+        return;
+    };
+
+    if is_backing_store_access(object_expression, prop_name, block_context) {
+        return;
+    }
+
+    for thrown_type in codebase.get_property_hook_thrown_types(declaring_class, prop_name, hook) {
+        for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names) {
+            block_context.possibly_thrown_exceptions.entry(exception).or_default().insert(span);
+        }
+    }
+}
+
 /// Checks if this is a backing store access: `$this->prop` inside a hook for that property.
 fn is_backing_store_access(object_expr: &Expression, prop_name: Word, block_context: &BlockContext) -> bool {
     let is_this = matches!(object_expr, Expression::Variable(Variable::Direct(var)) if var.name == b"$this");
@@ -701,10 +758,13 @@ impl DeclaredProperty<'_> {
     /// `@property` on a subclass), the annotation's type; otherwise the declared type, or
     /// `mixed` when untyped.  A conflicting (non-narrowing) annotation type is ignored.
     pub(crate) fn declared_type(&self, codebase: &CodebaseMetadata) -> TUnion {
-        self.declared_type_borrowed(codebase).into_owned()
+        let (declared_type, from_docblock) = self.declared_type_impl(codebase, false);
+
+        declared_type.into_owned().with_from_docblock(from_docblock)
     }
 
-    pub(crate) fn declared_type_borrowed(&self, codebase: &CodebaseMetadata) -> Cow<'_, TUnion> {
+    /// [`Self::declared_type`] without cloning, and whether a docblock declared it.
+    pub(crate) fn declared_type_borrowed(&self, codebase: &CodebaseMetadata) -> (Cow<'_, TUnion>, bool) {
         self.declared_type_impl(codebase, false)
     }
 
@@ -712,12 +772,12 @@ impl DeclaredProperty<'_> {
     /// `@property-write` type when the declaration splits read and write types, otherwise the
     /// same type [`Self::declared_type`] returns.
     pub(crate) fn declared_write_type(&self, codebase: &CodebaseMetadata) -> TUnion {
-        self.declared_type_impl(codebase, true).into_owned()
+        self.declared_type_impl(codebase, true).0.into_owned()
     }
 
     /// [`Self::declared_write_type`] when `for_assignment`, otherwise [`Self::declared_type`].
     pub(crate) fn declared_type_for(&self, codebase: &CodebaseMetadata, for_assignment: bool) -> TUnion {
-        self.declared_type_impl(codebase, for_assignment).into_owned()
+        self.declared_type_impl(codebase, for_assignment).0.into_owned()
     }
 
     /// The declared type as `class` sees it: PHPStan compares a subclass's `@property` with the parent's property type
@@ -740,7 +800,7 @@ impl DeclaredProperty<'_> {
         Cow::Owned(inferred_type_replacer::replace(ty, &TemplateResult::new(IndexMap::default(), lower_bounds), codebase))
     }
 
-    fn declared_type_impl(&self, codebase: &CodebaseMetadata, for_write: bool) -> Cow<'_, TUnion> {
+    fn declared_type_impl(&self, codebase: &CodebaseMetadata, for_write: bool) -> (Cow<'_, TUnion>, bool) {
         fn annotation_type_metadata(annotation: &PropertyMetadata, for_write: bool) -> Option<&TypeMetadata> {
             if for_write { annotation.get_write_type_metadata() } else { annotation.type_metadata.as_ref() }
         }
@@ -766,37 +826,136 @@ impl DeclaredProperty<'_> {
             };
 
             if narrows {
-                return Cow::Borrowed(annotation_type);
+                return (Cow::Borrowed(annotation_type), true);
             }
         }
 
-        let effective_metadata = if let Some(docblock_meta) = annotation_type_metadata(self.property, for_write)
-            && docblock_meta.from_docblock
-            && !docblock_meta.type_union.has_template_types()
-            && !docblock_meta.type_union.is_generic_parameter()
-            && !docblock_meta.type_union.types.iter().any(|t| {
-                t.is_derived()
-                    || t.is_conditional()
-                    || matches!(t, TAtomic::Alias(_) | TAtomic::Reference(_) | TAtomic::GenericParameter(_))
-            })
-            && let Some(native_meta) = self.property.type_declaration_metadata.as_ref()
-            && ((native_meta.type_union.has_object_type()
-                && !docblock_meta.type_union.has_object_type()
-                && !docblock_meta.type_union.has_mixed())
-                || (native_meta.type_union.is_void() && !docblock_meta.type_union.is_void())
-                || (native_meta.type_union.is_array()
-                    && !docblock_meta.type_union.is_array()
-                    && !docblock_meta.type_union.is_list()
-                    && !docblock_meta.type_union.has_iterable()
-                    && !docblock_meta.type_union.has_mixed()))
-        {
-            Some(native_meta)
-        } else {
-            annotation_type_metadata(self.property, for_write).or(self.property.type_declaration_metadata.as_ref())
-        };
+        let docblock = annotation_type_metadata(self.property, for_write);
+        let declared = decide_property_type(codebase, docblock, self.property, self.declaring_class.name);
+        // the type is from the docblock when the docblock governs and says more than the native declaration
+        let from_docblock = docblock.is_some_and(|metadata| metadata.from_docblock)
+            && self.property.type_declaration_metadata.as_ref().is_none_or(|native| native.type_union != *declared);
 
-        effective_metadata.map(|tm| Cow::Borrowed(&tm.type_union)).unwrap_or_else(|| Cow::Owned(get_mixed()))
+        (declared, from_docblock)
     }
+}
+
+/// The type a property declaration gives its reads and writes, as PHPStan's
+/// `TypehintHelper::decideType()` decides it: a PHPDoc type that is not a subtype of the native
+/// type is ignored for the native type, after null is removed from the PHPDoc type of a property
+/// whose native type cannot hold it. `docblock` is the declaration's read or write type metadata,
+/// and `declaring_class` the class that declares the property. A PHPDoc type that cannot be
+/// compared before it is resolved in a class (aliases, references, conditional and derived types,
+/// or a native `parent` that has no parent class here, as in a trait) keeps governing.
+pub(crate) fn decide_property_type<'a>(
+    codebase: &CodebaseMetadata,
+    docblock: Option<&'a TypeMetadata>,
+    property: &'a PropertyMetadata,
+    declaring_class: Word,
+) -> Cow<'a, TUnion> {
+    let native = property.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union);
+    let Some(docblock) = docblock else {
+        return native.map_or_else(|| Cow::Owned(get_mixed()), Cow::Borrowed);
+    };
+    let Some(native) = native.filter(|_| {
+        docblock.from_docblock
+            && !docblock.type_union.types.iter().any(|t| {
+                t.is_derived() || t.is_conditional() || matches!(t, TAtomic::Alias(_) | TAtomic::Reference(_))
+            })
+    }) else {
+        return Cow::Borrowed(&docblock.type_union);
+    };
+
+    if docblock.type_union.is_explicit_never() {
+        return Cow::Borrowed(&docblock.type_union);
+    }
+
+    let docblock_type = if native.can_be_null() || !contains_null(&docblock.type_union) {
+        Cow::Borrowed(&docblock.type_union)
+    } else {
+        Cow::Owned(docblock.type_union.to_non_nullable())
+    };
+
+    // Only `null` was written: what is left is no PHPDoc type.
+    if is_never_through_bounds(&docblock_type) {
+        return Cow::Borrowed(native);
+    }
+
+    if is_callable(codebase, native) && is_callable(codebase, &docblock_type) {
+        return docblock_type;
+    }
+
+    let native_type = if native.types.iter().any(is_parent_name) {
+        let mut expanded = native.clone();
+        expander::expand_union(
+            codebase,
+            &mut expanded,
+            &TypeExpansionOptions { self_class: Some(declaring_class), ..Default::default() },
+        );
+        if expanded.types.iter().any(is_parent_name) {
+            return docblock_type;
+        }
+
+        Cow::Owned(expanded)
+    } else {
+        Cow::Borrowed(native)
+    };
+
+    if fits_native(codebase, &docblock_type, &native_type) { docblock_type } else { Cow::Borrowed(native) }
+}
+
+/// Whether a PHPDoc type is a subtype of a native type, as PHPStan's `isSuperTypeOf()->yes()`. The
+/// comparator also accepts an integer (alone or in `numeric`) where only a float is native, a coercion
+/// that `FloatType::isSuperTypeOf()` rejects.
+fn fits_native(codebase: &CodebaseMetadata, phpdoc: &TUnion, native: &TUnion) -> bool {
+    let coerces_to_float = native.has_float() && !holds_int(native) && holds_int(phpdoc);
+
+    !coerces_to_float
+        && union_comparator::is_contained_by(codebase, phpdoc, native, false, false, false, &mut ComparisonResult::default())
+}
+
+/// PHPStan's `isCallable()->yes()`: every member is a callable, a callable string, a callable array, a
+/// `Closure`, or an object whose class has `__invoke`.
+fn is_callable(codebase: &CodebaseMetadata, ty: &TUnion) -> bool {
+    ty.types.iter().all(|atomic| match atomic {
+        TAtomic::Callable(_) => true,
+        TAtomic::Scalar(TScalar::String(string)) => string.is_callable,
+        TAtomic::Array(array) => array.callable().is_some(),
+        TAtomic::Object(TObject::HasMethod(has_method)) => has_method.method.as_bytes().eq_ignore_ascii_case(b"__invoke"),
+        TAtomic::Object(TObject::Named(named)) => {
+            named.name.as_bytes().eq_ignore_ascii_case(b"Closure")
+                || codebase.method_exists(named.name.as_bytes(), b"__invoke")
+        }
+        _ => false,
+    })
+}
+
+/// PHPStan's `TypeCombinator::containsNull()`: a null member, or a lone template whose bound contains
+/// one, through a chain of templates. `TUnion::has_null()` only looks at the members.
+fn contains_null(ty: &TUnion) -> bool {
+    ty.has_null()
+        || matches!(ty.types.as_ref(), [TAtomic::GenericParameter(parameter)] if contains_null(&parameter.constraint))
+}
+
+/// `never`, or a lone template whose bound is `never` once null is removed (`T of null`), which PHPStan
+/// removes to a non-explicit `NeverType`.
+fn is_never_through_bounds(ty: &TUnion) -> bool {
+    ty.is_never()
+        || matches!(ty.types.as_ref(), [TAtomic::GenericParameter(parameter)] if is_never_through_bounds(&parameter.constraint))
+}
+
+fn is_parent_name(atomic: &TAtomic) -> bool {
+    matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"parent"))
+}
+
+/// Whether the type holds an integer, alone, in `numeric` or through the bound of a template.
+/// `TUnion::has_int()` also counts `float`, as numeric.
+fn holds_int(ty: &TUnion) -> bool {
+    ty.types.iter().any(|atomic| match atomic {
+        TAtomic::Scalar(TScalar::Integer(_) | TScalar::Numeric) => true,
+        TAtomic::GenericParameter(parameter) => holds_int(&parameter.constraint),
+        _ => false,
+    })
 }
 
 /// Resolves which declaration governs an access to `$obj->prop` (or `Class::$prop` with
@@ -990,6 +1149,7 @@ where
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
                     report_deprecated_property(
                         context,
+                        &block_context.scope,
                         required_resolution.declaring_class,
                         prop_meta,
                         selector.span(),
@@ -1025,6 +1185,7 @@ where
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
                     report_deprecated_property(
                         context,
+                        &block_context.scope,
                         resolution.declaring_class,
                         resolution.property,
                         selector.span(),
@@ -1135,7 +1296,7 @@ where
 
         let prop_name_without_dollar = word(trim_start_byte(prop_name.as_bytes(), b'$'));
         if let TObject::Named(named_object) = object
-            && type_has_property_assertion(named_object.get_intersection_types(), prop_name_without_dollar)
+            && has_proven_property(block_context, named_object, prop_name_without_dollar)
         {
             record_asserted_descendant_property_references(
                 context,
@@ -1157,9 +1318,31 @@ where
             });
         }
 
-        if class_metadata.has_incomplete_hierarchy() {
+        if has_incomplete_hierarchy(context.codebase, object) {
             result.has_ambiguous_path = true;
             return None;
+        }
+
+        if class_metadata.flags.allows_dynamic_properties() {
+            if !for_assignment && !block_context.flags.inside_isset() {
+                report_possibly_non_existent_property(
+                    context,
+                    object.get_id(),
+                    prop_name,
+                    selector.span(),
+                    object_expr.span(),
+                );
+            }
+
+            return Some(ResolvedProperty {
+                lookup_class: None,
+                property_span: None,
+                property_name: prop_name,
+                declaring_class_id: None,
+                property_type: get_mixed(),
+                is_magic: false,
+                read_type: None,
+            });
         }
 
         result.has_invalid_path = true;
@@ -1182,7 +1365,13 @@ where
     let declaring_class_id = declaring_class_metadata.name;
 
     if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-        report_deprecated_property(context, declaring_class_metadata, property_metadata, selector.span());
+        report_deprecated_property(
+            context,
+            &block_context.scope,
+            declaring_class_metadata,
+            property_metadata,
+            selector.span(),
+        );
     }
 
     let property_display_name = format!("{}::{}", declaring_class_metadata.original_name, prop_name);
@@ -1331,13 +1520,17 @@ where
 
 pub(crate) fn report_deprecated_property<A>(
     context: &mut Context<'_, '_, A>,
+    scope: &ScopeContext<'_>,
     class_metadata: &ClassLikeMetadata,
     property_metadata: &PropertyMetadata,
     span: Span,
 ) where
     A: Arena,
 {
-    if !property_metadata.flags.is_deprecated() {
+    if !property_metadata.flags.is_deprecated()
+        || scope.get_property_hook().is_some_and(|(hooked_property, _)| hooked_property == property_metadata.name.0)
+            && scope.get_class_like_name().is_some_and(|class_name| class_name == class_metadata.name)
+    {
         return;
     }
 
@@ -1362,7 +1555,7 @@ fn record_asserted_descendant_property_references<'ctx, A>(
     A: Arena,
 {
     let property_name_without_dollar = word(trim_start_byte(property_name.as_bytes(), b'$'));
-    if !type_has_property_assertion(object.get_intersection_types(), property_name_without_dollar) {
+    if !has_proven_property(block_context, object, property_name_without_dollar) {
         return;
     }
 
@@ -1534,33 +1727,34 @@ fn update_template_types<A>(
         }
     }
 
-    for (type_name, v) in template_types.iter_mut() {
-        if let Some(mapped_type) = property_class_metadata
-            .template_extended_parameters
-            .get(&property_declaring_class_metadata.name)
-            .unwrap_or(&IndexMap::default())
-            .get(type_name)
-        {
-            for mapped_type_atomic in mapped_type.types.as_ref() {
-                if let TAtomic::GenericParameter(TGenericParameter { parameter_name, .. }) = &mapped_type_atomic {
-                    let position = property_class_metadata
-                        .template_types
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (k, _))| *k == parameter_name)
-                        .map(|(i, _)| i)
-                        .next();
+    let Some(extended_parameters) =
+        property_class_metadata.template_extended_parameters.get(&property_declaring_class_metadata.name)
+    else {
+        return;
+    };
 
-                    if let Some(position) = position
-                        && let Some(mapped_param) = lhs_type_params.get(position)
-                    {
-                        v.insert(
-                            GenericParent::ClassLike(property_declaring_class_metadata.name),
-                            mapped_param.clone(),
-                        );
-                    }
-                }
-            }
+    let own_parameters: HashMap<Word, HashMap<GenericParent, TUnion>> = property_class_metadata
+        .template_types
+        .iter()
+        .zip(lhs_type_params)
+        .map(|((name, _), parameter)| {
+            (*name, HashMap::from_iter([(GenericParent::ClassLike(property_class_metadata.name), parameter.clone())]))
+        })
+        .collect();
+
+    if own_parameters.is_empty() {
+        return;
+    }
+
+    let own_parameters = TemplateResult::new(IndexMap::default(), own_parameters);
+    for (type_name, v) in template_types.iter_mut() {
+        if let Some(mapped_type) = extended_parameters.get(type_name)
+            && mapped_type.has_template_types()
+        {
+            v.insert(
+                GenericParent::ClassLike(property_declaring_class_metadata.name),
+                inferred_type_replacer::replace(mapped_type, &own_parameters, context.codebase),
+            );
         }
     }
 }
@@ -1735,7 +1929,7 @@ fn report_ambiguous_access<A>(
 
 fn report_possibly_non_existent_property<A>(
     context: &mut Context<'_, '_, A>,
-    object_type: &TUnion,
+    object_id: Word,
     prop_name: Word,
     selector_span: Span,
     object_span: Span,
@@ -1744,11 +1938,9 @@ fn report_possibly_non_existent_property<A>(
 {
     context.collector.report_with_code(
         IssueCode::PossiblyNonExistentProperty,
-        Issue::error(format!("Property `{prop_name}` might not exist on object `{}`.", object_type.get_id()))
+        Issue::error(format!("Property `{prop_name}` might not exist on object `{object_id}`."))
             .with_annotation(Annotation::primary(selector_span).with_message("Property might not exist here"))
-            .with_annotation(
-                Annotation::secondary(object_span).with_message(format!("On instance of `{}`", object_type.get_id())),
-            )
+            .with_annotation(Annotation::secondary(object_span).with_message(format!("On instance of `{object_id}`")))
             .with_note(
                 "If this property does not exist at runtime, PHP will raise a warning and the expression will evaluate to `null`.",
             )
@@ -1946,6 +2138,11 @@ pub(super) fn report_magic_property_without_get_set_method<A>(
     );
 }
 
+fn has_proven_property(block_context: &BlockContext<'_>, object: &TNamedObject, property_name: Word) -> bool {
+    type_has_property_assertion(object.get_intersection_types(), property_name)
+        || (object.is_static && is_static_property_proven(block_context, property_name))
+}
+
 fn type_has_property_assertion(intersection_types: Option<&[TAtomic]>, property_name: Word) -> bool {
     intersection_types.is_some_and(|types| {
         types.iter().any(|atomic| match atomic {
@@ -2082,7 +2279,13 @@ where
                 };
 
                 if check_deprecation {
-                    report_deprecated_property(context, resolution.declaring_class, resolution.property, selector_span);
+                    report_deprecated_property(
+                        context,
+                        &block_context.scope,
+                        resolution.declaring_class,
+                        resolution.property,
+                        selector_span,
+                    );
                 }
 
                 let is_visible = if for_assignment {

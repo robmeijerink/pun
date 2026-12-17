@@ -109,7 +109,7 @@ impl TObject {
     #[inline]
     #[must_use]
     pub const fn new_with_properties(sealed: bool, known_properties: BTreeMap<Word, (bool, TUnion)>) -> Self {
-        TObject::WithProperties(TObjectWithProperties { known_properties, sealed })
+        TObject::WithProperties(TObjectWithProperties { known_properties, sealed, template_keys: BTreeMap::new() })
     }
 
     /// Creates a new `Object` representing a specific named object type (default flags).

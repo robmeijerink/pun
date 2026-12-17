@@ -11,6 +11,8 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
+use mago_codex::ttype::atomic::callable::TCallableSignature;
+use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -36,6 +38,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::InvocationTarget;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::get_type_diff;
 use crate::utils::misc::unwrap_expression;
 
@@ -376,7 +379,7 @@ pub fn verify_argument_type<'arena, A>(
     if input_type.is_never() {
         let argument_subject = argument_subject();
         let target_name_str = invocation_target.guess_name(context);
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::NoValue,
             Issue::error(format!(
                 "{argument_subject} passed to {target_kind_str} `{target_name_str}` has type `never`, meaning it cannot produce a value.",
@@ -394,7 +397,9 @@ pub fn verify_argument_type<'arena, A>(
             .with_help(
                 "Review preceding logic to ensure this argument can receive a value, or remove if unreachable."
             ),
+            input_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
 
         return;
     }
@@ -585,6 +590,18 @@ pub fn verify_argument_type<'arena, A>(
                 } else if let Some(callable) = cast_atomic_to_callable(atomic, context.codebase, None) {
                     match callable.as_ref() {
                         TCallable::Alias(id) => get_signature_of_function_like_identifier(id, context.codebase)
+                            .filter(|_| {
+                                !atomic.is_object_type()
+                                    || is_contained_by(
+                                        context.codebase,
+                                        &TUnion::from_atomic(TAtomic::Callable(TCallable::Alias(*id))),
+                                        parameter_type,
+                                        false,
+                                        false,
+                                        false,
+                                        &mut ComparisonResult::new(),
+                                    )
+                            })
                             .is_some_and(|signature| {
                                 let required = signature
                                     .get_parameters()
@@ -595,8 +612,16 @@ pub fn verify_argument_type<'arena, A>(
                                 parameter_type.types.iter().all(|container| match container {
                                     TAtomic::Callable(TCallable::Signature(container_signature)) => {
                                         let parameters = container_signature.get_parameters();
-                                        parameters.last().is_some_and(|parameter| parameter.is_variadic())
-                                            || required <= parameters.len()
+                                        let arity_fits =
+                                            parameters.last().is_some_and(|parameter| parameter.is_variadic())
+                                                || required
+                                                    <= parameters
+                                                        .iter()
+                                                        .filter(|parameter| !parameter.has_default())
+                                                        .count();
+
+                                        arity_fits
+                                            && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,
                                 })
@@ -670,6 +695,10 @@ where
     let mut reported_an_error = false;
 
     for atomic_type in argument_value_type.types.as_ref() {
+        if atomic_type.is_null() && argument_value_type.ignore_nullable_issues() && !argument_value_type.is_null() {
+            continue;
+        }
+
         if let Some(value_parameter) = get_iterable_value_parameter(atomic_type, context.codebase) {
             potential_element_types.push(value_parameter);
 
@@ -774,3 +803,41 @@ where
 
     (parameter_types, return_type)
 }
+
+/// Whether the variadic parameter a callable ends with, if any, accepts every parameter of `container_parameters`
+/// from its own position on: `sum(int ...$numbers)` cannot be called with `(int, string)`.
+fn variadic_accepts_remaining_parameters<A>(
+    context: &Context<'_, '_, A>,
+    signature: &TCallableSignature,
+    container_parameters: &[TCallableParameter],
+) -> bool
+where
+    A: Arena,
+{
+    let parameters = signature.get_parameters();
+    let Some(variadic_type) = parameters
+        .last()
+        .filter(|parameter| parameter.is_variadic())
+        .and_then(|parameter| parameter.get_type_signature())
+        .filter(|variadic_type| !variadic_type.has_template_types())
+    else {
+        return true;
+    };
+
+    container_parameters.iter().skip(parameters.len() - 1).filter_map(|parameter| parameter.get_type_signature()).all(
+        |container_type| {
+            container_type.is_mixed()
+                || container_type.has_template_types()
+                || is_contained_by(
+                    context.codebase,
+                    container_type,
+                    variadic_type,
+                    false,
+                    false,
+                    false,
+                    &mut ComparisonResult::new(),
+                )
+        },
+    )
+}
+

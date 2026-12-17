@@ -1,0 +1,50 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 6
+    },
+    "files": {
+        "Processes.php": {
+            "errors": 6,
+            "messages": [
+                {
+                    "message": "Dumped type: array<0|1|2, resource>",
+                    "line": 14,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<int, resource>",
+                    "line": 33,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<1, resource>",
+                    "line": 35,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Offset 'x' does not exist on array<1, resource>.",
+                    "line": 36,
+                    "ignorable": true,
+                    "identifier": "offsetAccess.notFound"
+                },
+                {
+                    "message": "Dumped type: array|false",
+                    "line": 42,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Cannot access offset 'bits' on array|false.",
+                    "line": 43,
+                    "ignorable": true,
+                    "identifier": "offsetAccess.nonOffsetAccessible"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

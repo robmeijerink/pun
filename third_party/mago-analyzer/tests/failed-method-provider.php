@@ -2,7 +2,7 @@
 // A real framed worker: callable signatures establish otherwise absent methods;
 // the return provider supplies 73 independently of their native/magic declarations.
 function bytes(string $value): string { return pack('N', strlen($value)).$value; }
-function message(int $kind, string $body): string { return 'MANA'.pack('nnnn', 2, 1, $kind, 0).$body; }
+function message(int $kind, string $body): string { return 'MANA'.pack('nnnn', 2, 3, $kind, 0).$body; }
 function readBytes(int $length): string {
     $result = '';
     while (strlen($result) < $length) {
@@ -24,7 +24,7 @@ while (true) {
         $body .= pack('NN', 0, 0); // aliases and function providers
         $body .= pack('NnCN', 1, 0, 1, 2); // one callable-signature method provider, two targets
         $body .= bytes('*').bytes('provided').bytes('ProviderTarget').bytes('magic');
-        $body .= str_repeat(pack('N', 0), 15); // throw-type, remaining provider and hook lists
+        $body .= str_repeat(pack('N', 0), 17); // throw-type, remaining provider, class-initializer and hook lists (MANA 2.3)
         $response = message(0x8001, $body);
     } elseif ($kind === 12) {
         $response = message(0x800C, "\1\0\1".pack('N', 0)); // handled, unnamed, named args, no parameters

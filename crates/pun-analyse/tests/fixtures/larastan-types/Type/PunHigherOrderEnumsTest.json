@@ -1,0 +1,26 @@
+{
+    "test": "Type/PunHigherOrderEnumsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-higher-order-enums.php",
+            "declares": [
+                "punhigherorderenums\\priority",
+                "punhigherorderenums\\status",
+                "punhigherorderenums\\unit",
+                "punhigherorderenums\\values"
+            ],
+            "asserts": [
+                27,
+                28,
+                29,
+                30,
+                31,
+                32
+            ],
+            "errors": []
+        }
+    ]
+}

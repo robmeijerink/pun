@@ -41,6 +41,15 @@ impl Renderer<'_> {
                 output.push(b')');
                 self.write_intersections(ty.get_intersection_types(), false, output);
             }
+            TDerived::IterableUnion(ty) => {
+                for member in ty.get_members() {
+                    self.write_union(member, output);
+                    output.push(b'|');
+                }
+                output.push(b'(');
+                self.write_union(ty.get_value_type(), output);
+                output.extend_from_slice(b")[]");
+            }
         }
     }
 

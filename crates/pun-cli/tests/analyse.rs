@@ -504,6 +504,43 @@ fn unused_variables_are_reported() {
 }
 
 #[test]
+fn bleeding_edge_types_static_variables_from_their_usages() {
+    // #112. PHPStan 2.3.5 at level max (`--error-format=raw`) on the same file: no error with bleedingEdge.neon
+    // (featureToggles.staticVariablesFromUsages), the `mixed` return without it. A preset alone turns on rules gated
+    // by bleeding edge, not that typing.
+    let source = "<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\nfinal class Box\n{\n    public static function make(): self\n    {\n        return new self;\n    }\n}\n\nfunction box(): Box\n{\n    static $box;\n\n    return $box ??= Box::make();\n}\n";
+    for (bleeding_edge, want, want_code) in [
+        (true, Vec::new(), Some(0)),
+        (
+            false,
+            vec!["a.php:19:Function App\\box() should return App\\Box but returns mixed."],
+            Some(1),
+        ),
+    ] {
+        let d = project(
+            "analyse",
+            &format!("static-variables-{bleeding_edge}"),
+            &[
+                (
+                    "pun.toml",
+                    &format!(
+                        "[analyse]\npreset = \"max\"\npaths = [\"src\"]\nbleeding-edge = {bleeding_edge}\n"
+                    ),
+                ),
+                ("src/a.php", source),
+            ],
+        );
+        let (out, code) = run(&d, &[PUN, "analyse"], &["--format=raw"]);
+        let lines: Vec<&str> = out
+            .lines()
+            .map(|l| l.rsplit_once("/src/").unwrap().1)
+            .collect();
+        assert_eq!(lines, want, "bleeding-edge = {bleeding_edge}");
+        assert_eq!(code, want_code, "bleeding-edge = {bleeding_edge}");
+    }
+}
+
+#[test]
 fn identifiers_lint_owns_are_reported_too() {
     // PHPStan 2.3.6 at level 5 (`--error-format=raw`) on the same file. Lint rules own these identifiers (rules.md
     // O5) but see no types, so analyse still reports them.
@@ -1125,6 +1162,66 @@ fn composer_autoloaded_classes_are_symbols() {
             Some(1)
         )
     );
+}
+
+/// An `[analyse] exclude` keeps files out of the analysis, not Composer's symbols out of the codebase (#273): with
+/// `vendor/*` excluded, a vendor package's `files` function and classmap class are still found, while the excluded
+/// project folder `legacy/` is neither analysed nor scanned. PHPStan 2.3.5 at level 0 with `paths: [app, legacy]`,
+/// `excludePaths: [legacy/*, vendor/*]` and `composer install`, with or without `scanDirectories: [vendor]`, reports
+/// only `legacy_helper` and `missing_helper` (and without the excludes only `missing_helper`). The mockery extension
+/// still finds its bundled interfaces, which live under the excluded `vendor/`, instead of panicking.
+#[test]
+fn excluded_vendor_keeps_composer_symbols() {
+    let installed = r#"{"packages":[{"name":"acme/helpers","install-path":"../acme/helpers","autoload":{"files":["helpers.php"],"classmap":["lib/"]}}]}"#;
+    let source = "<?php\n\nnamespace App;\n\nfunction run(): void\n{\n    acme_helper();\n    new \\AcmeMapped();\n    legacy_helper();\n    missing_helper();\n}\n";
+    for (name, extra) in [
+        ("excluded-vendor", ""),
+        (
+            "excluded-vendor-mockery",
+            "\n[extensions]\nmockery = \"on\"\n",
+        ),
+        (
+            "excluded-vendor-scanned",
+            "scan = [\"vendor\"]\n\n[extensions]\nmockery = \"on\"\n",
+        ),
+    ] {
+        let toml = format!(
+            "[analyse]\npreset = \"basic\"\npaths = [\"app\", \"legacy\"]\nexclude = [\"legacy/*\", \"vendor/*\"]\n{extra}"
+        );
+        let d = project(
+            "analyse",
+            name,
+            &[
+                ("pun.toml", &toml),
+                ("vendor/composer/installed.json", installed),
+                (
+                    "vendor/acme/helpers/helpers.php",
+                    "<?php\n\nfunction acme_helper(): int\n{\n    return 1;\n}\n",
+                ),
+                (
+                    "vendor/acme/helpers/lib/AcmeMapped.php",
+                    "<?php\n\nclass AcmeMapped\n{\n}\n",
+                ),
+                (
+                    "legacy/helpers.php",
+                    "<?php\n\nfunction legacy_helper(): int\n{\n    return 1 + \"x\";\n}\n",
+                ),
+                ("app/a.php", source),
+            ],
+        );
+        let a = d.join("app/a.php");
+        assert_eq!(
+            run(&d, &[PUN, "analyse"], &["--error-format=raw"]),
+            (
+                format!(
+                    "{a}:9:Function legacy_helper not found.\n{a}:10:Function missing_helper not found.\n",
+                    a = a.display()
+                ),
+                Some(1)
+            ),
+            "{name}"
+        );
+    }
 }
 
 /// `[analyse] report-unmatched = false` is PHPStan's `reportUnmatchedIgnoredErrors: false`: PHPStan 2.3.5 reports

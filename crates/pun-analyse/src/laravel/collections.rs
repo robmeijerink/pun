@@ -297,16 +297,21 @@ pub(crate) fn proxy_result(
         ),
         "map" => generic(support, benevolent(), returned()?),
         "max" | "min" => returned(),
-        "sum" => union_comparator::is_contained_by(
-            codebase,
-            &get_int(),
-            &returned()?,
-            false,
-            false,
-            true,
-            &mut ComparisonResult::new(),
-        )
-        .then(get_int),
+        "sum" => {
+            // `isInteger()->yes() || accepts(int)`: an int-backed enum's literal values sum to an int too
+            let returned = returned()?;
+            (returned.is_int()
+                || union_comparator::is_contained_by(
+                    codebase,
+                    &get_int(),
+                    &returned,
+                    false,
+                    false,
+                    true,
+                    &mut ComparisonResult::new(),
+                ))
+            .then(get_int)
+        }
         _ => None,
     }
 }

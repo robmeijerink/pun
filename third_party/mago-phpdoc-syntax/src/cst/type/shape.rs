@@ -36,8 +36,8 @@ pub struct ShapeType<'arena> {
 pub enum ShapeKey<'arena> {
     String {
         value: &'arena [u8],
-        /// Complete quoted token, including delimiters and escapes; `None` for bare keys.
-        raw: Option<&'arena [u8]>,
+        /// Complete source token: a quoted key keeps its delimiters and escapes, a bare key equals `value`.
+        raw: &'arena [u8],
         span: Span,
     },
     Integer {

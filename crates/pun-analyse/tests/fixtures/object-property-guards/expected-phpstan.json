@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "records.php",
+   "line": 24,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property object::$end.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "records.php",
+   "line": 42,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property object::$name.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "records.php",
+   "line": 60,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property object::$name.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  }
+ ]
+}

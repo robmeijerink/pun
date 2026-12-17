@@ -14,12 +14,15 @@ pub const DEFAULT_FORMULA_SIZE_THRESHOLD: u16 = 512;
 /// Default cap on the loop assignment-graph depth that the analyzer will
 /// explore when running fixed-point iteration over loop bodies.
 ///
-/// The default of `1` means each loop body is re-analyzed at most once after
+/// The default of `2` means each loop body is re-analyzed at most twice after
 /// the initial pass, which is sufficient to stabilise the vast majority of
 /// real-world code and keeps per-file cost bounded. Projects that care about
 /// maximally precise narrowing of long loop-carried dependency chains can
 /// raise this in their config at the cost of analysis time.
-pub const DEFAULT_LOOP_ASSIGNMENT_DEPTH_THRESHOLD: u8 = 1;
+///
+/// A loop that holds or sits inside another loop gets one pass fewer, but
+/// never fewer than one, since passes multiply across nested loops.
+pub const DEFAULT_LOOP_ASSIGNMENT_DEPTH_THRESHOLD: u8 = 2;
 
 /// Default duration before analysis of a source file is reported as slow.
 pub const DEFAULT_SLOW_FILE_WARNING_THRESHOLD_MS: u16 = 5_000;
@@ -80,9 +83,25 @@ pub struct Settings {
     /// `true`.
     pub mixin_receiver_binding: bool,
 
+    /// With [`Settings::mixin_receiver_binding`], the receivers it applies to: instances of these classes. Empty means
+    /// every receiver. Another receiver's named mixin binds `$this`/`static` to the mixin object, as
+    /// MixinMethodsClassReflectionExtension does where no Larastan extension forwards the call. Defaults to empty.
+    pub mixin_receiver_classes: Vec<Word>,
+
+    /// Keep context clauses over more than one expression across statements, where a later condition resolves them
+    /// (`if ($a !== [] || $b !== null) { if ($a === []) { … } }` makes `$b` non-null). They are PHPStan's conditional
+    /// expression holders, which narrow only the PHPDoc scope, so a run that reads PHPStan's native scope turns this
+    /// off. Defaults to `true`.
+    pub multi_expression_clauses: bool,
+
     /// PHPStan's bleeding-edge `featureToggles.unresolvedTemplateArguments`: the pass of the two-pass walk of
     /// function-like bodies (see [`crate::template_arguments`]). Defaults to `Off`.
     pub template_arguments: crate::template_arguments::TemplateArgumentMode,
+
+    /// PHPStan's bleeding-edge `featureToggles.staticVariablesFromUsages` (StaticVariableInference): the variables
+    /// of a `static` statement take the types their usages give them, starting from their default or `null`. Off,
+    /// they are `mixed`. Defaults to `false`.
+    pub static_variables_from_usages: bool,
 
     /// Find and report expressions whose results are not used (e.g., `$a + $b;`). Defaults to `false`.
     pub find_unused_expressions: bool,
@@ -128,6 +147,12 @@ pub struct Settings {
     /// A missing `@throws` tag means `Throwable`; use `@throws void` for no exceptions.
     /// This check is disabled by default (`false`).
     pub check_throw_type_covariance: bool,
+
+    /// Treat int arithmetic that may overflow as possibly producing a float, as PHP does.
+    ///
+    /// `$int + 1` is then `int|finite-float`, since `PHP_INT_MAX + 1` is a float. Results that cannot overflow
+    /// stay `int`. This check is disabled by default (`false`).
+    pub strict_arithmetic: bool,
 
     /// Exceptions to ignore including all subclasses (hierarchy-aware).
     ///
@@ -448,18 +473,20 @@ pub struct Settings {
     /// (think thousand-line procedural functions with deeply nested conditionals)
     /// the per-pass cost dominates file analysis time.
     ///
-    /// The default of `1` means each loop body is re-analysed at most once after
+    /// The default of `2` means each loop body is re-analysed at most twice after
     /// the initial pass; enough to stabilise virtually all real-world code while
     /// keeping analysis cost bounded. Projects that require maximally precise
     /// narrowing of long loop-carried chains can raise this value (typically to
-    /// `2` or `3`) at the cost of significantly slower analysis on complex files.
+    /// `3` or `4`) at the cost of significantly slower analysis on complex files.
+    /// A loop that holds or sits inside another loop gets one pass fewer, but
+    /// never fewer than one, since passes multiply across nested loops.
     ///
     /// Setting this to `0` disables fixed-point iteration entirely and analyses
     /// each loop body exactly once. This is the fastest option but may produce
     /// less precise types for variables that depend on themselves across
     /// iterations.
     ///
-    /// Defaults to `1`.
+    /// Defaults to `2`.
     pub loop_assignment_depth_threshold: u8,
 
     /// Duration in milliseconds after which analysis of a source file is reported as slow.
@@ -492,7 +519,10 @@ impl Settings {
             trait_context_class: None,
             phpdoc_union_resolver: None,
             mixin_receiver_binding: true,
+            mixin_receiver_classes: Vec::new(),
+            multi_expression_clauses: true,
             template_arguments: crate::template_arguments::TemplateArgumentMode::Off,
+            static_variables_from_usages: false,
             find_unused_expressions: true,
             find_unused_definitions: true,
             find_overly_wide_return_types: false,
@@ -503,6 +533,7 @@ impl Settings {
             check_throws: false,
             check_dead_catch: false,
             check_throw_type_covariance: false,
+            strict_arithmetic: false,
             unchecked_exceptions: WordSet::default(),
             unchecked_exception_classes: WordSet::default(),
             use_colors: true,
@@ -557,6 +588,7 @@ impl Settings {
     pub fn combiner_options(&self) -> CombinerOptions {
         CombinerOptions {
             overwrite_empty_array: false,
+            fold_empty_array: false,
             array_combination_threshold: self.array_combination_threshold,
             string_combination_threshold: self.string_combination_threshold,
             integer_combination_threshold: self.integer_combination_threshold,

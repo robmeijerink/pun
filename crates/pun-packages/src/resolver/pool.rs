@@ -45,6 +45,17 @@ pub trait Repository {
     fn advisories(&mut self, names: &[String]) -> Result<Vec<Advisory>>;
 
     fn list_entries(&mut self, names: &[String]) -> Result<Vec<ListEntry>>;
+
+    /// Fetches ahead, in one wave, what `load` will likely read for `names`. Nothing is kept that `load` would not
+    /// keep: a file `load` never asks for leaves no trace in the cache, and an error waits for the `load` that needs
+    /// it.
+    fn prefetch(&mut self, _names: &[String], _stabilities: &Stabilities) {}
+
+    /// The default-branch versions of `names` (`default-branch: true`), as JSON, without loading the other
+    /// versions: what `fund` reads. A repository asked before `load` runs.
+    fn default_branches(&mut self, _names: &[String]) -> Result<Vec<Map<String, Value>>> {
+        Ok(vec![])
+    }
 }
 
 #[derive(Default)]
@@ -168,6 +179,17 @@ impl Repository for ArrayRepository {
             .cloned()
             .collect())
     }
+
+    fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
+        Ok((self.pending.iter())
+            .filter(|p| p.get("default-branch") == Some(&Value::Bool(true)))
+            .filter(|p| {
+                (p.get("name").and_then(Value::as_str))
+                    .is_some_and(|n| names.contains(&n.to_ascii_lowercase()))
+            })
+            .cloned()
+            .collect())
+    }
 }
 
 pub struct Filtered<'a> {
@@ -269,6 +291,16 @@ impl Repository for Filtered<'_> {
             .filter(|e| self.allowed(&e.package))
             .collect())
     }
+
+    fn prefetch(&mut self, names: &[String], stabilities: &Stabilities) {
+        let names: Vec<String> = names.iter().filter(|n| self.allowed(n)).cloned().collect();
+        self.inner.prefetch(&names, stabilities);
+    }
+
+    fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
+        let names: Vec<String> = names.iter().filter(|n| self.allowed(n)).cloned().collect();
+        self.inner.default_branches(&names)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -282,6 +314,8 @@ pub enum Transitive {
 #[derive(Debug, Default)]
 pub struct Request {
     pub requires: IndexMap<String, Constraint>,
+    /// The temporary constraints (see `Options::temporary`).
+    pub temporary: Vec<(String, Constraint)>,
     pub fixed: Vec<usize>,
     pub locked: Vec<usize>,
     pub lock: Option<Vec<usize>>,
@@ -547,14 +581,66 @@ impl<'a> PoolBuilder<'a> {
         }
         let loaded = &self.loaded;
         self.to_load.retain(|name, _| !loaded.contains_key(name));
+        // The pool grows a batch at a time, each waiting for the last; the files of the root's requires, of the
+        // locked packages the update may change (all of them in a full update, the unlocked ones in a partial one)
+        // and of what those require are asked for together first.
+        let mut ahead: indexmap::IndexSet<String> = self.to_load.keys().cloned().collect();
+        for &p in request.lock.iter().flatten() {
+            let package = &arena[p];
+            if self.loaded.contains_key(&package.name) {
+                continue;
+            }
+            // The names it requires too: one it replaces or provides is not in the lock, yet loading its
+            // requirements reads its file.
+            let names =
+                std::iter::once(&package.name).chain(package.requires.iter().map(|l| &l.target));
+            for name in names {
+                if !is_platform(name) && !self.loaded.contains_key(name) {
+                    ahead.insert(name.clone());
+                }
+            }
+        }
+        let ahead: Vec<String> = ahead.into_iter().collect();
+        for repository in repositories.iter_mut() {
+            repository.prefetch(&ahead, self.stabilities);
+        }
         while !self.to_load.is_empty() {
             self.load_marked(&mut arena, repositories, request)?;
         }
+        self.apply_temporary(&arena, request);
         let packages: Vec<usize> = self.packages.values().copied().collect();
         let (packages, removed) = self.filter(&arena, packages, repositories, request)?;
         let mut pool = Pool::new(arena, packages, self.unacceptable);
         pool.removed = removed;
         Ok(pool)
+    }
+
+    /// `PoolBuilder::buildPool`'s temporary constraints: a package (with its aliases) leaves the pool when neither it
+    /// nor an alias of it matches a constraint given for one of its names.
+    fn apply_temporary(&mut self, arena: &[Package], request: &Request) {
+        if request.temporary.is_empty() {
+            return;
+        }
+        let ids: Vec<usize> = self.packages.values().copied().collect();
+        let mut dropped = HashSet::new();
+        for &p in &ids {
+            if arena[p].alias_of.is_some() {
+                continue;
+            }
+            let family: Vec<usize> = (ids.iter().copied())
+                .filter(|&q| q == p || arena[q].alias_of == Some(p))
+                .collect();
+            for name in arena[p].names(true) {
+                for (_, constraint) in request.temporary.iter().filter(|(n, _)| n == name) {
+                    let found = (family.iter())
+                        .any(|&q| constraint.matches(&Constraint::exact(&arena[q].version)));
+                    if !found {
+                        dropped.extend(family.iter().copied());
+                    }
+                }
+            }
+        }
+        self.packages.retain(|_, p| !dropped.contains(p));
     }
 
     #[expect(clippy::type_complexity, reason = "the kept and the removed packages")]

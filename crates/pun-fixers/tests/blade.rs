@@ -150,25 +150,45 @@ fn oracle_blade_fixtures() {
             ));
         }
     }
-    let mut blade_only = pun_format::Pipeline::new(
-        &[pun_config::Rule {
-            name: "Pint/laravel_blade".into(),
-            options: serde_json::Value::Null,
-        }],
-        &pun_fixers::all,
-    )
-    .unwrap();
+    // PhpBlockFormatting runs the run's rules, the preset merged with the configured ones, as Pint's
+    // PhpFragmentFormatter does through ConfigurationFactory::preset().
+    let with_blade = |preset: &str, extra: &[(&str, serde_json::Value)]| {
+        let mut rules = pun_config::preset_rules(preset).unwrap();
+        rules.insert("Pint/laravel_blade".into(), serde_json::Value::Bool(true));
+        for (name, value) in extra {
+            rules.insert((*name).into(), value.clone());
+        }
+        pun_format::Pipeline::new(&pun_config::rule_set(rules).unwrap(), &pun_fixers::all).unwrap()
+    };
     let embedded: &[u8] = b"<div>\n    @php\n        $a = array(1,2);\n        if($a){ $b = 1; }\n    @endphp\n</div>\n";
     let body = b"        if ($a) {\n            $b = 1;\n        }\n    @endphp\n</div>\n";
     let file = Path::new("a.blade.php");
     assert_eq!(
-        run(&blade_only, file, embedded),
+        run(&with_blade("laravel", &[]), file, embedded),
         [&b"<div>\n    @php\n        $a = [1, 2];\n"[..], body].concat()
     );
-    blade_only.set_preset("psr12");
     assert_eq!(
-        run(&blade_only, file, embedded),
+        run(&with_blade("psr12", &[]), file, embedded),
         [&b"<div>\n    @php\n        $a = array(1,2);\n"[..], body].concat()
+    );
+    // A configured rule reaches the PHP in @php blocks and component attributes; Pint leaves this echo as written.
+    let concat: &[u8] = b"<div>\n    @php\n        $id = 'dropdown_'.uniqid();\n    @endphp\n    <x-badge :value=\"__('status.'.$status)\" />\n    {{ 'a'.$b }}\n</div>\n";
+    assert_eq!(
+        String::from_utf8(run(
+            &with_blade(
+                "laravel",
+                &[("concat_space", serde_json::json!({"spacing": "one"}))]
+            ),
+            file,
+            concat
+        ))
+        .unwrap(),
+        "<div>\n    @php\n        $id = 'dropdown_' . uniqid();\n    @endphp\n    <x-badge :value=\"__('status.' . $status)\" />\n    {{ 'a'.$b }}\n</div>\n"
+    );
+    let spaced = b"<div>\n    @php\n        $id = 'dropdown_' . uniqid();\n    @endphp\n</div>\n";
+    assert_eq!(
+        run(&with_blade("laravel", &[]), file, spaced),
+        b"<div>\n    @php\n        $id = 'dropdown_'.uniqid();\n    @endphp\n</div>\n"
     );
     std::env::set_current_dir(root).unwrap();
     std::fs::remove_dir_all(&project).unwrap();

@@ -1,6 +1,8 @@
 //! PHPStan's `ArraySumFunctionDynamicReturnTypeExtension`: `array_sum()` is the sum of the values (each converted
 //! with `toNumber()`, so `null` and `false` add 0 and `true` adds 1), plus 0 when the array may be empty. Only
-//! values that are `int`, `float`, `bool` or `null` are typed here; any other value keeps the stub's return type.
+//! values that are `int`, `float`, `bool`, `null` or `mixed` are typed here; any other value keeps the stub's return
+//! type. A `mixed` value makes the sum the benevolent `(float|int)`, as `mixed + int` is in PHPStan, or `float` beside a
+//! float.
 
 use std::collections::BTreeSet;
 
@@ -107,11 +109,13 @@ impl Int {
     }
 }
 
-/// A number type: its integer part, if any, and whether it may be a float.
+/// A number type: its integer part, if any, whether it may be a float, and whether it is a `mixed` operand's
+/// benevolent `(float|int)`.
 #[derive(Clone)]
 struct Sum {
     int: Option<Int>,
     float: bool,
+    mixed: bool,
 }
 
 impl Sum {
@@ -127,11 +131,21 @@ impl Sum {
             self.include(int);
         }
         self.float |= other.float;
+        self.mixed |= other.mixed;
         self
     }
 
-    /// `int + int` is an int, and either side being a float makes a float.
+    /// `int + int` is an int, and either side being a float makes a float. A `mixed` side gives the benevolent
+    /// `(float|int)`, or `float` beside a float (InitializerExprTypeResolver::resolveCommonMath()).
     fn plus(&self, other: &Sum) -> Sum {
+        if self.mixed || other.mixed {
+            let float_only = |s: &Sum| !s.mixed && s.float && s.int.is_none();
+            return Sum {
+                int: None,
+                float: true,
+                mixed: !(float_only(self) || float_only(other)),
+            };
+        }
         Sum {
             int: self
                 .int
@@ -139,10 +153,17 @@ impl Sum {
                 .zip(other.int.as_ref())
                 .map(|(a, b)| a.plus(b)),
             float: self.float || other.float,
+            mixed: false,
         }
     }
 
     fn to_union(&self) -> TUnion {
+        if self.mixed {
+            return super::return_types::benevolent(TUnion::from_vec(vec![
+                TAtomic::Scalar(TScalar::Integer(TInteger::Unspecified)),
+                get_float().types[0].clone(),
+            ]));
+        }
         let mut types = Vec::new();
         match &self.int {
             Some(Int::Values(values)) => {
@@ -171,6 +192,7 @@ fn number(t: &TUnion) -> Option<Sum> {
     let mut out = Sum {
         int: None,
         float: false,
+        mixed: false,
     };
     for atomic in t.types.iter() {
         let int = match atomic {
@@ -188,6 +210,10 @@ fn number(t: &TUnion) -> Option<Sum> {
             }
             TAtomic::Scalar(TScalar::Float(_)) => {
                 out.float = true;
+                continue;
+            }
+            TAtomic::Mixed(_) => {
+                out.mixed = true;
                 continue;
             }
             _ => return None,
@@ -235,6 +261,7 @@ fn sum(array: &TArray) -> Option<Sum> {
                 )
             }),
             float: item.float,
+            mixed: item.mixed,
         };
         item.plus(&times)
     } else {
@@ -242,6 +269,7 @@ fn sum(array: &TArray) -> Option<Sum> {
         let mut total = Sum {
             int: Some(Int::zero()),
             float: false,
+            mixed: false,
         };
         for (optional, value) in known {
             let mut value = number(value)?;

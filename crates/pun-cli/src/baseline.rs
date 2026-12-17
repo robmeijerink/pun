@@ -3,7 +3,7 @@ use crate::render::RunError;
 use crate::report::Abort;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 /// The command a baseline belongs to: `pun analyse` (`[analyse] baseline`) or `pun lint` (`[lint] baseline`).
@@ -64,6 +64,17 @@ struct Issue {
 
 type Key = (String, String, String);
 
+/// The files a run checked when it checked only some of the project's (paths, `--dirty`, `--diff`, `--staged`),
+/// relative to the root with `/` separators; `None` for a run over the whole project.
+pub(crate) type Scope = Option<HashSet<String>>;
+
+/// Whether the entry for `file` is about a file the run checked. An analyse entry's `path (in context of Class)`
+/// belongs to `path`.
+fn in_scope(scope: Option<&HashSet<String>>, file: &str) -> bool {
+    let file = file.split_once(" (in context of ").map_or(file, |f| f.0);
+    scope.is_none_or(|s| s.contains(file))
+}
+
 /// The entries of a baseline not yet used up: each (file, rule, message) with the count still to hide.
 pub(crate) struct Left(BTreeMap<Key, u32>);
 
@@ -84,10 +95,27 @@ impl Left {
         }
     }
 
-    /// The counts no problem used up.
-    pub(crate) fn unmatched(&self) -> usize {
-        self.0.values().map(|&n| n as usize).sum()
+    /// The counts no problem used up, among the entries of the files the run checked: an entry for a file a
+    /// partial run left alone is not stale.
+    pub(crate) fn unmatched(&self, scope: Option<&HashSet<String>>) -> usize {
+        (self.0.iter())
+            .filter(|((file, _, _), _)| in_scope(scope, file))
+            .map(|(_, &n)| n as usize)
+            .sum()
     }
+}
+
+/// The baseline at `path` that generating one for `scope` (part of the project) adds to: nothing for a whole
+/// project's run, or when there is none yet.
+pub(crate) fn previous(
+    path: &Path,
+    kind: Kind,
+    scope: Option<&HashSet<String>>,
+) -> Result<Option<Baseline>> {
+    if scope.is_none() || !path.exists() {
+        return Ok(None);
+    }
+    Baseline::read(path, kind).map(Some)
 }
 
 impl Baseline {
@@ -143,18 +171,82 @@ impl Baseline {
         })
     }
 
+    /// The entries to use up; an entry listed twice (a hand-merged baseline) covers both counts.
     pub(crate) fn left(&self) -> Left {
-        Left(
-            (self.issues.iter())
-                .map(|i| ((i.file.clone(), i.code.clone(), i.message.clone()), i.count))
-                .collect(),
-        )
+        let mut left: BTreeMap<Key, u32> = BTreeMap::new();
+        for i in &self.issues {
+            let n = left
+                .entry((i.file.clone(), i.code.clone(), i.message.clone()))
+                .or_default();
+            *n = n.saturating_add(i.count);
+        }
+        Left(left)
     }
 
-    /// Drops the ignorable findings the baseline covers; the counts no finding used up.
-    pub(crate) fn filter(&self, findings: &mut Vec<Finding>) -> usize {
+    /// Drops the ignorable findings the baseline covers; the counts no finding used up in `scope`.
+    pub(crate) fn filter(
+        &self,
+        findings: &mut Vec<Finding>,
+        scope: Option<&HashSet<String>>,
+    ) -> usize {
         let mut left = self.left();
         findings.retain(|f| !(f.ignorable() && left.take(&f.rel, &f.rule, &f.message)));
-        left.unmatched()
+        left.unmatched(scope)
+    }
+
+    /// This baseline, plus the entries of `old` for the files outside `scope`: generating a baseline from part of
+    /// the project replaces only that part's entries.
+    pub(crate) fn keeping(
+        mut self,
+        old: Option<Baseline>,
+        scope: Option<&HashSet<String>>,
+    ) -> Baseline {
+        let (Some(old), Some(_)) = (old, scope) else {
+            return self;
+        };
+        (self.issues).extend(old.issues.into_iter().filter(|i| !in_scope(scope, &i.file)));
+        self.issues.sort();
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Baseline;
+    use std::collections::HashSet;
+
+    fn of(problems: &[(&str, &str, &str)]) -> Baseline {
+        Baseline::of(problems.iter().copied())
+    }
+
+    /// A baseline generated from part of the project keeps the other files' entries; a whole run replaces them.
+    #[test]
+    fn a_partial_baseline_keeps_the_rest() {
+        let old = || {
+            of(&[
+                ("a.php", "r", "m"),
+                ("b.php", "r", "m"),
+                ("c.php (in context of C)", "r", "m"),
+            ])
+        };
+        let scope = HashSet::from(["a.php".to_string(), "c.php".to_string()]);
+        let new = of(&[("a.php", "r", "other")]).keeping(Some(old()), Some(&scope));
+        assert_eq!(new, of(&[("a.php", "r", "other"), ("b.php", "r", "m")]));
+        assert_eq!(of(&[]).keeping(Some(old()), None), of(&[]));
+    }
+
+    /// Only the entries of the files a run checked can go stale; a duplicated entry covers both counts.
+    #[test]
+    fn unmatched_counts_the_checked_files() {
+        let b = of(&[("a.php", "r", "m"), ("b.php", "r", "m")]);
+        let scope = HashSet::from(["a.php".to_string()]);
+        assert_eq!(b.left().unmatched(Some(&scope)), 1);
+        assert_eq!(b.left().unmatched(None), 2);
+
+        let mut twice = of(&[("a.php", "r", "m")]);
+        twice.issues.extend(of(&[("a.php", "r", "m")]).issues);
+        let mut left = twice.left();
+        assert!(left.take("a.php", "r", "m") && left.take("a.php", "r", "m"));
+        assert!(!left.take("a.php", "r", "m"));
     }
 }

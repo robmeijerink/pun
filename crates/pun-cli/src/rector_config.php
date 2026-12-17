@@ -32,6 +32,12 @@ try {
             $skipPaths[] = $value;
         }
     }
+    // PHPStan prints an object type through its reflection (2.4's ObjectType::toPhpDocNode() asks whether the class is
+    // anonymous, an intersection asks in 2.3), which throws without a provider, and no PHPStan container runs here:
+    // register the provider PHPStan itself prints types with outside one (ValidateIgnoredErrorsExtension).
+    if (class_exists(\PHPStan\Reflection\ReflectionProvider\DummyReflectionProvider::class)) {
+        \PHPStan\Reflection\ReflectionProviderStaticAccessor::registerInstance(new \PHPStan\Reflection\ReflectionProvider\DummyReflectionProvider());
+    }
     // A configuration as JSON: a value object is `{"@props": {property: value}}`, an enum its value or name, and what
     // JSON can't hold (a closure, a resource) `{"@unsupported": type}`.
     $export = function ($v) use (&$export) {
@@ -100,6 +106,11 @@ try {
     ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 } catch (\Throwable $e) {
     $message = $e->getMessage();
+    // An exception without a message (PHPStan's MissingStaticAccessorInstanceException) names itself, as PHP does
+    // when it is uncaught.
+    if ($message === '') {
+        $message = sprintf('%s thrown in %s on line %d', get_class($e), $e->getFile(), $e->getLine());
+    }
     // rector.php calls a method the project's Rector lacks, such as withSetProviders(), which Rector 2.9.0 removed:
     // Rector itself fails on it the same way.
     if ($e instanceof \Error && str_starts_with($message, 'Call to undefined method Rector\\') && class_exists(\Rector\Application\VersionResolver::class)) {

@@ -24,7 +24,7 @@ mod no_negated_when;
 mod no_request_all;
 mod no_useless_value_call;
 mod no_useless_with_call;
-mod object_type;
+pub(super) mod object_type;
 mod prefer_abort_if;
 mod prefer_anonymous_migration;
 mod prefer_back_helper;

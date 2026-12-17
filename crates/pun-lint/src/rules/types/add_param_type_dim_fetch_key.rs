@@ -124,6 +124,7 @@ fn last_key_type(
         let t = if is_assigned(body, fetch) {
             class
                 .and_then(|class| declared_property_type(facts, class, ancestors, fetch.array))
+                .or_else(|| facts.offset_write_holder_type(node_span(unparenthesize(fetch.array))))
                 .or_else(|| type_of(facts, fetch.array))?
         } else {
             type_of(facts, fetch.array)?

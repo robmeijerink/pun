@@ -1,0 +1,23 @@
+{
+    "test": "Type/PunHttpMixinsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-http-mixins.php",
+            "declares": [
+                "punhttpmixins\\calls",
+                "punhttpmixins\\carrier",
+                "punhttpmixins\\target"
+            ],
+            "asserts": [
+                32,
+                33,
+                34,
+                35
+            ],
+            "errors": []
+        }
+    ]
+}

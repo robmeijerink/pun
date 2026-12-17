@@ -35,9 +35,13 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::BinaryOperator;
+use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
+use mago_word::concat_word;
 use mago_word::empty_word;
 use mago_word::word;
 
@@ -53,9 +57,11 @@ use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::resolver::function::is_builtin_function_call;
 use crate::utils::expression::get_block_expression_id;
-use crate::utils::expression::get_index_id;
 use crate::utils::expression::get_root_expression_id;
+use crate::utils::expression::get_index_id;
+use crate::utils::misc::unwrap_expression;
 
 pub(crate) fn analyze<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -64,6 +70,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     array_target: ArrayTarget<'_, 'arena>,
     assign_value_type: &TUnion,
     initializes_marker: bool,
+    offset_is_known: bool,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -93,6 +100,10 @@ where
 
     let mut root_array_type =
         artifacts.get_rc_expression_type(root_array_expression).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
+    let root_span = root_array_expression.span();
+    artifacts
+        .offset_write_holder_types
+        .insert((root_span.start.offset, root_span.end.offset), (*root_array_type).clone());
     let root_is_array_access_object =
         root_array_type.types.iter().all(|atomic| atomic.extends_or_implements(context.codebase, b"ArrayAccess"));
     let root_is_array = root_array_type.types.iter().all(TAtomic::is_array);
@@ -117,7 +128,7 @@ where
     });
 
     let key_values = index_type.as_deref().map(get_index_literal_types).unwrap_or_default();
-    let definite = writes_every_key(block_context, &key_values, current_index);
+    let definite = writes_every_key(block_context, &key_values, current_index, &root_array_type);
 
     let mut root_array_type = Rc::unwrap_or_clone(root_array_type);
     // AssignHandler::produceArrayDimFetchAssignValueToWrite(): a container that is neither mixed nor an array is
@@ -135,6 +146,9 @@ where
         root_array_type.types = root_array_type.types.iter().filter(|atomic| !inaccessible(atomic)).cloned().collect();
     }
     let root_is_string = root_array_type.has_string();
+    let keeps_list = !writes_container_directly
+        || offset_is_known
+        || count_offset_keeps_list(context, block_context, array_target, index_type.as_deref(), &root_array_type);
     let root_array_type = if !key_values.is_empty() {
         update_type_with_key_values(context, root_array_type, &current_type, &key_values, index_type.as_ref(), definite)
     } else if !root_is_string {
@@ -146,6 +160,7 @@ where
             root_array_type,
             array_target.span(),
             root_var_id.is_none_or(|id| !block_context.references_in_scope.contains_key(&id)),
+            keeps_list,
         )
     } else {
         root_array_type
@@ -166,6 +181,10 @@ where
             },
             initializes_marker,
         )?;
+
+        if !root_is_array_access_object {
+            property_assignment::record_initialization(block_context, property_access);
+        }
     } else if let Expression::Access(Access::StaticProperty(property_access)) = &root_array_expression
         && root_is_array
     {
@@ -206,6 +225,7 @@ where
         // conditional holders for this root and its descendants, not other locals.
         block_context.invalidate_variable_certainty(*root_var_id);
         block_context.locals.insert(*root_var_id, Rc::clone(&root_array_type));
+        block_context.forget_in_array_facts(*root_var_id);
         block_context.assigned_variable_ids.insert(*root_var_id, array_target.span().start_offset());
 
         if let Some(constraint) = block_context.by_reference_constraints.get(root_var_id)
@@ -392,7 +412,7 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
                     types.extend([TAtomic::Scalar(TScalar::literal_int(0)), TAtomic::Scalar(TScalar::literal_int(1))]);
                 }
             },
-            TAtomic::Scalar(TScalar::Float(_)) => types.push(TAtomic::Scalar(TScalar::int())),
+            TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
             TAtomic::Object(_) | TAtomic::Array(_) => {}
             _ => types.push(atomic.clone()),
@@ -480,6 +500,23 @@ where
             });
         } else {
             match array {
+                TArray::List(_) if let Some(key_type) = key_type.filter(|key_type| breaks_list(key_type)) => {
+                    *array = TArray::Keyed(TKeyedArray {
+                        parameters: Some((
+                            Arc::new(add_union_type(
+                                array_key_type,
+                                key_type,
+                                context.codebase,
+                                context.settings.combiner_options(),
+                            )),
+                            Arc::new(combined_value_type),
+                        )),
+                        known_items: None,
+                        non_empty: true,
+                        known_non_list: true,
+                        callable: array.callable().cloned().map(Arc::new),
+                    });
+                }
                 TArray::List(list) => {
                     list.element_type = Arc::new(combined_value_type);
 
@@ -540,7 +577,16 @@ where
 
                 match array {
                     TArray::List(list) => match array_key {
-                        ArrayKey::Integer(key_value) if key_value >= 0 => {
+                        ArrayKey::Integer(key_value)
+                            if key_value >= 0
+                                && (!list.element_type.is_never()
+                                    || key_value as usize
+                                        <= list
+                                            .known_elements
+                                            .as_deref()
+                                            .and_then(|elements| elements.keys().next_back())
+                                            .map_or(0, |last| last + 1)) =>
+                        {
                             *has_matching_item = true;
 
                             if let Some(known_elements) = list.known_elements.as_mut().map(Arc::make_mut) {
@@ -634,6 +680,115 @@ where
     atomic_type
 }
 
+fn breaks_list(key_type: &TUnion) -> bool {
+    key_type.types.iter().all(|key| match key {
+        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_bounds().1.is_some_and(|max| max < 0),
+        _ => false,
+    })
+}
+
+/// AssignHandler::produceArrayDimFetchAssignValueToWrite(): a list written at a computed offset stays a list only
+/// through setExistingOffsetValueType(), when the written offset fetch is already known, or through
+/// AssignHandler::shouldKeepList(). Otherwise AccessoryArrayListType::setOffsetValueType() drops the list for any
+/// offset but `0`, which a literal offset handles in `update_type_with_key_values()`. This covers every case but
+/// shouldKeepList()'s `count($array) - N`, which needs the offset's type: `count_offset_keeps_list()`. Read it before
+/// the assignment forgets the written offset fetch.
+pub(crate) fn written_offset_is_known<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    array_target: ArrayTarget<'_, '_>,
+) -> bool
+where
+    A: Arena,
+{
+    let ArrayTarget::Access(array_access) = array_target else {
+        return true;
+    };
+    let array_id = get_block_expression_id(array_access.array, context, block_context);
+    let is_known = |index: &Expression<'_>| {
+        array_id.zip(get_block_expression_id(index, context, block_context)).is_some_and(|(array_id, index_id)| {
+            block_context.locals.contains_key(&concat_word!(array_id.as_bytes(), b"[", index_id.as_bytes(), b"]"))
+        })
+    };
+
+    let index = array_access.index;
+    if is_known(index) {
+        return true;
+    }
+
+    match unwrap_expression(index) {
+        Expression::Binary(binary) if matches!(binary.operator, BinaryOperator::Addition(_)) => {
+            (is_literal_one(binary.lhs) && is_known(binary.rhs)) || (is_literal_one(binary.rhs) && is_known(binary.lhs))
+        }
+        _ => is_call_on_array(context, block_context, array_access.array, index, &[b"array_key_last", b"array_key_first"], 0)
+            || is_call_on_array(context, block_context, array_access.array, index, &[b"array_search"], 1),
+    }
+}
+
+/// AssignHandler::shouldKeepList(): `$array[count($array) - N]` keeps a non-empty list when the offset is never
+/// negative.
+fn count_offset_keeps_list<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    array_target: ArrayTarget<'_, '_>,
+    index_type: Option<&TUnion>,
+    root_type: &TUnion,
+) -> bool
+where
+    A: Arena,
+{
+    let ArrayTarget::Access(array_access) = array_target else {
+        return false;
+    };
+    let Expression::Binary(binary) = unwrap_expression(array_access.index) else {
+        return false;
+    };
+
+    matches!(binary.operator, BinaryOperator::Subtraction(_))
+        && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Integer(_)))
+        && is_call_on_array(context, block_context, array_access.array, binary.lhs, &[b"count", b"sizeof"], 0)
+        && is_non_negative_int(index_type)
+        && root_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(array) if array.is_non_empty()))
+}
+
+/// Whether `expression` calls one of the built-in functions `names` with `array` as the argument at `position`.
+fn is_call_on_array<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    array: &Expression<'_>,
+    expression: &Expression<'_>,
+    names: &[&[u8]],
+    position: usize,
+) -> bool
+where
+    A: Arena,
+{
+    let Expression::Call(Call::Function(call)) = unwrap_expression(expression) else {
+        return false;
+    };
+    let Some(array_id) = get_block_expression_id(array, context, block_context) else {
+        return false;
+    };
+
+    names.iter().any(|name| is_builtin_function_call(call, name, context.resolved_names, context.codebase))
+        && call.argument_list.arguments.get(position).is_some_and(|argument| {
+            get_block_expression_id(argument.value(), context, block_context) == Some(array_id)
+        })
+}
+
+fn is_literal_one(expression: &Expression<'_>) -> bool {
+    matches!(unwrap_expression(expression), Expression::Literal(Literal::Integer(integer)) if integer.value == Some(1))
+}
+
+fn is_non_negative_int(index_type: Option<&TUnion>) -> bool {
+    index_type.is_some_and(|index_type| {
+        index_type.types.iter().all(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::Integer(integer)) if integer.get_bounds().0.is_some_and(|min| min >= 0))
+        })
+    })
+}
+
 fn update_array_assignment_child_type<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
@@ -642,6 +797,7 @@ fn update_array_assignment_child_type<'ctx, A>(
     mut root_type: TUnion,
     target_span: mago_span::Span,
     mark_non_empty: bool,
+    keeps_list: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -652,11 +808,8 @@ where
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
 
-        let breaks_list = key_type.types.iter().all(|key| match key {
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
-            TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_bounds().1.is_some_and(|max| max < 0),
-            _ => false,
-        });
+        let known_non_list = breaks_list(&key_type);
+        let breaks_list = known_non_list || !keeps_list;
 
         for original_type in root_type.types.as_ref() {
             match original_type {
@@ -670,6 +823,17 @@ where
                                 .into()
                         });
 
+                        let value_type = if list.element_type.is_never() {
+                            value_type.clone()
+                        } else {
+                            add_union_type(
+                                value_type.clone(),
+                                &list.element_type,
+                                context.codebase,
+                                CombinerOptions::default(),
+                            )
+                        };
+
                         collection_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                             callable: list.callable.clone(),
                             parameters: Some((
@@ -679,18 +843,43 @@ where
                                     context.codebase,
                                     CombinerOptions::default(),
                                 )),
-                                Arc::new(value_type.clone()),
+                                Arc::new(value_type),
                             )),
                             known_items,
                             non_empty: true,
-                            known_non_list: true,
+                            known_non_list,
                         })));
+                        extended_shapes.push(original_type.clone());
                     }
                     TArray::List(list) => {
+                        let known_elements = list.known_elements.as_deref().map(|elements| {
+                            let mut elements = elements.clone();
+                            for (index, (_, entry)) in &mut elements {
+                                let index_type =
+                                    TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
+                                if union_comparator::can_expression_types_be_identical(
+                                    context.codebase,
+                                    &index_type,
+                                    &key_type,
+                                    false,
+                                    false,
+                                ) {
+                                    *entry = combine_union_types(
+                                        entry,
+                                        value_type,
+                                        context.codebase,
+                                        CombinerOptions::default(),
+                                    );
+                                }
+                            }
+
+                            Arc::new(elements)
+                        });
+
                         collection_types.push(TAtomic::Array(TArray::List(TList {
                             callable: list.callable.clone(),
                             element_type: Arc::new(value_type.clone()),
-                            known_elements: list.known_elements.clone(),
+                            known_elements,
                             known_count: None,
                             non_empty: true,
                         })));
@@ -777,6 +966,24 @@ where
                             let mut extended = TList::from_known_elements(elements);
                             extended.callable = list.callable.clone();
                             collection_types.push(TAtomic::Array(TArray::List(extended)));
+                            extended_shapes.push(original_type.clone());
+                        } else if !all_known_elements_set {
+                            let element_type = list
+                                .known_elements
+                                .iter()
+                                .flat_map(|elements| elements.values().map(|(_, element)| element))
+                                .chain((!list.element_type.is_never()).then_some(list.element_type.as_ref()))
+                                .fold(value_type.clone(), |combined, element| {
+                                    add_union_type(combined, element, context.codebase, CombinerOptions::default())
+                                });
+
+                            collection_types.push(TAtomic::Array(TArray::List(TList {
+                                callable: list.callable.clone(),
+                                element_type: Arc::new(element_type),
+                                known_elements: None,
+                                known_count: None,
+                                non_empty: true,
+                            })));
                             extended_shapes.push(original_type.clone());
                         } else {
                             collection_types.push(TAtomic::Array(TArray::List(TList {
@@ -892,9 +1099,9 @@ where
     let variable_id = word(variable.name);
     match block_context.locals.get(&variable_id) {
         None if !block_context.variables_possibly_in_scope.contains(&variable_id) => Some(get_empty_keyed_array()),
-        Some(existing_type) if existing_type.possibly_undefined() => {
+        Some(existing_type) if existing_type.possibly_undefined() || existing_type.possibly_undefined_from_try() => {
             let mut defined_type = (**existing_type).clone();
-            defined_type.set_possibly_undefined(false, None);
+            defined_type.set_possibly_undefined(false, Some(false));
 
             Some(combine_union_types(
                 &defined_type,
@@ -1076,7 +1283,7 @@ where
 
         let key_values =
             if let Some(index_type) = index_type.as_ref() { get_index_literal_types(index_type) } else { vec![] };
-        let definite = writes_every_key(block_context, &key_values, last_array_expression_index);
+        let definite = writes_every_key(block_context, &key_values, last_array_expression_index, &array_expr_type);
 
         let array_expr_id =
             get_block_expression_id(array_target.get_array(), context, block_context).map(|var_var_id| {
@@ -1124,14 +1331,39 @@ where
     Ok(last_array_expression_index)
 }
 
-fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], index: Option<&Expression<'_>>) -> bool {
+// Pun: as ConstantArrayType::setOffsetValueType(), a union of keys written into a constant shape leaves each key
+// optional, foreach variable or not (`$v = []; foreach ($ks as $k) { $v[$k] = 1; }` is `array{a?: 1, b?: 1}`). Into
+// another array, a foreach variable's keys still count as written.
+fn writes_every_key(
+    block_context: &BlockContext<'_>,
+    key_values: &[TAtomic],
+    index: Option<&Expression<'_>>,
+    container: &TUnion,
+) -> bool {
+    let constant_shape = !container.types.is_empty()
+        && container.types.iter().all(|atomic| match atomic {
+            TAtomic::Array(TArray::Keyed(keyed)) => keyed.parameters.is_none(),
+            TAtomic::Array(TArray::List(list)) => list.element_type.is_never(),
+            _ => false,
+        });
     key_values.len() == 1
-        || index.and_then(get_root_expression_id).is_some_and(|id| block_context.foreach_variables.contains(&id))
+        || (!constant_shape
+            && index.and_then(get_root_expression_id).is_some_and(|id| block_context.foreach_variables.contains(&id)))
 }
 
 fn get_index_literal_types(expression_index_type: &TUnion) -> Vec<TAtomic> {
     let mut valid_offset_types = vec![];
     for single_atomic in expression_index_type.types.as_ref() {
+        if let TAtomic::GenericParameter(parameter) = single_atomic {
+            let bound_literals = get_index_literal_types(&parameter.constraint);
+            if bound_literals.is_empty() {
+                return vec![];
+            }
+
+            valid_offset_types.extend(bound_literals);
+            continue;
+        }
+
         if !single_atomic.is_literal_int() && !single_atomic.is_known_literal_string() {
             return vec![];
         }

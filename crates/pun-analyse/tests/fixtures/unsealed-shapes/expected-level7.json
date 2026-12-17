@@ -1,0 +1,40 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 4
+    },
+    "files": {
+        "Unsealed.php": {
+            "errors": 4,
+            "messages": [
+                {
+                    "message": "Parameter #1 $options of function send expects array{timeout?: float|int, headers?: array<string>, ...}, array{timeout: 'slow'} given.",
+                    "line": 25,
+                    "ignorable": true,
+                    "tip": "Offset 'timeout' (float|int) does not accept type string.",
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $limits of function limit expects array{timeout?: int, ...<string, int>}, array{timeout: 3, mode: 'fast'} given.",
+                    "line": 28,
+                    "ignorable": true,
+                    "tip": "Unsealed array value type int does not accept extra offset 'mode' with value type 'fast'.",
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $limits of function limit expects array{timeout?: int, ...<string, int>}, array<string, string> given.",
+                    "line": 29,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $limits of function limit expects array{timeout?: int, ...<string, int>}, array<int, int> given.",
+                    "line": 30,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

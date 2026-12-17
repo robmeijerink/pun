@@ -540,6 +540,16 @@ pub fn populate_class_like_types(
                 );
             }
 
+            for thrown_type in &mut hook.thrown_types {
+                populate_union_type(
+                    &mut thrown_type.type_union,
+                    codebase_symbols,
+                    Some(&property_reference_source),
+                    symbol_references,
+                    force_repopulation,
+                );
+            }
+
             let Some(hook_parameter) = hook.parameter.as_mut() else {
                 continue;
             };
@@ -684,6 +694,18 @@ pub fn populate_class_like_types(
                 force_repopulation,
             );
         }
+    }
+
+    if let Some(yield_type) = &mut metadata.yield_type
+        && (force_repopulation || yield_type.type_union.needs_population())
+    {
+        populate_union_type(
+            &mut yield_type.type_union,
+            codebase_symbols,
+            Some(&class_like_reference_source),
+            symbol_references,
+            force_repopulation,
+        );
     }
 
     for (constant_name, constant) in &mut metadata.constants {

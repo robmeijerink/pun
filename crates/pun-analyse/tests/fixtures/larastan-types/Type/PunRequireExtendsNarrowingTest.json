@@ -8,15 +8,34 @@
             "file": "tests/Type/data/pun-require-extends-narrowing.php",
             "declares": [
                 "punrequireextendsnarrowing\\narrowed",
+                "punrequireextendsnarrowing\\narrowedintersection",
+                "punrequireextendsnarrowing\\narrowedtwice",
+                "punrequireextendsnarrowing\\narrowedwithanothercondition",
                 "punrequireextendsnarrowing\\plain",
                 "punrequireextendsnarrowing\\requireseoable",
                 "punrequireextendsnarrowing\\seoable"
             ],
             "asserts": [
-                35,
-                46
+                36,
+                47,
+                61,
+                69,
+                80
             ],
-            "errors": []
+            "errors": [
+                {
+                    "line": 68,
+                    "identifier": "instanceof.alwaysTrue",
+                    "message": "Instanceof between Illuminate\\Database\\Eloquent\\Model&PunRequireExtendsNarrowing\\Seoable and PunRequireExtendsNarrowing\\Seoable will always evaluate to true.",
+                    "tip": null
+                },
+                {
+                    "line": 79,
+                    "identifier": "instanceof.alwaysTrue",
+                    "message": "Instanceof between Illuminate\\Database\\Eloquent\\Model&PunRequireExtendsNarrowing\\Seoable and PunRequireExtendsNarrowing\\Seoable will always evaluate to true.",
+                    "tip": null
+                }
+            ]
         }
     ]
 }

@@ -2,4 +2,4 @@ parameters:
     level: 0
     paths: [autoload]
     excludePaths:
-        analyseAndScan: [vendor/acme/deep/src/Excluded.php]
+        analyseAndScan: [vendor/acme/deep/src/Excluded.php, vendor/acme/files/*]

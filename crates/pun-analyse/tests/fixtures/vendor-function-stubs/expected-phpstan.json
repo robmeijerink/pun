@@ -1,0 +1,25 @@
+{
+  "level": 6,
+  "errors": [
+    {
+      "line": 12,
+      "identifier": "arguments.count",
+      "message": "Function defer invoked with 4 parameters, 0-3 required."
+    },
+    {
+      "line": 13,
+      "identifier": "arguments.count",
+      "message": "Function swoole_coroutine_defer invoked with 2 parameters, 1 required."
+    },
+    {
+      "line": 14,
+      "identifier": "function.resultUnused",
+      "message": "Call to function array_key_last() on a separate line has no effect."
+    },
+    {
+      "line": 14,
+      "identifier": "arguments.count",
+      "message": "Function array_key_last invoked with 2 parameters, 1 required."
+    }
+  ]
+}

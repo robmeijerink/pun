@@ -557,9 +557,17 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Sources<'_, 'arena> {
         };
         self.call(call.span(), &call.argument_list, target);
     }
-    fn walk_out_static_method_call(&mut self, _: &'ast StaticMethodCall<'arena>, (): &mut ()) {
+    fn walk_out_static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>, (): &mut ()) {
         self.calls.pop();
-        self.locals.clear();
+        let method = match (call.class, &call.method) {
+            (Expression::Identifier(class), ClassLikeMemberSelector::Identifier(name)) => self
+                .codebase
+                .get_declaring_method(self.names.get(&class.span()), name.value),
+            _ => None,
+        };
+        if method.is_none_or(|m| m.parameters.iter().any(|p| p.flags.is_by_reference())) {
+            self.locals.clear();
+        }
     }
     fn walk_out_instantiation(&mut self, _: &'ast Instantiation<'arena>, (): &mut ()) {
         self.locals.clear();

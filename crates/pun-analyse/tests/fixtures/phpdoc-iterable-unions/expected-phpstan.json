@@ -1,0 +1,96 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "orders.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Generator&iterable<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Order|array<App\\Item>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<App\\Order>|Generator<int, App\\Item, mixed, mixed>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: iterable<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: iterable<App\\Order>&Traversable",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Generator&iterable<App\\Item|App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Generator&iterable<int>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<App\\Order>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, App\\Item>",
+   "tip": null
+  },
+  {
+   "file": "orders.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, App\\Item>",
+   "tip": null
+  }
+ ]
+}

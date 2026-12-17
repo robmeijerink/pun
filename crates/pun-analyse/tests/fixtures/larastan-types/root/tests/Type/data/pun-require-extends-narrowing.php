@@ -14,6 +14,7 @@ use function PHPStan\Testing\assertType;
  */
 interface Seoable
 {
+    public function label(): string;
 }
 
 interface Plain
@@ -49,4 +50,35 @@ function plain(Model $record): ?Model
     }
 
     return null;
+}
+
+function narrowedWithAnotherCondition(?Model $record, mixed $id): ?string
+{
+    if (!$record instanceof Seoable || $id === null) {
+        return null;
+    }
+
+    assertType('Illuminate\Database\Eloquent\Model&PunRequireExtendsNarrowing\Seoable', $record);
+
+    return $record->label();
+}
+
+function narrowedTwice(Model $record): ?Model
+{
+    if ($record instanceof Seoable && $record instanceof Seoable) {
+        assertType('Illuminate\Database\Eloquent\Model&PunRequireExtendsNarrowing\Seoable', $record);
+
+        return $record;
+    }
+
+    return null;
+}
+
+function narrowedIntersection(Model&Seoable $record): Model
+{
+    if ($record instanceof Seoable) {
+        assertType('Illuminate\Database\Eloquent\Model&PunRequireExtendsNarrowing\Seoable', $record);
+    }
+
+    return $record;
 }

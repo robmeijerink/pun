@@ -1,21 +1,27 @@
+pub mod audit;
 pub mod autoload;
 pub mod bins;
 pub mod classmap;
+pub mod composer_config;
 pub mod constraint;
 pub mod error;
 pub mod fetch;
 pub mod fingerprint;
 pub mod install;
 pub mod installed;
+mod kept;
 pub mod lock;
 pub mod manifest_edit;
 pub mod paths;
 pub mod php;
 pub mod plugin_host;
 pub mod plugins;
+pub mod query;
 pub mod resolver;
 pub mod scripts;
+pub mod status;
 pub mod store;
+pub mod validate;
 pub mod verify;
 pub mod version;
 

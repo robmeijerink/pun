@@ -25,3 +25,5 @@ new Thing();
 // in excludePaths' analyseAndScan
 new \Acme\Deep\Excluded();
 new Missing();
+// a Composer `files` function in excludePaths' analyseAndScan
+acme_helper();

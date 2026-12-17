@@ -66,6 +66,29 @@ pub struct Store {
     /// Set at the first clone the filesystem refuses; the rest are copied.
     no_clone: AtomicBool,
     counter: AtomicUsize,
+    /// Package directories `discard` moved into the store's directory, to delete off the install's path.
+    aside: std::sync::Mutex<Vec<PathBuf>>,
+}
+
+/// The deletion of the directories set aside, on its own thread; `finish` waits for it.
+pub struct Sweep(Option<std::thread::JoinHandle<std::io::Result<()>>>);
+
+impl Sweep {
+    /// Waits for the deletion, with the first error it met.
+    pub fn finish(&mut self) -> std::io::Result<()> {
+        match self.0.take() {
+            Some(handle) => handle
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("the deletion panicked"))),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for Sweep {
+    fn drop(&mut self) {
+        let _ = self.finish();
+    }
 }
 
 impl Store {
@@ -76,7 +99,40 @@ impl Store {
             mode,
             no_clone: AtomicBool::new(false),
             counter: AtomicUsize::new(0),
+            aside: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    /// Removes `path` from where it is: moved into the store's directory when the filesystem allows, to be deleted
+    /// by `sweep`, so nothing of it stays in the project; otherwise deleted now.
+    pub fn discard(&self, path: &Path) -> std::io::Result<()> {
+        if std::fs::symlink_metadata(path).is_err() {
+            return Ok(());
+        }
+        let aside = self.temp(&self.root);
+        if std::fs::create_dir_all(&self.root).is_ok() && std::fs::rename(path, &aside).is_ok() {
+            self.aside
+                .lock()
+                .expect("the directories set aside")
+                .push(aside);
+            return Ok(());
+        }
+        crate::fetch::remove(path)
+    }
+
+    /// Deletes the directories `discard` set aside so far, on a thread of its own.
+    pub fn sweep(&self) -> Sweep {
+        let aside = std::mem::take(&mut *self.aside.lock().expect("the directories set aside"));
+        if aside.is_empty() {
+            return Sweep(None);
+        }
+        Sweep(Some(std::thread::spawn(move || {
+            (aside.par_iter())
+                .map(|path| crate::fetch::remove(path))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .collect()
+        })))
     }
 
     /// The entry a package's dist archive extracts to; `None` for a dist that is not an archive.
@@ -95,6 +151,17 @@ impl Store {
             *UMASK
         );
         Some(sha256(id.as_bytes()))
+    }
+
+    /// The directory of the store under Pun's `cache` that holds the entry `key`, when there is one.
+    pub fn entry(cache: &Path, key: &str) -> Option<PathBuf> {
+        let entry = cache.join("store").join("v1").join(&key[..2]).join(key);
+        entry.is_dir().then_some(entry)
+    }
+
+    /// Whether the store holds an entry for `key` (it may still turn out stale when it is linked).
+    pub fn has(&self, key: &str) -> bool {
+        self.root.join(&key[..2]).join(key).is_dir()
     }
 
     /// Links the entry `key` into `target`, extracting it first with `fill` (which unpacks into the directory it is
@@ -125,12 +192,24 @@ impl Store {
             let _ = std::fs::remove_dir_all(&tmp);
             std::fs::create_dir(&tmp)?;
             self.fill(&entry, fill)?;
-            if let Err(e) = self.link_tree(&entry, &tmp, None) {
+            // Another install sharing the store may set the entry aside (it found it stale) while this one links
+            // it; it stores an equal entry right after, so linking again picks that one up.
+            let mut linked = self.link_tree(&entry, &tmp, None);
+            for attempt in 1..=3 {
+                if linked.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50 << attempt));
+                let _ = std::fs::remove_dir_all(&tmp);
+                std::fs::create_dir(&tmp)?;
+                linked = self.link_tree(&entry, &tmp, None);
+            }
+            if let Err(e) = linked {
                 let _ = std::fs::remove_dir_all(&tmp);
                 return Err(e.into());
             }
         }
-        crate::fetch::remove(target)?;
+        self.discard(target)?;
         std::fs::rename(&tmp, target)?;
         Ok(hit)
     }
@@ -209,6 +288,13 @@ impl Store {
             _ => {}
         }
         std::fs::copy(src, dst).map(|_| ())
+    }
+}
+
+impl Drop for Store {
+    /// A directory set aside but not swept (the install stopped first) is deleted before the store goes.
+    fn drop(&mut self) {
+        let _ = self.sweep().finish();
     }
 }
 

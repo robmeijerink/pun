@@ -88,6 +88,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             std::mem::take(&mut block_context.possibly_thrown_generic_exceptions_for_too_wide);
         let old_block_context_locals = block_context.locals.clone();
         let entry_clauses = block_context.clauses.clone();
+        let entry_method_calls = block_context.stable_method_calls.clone();
+        let entry_method_call_assertions = block_context.stable_method_call_assertions.clone();
         let loop_final_actions = artifacts.loop_scope.as_ref().map(snapshot_loop_final_actions);
         let mut try_block_context = block_context.clone();
 
@@ -583,6 +585,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             if catch_doesnt_leave_parent_scope {
                 continuing_scopes.push(catch_block_context.variable_scope());
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
+                block_context
+                    .possibly_assigned_variable_ids
+                    .extend(catch_block_context.possibly_assigned_variable_ids.iter().copied());
             } else if self.finally_clause.is_some() {
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
             }
@@ -636,6 +641,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             finally_block_context.assigned_variable_ids = WordMap::default();
             finally_block_context.possibly_assigned_variable_ids = WordSet::default();
             finally_block_context.merge_variable_scope_types(&finally_entry_scopes, context.codebase);
+            // A throw point, a catch or an exit also entering finally carries no clauses or remembered call results,
+            // so what the try body asserted (`if (!is_file($f)) { throw ...; }`) holds in finally only as far as the
+            // statement's entry already knew it: PHPStan's finally scope is the join of all of them
+            if finally_entry_scopes.len() > 1 {
+                finally_block_context.clauses.retain(|clause| {
+                    entry_clauses.iter().any(|entry| Rc::ptr_eq(entry, clause) || entry == clause)
+                });
+                finally_block_context.stable_method_calls.retain(|call| entry_method_calls.contains(call));
+                finally_block_context.stable_method_call_assertions.retain(|call, assertions| {
+                    assertions.retain(|clause| {
+                        entry_method_call_assertions.get(call).is_some_and(|entry| entry.contains(clause))
+                    });
+                    !assertions.is_empty()
+                });
+            }
             // TryCatchHandler joins the observed branch end, abrupt exits and throw
             // points for finally entry. These marker snapshots do not replay a body.
             let inside_try = |span: &Span| span.start.offset >= self.span().start.offset

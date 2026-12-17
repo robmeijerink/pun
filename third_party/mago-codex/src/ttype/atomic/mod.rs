@@ -1077,6 +1077,13 @@ pub fn populate_atomic_type(
                     }
                 }
             }
+            TDerived::IterableUnion(iterable_union) => {
+                for member in iterable_union.get_members_mut() {
+                    populate!(union member);
+                }
+
+                populate!(union iterable_union.get_value_type_mut());
+            }
             _ => {
                 if let Some(target) = derived.get_target_type_mut() {
                     populate!(union target);

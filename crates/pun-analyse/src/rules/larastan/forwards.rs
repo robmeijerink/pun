@@ -302,7 +302,7 @@ impl ModelForwards {
                 | "newquerywithoutscope"
                 | "newqueryforrestoration"
         );
-        let objects: Vec<TNamedObject> = match &target.class_type {
+        let mut objects: Vec<TNamedObject> = match &target.class_type {
             StaticClassType::Object(TObject::Named(n)) => std::iter::once(n.clone())
                 .chain(
                     n.intersection_types
@@ -321,10 +321,47 @@ impl ModelForwards {
             StaticClassType::Exact(n) | StaticClassType::Name(n) => vec![TNamedObject::new(*n)],
             _ => return None,
         };
+        // A `@phpstan-require-extends Model` interface's expansion appends `model` and every interface Model implements,
+        // once per expansion: each member is read once, and one that another member is or inherits is dropped, so
+        // `Labelled&model&arrayable&model&...` is `Labelled&Model`
+        let lower = |o: &TNamedObject| mago_word::ascii_lowercase_word(o.name.as_bytes());
+        let mut seen = Vec::new();
+        objects.retain(|o| {
+            let name = lower(o);
+            !seen.contains(&name) && {
+                seen.push(name);
+                true
+            }
+        });
+        let implied: Vec<mago_word::Word> = (objects.iter().map(lower))
+            .filter(|name| {
+                objects.iter().any(|other| {
+                    lower(other) != *name
+                        && (codebase.get_class_like(other.name.as_bytes())).is_some_and(|k| {
+                            k.all_parent_classes.contains(name)
+                                || k.all_parent_interfaces.contains(name)
+                        })
+                })
+            })
+            .collect();
+        objects.retain(|o| !implied.contains(&lower(o)));
+        // The model is the class of the intersection; an interface counts only through `@phpstan-require-extends` when
+        // no class does
+        let is_model = |o: &TNamedObject| codebase.is_instance_of(o.name.as_bytes(), MODEL);
+        let has_class = objects.iter().any(|o| {
+            is_model(o)
+                && codebase
+                    .get_class_like(o.name.as_bytes())
+                    .is_some_and(|k| k.kind.is_class())
+        });
         let models = || {
-            objects
-                .iter()
-                .filter(|o| codebase.is_instance_of(o.name.as_bytes(), MODEL))
+            objects.iter().filter(move |o| {
+                is_model(o)
+                    && (!has_class
+                        || codebase
+                            .get_class_like(o.name.as_bytes())
+                            .is_some_and(|k| k.kind.is_class()))
+            })
         };
         // The builder's model keeps the rest of the receiver's intersection: `$model::query()` on `Model&Publishable`
         // is `Builder<Model&Publishable>`
@@ -349,12 +386,13 @@ impl ModelForwards {
             }
             let types: Vec<TAtomic> = models()
                 .map(|m| {
-                    let name = codebase
-                        .get_class_like(m.name.as_bytes())
-                        .map_or(m.name, |k| k.original_name);
+                    let k = codebase.get_class_like(m.name.as_bytes());
+                    let name = k.map_or(m.name, |k| k.original_name);
+                    // The stub's `Builder<static>` keeps `$this` late-bound, unless the class is final
+                    let late = m.is_static && !k.is_some_and(|k| k.flags.is_final());
                     TAtomic::Object(TObject::Named(builder_of(
                         codebase,
-                        &intersected(m, TNamedObject::new(name)),
+                        &intersected(m, TNamedObject::new(name).with_is_static(late)),
                     )))
                 })
                 .collect();
@@ -849,9 +887,10 @@ fn own_collection(
         if models.is_empty() || !crate::laravel::references_collection(&ty) {
             return None;
         }
-        // A model that is an intersection (`Builder<Model&Publishable>`) stays whole in its collection
+        // EloquentBuilderExtension collects the builder's whole TModel: an intersection (`Builder<Model&Publishable>`)
+        // and `static` (`static::query()`, `$this->newQuery()`)
         let intersected = model.filter(|m| {
-            matches!(m.types.as_ref(), [TAtomic::Object(TObject::Named(n))] if n.intersection_types.is_some())
+            matches!(m.types.as_ref(), [TAtomic::Object(TObject::Named(n))] if n.intersection_types.is_some() || n.is_static)
         });
         let whole = |t: TAtomic| match (t, &intersected) {
             (TAtomic::Object(TObject::Named(mut c)), Some(model)) => {

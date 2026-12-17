@@ -1,0 +1,648 @@
+{
+ "archives": {
+  "acme/a": {
+   "README.md": "# A\n",
+   "bin/tool": "#!/bin/sh\necho a\n",
+   "empty.txt": "",
+   "src/A.php": "<?php\nclass A {}\n"
+  },
+  "acme/b": {
+   "src/B.php": "<?php\nclass B {}\n",
+   "src/Sub/C.php": "<?php\nclass C {}\n"
+  }
+ },
+ "cases": [
+  {
+   "composer": {
+    "plain": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "clean",
+   "steps": []
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [
+        "./src/A.php"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "changed",
+   "steps": [
+    {
+     "content": "<?php\nclass A { }\n",
+     "write": "vendor/acme/a/src/A.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/b": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/b": [
+        "./src/Sub/C.php"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "removed",
+   "steps": [
+    {
+     "delete": "vendor/acme/b/src/Sub/C.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [
+        "./src/New.php"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "added",
+   "steps": [
+    {
+     "content": "<?php\n",
+     "write": "vendor/acme/a/src/New.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [
+        "./README.md"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "emptied",
+   "steps": [
+    {
+     "content": "",
+     "write": "vendor/acme/a/README.md"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "empty-added",
+   "steps": [
+    {
+     "content": "",
+     "write": "vendor/acme/b/blank.txt"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "same-content",
+   "steps": [
+    {
+     "content": "<?php\nclass A {}\n",
+     "write": "vendor/acme/a/src/A.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/b": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/b": [
+        "./src/B.php"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "symlink-in-package",
+   "steps": [
+    {
+     "delete": "vendor/acme/b/src/B.php"
+    },
+    {
+     "symlink": "vendor/acme/b/src/B.php",
+     "target": "Sub/C.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [],
+       "vendor/acme/b": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [
+        "./src/A.php"
+       ],
+       "vendor/acme/b": [
+        "./src/B.php",
+        "./src/D.php"
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "two-packages",
+   "steps": [
+    {
+     "content": "x",
+     "write": "vendor/acme/a/src/A.php"
+    },
+    {
+     "delete": "vendor/acme/b/src/B.php"
+    },
+    {
+     "content": "<?php\n",
+     "write": "vendor/acme/b/src/D.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/p": []
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 1,
+     "lists": {
+      "changes": {
+       "vendor/acme/p": [
+        "vendor/acme/p is a symbolic link."
+       ]
+      },
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "path-symlink",
+   "steps": [
+    {
+     "link-path": true
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 2,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": []
+      },
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 2,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": [
+        "Branch main could not be found on any remote and appears to be unpushed"
+       ]
+      },
+      "versions": {}
+     }
+    }
+   },
+   "name": "git-clean",
+   "steps": [
+    {
+     "git": true
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 3,
+     "lists": {
+      "changes": {
+       "vendor/acme/g": []
+      },
+      "unpushed": {
+       "vendor/acme/g": []
+      },
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 3,
+     "lists": {
+      "changes": {
+       "vendor/acme/g": [
+        "M src/G.php"
+       ]
+      },
+      "unpushed": {
+       "vendor/acme/g": [
+        "Branch main could not be found on any remote and appears to be unpushed"
+       ]
+      },
+      "versions": {}
+     }
+    }
+   },
+   "name": "git-local",
+   "steps": [
+    {
+     "git": true
+    },
+    {
+     "content": "<?php\nclass G { }\n",
+     "write": "vendor/acme/g/src/G.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 2,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": []
+      },
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 2,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": [
+        "Branch main could not be found on any remote and appears to be unpushed"
+       ]
+      },
+      "versions": {}
+     }
+    }
+   },
+   "name": "git-untracked",
+   "steps": [
+    {
+     "git": true
+    },
+    {
+     "content": "new\n",
+     "write": "vendor/acme/g/new.txt"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 6,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": []
+      },
+      "versions": {
+       "vendor/acme/g": []
+      }
+     }
+    },
+    "verbose": {
+     "exit": 6,
+     "lists": {
+      "changes": {},
+      "unpushed": {
+       "vendor/acme/g": [
+        "Branch main could not be found on any remote and appears to be unpushed"
+       ]
+      },
+      "versions": {
+       "vendor/acme/g": [
+        "From 1.0.0 to dev-main"
+       ]
+      }
+     }
+    }
+   },
+   "name": "git-version",
+   "steps": [
+    {
+     "git": true
+    },
+    {
+     "git-commit": "second"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 7,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [],
+       "vendor/acme/g": []
+      },
+      "unpushed": {
+       "vendor/acme/g": []
+      },
+      "versions": {
+       "vendor/acme/g": []
+      }
+     }
+    },
+    "verbose": {
+     "exit": 7,
+     "lists": {
+      "changes": {
+       "vendor/acme/a": [
+        "./src/A.php"
+       ],
+       "vendor/acme/g": [
+        "M src/G.php"
+       ]
+      },
+      "unpushed": {
+       "vendor/acme/g": [
+        "Asrc/G2.php"
+       ]
+      },
+      "versions": {
+       "vendor/acme/g": [
+        "From 1.0.0 to dev-main"
+       ]
+      }
+     }
+    }
+   },
+   "name": "git-all",
+   "steps": [
+    {
+     "git": true,
+     "remote": true
+    },
+    {
+     "git-commit": "second"
+    },
+    {
+     "content": "<?php\n",
+     "write": "vendor/acme/g/src/G.php"
+    },
+    {
+     "content": "x",
+     "write": "vendor/acme/a/src/A.php"
+    }
+   ]
+  },
+  {
+   "composer": {
+    "plain": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    },
+    "verbose": {
+     "exit": 0,
+     "lists": {
+      "changes": {},
+      "unpushed": {},
+      "versions": {}
+     }
+    }
+   },
+   "name": "git-pushed",
+   "steps": [
+    {
+     "git": true,
+     "remote": true
+    }
+   ]
+  }
+ ],
+ "installed": [
+  {
+   "bin": [
+    "bin/tool"
+   ],
+   "dist": {
+    "reference": "ref-a",
+    "shasum": "e4a5343a2e82d2cae174c33fcb1ee8a7f0c1eb0b",
+    "type": "zip",
+    "url": "http://127.0.0.1:{port}/dist/a.zip"
+   },
+   "install-path": "../acme/a",
+   "installation-source": "dist",
+   "name": "acme/a",
+   "type": "library",
+   "version": "1.0.0",
+   "version_normalized": "1.0.0.0"
+  },
+  {
+   "dist": {
+    "reference": "ref-b",
+    "shasum": "8ed458ec7748ce0ea39616275eedfe81fc079a6f",
+    "type": "zip",
+    "url": "http://127.0.0.1:{port}/dist/b.zip"
+   },
+   "install-path": "../acme/b",
+   "installation-source": "dist",
+   "name": "acme/b",
+   "type": "library",
+   "version": "1.0.0",
+   "version_normalized": "1.0.0.0"
+  },
+  {
+   "install-path": null,
+   "installation-source": "dist",
+   "name": "acme/meta",
+   "type": "metapackage",
+   "version": "1.0.0",
+   "version_normalized": "1.0.0.0"
+  },
+  {
+   "dist": {
+    "reference": "abc",
+    "type": "path",
+    "url": "packages/p"
+   },
+   "install-path": "../acme/p",
+   "installation-source": "dist",
+   "name": "acme/p",
+   "transport-options": {
+    "relative": true
+   },
+   "type": "library",
+   "version": "dev-main",
+   "version_normalized": "dev-main"
+  },
+  {
+   "install-path": "../acme/g",
+   "installation-source": "source",
+   "name": "acme/g",
+   "source": {
+    "reference": "{HEAD}",
+    "type": "git",
+    "url": "https://example.com/acme/g.git"
+   },
+   "type": "library",
+   "version": "1.0.0",
+   "version_normalized": "1.0.0.0"
+  }
+ ],
+ "zips": {
+  "acme/a": "UEsDBBQAAAAAAAAAIVp2DjmiBAAAAAQAAAAYAAAAYWNtZS1hLTEyMzQ1NjcvUkVBRE1FLm1kIyBBClBLAwQUAAAAAAAAACFageGMsxEAAAARAAAAFwAAAGFjbWUtYS0xMjM0NTY3L2Jpbi90b29sIyEvYmluL3NoCmVjaG8gYQpQSwMEFAAAAAAAAAAhWgAAAAAAAAAAAAAAABgAAABhY21lLWEtMTIzNDU2Ny9lbXB0eS50eHRQSwMEFAAAAAAAAAAhWuSgq6URAAAAEQAAABgAAABhY21lLWEtMTIzNDU2Ny9zcmMvQS5waHA8P3BocApjbGFzcyBBIHt9ClBLAQIUAxQAAAAAAAAAIVp2DjmiBAAAAAQAAAAYAAAAAAAAAAAAAACkAQAAAABhY21lLWEtMTIzNDU2Ny9SRUFETUUubWRQSwECFAMUAAAAAAAAACFageGMsxEAAAARAAAAFwAAAAAAAAAAAAAA7QE6AAAAYWNtZS1hLTEyMzQ1NjcvYmluL3Rvb2xQSwECFAMUAAAAAAAAACFaAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAApAGAAAAAYWNtZS1hLTEyMzQ1NjcvZW1wdHkudHh0UEsBAhQDFAAAAAAAAAAhWuSgq6URAAAAEQAAABgAAAAAAAAAAAAAAKQBtgAAAGFjbWUtYS0xMjM0NTY3L3NyYy9BLnBocFBLBQYAAAAABAAEABcBAAD9AAAAAAA=",
+  "acme/b": "UEsDBBQAAAAAAAAAIVo02gviEQAAABEAAAAYAAAAYWNtZS1iLTEyMzQ1Njcvc3JjL0IucGhwPD9waHAKY2xhc3MgQiB7fQpQSwMEFAAAAAAAAAAhWoTza98RAAAAEQAAABwAAABhY21lLWItMTIzNDU2Ny9zcmMvU3ViL0MucGhwPD9waHAKY2xhc3MgQyB7fQpQSwECFAMUAAAAAAAAACFaNNoL4hEAAAARAAAAGAAAAAAAAAAAAAAApAEAAAAAYWNtZS1iLTEyMzQ1Njcvc3JjL0IucGhwUEsBAhQDFAAAAAAAAAAhWoTza98RAAAAEQAAABwAAAAAAAAAAAAAAKQBRwAAAGFjbWUtYi0xMjM0NTY3L3NyYy9TdWIvQy5waHBQSwUGAAAAAAIAAgCQAAAAkgAAAAAA"
+ }
+}

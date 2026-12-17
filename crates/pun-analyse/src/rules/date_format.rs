@@ -18,6 +18,30 @@ static META: ProviderMeta = ProviderMeta::new(
 
 pub(super) struct DateFormat;
 
+/// DateFunctionReturnTypeExtension: `date()`'s type from its format.
+pub(super) struct Date;
+
+impl Provider for Date {
+    fn meta() -> &'static ProviderMeta {
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for Date {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::Exact(b"date")
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        let format = context.get_expression_type(invocation.get_argument(0, &[b"format"])?)?;
+        Some(type_from_format_type(context.codebase(), format, false))
+    }
+}
+
 impl Provider for DateFormat {
     fn meta() -> &'static ProviderMeta {
         &META
@@ -38,7 +62,7 @@ impl FunctionReturnTypeProvider for DateFormat {
             return Some(get_string());
         }
         let format = context.get_expression_type(invocation.get_argument(1, &[b"format"])?)?;
-        Some(type_from_format_type(context.codebase(), format))
+        Some(type_from_format_type(context.codebase(), format, true))
     }
 }
 
@@ -69,7 +93,7 @@ impl MethodReturnTypeProvider for DateFormat {
             return Some(get_string());
         }
         let format = context.get_expression_type(invocation.get_argument(0, &[b"format"])?)?;
-        Some(type_from_format_type(context.codebase(), format))
+        Some(type_from_format_type(context.codebase(), format, true))
     }
 }
 
@@ -96,12 +120,12 @@ fn non_empty_string() -> TUnion {
     string(TString::non_empty())
 }
 
-fn type_from_format_type(codebase: &CodebaseMetadata, format: &TUnion) -> TUnion {
+fn type_from_format_type(codebase: &CodebaseMetadata, format: &TUnion, microsec: bool) -> TUnion {
     let union =
         |a: &TUnion, b: &TUnion| combine_union_types(a, b, codebase, CombinerOptions::default());
     let types: Vec<TUnion> = constant_strings(format)
         .into_iter()
-        .map(from_format)
+        .map(|format| from_format(format, microsec))
         .collect();
     let non_empty_format = format
         .types
@@ -114,7 +138,9 @@ fn type_from_format_type(codebase: &CodebaseMetadata, format: &TUnion) -> TUnion
     }
 }
 
-fn from_format(format: &[u8]) -> TUnion {
+/// DateFunctionReturnTypeHelper::buildReturnTypeFromFormat(): `microsec` is false for `date()`, whose microseconds are
+/// always zero.
+fn from_format(format: &[u8], microsec: bool) -> TUnion {
     let range = |min: u32, max: u32, pad: bool| {
         TUnion::from_vec(
             (min..=max)
@@ -143,6 +169,8 @@ fn from_format(format: &[u8]) -> TUnion {
         b"G" => return range(0, 23, false),
         b"h" => return range(1, 12, true),
         b"H" => return range(0, 23, true),
+        b"u" if !microsec => return literal(b"000000"),
+        b"v" if !microsec => return literal(b"000"),
         b"u" | b"v" => {
             return string(TString::general_with_props(
                 true,

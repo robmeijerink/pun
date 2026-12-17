@@ -270,11 +270,32 @@ def rule_page(data: dict, rid: str, rule: dict, sources: list[dict], urls: dict,
             [f"- Fixed by {rule_link(r)}." for r in fixed] + [f"- Fixes reports from {rule_link(r)}." for r in fixes]
             + [f"- Conflicts with {rule_link(r)}. You cannot enable both." for r in conflicts])
     body += f"\n\n[More {command}/{group} rules]({rule_url(f"{command}/{group}")}) · [Edit this page]({EDIT})"
-    return page(rid, body)
+    summary = rule.get("summary", "").rstrip(".")
+    lead = f"{summary}." if summary else f"The {rid} {command} rule in Pun."
+    replaces = ", ".join(s["name"] for s in sources[:2])
+    description = f"{lead} Replaces {replaces}." if replaces and len(lead) < 110 else lead
+    return page(rid, body, description, f"{rid}: {KIND[command]} rule")
 
 
-def page(title: str, body: str) -> str:
-    return f'---\ntitle: {json.dumps(title)}\npagination: false\n---\n\n{{/* {MARKER} */}}\n\n{body.rstrip()}\n'
+KIND = {"format": "PHP formatter", "lint": "PHP linter", "analyse": "PHP static analysis"}
+
+
+def plain(text: str, limit: int = 158) -> str:
+    """Search-result text: no Markdown, at most `limit` characters, cut at a word."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\s+", " ", text.replace("`", "")).strip()
+    if re.match(r"[a-z]+\b(?![(:])", text):
+        text = text[0].upper() + text[1:]
+    if len(text) <= limit:
+        return text
+    return text[: text.rfind(" ", 0, limit - 1)].rstrip(",;:") + "…"
+
+
+def page(title: str, body: str, description: str = "", seo_title: str = "") -> str:
+    description = plain(description or f"{title}: reference for Pun, the PHP formatter, linter and static analyzer in one tool.")
+    seo = f"seo:\n  description: {json.dumps(description, ensure_ascii=False)}\n"
+    seo += f"  title: {json.dumps(seo_title)}\n" if seo_title else ""
+    return f'---\ntitle: {json.dumps(title)}\npagination: false\n{seo}---\n\n{{/* {MARKER} */}}\n\n{body.rstrip()}\n'
 
 
 def meta(title: str, pages: list[str]) -> str:
@@ -467,6 +488,7 @@ def translation(tool: str) -> str:
 | --- | --- |
 | `preset: laravel` or `psr12` | `[format] preset = \"laravel\"` or `\"psr12\"` |
 | `preset: per`, and `@PER-CS` rule sets | Explicit rules over the `empty` format preset |
+| `@autoPHPMigration`, `@autoPHPMigration:risky` | The rules of the `@PHPxxMigration` set for the lowest PHP version `composer.json` requires, as PHP-CS-Fixer picks it |
 | `preset: symfony` | Not supported: `pun migrate` stops with an error |
 | `rules` | `[format.rules]` for layout, and `[lint.rules]` at `\"error\"` for code edits |
 | Rule options | Pun option names and values, on each rule page |
@@ -529,6 +551,7 @@ Layout-only Rector rules map to format rules. The migration reports any that `[f
 | Baselines | Not copied. Run `pun analyse --generate-baseline`, and `pun lint --generate-baseline` for the checks that became lint rules. |
 | `bleedingEdge.neon` include | `[analyse] bleeding-edge = true`, and an `"on"` line for each rule it turns on |
 | `phpVersion: 80400`, or `{min, max}` | `[php] version = "8.4"`, from `min`. A different `max` is reported and skipped |
+| A shared config in a `vendor/` package that holds only `includes` and `parameters`, such as a coding-standard package's | Read as your own config: its includes are followed, relative to it, so a Larastan include in it turns on `laravel`, and its parameters are migrated |
 | Custom extensions, `rules:` classes, services tagged `phpstan.*` | Reported and skipped, one line each |
 
 The rule mapping lists PHPStan identifiers. An exact identifier wins over a pattern.
@@ -602,7 +625,9 @@ def migration_pages(data: dict, rows: list[dict], urls: dict) -> dict[Path, str]
             body += ", ".join(upstream_link(r, urls) for r in entries)
             body += ".\n\n"
         body += "## Pun-only rules\n\n" + "\n".join(f"- {rule_link(r)}" for r in pun_only)
-        out[CONTENT / f"migrate/from/{tool}.mdx"] = page(f"Coming from {tool}", body)
+        out[CONTENT / f"migrate/from/{tool}.mdx"] = page(f"Coming from {tool}", body,
+            f"Move from {tool} to Pun: how pun migrate converts your {tool} config, and which {tool} rule maps to which Pun rule.",
+            f"Migrate from {tool} to Pun")
     out[GENERATED / "migrations.json"] = json.dumps({"_generated": MARKER, "tools": tables}, ensure_ascii=False, indent=2) + "\n"
     out[CONTENT / "migrate/meta.ts"] = meta("Migration mappings", ["from", "merged-rules"])
     out[CONTENT / "migrate/from/meta.ts"] = meta("Coming from", list(TOOLS))
@@ -664,7 +689,8 @@ def directory(data: dict, sources: dict) -> dict[Path, str]:
             body += "\n\n</Card>\n"
         body += "</CardGroup>\n\n"
     body += "## All rules\n\nSearch by Pun ID or upstream name.\n\n<RulesDirectory />"
-    content = page("Rules", body).replace("pagination: false", "pagination: false\nmode: wide")
+    content = page("Rules", body, f"Every Pun rule in one place: {len(rows):,} PHP rules ({counts}), "
+                   "with what each one does, examples and the upstream rule it replaces.", "PHP format, lint and analyse rules").replace("pagination: false", "pagination: false\nmode: wide")
     selections = [f"{command}-{preset}" for command, presets in data["meta"]["presets"].items() for preset in presets]
     selections += [*RECTOR_SETS, PHP_SETS]
     return {CONTENT / "rules/index.mdx": content,
@@ -703,12 +729,15 @@ def generate(data: dict) -> dict[Path, str]:
                 summary = prose(rule["summary"]) + "\n\n" if rule.get("summary") else ""
                 body += f'<Card title="{name}" href="{rule_url(rid)}">\n\n{summary}'
                 body += badges(data, rid, rule, sources[rid], links=False) + "\n\n</Card>\n"
-            out[CONTENT / f"rules/{command}/{url_path(group)}/index.mdx"] = page(f"{command}/{group}", body + "</CardGroup>")
+            out[CONTENT / f"rules/{command}/{url_path(group)}/index.mdx"] = page(f"{command}/{group}", body + "</CardGroup>",
+                f"{data['meta']['groups'][group]}. All {len(names)} {command}/{group} rules in Pun, with examples and config.",
+                f"{command}/{group}: {KIND[command]} rules")
         links = "\n".join(f"- [{g}]({rule_url(f'{command}/{g}')}) ({len(ns)} rule{'s' * (len(ns) != 1)})" for g, ns in groups.items())
         intro = {"format": "Format rules change layout only. [`pun format`](/docs/commands/format) applies them.",
                  "lint": "Lint rules report code problems, and many fix them. [`pun lint`](/docs/commands/lint) runs them.",
                  "analyse": "Analyse rules report type errors and never edit files. [`pun analyse`](/docs/commands/analyse) runs them."}
-        out[CONTENT / f"rules/{command}/index.mdx"] = page(f"{command} rules", f"{intro[command]} Each group lists its rules.\n\n{links}")
+        out[CONTENT / f"rules/{command}/index.mdx"] = page(f"{command} rules", f"{intro[command]} Each group lists its rules.\n\n{links}",
+            f"{intro[command]} Browse every {command} rule by group.", f"{KIND[command]} rules")
     preset_names = []
     for command in COMMANDS:
         for preset in data["meta"]["presets"][command]:

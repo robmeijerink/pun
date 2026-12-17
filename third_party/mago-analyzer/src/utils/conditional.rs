@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use mago_algebra::AssertionMap;
+use mago_algebra::assertion_set::AssertionSet;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::union::TUnion;
@@ -28,6 +29,7 @@ use crate::context::scope::if_scope::IfScope;
 use crate::context::utils::inherit_too_wide_thrown_exceptions;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_cleared_members;
 
 pub(crate) fn boolean_scopes<'a>(
@@ -313,7 +315,8 @@ fn conjunction_holders<'ctx, A: Arena>(
         let keys: Vec<Word> = assertions.keys().copied().filter(|key| trackable(key)).collect();
         Some((scope, keys))
     };
-    let mut add = |guard: Option<(BlockContext<'ctx>, Vec<Word>)>,
+    let mut add = |context: &Context<'ctx, '_, A>,
+                   guard: Option<(BlockContext<'ctx>, Vec<Word>)>,
                    condition: Option<(BlockContext<'ctx>, Vec<Word>)>,
                    target: Option<(BlockContext<'ctx>, Vec<Word>)>| {
         let (Some((guard_scope, _)), Some((_, conditions)), Some((target_scope, targets))) = (guard, condition, target)
@@ -325,6 +328,16 @@ fn conjunction_holders<'ctx, A: Arena>(
         // of several entries, which is not built here.
         let [guard] = conditions.as_slice() else { return };
         let Some(guard_type) = guard_scope.locals.get(guard) else { return };
+        // ConditionalExpressionHolderRecipe::evaluate() drops a condition that leaves its expression's type as it
+        // was (`$count` stays mixed while `!is_numeric($count) || ...` is true): such a guard would hold for every
+        // value, and the holder would narrow the target whichever side of the conjunction was false (#202).
+        // The scope type is read through the expression, so an offset or property path no local holds yet
+        // (`$spec[1] !== '1'` leaves `string` as it was) is a no-op condition too.
+        if crate::reconciler::get_scope_type_for_key(context, *guard, left)
+            .is_some_and(|before| before == **guard_type)
+        {
+            return;
+        }
         for target in targets.iter().filter(|target| *target != guard) {
             if let Some(target_type) = target_scope.locals.get(target) {
                 state.add_expression_condition(*guard, Rc::clone(guard_type), *target, Rc::clone(target_type));
@@ -337,13 +350,13 @@ fn conjunction_holders<'ctx, A: Arena>(
         let guard = specify(context, left, binary.lhs, true);
         let condition = specify(context, left, binary.lhs, false);
         let target = specify(context, left, binary.rhs, false);
-        add(guard, condition, target);
+        add(context, guard, condition, target);
     }
     if !is_and(binary.lhs) {
         let guard = specify(context, left, binary.rhs, true);
         let condition = specify(context, left, binary.rhs, false);
         let target = specify(context, left, binary.lhs, false);
-        add(guard, condition, target);
+        add(context, guard, condition, target);
     }
 }
 
@@ -361,19 +374,27 @@ where
     if !crate::native::condition_shape(condition, true) {
         outer_context.native_locals = None;
     }
-    let mut entry_clauses = vec![];
 
     if !if_scope.negated_clauses.is_empty() {
-        entry_clauses.extend(if_scope.negated_clauses.iter().cloned());
-
         let mut changed_var_ids = WordSet::default();
 
-        if !if_scope.negated_types.is_empty() {
+        let unapplied_negated_types = if_scope
+            .negated_types
+            .iter()
+            .filter_map(|(variable_id, assertions)| {
+                let applied = if_scope.applied_negated_type_counts.get(variable_id).copied().unwrap_or(0);
+                let unapplied = assertions.len().saturating_sub(applied);
+
+                (unapplied > 0).then(|| (*variable_id, assertions[..unapplied].to_vec()))
+            })
+            .collect::<AssertionMap<Word, AssertionSet>>();
+
+        if !unapplied_negated_types.is_empty() {
             let mut tmp_context = outer_context.clone();
 
             reconcile_keyed_types(
                 context,
-                &if_scope.negated_types,
+                &unapplied_negated_types,
                 AssertionMap::default(),
                 &mut tmp_context,
                 &mut changed_var_ids,
@@ -387,6 +408,9 @@ where
                 *outer_context = tmp_context;
             }
         }
+
+        if_scope.applied_negated_type_counts =
+            if_scope.negated_types.iter().map(|(variable_id, assertions)| (*variable_id, assertions.len())).collect();
     }
 
     let externally_applied_if_cond_expr = get_definitely_evaluated_expression_after_if(condition);
@@ -469,11 +493,16 @@ where
         }
 
         for variable_id in if_conditional_context.assigned_variable_ids.keys() {
-            if post_if_context.locals.contains_key(variable_id)
-                && let Some(variable_type) = if_conditional_context.locals.get(variable_id)
-            {
+            let Some(variable_type) = if_conditional_context.locals.get(variable_id) else {
+                continue;
+            };
+
+            if post_if_context.locals.contains_key(variable_id) {
                 post_if_context.locals.insert(*variable_id, Rc::clone(variable_type));
                 externally_applied_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            } else if if_conditional_context.possibly_undefined_variable_ids.contains(variable_id) {
+                post_if_context.locals.insert(*variable_id, Rc::clone(variable_type));
+                post_if_context.possibly_undefined_variable_ids.insert(*variable_id);
             }
         }
 
@@ -497,6 +526,9 @@ where
             ref_cell.into_inner()
         };
         if_body_context.if_body_context = tmp_if_body_context_nested;
+        if_body_context
+            .definitely_initialized_properties
+            .extend(externally_applied_context.definitely_initialized_properties.iter().copied());
         if_body_context
     } else {
         conditionally_referenced_variable_ids = first_cond_referenced_var_ids;
@@ -569,7 +601,7 @@ where
         post_if_context,
         conditionally_referenced_variable_ids,
         assigned_in_conditional_variable_ids,
-        entry_clauses,
+        pre_condition_locals,
     })
 }
 
@@ -650,7 +682,7 @@ where
 {
     if expression_type.is_always_falsy() {
         let type_id = expression_type.get_id();
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::ImpossibleCondition,
             Issue::warning(format!(
                 "This condition (type `{type_id}`) will always evaluate to false."
@@ -665,10 +697,12 @@ where
             .with_help(
                 "Check the logic of this expression. If the code block is intended to be unreachable, consider removing it. Otherwise, revise the condition.",
             ),
+            expression_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
     } else if expression_type.is_always_truthy() {
         let type_id = expression_type.get_id();
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::RedundantCondition,
             Issue::warning(format!(
                 "This condition (type `{type_id}`) will always evaluate to true."
@@ -685,6 +719,8 @@ where
             .with_help(
                 "Consider simplifying or removing the conditional check if the guarded code should always execute, or verify the expression's logic if a conditional check is truly needed.",
             ),
+            expression_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
     }
 }

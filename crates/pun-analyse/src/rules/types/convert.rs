@@ -584,6 +584,36 @@ impl Checker<'_, '_> {
                     }
                     return Some(builder.get());
                 }
+                // Larastan's CollectExtension types `collect()` itself when it returns its empty collection
+                // (`Collection<(int|string), mixed>`), so the helper's declared `Collection<TKey, TValue>` is no
+                // source there; for any other argument the declared templates stand, as in PHPStan
+                if let Some(larastan) = self.larastan
+                    && call.receiver.is_none()
+                    && call.class.is_none()
+                    && matches!(origin, infer::Origin::Call(_))
+                    && name.eq_ignore_ascii_case("collect")
+                {
+                    let infer_from_usage = larastan
+                        .switches
+                        .contains(super::super::larastan::LarastanSwitches::INFER_FROM_USAGE);
+                    let default = match args.iter().enumerate().find(|(i, (n, _))| {
+                        n.as_deref() == Some("value") || (*i == 0 && n.is_none())
+                    }) {
+                        None => super::super::larastan::extensions::collect_is_default(
+                            None,
+                            infer_from_usage,
+                        ),
+                        Some((_, (_, span))) => types.get(span).is_some_and(|t| {
+                            super::super::larastan::extensions::collect_is_default(
+                                Some(t),
+                                infer_from_usage,
+                            )
+                        }),
+                    };
+                    if default {
+                        return None;
+                    }
+                }
                 if call.receiver.is_none()
                     && call.class.is_none()
                     && matches!(origin, infer::Origin::Call(_))
@@ -748,8 +778,28 @@ impl Checker<'_, '_> {
                             .collect(),
                         false,
                     );
-                    let mut map = pun_phpstan::types::infer_template_types(&pattern, &receiver);
-                    if let Type::Object(receiver_name, actual, _) = &receiver
+                    // ClassReflection::getActiveTemplateTypeMap(): a generic class written without its
+                    // arguments resolves each template to its default or bound (an explicit `mixed` when it
+                    // has none), so `Collection::all()` on a raw `Collection` is `array<mixed>`
+                    let bounded = match &receiver {
+                        Type::Object(name, actual, exact) if actual.is_empty() => {
+                            let templates = declared::class_templates(self, class);
+                            (!templates.is_empty()).then(|| {
+                                Type::Object(
+                                    name.clone(),
+                                    templates
+                                        .into_iter()
+                                        .map(|t| t.default.unwrap_or(t.bound))
+                                        .collect(),
+                                    *exact,
+                                )
+                            })
+                        }
+                        _ => None,
+                    };
+                    let inferred = bounded.as_ref().unwrap_or(&receiver);
+                    let mut map = pun_phpstan::types::infer_template_types(&pattern, inferred);
+                    if let Type::Object(receiver_name, actual, _) = inferred
                         && !receiver_name.eq_ignore_ascii_case(&declared::original_name(declaring))
                     {
                         let ancestor = declared::with_classes(self, || {
@@ -778,21 +828,25 @@ impl Checker<'_, '_> {
                         None,
                     )
                 };
+                // CalledOnTypeUnresolvedMethodPrototypeReflection::getTransformedMethod(): `static` is the receiver
+                // before the class's template arguments apply, so a `$this(Post)` argument stays the model
+                let called_on = |t: &Type| match &called {
+                    Some(receiver) => super::super::method_reflection::called_on(t, receiver),
+                    None => t.clone(),
+                };
                 let infer::Origin::Callback(_, argument, parameter) = origin else {
                     return declared::codex_return(self, f, declaring).map(|t| {
-                        let t = pun_phpstan::types::resolve_template_types(&t, &receiver_map);
-                        let t = match &called {
-                            Some(receiver) => {
-                                super::super::method_reflection::called_on(&t, receiver)
-                            }
-                            None => t,
-                        };
-                        inferred_argument(&t)
+                        inferred_argument(&pun_phpstan::types::resolve_template_types(
+                            &called_on(&t),
+                            &receiver_map,
+                        ))
                     });
                 };
                 let params: Vec<_> = declared::codex_params(self, f, declaring)
                     .iter()
-                    .map(|t| pun_phpstan::types::resolve_template_types(t, &receiver_map))
+                    .map(|t| {
+                        pun_phpstan::types::resolve_template_types(&called_on(t), &receiver_map)
+                    })
                     .collect();
                 let positions: Vec<_> = args
                     .iter()
@@ -839,12 +893,6 @@ impl Checker<'_, '_> {
                     }
                 }
                 let resolved = pun_phpstan::types::resolve_template_types(callable, &map);
-                let resolved = match &called {
-                    Some(receiver) => {
-                        super::super::method_reflection::called_on(&resolved, receiver)
-                    }
-                    None => resolved,
-                };
                 let Some(signatures) = signatures(&resolved) else {
                     WITHOUT_SIGNATURE.set(true);
                     return None;
@@ -1247,6 +1295,9 @@ impl Checker<'_, '_> {
                 _ => Type::Int,
             },
             TScalar::Float(TFloat::Literal(f)) => Type::ConstFloat(f.0),
+            TScalar::Float(TFloat::PositiveInfinite) => Type::ConstFloat(f64::INFINITY),
+            TScalar::Float(TFloat::NegativeInfinite) => Type::ConstFloat(f64::NEG_INFINITY),
+            TScalar::Float(TFloat::Nan) => Type::ConstFloat(f64::NAN),
             TScalar::Float(_) => Type::Float,
             TScalar::String(s) => {
                 if let Some(TStringLiteral::Value(v)) = &s.literal {
@@ -1413,7 +1464,7 @@ impl Checker<'_, '_> {
                     ])
                 } else if n.is_this {
                     Type::This(name)
-                } else if n.is_static {
+                } else if n.is_static && !n.name.as_bytes().eq_ignore_ascii_case(b"static") {
                     Type::Static(name, args)
                 } else {
                     let exact = n.is_exact

@@ -6,7 +6,7 @@ mod collectors;
 mod config;
 mod console;
 mod dispatch;
-mod extensions;
+pub(super) mod extensions;
 mod factories;
 mod forwards;
 mod helpers;
@@ -388,7 +388,15 @@ impl crate::AnalyseExtension for Larastan {
         registry
             .register_method_provider(ModelForwards(contents.to_vec(), Arc::clone(&self.passthru)));
         registry.register_method_provider(ConsoleTypes(Arc::clone(&self.commands)));
-        registry.register_method_provider(AppMethods(Arc::clone(&self.app), contents.to_vec()));
+        let resolved: std::collections::HashMap<u32, Vec<u8>> = names
+            .iter()
+            .map(|(start, _, name, _)| (start, name.to_vec()))
+            .collect();
+        registry.register_method_provider(AppMethods(
+            Arc::clone(&self.app),
+            contents.to_vec(),
+            resolved.clone(),
+        ));
         registry.register_function_provider(AppFunctions(
             Arc::clone(&self.app),
             self.switches.contains(LarastanSwitches::INFER_FROM_USAGE),
@@ -403,17 +411,27 @@ impl crate::AnalyseExtension for Larastan {
         });
         registry.register_expression_hook(ContainerOffsets(Arc::clone(&self.app)));
         registry.register_expression_hook(forwards::LateBuilders);
-        registry.register_expression_hook(ScopeStaticCalls(
-            names
-                .iter()
-                .map(|(start, _, name, _)| (start, name.to_vec()))
-                .collect(),
-        ));
+        registry.register_expression_hook(ScopeStaticCalls(resolved));
         crate::laravel::register_models(registry, Arc::clone(&self.models));
     }
 
     fn settings(&self, settings: &mut mago_analyzer::settings::Settings) {
         settings.mixin_receiver_binding = true;
+        // The receivers whose calls Larastan's extensions forward (EloquentBuilderForwardsCallsExtension,
+        // RelationForwardsCallsExtension, ModelForwardsCallsExtension, FacadesMethodsExtension,
+        // ManagersMethodsExtension) bind `$this` to themselves; another class's `@mixin` is
+        // MixinMethodsClassReflectionExtension's, whose `$this` is the mixin object (`Http\Client\Factory`'s
+        // `@mixin PendingRequest`, #344)
+        settings.mixin_receiver_classes = [
+            "Illuminate\\Database\\Eloquent\\Builder",
+            "Illuminate\\Database\\Eloquent\\Relations\\Relation",
+            "Illuminate\\Database\\Eloquent\\Model",
+            "Illuminate\\Support\\Facades\\Facade",
+            "Illuminate\\Support\\Manager",
+        ]
+        .into_iter()
+        .map(mago_word::word)
+        .collect();
     }
 
     fn typed_expressions<'arena>(
@@ -851,7 +869,16 @@ pub(crate) fn resolve_late(
         )
     }
     let arguments: Vec<TUnion> = std::iter::once(model).chain(key).collect();
-    forwards::late_builder(codebase, name.as_bytes(), &arguments).map(|t| from(&t))
+    let resolved = forwards::late_builder(codebase, name.as_bytes(), &arguments).map(|t| from(&t));
+    // determineBuilderClass($className, $modelType): `builder-of<static>` is the builder of `static`
+    match (name, args, resolved) {
+        ("builder-of", [s @ Type::Static(..)], Some(Type::Object(builder, model, n)))
+            if model.len() == 1 =>
+        {
+            Some(Type::Object(builder, vec![s.clone()], n))
+        }
+        (_, _, resolved) => resolved,
+    }
 }
 
 fn type_node(

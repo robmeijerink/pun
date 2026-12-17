@@ -39,3 +39,18 @@ function merges(array $groups, array $lists, array $a, array $b, array $m, array
     dumpType(array_merge(...[$a, $b]));
     dumpType(array_merge([], ...$lists));
 }
+
+/**
+ * @param list<string> $a
+ * @param list<int> $b
+ * @return list<string>
+ */
+function constants(array $a, array $b): array
+{
+    dumpType(array_merge($a, ['Extra warning.']));
+    dumpType(array_merge(['First.'], $a));
+    dumpType(array_merge($b, [1, 2]));
+    dumpType(array_merge($a, []));
+
+    return array_merge($a, ['Extra warning.']);
+}

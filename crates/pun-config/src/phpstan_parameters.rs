@@ -174,11 +174,7 @@ impl Analyse {
             }
         }
         if self.bleeding_edge {
-            set(
-                &mut p,
-                "featureToggles.unresolvedTemplateArguments",
-                Value::Bool(true),
-            );
+            bleeding_edge_toggles(&mut p);
         }
         p.set(
             Key::from("deprecationRulesInstalled"),
@@ -211,6 +207,14 @@ fn type_coverage_parameters(p: &mut Array, on: &HashSet<&str>) {
             set(p, &format!("type_coverage.{kind}_type"), Value::Int(99));
             set(p, "type_coverage.measure", Value::Bool(false));
         }
+    }
+}
+
+/// The bleeding-edge toggles that change how PHPStan types code rather than gate a rule, which
+/// `bleeding-edge = true` turns on with `bleedingEdge.neon`.
+fn bleeding_edge_toggles(p: &mut Array) {
+    for toggle in ["unresolvedTemplateArguments", "staticVariablesFromUsages"] {
+        set(p, &format!("featureToggles.{toggle}"), Value::Bool(true));
     }
 }
 

@@ -1,0 +1,50 @@
+{
+    "test": "Type/PunRawCollectionKeysTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-raw-collection-keys.php",
+            "declares": [
+                "punrawcollectionkeys\\product",
+                "punrawcollectionkeys\\rewrapped",
+                "punrawcollectionkeys\\direct",
+                "punrawcollectionkeys\\intkeys",
+                "punrawcollectionkeys\\explicitkeys",
+                "punrawcollectionkeys\\boolkeys",
+                "punrawcollectionkeys\\asserted"
+            ],
+            "asserts": [
+                52,
+                53
+            ],
+            "errors": [
+                {
+                    "line": 13,
+                    "identifier": "missingType.generics",
+                    "message": "PHPDoc tag @property for property PunRawCollectionKeys\\Product::$attribute_data contains generic class Illuminate\\Support\\Collection but does not specify its types: TKey, TValue",
+                    "tip": null
+                },
+                {
+                    "line": 41,
+                    "identifier": "return.type",
+                    "message": "Function PunRawCollectionKeys\\explicitKeys() should return Illuminate\\Support\\Collection<string, mixed> but returns Illuminate\\Support\\Collection<int|string, mixed>.",
+                    "tip": null
+                },
+                {
+                    "line": 45,
+                    "identifier": "generics.notSubtype",
+                    "message": "Type bool in generic type Illuminate\\Support\\Collection<bool, mixed> in PHPDoc tag @return is not subtype of template type TKey of (int|string) of class Illuminate\\Support\\Collection.",
+                    "tip": null
+                },
+                {
+                    "line": 47,
+                    "identifier": "return.type",
+                    "message": "Function PunRawCollectionKeys\\boolKeys() should return Illuminate\\Support\\Collection<bool, mixed> but returns Illuminate\\Support\\Collection<(int|string), mixed>.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

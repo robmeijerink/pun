@@ -1,0 +1,4 @@
+{
+    "name": "acme/polyfill-php99",
+    "autoload": {"files": ["bootstrap.php"]}
+}

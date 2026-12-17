@@ -4,7 +4,8 @@ use pun_analyse::{Project, run};
 use serde_json::Value;
 
 // A match whose subject was assigned from another match reads that match's arm values, not the `1` the subject
-// pass writes into a match's arms (#38 item 3): PHPStan 2.3.5's errors on matches.php at level 6
+// pass writes into a match's arms (#38 item 3), also in a callback passed to array_map(), array_filter() or usort()
+// or a closure capturing it (#280): PHPStan 2.3.5's errors on matches.php at level 6
 #[test]
 fn a_match_subject_assigned_from_another_match_keeps_its_arm_values() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/chained-matches");

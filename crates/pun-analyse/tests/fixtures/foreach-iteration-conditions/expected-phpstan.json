@@ -1,0 +1,82 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "loops.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 94,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'seen'|null",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 110,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 144,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 160,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 177,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 192,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 207,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  }
+ ]
+}

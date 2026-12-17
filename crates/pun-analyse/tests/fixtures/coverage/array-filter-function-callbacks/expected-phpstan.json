@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "filters.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0?: mixed, 1?: mixed}",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, non-empty-string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, non-empty-string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, numeric-string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, string>",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "filters.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

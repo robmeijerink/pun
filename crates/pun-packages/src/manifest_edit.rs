@@ -77,7 +77,7 @@ fn restored(path: &[String]) -> bool {
 
 /// What Composer writes when it can't edit in place: the file as `JsonFile::read` decodes it (objects become PHP
 /// arrays), after `restoreEmptyObjects`, through `JsonFile::write` with the file's indent, then a newline.
-fn write_json(m: Map<String, Value>, indent: &str) -> String {
+pub(crate) fn write_json(m: Map<String, Value>, indent: &str) -> String {
     fn put(out: &mut String, v: &Value, path: &mut Vec<String>, indent: &str) {
         let items: Vec<(Option<&String>, &Value)> = match v {
             Value::Array(items) => items.iter().map(|v| (None, v)).collect(),
@@ -169,8 +169,100 @@ fn is_match(re: &str, s: &str) -> bool {
     Regex::new(re).is_ok_and(|r| r.is_match(s.as_bytes()).unwrap_or(false))
 }
 
-/// Composer's `JsonManipulator`: edits composer.json's text in place, keeping its layout.
-struct Manipulator {
+/// A value as Composer's PHP holds it: a scalar, an array (an ordered map, a list when its keys are 0, 1, … in
+/// order), or a `stdClass` object. `json_decode($json, true)` gives arrays, `json_decode($json)` objects.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Php {
+    Scalar(Value),
+    Array(Vec<(String, Php)>),
+    Object(Vec<(String, Php)>),
+}
+
+impl Php {
+    /// `json_decode($json, true)`: JSON objects as arrays.
+    pub fn assoc(v: &Value) -> Php {
+        match v {
+            Value::Array(items) => Php::Array(
+                (items.iter().enumerate())
+                    .map(|(i, v)| (i.to_string(), Php::assoc(v)))
+                    .collect(),
+            ),
+            Value::Object(m) => {
+                Php::Array(m.iter().map(|(k, v)| (k.clone(), Php::assoc(v))).collect())
+            }
+            scalar => Php::Scalar(scalar.clone()),
+        }
+    }
+
+    /// `json_decode($json)`: JSON objects as `stdClass`.
+    pub fn object(v: &Value) -> Php {
+        match v {
+            Value::Array(items) => Php::Array(
+                (items.iter().enumerate())
+                    .map(|(i, v)| (i.to_string(), Php::object(v)))
+                    .collect(),
+            ),
+            Value::Object(m) => {
+                Php::Object(m.iter().map(|(k, v)| (k.clone(), Php::object(v))).collect())
+            }
+            scalar => Php::Scalar(scalar.clone()),
+        }
+    }
+
+    fn entries(&self) -> Option<&Vec<(String, Php)>> {
+        match self {
+            Php::Array(e) | Php::Object(e) => Some(e),
+            Php::Scalar(_) => None,
+        }
+    }
+
+    /// `array_key_exists` (or a property of an object).
+    pub fn get(&self, key: &str) -> Option<&Php> {
+        self.entries()?
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v)
+    }
+
+    /// `$x[$key] = $value` (or `$x->{$key}`): in place when it is there, else last.
+    pub fn set(&mut self, key: &str, value: Php) {
+        if let Php::Array(e) | Php::Object(e) = self {
+            match e.iter_mut().find(|(k, _)| k == key) {
+                Some((_, v)) => *v = value,
+                None => e.push((key.to_string(), value)),
+            }
+        }
+    }
+
+    /// `array_is_list`.
+    fn is_list(entries: &[(String, Php)]) -> bool {
+        entries
+            .iter()
+            .enumerate()
+            .all(|(i, (k, _))| *k == i.to_string())
+    }
+
+    /// The value as JSON: a list as an array, any other array or object as an object.
+    pub fn to_value(&self) -> Value {
+        match self {
+            Php::Scalar(v) => v.clone(),
+            Php::Array(e) if Php::is_list(e) => {
+                Value::Array(e.iter().map(|(_, v)| v.to_value()).collect())
+            }
+            Php::Array(e) | Php::Object(e) => {
+                Value::Object(e.iter().map(|(k, v)| (k.clone(), v.to_value())).collect())
+            }
+        }
+    }
+}
+
+/// PHP's `is_numeric` for an array key.
+pub(crate) fn is_numeric(s: &str) -> bool {
+    is_match(r"^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$", s)
+}
+
+/// Composer's `JsonManipulator`: edits a JSON file's text in place, keeping its layout.
+pub struct Manipulator {
     contents: String,
     newline: &'static str,
     indent: String,
@@ -178,7 +270,7 @@ struct Manipulator {
 
 impl Manipulator {
     /// For text that parses as an object, so it is `{...}` once trimmed, as Composer's constructor requires.
-    fn new(text: &str) -> Manipulator {
+    pub fn new(text: &str) -> Manipulator {
         let contents = text.trim();
         let contents = if contents.is_empty() { "{}" } else { contents };
         let newline = if contents.contains("\r\n") {
@@ -210,37 +302,53 @@ impl Manipulator {
         parse_json(&self.contents).unwrap_or_default()
     }
 
-    fn text(&self) -> String {
+    /// `getContents`: the text, with a newline.
+    pub fn text(&self) -> String {
         format!("{}{}", self.contents, self.newline)
     }
 
-    /// `format`: an array or object laid out at `depth`, the way Composer writes a node it adds.
+    /// `format` of a decoded array: laid out at `depth`, the way Composer writes a node it adds.
     fn format(&self, v: &Value, depth: usize) -> String {
-        match v {
-            Value::Array(items) => {
-                let items: Vec<String> = items.iter().map(|i| self.format(i, depth + 1)).collect();
-                format!("[{}]", items.join(", "))
-            }
-            Value::Object(m) if is_list(m) => {
-                let items: Vec<String> = m.values().map(|i| self.format(i, depth + 1)).collect();
-                format!("[{}]", items.join(", "))
-            }
-            Value::Object(m) => {
-                let pad = self.indent.repeat(depth + 2);
-                let elems: Vec<String> = (m.iter())
-                    .map(|(k, v)| format!("{pad}{}: {}", encode(k), self.format(v, depth + 1)))
-                    .collect();
-                let sep = format!(",{}", self.newline);
-                format!(
-                    "{{{}{}{}{}}}",
-                    self.newline,
-                    elems.join(&sep),
-                    self.newline,
-                    self.indent.repeat(depth + 1)
-                )
-            }
-            scalar => crate::php::json_pretty(scalar),
+        self.format_php(&Php::assoc(v), depth, false)
+    }
+
+    /// `format`: an array or object laid out at `depth`; an empty object (or array, when `was_object`) as `{` and
+    /// `}` on lines of their own, an empty array as `[]`, a list on one line.
+    fn format_php(&self, v: &Php, depth: usize, was_object: bool) -> String {
+        let (entries, was_object) = match v {
+            Php::Object(e) => (e, true),
+            Php::Array(e) => (e, was_object),
+            Php::Scalar(s) => return crate::php::json_pretty(s),
+        };
+        let nl = self.newline;
+        if entries.is_empty() {
+            return if was_object {
+                format!("{{{nl}{}}}", self.indent.repeat(depth + 1))
+            } else {
+                "[]".to_string()
+            };
         }
+        if !was_object && Php::is_list(entries) {
+            let items: Vec<String> = (entries.iter())
+                .map(|(_, v)| self.format_php(v, depth + 1, false))
+                .collect();
+            return format!("[{}]", items.join(", "));
+        }
+        let pad = self.indent.repeat(depth + 2);
+        let elems: Vec<String> = (entries.iter())
+            .map(|(k, v)| {
+                format!(
+                    "{pad}{}: {}",
+                    encode(k),
+                    self.format_php(v, depth + 1, false)
+                )
+            })
+            .collect();
+        format!(
+            "{{{nl}{}{nl}{}}}",
+            elems.join(&format!(",{nl}")),
+            self.indent.repeat(depth + 1)
+        )
     }
 
     /// `addLink`.
@@ -248,7 +356,7 @@ impl Manipulator {
         if self.decoded().get(kind).is_none_or(Value::is_null) {
             let mut content = Map::new();
             content.insert(package.into(), constraint.into());
-            return self.add_main_key(kind, &Value::Object(content));
+            return self.add_main_key(kind, &Php::assoc(&Value::Object(content)));
         }
         let re = pattern(
             &format!(
@@ -327,49 +435,31 @@ impl Manipulator {
     /// `removeLink`: the entry, then the section when it is left empty.
     fn remove_link(&mut self, kind: &str, package: &str) -> bool {
         let before = self.contents.clone();
-        if !self.remove_sub_node(kind, package) {
-            return false;
-        }
-        if before != self.contents {
-            self.remove_main_key_if_empty(kind);
-        }
-        true
+        self.remove_sub_node(kind, package)
+            && (before == self.contents || self.remove_main_key_if_empty(kind))
     }
 
-    /// `removeSubNode` for a link section.
-    fn remove_sub_node(&mut self, main: &str, name: &str) -> bool {
-        let decoded = self.decoded();
-        let node = decoded.get(main);
-        // PHP's `empty()`.
-        let empty = match node {
-            None | Some(Value::Null) => true,
-            Some(Value::Bool(b)) => !b,
-            Some(Value::Number(n)) => n.as_f64() == Some(0.0),
-            Some(Value::String(s)) => s.is_empty() || s == "0",
-            Some(Value::Array(a)) => a.is_empty(),
-            Some(Value::Object(o)) => o.is_empty(),
-        };
-        if empty {
-            return true;
-        }
+    /// The node `main` of the text, an object: what comes before its value, the value, and what comes after.
+    fn node(&self, main: &str, kind: &str) -> Option<(String, String, String)> {
         let re = pattern(
             &format!(
-                r"^(?P<start> \s* \{{ \s* (?: (?&string) \s* : (?&json) \s* , \s* )*?{}\s*:\s*)(?P<content>(?&object))(?P<end>.*)",
+                r"^(?P<start> \s* \{{ \s* (?: (?&string) \s* : (?&json) \s* , \s* )*?{}\s*:\s*)(?P<content>(?&{kind}))(?P<end>.*)",
                 quote(&encode(main))
             ),
             true,
             false,
         );
-        let Ok(Some(m)) = re.captures(self.contents.as_bytes()) else {
-            return false;
-        };
-        let (start, children, end) = (group(&m, "start"), group(&m, "content"), group(&m, "end"));
-        if !node
-            .and_then(Value::as_object)
-            .is_some_and(|o| o.contains_key(name))
-        {
-            return true;
-        }
+        let m = re.captures(self.contents.as_bytes()).ok().flatten()?;
+        Some((
+            group(&m, "start").into(),
+            group(&m, "content").into(),
+            group(&m, "end").into(),
+        ))
+    }
+
+    /// `matchChild`: the member `name` of the object `children`, as (the text before its value, the members before
+    /// it, its value, the comma after it, the length of the whole match).
+    fn match_child(name: &str, children: &str) -> Option<(String, String, String, String, usize)> {
         let key = quote_name(&encode(name));
         let child = pattern(
             &format!(
@@ -378,45 +468,324 @@ impl Manipulator {
             false,
             false,
         );
-        let Ok(Some(c)) = child.captures(children.as_bytes()) else {
+        let c = child.captures(children.as_bytes()).ok().flatten()?;
+        Some((
+            group(&c, "start").into(),
+            group(&c, "prefix").into(),
+            group(&c, "content").into(),
+            group(&c, "end").into(),
+            c.get(0).expect("the match").end(),
+        ))
+    }
+
+    /// The main node `main` and `name` in it, split at its first dot for `config`, `extra` and `scripts`.
+    fn sub_name(main: &str, name: &str) -> (String, Option<String>) {
+        match name.split_once('.') {
+            Some((name, sub)) if matches!(main, "config" | "extra" | "scripts") => {
+                (name.into(), Some(sub.into()))
+            }
+            _ => (name.into(), None),
+        }
+    }
+
+    /// `addSubNode`.
+    pub fn add_sub_node(&mut self, main: &str, name: &str, value: &Php, append: bool) -> bool {
+        let decoded = Php::assoc(&Value::Object(self.decoded()));
+        let (name, sub) = Self::sub_name(main, name);
+        let wrap = |value: &Php| match &sub {
+            Some(sub) => Php::Array(vec![(sub.clone(), value.clone())]),
+            None => value.clone(),
+        };
+        if decoded
+            .get(main)
+            .is_none_or(|v| *v == Php::Scalar(Value::Null))
+        {
+            return self.add_main_key(main, &Php::Array(vec![(name, wrap(value))]));
+        }
+        let Some((start, mut children, end)) = self.node(main, "object") else {
             return false;
         };
-        let (prefix, tail) = (group(&c, "prefix"), group(&c, "end"));
-        let rest = &children[c.get(0).expect("the match").end() - tail.len()..];
-        let clean = if is_match(r",\s*$", prefix) {
-            let p = Regex::new(r",\s*$").expect("valid pattern");
-            let cut = p
+        let nl = self.newline;
+        let pad = self.indent.repeat(2);
+        if decoded.get(main).and_then(|m| m.get(&name)).is_some() {
+            let Some((child_start, _, content, child_end, whole)) =
+                Self::match_child(&name, &children)
+            else {
+                return false;
+            };
+            let value = match &sub {
+                Some(sub) => {
+                    let current: Value = serde_json::from_str(&content).unwrap_or(Value::Null);
+                    let mut current = match Php::object(&current) {
+                        object @ Php::Object(_) => object,
+                        array @ Php::Array(_) => array,
+                        Php::Scalar(_) => Php::Array(vec![]),
+                    };
+                    current.set(sub, value.clone());
+                    current
+                }
+                None => value.clone(),
+            };
+            children = format!(
+                "{child_start}{}{child_end}{}",
+                self.format_php(&value, 1, false),
+                &children[whole..]
+            );
+        } else {
+            let re = Regex::new(
+                r"(?s)^\{(?P<leadingspace>\s*?)(?P<content>\S+.*?)?(?P<trailingspace>\s*)\}$",
+            )
+            .expect("valid pattern");
+            let Ok(Some(c)) = re.captures(children.as_bytes()) else {
+                return false;
+            };
+            let (leading, trailing) = (group(&c, "leadingspace"), group(&c, "trailingspace"));
+            let entry = format!(
+                "{}: {}",
+                encode(&name),
+                self.format_php(&wrap(value), 1, false)
+            );
+            children = if c.name("content").is_some() {
+                if append {
+                    format!(
+                        "{},{nl}{pad}{entry}{trailing}}}",
+                        &children[..children.len() - trailing.len() - 1]
+                    )
+                } else {
+                    format!(
+                        "{{{leading}{entry},{nl}{pad}{}",
+                        &children[1 + leading.len()..]
+                    )
+                }
+            } else {
+                format!("{{{nl}{pad}{entry}{trailing}}}")
+            };
+        }
+        self.contents = format!("{start}{children}{end}");
+        true
+    }
+
+    /// `removeSubNode`.
+    pub fn remove_sub_node(&mut self, main: &str, name: &str) -> bool {
+        let decoded = Php::assoc(&Value::Object(self.decoded()));
+        // PHP's `empty()`.
+        let empty = match decoded.get(main) {
+            None => true,
+            Some(Php::Scalar(v)) => match v {
+                Value::Null => true,
+                Value::Bool(b) => !b,
+                Value::Number(n) => n.as_f64() == Some(0.0),
+                Value::String(s) => s.is_empty() || s == "0",
+                _ => false,
+            },
+            Some(Php::Array(e) | Php::Object(e)) => e.is_empty(),
+        };
+        if empty {
+            return true;
+        }
+        let Some((start, children, end)) = self.node(main, "object") else {
+            return false;
+        };
+        let (name, sub) = Self::sub_name(main, name);
+        let node = decoded.get(main).expect("not empty");
+        let present = matches!(node, Php::Array(_))
+            && match node.get(&name) {
+                None => false,
+                Some(value) => match &sub {
+                    Some(sub) => matches!(value, Php::Array(_)) && value.get(sub).is_some(),
+                    None => true,
+                },
+            };
+        if !present {
+            return true;
+        }
+        let Some((_, prefix, _, tail, whole)) = Self::match_child(&name, &children) else {
+            return false;
+        };
+        let rest = &children[whole - tail.len()..];
+        let clean = if is_match(r",\s*$", &prefix) {
+            let cut = Regex::new(r",\s*$")
+                .expect("valid pattern")
                 .find(prefix.as_bytes())
                 .ok()
-                .flatten()
-                .map_or(prefix.len(), |m| m.start());
-            format!("{}{rest}", &prefix[..cut])
+                .flatten();
+            format!(
+                "{}{rest}",
+                &prefix[..cut.map_or(prefix.len(), |m| m.start())]
+            )
         } else {
-            let lead = Regex::new(r"^\s*,?\s*").expect("valid pattern");
-            let cut = lead
+            let cut = Regex::new(r"^\s*,?\s*")
+                .expect("valid pattern")
                 .find(rest.as_bytes())
                 .ok()
-                .flatten()
-                .map_or(0, |m| m.end());
-            format!("{prefix}{}", &rest[cut..])
+                .flatten();
+            format!("{prefix}{}", &rest[cut.map_or(0, |m| m.end())..])
         };
+        // `removeKey`: an object without the member, an array without the item (re-indexed).
+        let without = |value: &Php, key: &str| match value {
+            Php::Object(e) => Php::Object(e.iter().filter(|(k, _)| k != key).cloned().collect()),
+            Php::Array(e) => Php::Array(
+                (e.iter().filter(|(k, _)| k != key).enumerate())
+                    .map(|(i, (_, v))| (i.to_string(), v.clone()))
+                    .collect(),
+            ),
+            scalar @ Php::Scalar(_) => scalar.clone(),
+        };
+        let current =
+            || Php::object(&serde_json::from_str::<Value>(&children).unwrap_or(Value::Null));
         let nothing_left = Regex::new(r"(?s)^\{\s*?(?P<content>\S+.*?)?(?P<trailingspace>\s*)\}$")
             .expect("valid pattern")
             .captures(clean.as_bytes())
             .ok()
             .flatten()
             .is_some_and(|c| c.name("content").is_none());
-        self.contents = if nothing_left {
-            format!("{start}{{{}{}}}{end}", self.newline, self.indent)
-        } else {
-            format!("{start}{clean}{end}")
+        if nothing_left {
+            self.contents = format!("{start}{{{}{}}}{end}", self.newline, self.indent);
+            if let Some(sub) = &sub {
+                let value = without(current().get(&name).expect("the member"), sub);
+                self.add_sub_node(main, &name, &value, true);
+            }
+            return true;
+        }
+        let children = match &sub {
+            Some(sub) => {
+                let mut whole = current();
+                let value = without(whole.get(&name).expect("the member"), sub);
+                whole.set(&name, value);
+                self.format_php(&whole, 0, false)
+            }
+            None => clean,
         };
+        self.contents = format!("{start}{children}{end}");
+        true
+    }
+
+    /// `addListItem`.
+    pub fn add_list_item(&mut self, main: &str, value: &Php, append: bool) -> bool {
+        if self.decoded().get(main).is_none_or(Value::is_null)
+            && !self.add_main_key(main, &Php::Array(vec![]))
+        {
+            return false;
+        }
+        let Some((start, children, end)) = self.node(main, "array") else {
+            return false;
+        };
+        let re = Regex::new(
+            r"(?s)^\[(?P<leadingspace>\s*?)(?P<content>\S+.*?)?(?P<trailingspace>\s*)\]$",
+        )
+        .expect("valid pattern");
+        let Ok(Some(c)) = re.captures(children.as_bytes()) else {
+            return false;
+        };
+        let (leading, trailing) = (group(&c, "leadingspace"), group(&c, "trailingspace"));
+        let nl = self.newline;
+        let (lead_item, trail_item, depth) = if trailing.contains(nl) {
+            (
+                format!("{nl}{}", self.indent.repeat(2)),
+                trailing.to_string(),
+                1,
+            )
+        } else {
+            (leading.to_string(), leading.to_string(), 0)
+        };
+        let item = self.format_php(value, depth, false);
+        let children = if c.name("content").is_some() {
+            if append {
+                format!(
+                    "{},{lead_item}{item}{trail_item}]",
+                    &children[..children.len() - trailing.len() - 1]
+                )
+            } else {
+                format!(
+                    "[{leading}{item},{lead_item}{}",
+                    &children[1 + leading.len()..]
+                )
+            }
+        } else {
+            format!("[{lead_item}{item}{trail_item}]")
+        };
+        self.contents = format!("{start}{children}{end}");
+        true
+    }
+
+    /// `removeListItem`.
+    fn remove_list_item(&mut self, main: &str, index: usize) -> bool {
+        let decoded = Php::assoc(&Value::Object(self.decoded()));
+        if matches!(decoded.get(main), Some(Php::Array(e)) if e.is_empty()) {
+            return true;
+        }
+        let Some((start, children, end)) = self.node(main, "array") else {
+            return false;
+        };
+        if decoded
+            .get(main)
+            .and_then(|m| m.get(&index.to_string()))
+            .is_none()
+        {
+            return true;
+        }
+        let (before, content, after) = match index {
+            0 => (
+                r"\s*+",
+                r"(?&json)\s*+,?\s*+",
+                r"(?:((?&json)\s*+,\s*+)*(?:\s*+(?&json))?)\s*+",
+            ),
+            1 => (
+                r"(?&json)\s*+",
+                r"\s*+,?\s*+(?&json)",
+                r"(?:(\s*+,\s*+(?&json))*(?:\s*+(?&json))?)\s*+",
+            ),
+            _ => (
+                "",
+                r"\s*+,?\s*+(?&json)",
+                r"(?:(\s*+,\s*+(?&json))*(?:\s*+(?&json))?)\s*+",
+            ),
+        };
+        let before = if index > 1 {
+            format!(r"(?&json)\s*+(?:,(?&json)\s*+){{{}}}", index - 1)
+        } else {
+            before.to_string()
+        };
+        let re = pattern(
+            &format!(r"(?P<start>\[{before})(?P<content>{content})(?P<end>{after}\])"),
+            true,
+            false,
+        );
+        let Ok(Some(c)) = re.captures(children.as_bytes()) else {
+            return false;
+        };
+        self.contents = format!("{start}{}{}{end}", group(&c, "start"), group(&c, "end"));
+        true
+    }
+
+    /// `changeEmptyMainKeyFromAssocToList`.
+    fn change_empty_main_key_to_list(&mut self, key: &str) -> bool {
+        if !self.decoded().contains_key(key) {
+            return true;
+        }
+        let re = pattern(
+            &format!(
+                r"^(?P<start>\s*\{{\s*(?:(?&string)\s*:\s*(?&json)\s*,\s*)*?{}\s*:\s*)(?P<removal>\{{(?P<removal_space>\s*+)\}})(?P<end>\s*,?\s*.*)",
+                quote(&encode(key))
+            ),
+            true,
+            false,
+        );
+        let Ok(Some(m)) = re.captures(self.contents.as_bytes()) else {
+            return false;
+        };
+        self.contents = format!(
+            "{}[{}]{}",
+            group(&m, "start"),
+            group(&m, "removal_space"),
+            group(&m, "end")
+        );
         true
     }
 
     /// `addMainKey`.
-    fn add_main_key(&mut self, key: &str, content: &Value) -> bool {
-        let content = self.format(content, 0);
+    fn add_main_key(&mut self, key: &str, content: &Php) -> bool {
+        let content = self.format_php(content, 0, false);
         let re = pattern(
             &format!(
                 r"^(?P<start>{BEFORE})(?P<key>{}\s*:\s*(?&json))(?P<end>.*)",
@@ -454,15 +823,20 @@ impl Manipulator {
         true
     }
 
-    /// `removeMainKeyIfEmpty`, called only after `removeSubNode` edited the key, so its value is an object.
-    fn remove_main_key_if_empty(&mut self, key: &str) {
-        if matches!(self.decoded().get(key), Some(Value::Object(o)) if o.is_empty()) {
-            self.remove_main_key(key);
+    /// `removeMainKeyIfEmpty`.
+    fn remove_main_key_if_empty(&mut self, key: &str) -> bool {
+        match self.decoded().get(key) {
+            Some(Value::Object(o)) if o.is_empty() => self.remove_main_key(key),
+            Some(Value::Array(a)) if a.is_empty() => self.remove_main_key(key),
+            _ => true,
         }
     }
 
-    /// `removeMainKey` for a key `removeSubNode` just matched with a stricter pattern, so this one matches too.
-    fn remove_main_key(&mut self, key: &str) {
+    /// `removeMainKey`.
+    pub fn remove_main_key(&mut self, key: &str) -> bool {
+        if !self.decoded().contains_key(key) {
+            return true;
+        }
         let re = pattern(
             &format!(
                 r"^(?P<start>{BEFORE})(?P<removal>{}\s*:\s*(?&json))\s*,?\s*(?P<end>.*)",
@@ -471,8 +845,9 @@ impl Manipulator {
             true,
             false,
         );
-        let m = (re.captures(self.contents.as_bytes()).ok().flatten())
-            .expect("removeSubNode matched the key");
+        let Ok(Some(m)) = re.captures(self.contents.as_bytes()) else {
+            return false;
+        };
         let (mut start, end) = (group(&m, "start").to_string(), group(&m, "end"));
         if is_match(r",\s*$", &start) && end == "}" {
             let comma = start.rfind(',').expect("a comma");
@@ -484,6 +859,171 @@ impl Manipulator {
         if is_match(r"^\{\s*\}\s*$", &self.contents) {
             self.contents = "{\n}".into();
         }
+        true
+    }
+
+    /// `addProperty`: a member of `suggest`, `extra` or `scripts`, else a main key.
+    pub fn add_property(&mut self, name: &str, value: &Php) -> bool {
+        for main in ["suggest", "extra", "scripts"] {
+            if let Some(rest) = name.strip_prefix(&format!("{main}.")) {
+                return self.add_sub_node(main, rest, value, true);
+            }
+        }
+        self.add_main_key(name, value)
+    }
+
+    /// `removeProperty`: a member of `suggest`, `extra`, `scripts`, `autoload` or `autoload-dev`, else a main key.
+    pub fn remove_property(&mut self, name: &str) -> bool {
+        for main in ["suggest", "extra", "scripts", "autoload", "autoload-dev"] {
+            if let Some(rest) = name.strip_prefix(&format!("{main}.")) {
+                return self.remove_sub_node(main, rest);
+            }
+        }
+        self.remove_main_key(name)
+    }
+
+    /// The list `policy.<list>` of `config`, as an array (empty when it isn't one).
+    fn policy_list(&self, list: &str) -> Php {
+        let decoded = Php::assoc(&Value::Object(self.decoded()));
+        match decoded
+            .get("config")
+            .and_then(|c| c.get("policy"))
+            .and_then(|p| p.get(list))
+        {
+            Some(array @ Php::Array(_)) => array.clone(),
+            _ => Php::Array(vec![]),
+        }
+    }
+
+    /// `addConfigSetting`: a `config` member; a field of a `policy` list replaces that list.
+    pub fn add_config_setting(&mut self, name: &str, value: &Php) -> bool {
+        if let Some(rest) = name.strip_prefix("policy.")
+            && let Some((list, field)) = rest.split_once('.')
+        {
+            if field.contains('.') {
+                return false;
+            }
+            let mut block = self.policy_list(list);
+            block.set(field, value.clone());
+            return self.add_sub_node("config", &format!("policy.{list}"), &block, true);
+        }
+        self.add_sub_node("config", name, value, true)
+    }
+
+    /// `removeConfigSetting`.
+    pub fn remove_config_setting(&mut self, name: &str) -> bool {
+        if let Some(rest) = name.strip_prefix("policy.")
+            && let Some((list, field)) = rest.split_once('.')
+        {
+            if field.contains('.') {
+                return false;
+            }
+            let block = self.policy_list(list);
+            let Some(entries) = block
+                .entries()
+                .filter(|e| e.iter().any(|(k, _)| k == field))
+            else {
+                return true;
+            };
+            let left: Vec<(String, Php)> = entries
+                .iter()
+                .filter(|(k, _)| k != field)
+                .cloned()
+                .collect();
+            if left.is_empty() {
+                return self.remove_config_setting(&format!("policy.{list}"));
+            }
+            return self.add_sub_node("config", &format!("policy.{list}"), &Php::Array(left), true);
+        }
+        self.remove_sub_node("config", name)
+    }
+
+    /// `doConvertRepositoriesFromAssocToList`: `repositories` as an object becomes a list, a named entry with its
+    /// name as `name`.
+    fn repositories_to_list(&mut self) -> bool {
+        let decoded = Php::object(&Value::Object(self.decoded()));
+        let Some(Php::Object(repositories)) = decoded.get("repositories").cloned() else {
+            return true;
+        };
+        for (key, _) in repositories.iter().rev() {
+            if !self.remove_sub_node("repositories", key) {
+                return false;
+            }
+        }
+        self.change_empty_main_key_to_list("repositories");
+        for (name, repository) in repositories {
+            let item = match repository {
+                Php::Object(fields) if !is_numeric(&name) => {
+                    let mut item = vec![("name".to_string(), Php::Scalar(name.into()))];
+                    item.extend(fields.into_iter().filter(|(k, _)| k != "name"));
+                    Php::Array(item)
+                }
+                object @ Php::Object(_) => object,
+                other => Php::Array(vec![(name, other)]),
+            };
+            if !self.add_list_item("repositories", &item, true) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// `doRemoveRepository`.
+    fn remove_repository_entry(&mut self, name: &str) -> bool {
+        let decoded = Php::object(&Value::Object(self.decoded()));
+        let (assoc, repositories) = match decoded.get("repositories") {
+            Some(Php::Object(e)) => (true, e.clone()),
+            Some(Php::Array(e)) => (false, e.clone()),
+            _ => (false, vec![]),
+        };
+        for (i, (key, repository)) in repositories.iter().enumerate() {
+            if assoc && key == name {
+                return self.remove_sub_node("repositories", key);
+            }
+            if repository.get("name") == Some(&Php::Scalar(name.into())) {
+                return if assoc {
+                    self.remove_sub_node("repositories", key)
+                } else {
+                    self.remove_list_item("repositories", i)
+                };
+            }
+            if !assoc
+                && let Php::Object(fields) = repository
+                && fields.len() == 1
+                && fields[0] == (name.to_string(), Php::Scalar(Value::Bool(false)))
+            {
+                return self.remove_list_item("repositories", i);
+            }
+        }
+        true
+    }
+
+    /// `addRepository`: without an entry of that name, as a list, with the repository (named, or `{name: false}`
+    /// for one turned off) first, or last when `append`.
+    pub fn add_repository(&mut self, name: &str, config: &Php, append: bool) -> bool {
+        if !name.is_empty() && !self.remove_repository_entry(name) {
+            return false;
+        }
+        if !self.repositories_to_list() {
+            return false;
+        }
+        let item = match config {
+            Php::Array(fields) | Php::Object(fields) if !is_numeric(name) && !name.is_empty() => {
+                let mut item = vec![("name".to_string(), Php::Scalar(name.into()))];
+                item.extend(fields.iter().filter(|(k, _)| k != "name").cloned());
+                Php::Array(item)
+            }
+            Php::Scalar(Value::Bool(false)) => Php::Array(vec![(name.to_string(), config.clone())]),
+            other => other.clone(),
+        };
+        self.add_list_item("repositories", &item, append)
+    }
+
+    /// `removeRepository`.
+    pub fn remove_repository(&mut self, name: &str) -> bool {
+        let before = self.contents.clone();
+        self.remove_repository_entry(name)
+            && (before == self.contents || self.remove_main_key_if_empty("repositories"))
     }
 }
 
@@ -574,9 +1114,420 @@ pub fn name_version_pairs(args: &[String]) -> Vec<(String, Option<String>)> {
     out
 }
 
+/// One interval of versions: its lower and its upper end, each `(version, inclusive)`.
+type Interval = ((String, bool), (String, bool));
+
+/// `Intervals::get` without the branch names: the versions `c` matches, as sorted, merged intervals.
+fn intervals(c: &crate::constraint::Constraint) -> Vec<Interval> {
+    use crate::constraint::{Constraint, Op};
+    let zero = || ("0.0.0.0-dev".to_string(), true);
+    let inf = || ("9223372036854775807.0.0.0".to_string(), false);
+    let list = match c {
+        Constraint::Single(op, v) if !v.starts_with("dev-") => {
+            let at = |inclusive| (v.clone(), inclusive);
+            match op {
+                Op::Eq => vec![(at(true), at(true))],
+                Op::Lt => vec![(zero(), at(false))],
+                Op::Le => vec![(zero(), at(true))],
+                Op::Gt => vec![(at(false), inf())],
+                Op::Ge => vec![(at(true), inf())],
+                Op::Ne => vec![(zero(), at(false)), (at(false), inf())],
+            }
+        }
+        Constraint::Any | Constraint::Single(..) => vec![(zero(), inf())],
+        Constraint::Multi(items, false) => items.iter().flat_map(intervals).collect(),
+        Constraint::Multi(items, true) => {
+            let mut acc = vec![(zero(), inf())];
+            for item in items {
+                let next = intervals(item);
+                acc = (acc.iter())
+                    .flat_map(|a| next.iter().map(move |b| intersect(a, b)))
+                    .flatten()
+                    .collect();
+            }
+            acc
+        }
+    };
+    merge(list)
+}
+
+/// Whether lower end `a` starts after lower end `b`.
+fn starts_after(a: &(String, bool), b: &(String, bool)) -> bool {
+    match crate::version::compare(&a.0, &b.0) {
+        0 => !a.1 && b.1,
+        c => c > 0,
+    }
+}
+
+/// Whether upper end `a` ends before upper end `b`.
+fn ends_before(a: &(String, bool), b: &(String, bool)) -> bool {
+    match crate::version::compare(&a.0, &b.0) {
+        0 => !a.1 && b.1,
+        c => c < 0,
+    }
+}
+
+fn intersect(a: &Interval, b: &Interval) -> Option<Interval> {
+    let low = if starts_after(&b.0, &a.0) { &b.0 } else { &a.0 };
+    let high = if ends_before(&b.1, &a.1) { &b.1 } else { &a.1 };
+    match crate::version::compare(&low.0, &high.0) {
+        c if c > 0 => None,
+        0 if !(low.1 && high.1) => None,
+        _ => Some((low.clone(), high.clone())),
+    }
+}
+
+fn merge(mut list: Vec<Interval>) -> Vec<Interval> {
+    list.sort_by(|a, b| {
+        if starts_after(&a.0, &b.0) {
+            Ordering::Greater
+        } else if starts_after(&b.0, &a.0) {
+            Ordering::Less
+        } else {
+            Ordering::Equal
+        }
+    });
+    let mut out: Vec<Interval> = vec![];
+    for i in list {
+        if let Some(last) = out.last_mut() {
+            let touches = match crate::version::compare(&i.0.0, &last.1.0) {
+                0 => i.0.1 || last.1.1,
+                c => c < 0,
+            };
+            if touches {
+                if ends_before(&last.1, &i.1) {
+                    last.1 = i.1;
+                }
+                continue;
+            }
+        }
+        out.push(i);
+    }
+    out
+}
+
+fn same_versions(a: &crate::constraint::Constraint, b: &crate::constraint::Constraint) -> bool {
+    let (a, b) = (intervals(a), intervals(b));
+    let end = |x: &(String, bool), y: &(String, bool)| {
+        crate::version::compare(&x.0, &y.0) == 0 && x.1 == y.1
+    };
+    a.len() == b.len()
+        && a.iter()
+            .zip(&b)
+            .all(|(x, y)| end(&x.0, &y.0) && end(&x.1, &y.1))
+}
+
+/// Whether `c` names a branch (`Intervals::get`'s branch names).
+fn has_branch(c: &crate::constraint::Constraint) -> bool {
+    use crate::constraint::Constraint;
+    match c {
+        Constraint::Single(_, v) => v.starts_with("dev-"),
+        Constraint::Multi(items, _) => items.iter().any(has_branch),
+        Constraint::Any => false,
+    }
+}
+
+/// `VersionBumper::bumpRequirement`: `constraint` with its lower bound raised to `package`'s version (a locked
+/// package's JSON), such as `^1.0` and 1.2.1 to `^1.2.1`; the constraint itself when it can't be bumped.
+pub fn bump_requirement(constraint: &str, package: &Map<String, Value>) -> Result<String> {
+    use crate::constraint::{Constraint, parse};
+    use crate::version::{branch_alias, normalize};
+    static MAJOR: LazyLock<Regex> =
+        LazyLock::new(|| crate::version::re(r"^([1-9][0-9]*|0\.\d+).*"));
+    static SUFFIX: LazyLock<Regex> =
+        LazyLock::new(|| crate::version::re(r"(?:\.(?:0|9999999))+(-dev)?$"));
+    static SIMPLE: LazyLock<Regex> = LazyLock::new(|| crate::version::re(r"^\^\d+(\.\d+)*$"));
+    let keep = || Ok(constraint.to_string());
+    if constraint.starts_with("dev-") {
+        return keep();
+    }
+    let pretty = package.get("version").and_then(Value::as_str).unwrap_or("");
+    let mut version = normalize(pretty).unwrap_or_else(|_| pretty.to_string());
+    if version.starts_with("dev-") {
+        match branch_alias(package) {
+            Some((alias, _)) if alias != "9999999-dev" => version = alias,
+            _ => return keep(),
+        }
+    }
+    let parsed = parse(constraint)?;
+    if has_branch(&parsed) {
+        return keep();
+    }
+    let replace = |re: &Regex, with_group: bool| -> String {
+        match re.captures(version.as_bytes()).ok().flatten() {
+            Some(c) => {
+                let m = c.get(0).expect("the match");
+                let kept = if with_group {
+                    crate::version::group(&c, 1).to_string()
+                } else {
+                    String::new()
+                };
+                format!("{}{kept}{}", &version[..m.start()], &version[m.end()..])
+            }
+            None => version.clone(),
+        }
+    };
+    let major = replace(&MAJOR, true);
+    let without_suffix = replace(&SUFFIX, false);
+    let new_pretty = format!("^{without_suffix}");
+    if !SIMPLE.is_match(new_pretty.as_bytes()).unwrap_or(false) {
+        return keep();
+    }
+    // `major` goes into the pattern unescaped, as Composer's does.
+    let pattern = crate::version::re(&format!(
+        r"(?<=,| |\||^)(?P<c>\^v?{major}(?:\.\d+)*|~v?{major}(?:\.\d+){{1,3}}|v?{major}(?:\.[*x])+|>=v?\d+(?:\.\d+)*|\*)(?=,|$| |\||@)"
+    ));
+    let found: Vec<(usize, String)> = (pattern.captures_iter(constraint.as_bytes()).flatten())
+        .filter_map(|c| {
+            let m = c.name("c")?;
+            Some((m.start(), constraint[m.start()..m.end()].to_string()))
+        })
+        .collect();
+    if found.is_empty() {
+        return keep();
+    }
+    let mut modified = constraint.to_string();
+    for (at, m) in found.iter().rev() {
+        if m.starts_with(">=") {
+            let start = constraint[..*at].rfind('|').map_or(0, |i| i + 1);
+            let end = constraint[*at..]
+                .find('|')
+                .map_or(constraint.len(), |i| at + i);
+            let part = constraint[start..end].trim();
+            if !parse(part)?.matches(&Constraint::exact(&version)) {
+                continue;
+            }
+        }
+        let dots = m.matches('.').count();
+        let suffix = if dots == 2 && without_suffix.matches('.').count() == 1 {
+            ".0"
+        } else {
+            ""
+        };
+        let replacement = if m.starts_with('~') && dots != 1 {
+            let mut bits: Vec<&str> = without_suffix.split('.').collect();
+            bits.resize(bits.len().max(dots + 1), "0");
+            format!("~{}", bits[..=dots].join("."))
+        } else if m == "*" || m.starts_with(">=") {
+            format!(">={without_suffix}{suffix}")
+        } else {
+            format!("{new_pretty}{suffix}")
+        };
+        modified.replace_range(*at..at + m.len(), &replacement);
+    }
+    if same_versions(&parse(&modified)?, &parsed) {
+        return keep();
+    }
+    Ok(modified)
+}
+
+/// Which requirements `bump` raises: `bump-after-update`'s `dev` (require-dev only), `no-dev` (require only), or
+/// both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BumpScope {
+    All,
+    DevOnly,
+    NoDevOnly,
+}
+
+impl BumpScope {
+    /// The scope `config.bump-after-update` (or `--bump-after-update`'s value) asks for; `None` when it is off.
+    pub fn from_config(value: Option<&Value>) -> Option<BumpScope> {
+        match value? {
+            Value::Bool(false) | Value::Null => None,
+            Value::String(s) if s == "dev" => Some(BumpScope::DevOnly),
+            Value::String(s) if s == "no-dev" => Some(BumpScope::NoDevOnly),
+            Value::String(s) if s.is_empty() || s == "false" => None,
+            _ => Some(BumpScope::All),
+        }
+    }
+}
+
+/// A requirement `bump` raised.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bumped {
+    pub section: &'static str,
+    pub name: String,
+    pub before: String,
+    pub after: String,
+}
+
+/// `BumpCommand::doBump`: composer.json's `text` with each requirement in `scope` raised to the locked version of
+/// its package (`lock`, dev packages included), for the packages `filter` names (all when empty); and each
+/// constraint that changed: its section, the package as composer.json names it, the constraint before and after.
+/// Platform requirements, and packages the lock doesn't hold by name, are left alone.
+pub fn bump(
+    text: &str,
+    lock: &crate::lock::Lock,
+    scope: BumpScope,
+    filter: &[String],
+) -> Result<(String, Vec<Bumped>)> {
+    let manifest = parse_json(text)?;
+    let filter: Vec<String> = (filter.iter())
+        .map(|f| {
+            let end = f.find([':', '=', ' ']).unwrap_or(f.len());
+            f[..end].to_ascii_lowercase()
+        })
+        .collect();
+    let sections: &[&str] = match scope {
+        BumpScope::All => &["require", "require-dev"],
+        BumpScope::DevOnly => &["require-dev"],
+        BumpScope::NoDevOnly => &["require"],
+    };
+    let mut updates = vec![];
+    for section in sections {
+        let links = manifest.get(*section).and_then(Value::as_object);
+        for (name, constraint) in links.into_iter().flatten() {
+            let lower = name.to_ascii_lowercase();
+            let Some(constraint) = constraint.as_str() else {
+                continue;
+            };
+            if is_platform(&lower)
+                || !(filter.is_empty()
+                    || filter
+                        .iter()
+                        .any(|f| crate::version::name_matches(f, &lower)))
+            {
+                continue;
+            }
+            let Some(package) = lock.all().find(|p| p.name() == lower) else {
+                continue;
+            };
+            let bumped = bump_requirement(constraint, &package.0)?;
+            if bumped != constraint {
+                updates.push(Bumped {
+                    section,
+                    name: name.clone(),
+                    before: constraint.to_string(),
+                    after: bumped,
+                });
+            }
+        }
+    }
+    let mut out = text.to_string();
+    for u in &updates {
+        out = json_set(&out, u.section, "", &u.name, &u.after, false)?;
+    }
+    Ok((out, updates))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// Composer 2.11.2's `VersionBumperTest::provideBumpRequirementTests`: (requirement, installed version,
+    /// expected, branch alias of the installed version or "").
+    #[test]
+    fn bump_requirement_matches_composer() {
+        for (requirement, version, want, alias) in [
+            ("^1.0", "1.2.1", "^1.2.1", ""),                 // upgrade caret
+            ("^v1.0", "1.2.1", "^1.2.1", ""),                // upgrade caret with v
+            ("^1.0", "1.0.0", "^1.0", ""),                   // skip trailing .0s
+            ("^1.2", "1.2.0", "^1.2", ""),                   // skip trailing .0s/2
+            ("^1.0.0", "1.2.0", "^1.2.0", ""), // preserve major.minor.patch format when installed minor is 0
+            ("^1.0.0", "1.2.1", "^1.2.1", ""), // preserve major.minor.patch format when installed minor is 1
+            ("^1.2 || ^2.3", "1.3.2", "^1.3.2 || ^2.3", ""), // preserve multi constraints
+            ("^1.2 || ^2.3", "2.4.0", "^1.2 || ^2.4", ""), // preserve multi constraints/2
+            ("^1.2 || ^2.3 || ^2", "2.4.0", "^1.2 || ^2.4 || ^2.4", ""), // preserve multi constraints/3
+            (
+                "^1.2 || ^2.3.3 || ^2",
+                "2.4.0",
+                "^1.2 || ^2.4.0 || ^2.4",
+                "",
+            ), // preserve multi constraints/4
+            ("^3@dev", "3.2.x-dev", "^3.2@dev", ""),                     // @dev is preserved
+            ("~2", "2.1-beta.1", "~2", ""), // non-stable versions abort upgrades
+            ("dev-main", "dev-foo", "dev-main", ""), // dev reqs are skipped
+            ("^3.2", "dev-main", "^3.2", ""), // dev version does not upgrade
+            ("^3.2", "dev-main", "^3.3", "3.3.x-dev"), // upgrade dev version if aliased
+            ("2.*", "2.4.0", "^2.4", ""),   // upgrade major wildcard to caret
+            ("v2.*", "2.4.0", "^2.4", ""),  // upgrade major wildcard to caret with v
+            ("2.x", "2.4.0", "^2.4", ""),   // upgrade major wildcard as x to caret
+            ("2.x.x", "2.4.0", "^2.4.0", ""), // upgrade major wildcard as x to caret/2
+            ("2.4.*", "2.4.3", "2.4.*", ""), // leave minor wildcard alone
+            ("2.4.3.*", "2.4.3.2", "2.4.3.*", ""), // leave patch wildcard alone
+            ("~2", "2.4.3", "~2", ""),      // leave single tilde alone
+            ("~2.2", "2.4.3", "^2.4.3", ""), // upgrade tilde to caret when compatible
+            ("~2.2.3", "2.2.6.2", "~2.2.6", ""), // upgrade patch-only-tilde, longer version
+            ("~2.2.3", "2.2.6", "~2.2.6", ""), // upgrade patch-only-tilde
+            ("~2.0.0", "2.0.0", "~2.0.0", ""), // upgrade patch-only-tilde, also .0s
+            ("~2025.1.561", "2025.1.583", "~2025.1.583", ""), // upgrade patch-only-tilde - with year based versions
+            ("~2.2.3.1", "2.2.4", "~2.2.4.0", ""),            // upgrade 4 bits tilde
+            ("~2.2.3.1", "2.2.4.0", "~2.2.4.0", ""),          // upgrade 4 bits tilde/2
+            ("~2.2.3.1", "2.2.4.5", "~2.2.4.5", ""),          // upgrade 4 bits tilde/3
+            (">=3.0", "3.4.5", ">=3.4.5", ""),                // upgrade bigger-or-eq to latest
+            (">=v3.0", "3.4.5", ">=3.4.5", ""), // upgrade bigger-or-eq to latest with v
+            (">=10.0", "10.5.2", ">=10.5.2", ""), // upgrade bigger-or-eq with a multi-digit major
+            ("^9.0 || >=10", "12.1.3", "^9.0 || >=12.1.3", ""), // upgrade bigger-or-eq with a multi-digit major in an or-constraint
+            (">=2025.1", "2025.3.0", ">=2025.3", ""), // upgrade bigger-or-eq with a calendar version
+            ("^8.5 || >=10", "8.5.30", "^8.5.30 || >=10", ""), // leave a bigger-or-eq above the installed version untouched
+            ("^1.0 || >=3", "1.5.0", "^1.5 || >=3", ""), // leave a single-digit bigger-or-eq above the installed version untouched
+            (">=3.2", "dev-main", ">=3.3", "3.3.x-dev"), // upgrade bigger-or-eq on a dev version if aliased
+            (
+                ">=10.0 <11.0 || >=12.0",
+                "12.1.0",
+                ">=10.0 <11.0 || >=12.1",
+                "",
+            ), // leave a bigger-or-eq below the installed version in another range untouched
+            (">=2.0 <3.0 || >=5.0", "5.1.0", ">=2.0 <3.0 || >=5.1", ""), // leave a single-digit bigger-or-eq below the installed version in another range untouched
+            (">=10.0 <11", "10.5.2", ">=10.5.2 <11", ""), // upgrade bigger-or-eq with a multi-digit major and an upper bound
+            (">=10.0,<11", "10.5.2", ">=10.5.2,<11", ""), // upgrade bigger-or-eq with a multi-digit major and a comma upper bound
+            (">=10.0@dev", "10.5.2", ">=10.5.2@dev", ""), // upgrade bigger-or-eq with a multi-digit major and a stability flag
+            ("^10.0 || >=11", "10.5.0", "^10.5 || >=11", ""), // upgrade caret and leave a bigger-or-eq above the installed version untouched
+            (">=10.0 <11|>=12", "12.1.0", ">=10.0 <11|>=12.1", ""), // upgrade bigger-or-eq in a single-pipe or-constraint
+            (">2.2.3", "2.2.6", ">2.2.3", ""),                      // leave bigger-than untouched
+            ("^0.3 || ^0.4", "0.4.3", "^0.3 || ^0.4.3", ""),        // skip pre-stable releases
+            ("*", "1.2.3", ">=1.2.3", ""), // upgrade full wildcard to bigger-or-eq
+        ] {
+            let mut package = json!({"name": "foo/bar", "version": version});
+            if !alias.is_empty() {
+                package["extra"] = json!({"branch-alias": {version: alias}});
+            }
+            let got = bump_requirement(requirement, package.as_object().unwrap()).unwrap();
+            assert_eq!(got, want, "{requirement} with {version}");
+        }
+    }
+
+    /// `doBump` raises only the sections in scope and the packages named, leaves platform requirements and
+    /// packages the lock lacks, and keeps the file's layout.
+    #[test]
+    fn bump_edits_composer_json_in_scope() {
+        let lock = crate::lock::Lock::from_composer_lock(
+            r#"{"content-hash": "x", "packages": [{"name": "a/a", "version": "1.2.3"}, {"name": "b/b", "version": "2.4.0"}], "packages-dev": [{"name": "d/d", "version": "3.1.0"}]}"#,
+        )
+        .unwrap();
+        let text = "{\n    \"require\": {\n        \"php\": \">=8.0\",\n        \"a/a\": \"^1.0\",\n        \"b/b\": \"^2.0\",\n        \"c/c\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"d/d\": \"^3.0\"\n    }\n}\n";
+        let (all, n) = bump(text, &lock, BumpScope::All, &[]).unwrap();
+        assert_eq!(n.len(), 3);
+        assert_eq!(
+            all,
+            text.replace("^1.0\",\n        \"b", "^1.2.3\",\n        \"b")
+                .replace("^2.0", "^2.4")
+                .replace("^3.0", "^3.1")
+        );
+        let (dev, n) = bump(text, &lock, BumpScope::DevOnly, &[]).unwrap();
+        assert_eq!((dev, n.len()), (text.replace("^3.0", "^3.1"), 1));
+        let (named, n) = bump(text, &lock, BumpScope::NoDevOnly, &["B/B:^2.4".into()]).unwrap();
+        assert_eq!((named, n.len()), (text.replace("^2.0", "^2.4"), 1));
+        assert_eq!(
+            [
+                None,
+                Some(json!(false)),
+                Some(json!(true)),
+                Some(json!("dev")),
+                Some(json!("no-dev"))
+            ]
+            .map(|v| BumpScope::from_config(v.as_ref())),
+            [
+                None,
+                None,
+                Some(BumpScope::All),
+                Some(BumpScope::DevOnly),
+                Some(BumpScope::NoDevOnly)
+            ]
+        );
+    }
 
     #[test]
     fn sorts_as_composer() {
@@ -738,6 +1689,31 @@ mod tests {
             let mut m = Manipulator::new(&text);
             assert_eq!(m.remove_sub_node("require-dev", "a/b"), ok, "{value}");
             assert_eq!(m.text(), format!("{text}\n"));
+        }
+    }
+
+    /// What Composer 2.11.2's manipulator leaves of a section emptied or already empty: `removeLink` on an empty list
+    /// changes nothing, so the section stays; removing the last repository leaves an empty list, which
+    /// `removeMainKeyIfEmpty` takes out with its key.
+    #[test]
+    fn removes_emptied_sections_as_composer() {
+        type Edit = fn(&mut Manipulator) -> bool;
+        let cases: [(&str, Edit, &str); 2] = [
+            (
+                "{\n    \"name\": \"a/b\",\n    \"require\": [],\n    \"require-dev\": {\n        \"x/y\": \"*\"\n    }\n}\n",
+                |m| m.remove_link("require", "acme/x"),
+                "{\n    \"name\": \"a/b\",\n    \"require\": [],\n    \"require-dev\": {\n        \"x/y\": \"*\"\n    }\n}\n",
+            ),
+            (
+                "{\n    \"name\": \"a/b\",\n    \"repositories\": [\n        {\n            \"name\": \"foo\",\n            \"type\": \"vcs\",\n            \"url\": \"https://example.org/foo\"\n        }\n    ]\n}\n",
+                |m| m.remove_repository("foo"),
+                "{\n    \"name\": \"a/b\"\n}\n",
+            ),
+        ];
+        for (text, edit, expected) in cases {
+            let mut m = Manipulator::new(text);
+            assert!(edit(&mut m), "{text}");
+            assert_eq!(m.text(), expected, "{text}");
         }
     }
 

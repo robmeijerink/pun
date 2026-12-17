@@ -224,10 +224,16 @@ impl<'a> SchemaAggregator<'a> {
         if creating {
             self.tables.insert(table.clone(), Table::default());
         }
-        let Some(Expression::Closure(closure)) = arg(args, 1) else {
-            return;
+        let (parameters, statements) = match arg(args, 1) {
+            Some(Expression::Closure(closure)) => {
+                (&closure.parameter_list, update_statements(&closure.body))
+            }
+            Some(Expression::ArrowFunction(arrow)) => {
+                (&arrow.parameter_list, vec![arrow.expression])
+            }
+            _ => return,
         };
-        let Some(param) = closure.parameter_list.parameters.first() else {
+        let Some(param) = parameters.parameters.first() else {
             return;
         };
         if let Some(Hint::Identifier(id)) = &param.hint
@@ -235,7 +241,6 @@ impl<'a> SchemaAggregator<'a> {
         {
             return;
         }
-        let statements = update_statements(&closure.body);
         self.process_column_updates(&table, param.variable.name, &statements, names);
     }
 
@@ -243,21 +248,21 @@ impl<'a> SchemaAggregator<'a> {
         &mut self,
         table_name: &str,
         arg_name: &[u8],
-        stmts: &[&ExpressionStatement],
+        stmts: &[&Expression],
         names: &ResolvedNames,
     ) {
         if !self.tables.contains_key(table_name) {
             return;
         }
         let mut table_name = table_name.to_string();
-        for stmt in stmts {
-            let Expression::Call(Call::Method(outer)) = stmt.expression else {
+        for &stmt in stmts {
+            let Expression::Call(Call::Method(outer)) = stmt else {
                 continue;
             };
             if member_name(&outer.method).is_none() {
                 continue;
             }
-            let mut root = stmt.expression;
+            let mut root = stmt;
             let mut first = outer;
             let (mut nullable, mut unsigned) = (false, false);
             while let Expression::Call(Call::Method(call)) = root {
@@ -456,18 +461,25 @@ impl<'a> SchemaAggregator<'a> {
                 table.set_column(column, "float", a.nullable, None);
             }
             "after" => {
-                if let Some(Expression::Closure(closure)) = a.second_arg
-                    && let Some(param) = closure.parameter_list.parameters.first()
-                {
-                    let stmts: Vec<_> = closure
-                        .body
-                        .statements
-                        .iter()
-                        .filter_map(|s| match s {
-                            Statement::Expression(e) => Some(e),
-                            _ => None,
-                        })
-                        .collect();
+                let (parameters, stmts): (_, Vec<_>) = match a.second_arg {
+                    Some(Expression::Closure(closure)) => (
+                        &closure.parameter_list,
+                        closure
+                            .body
+                            .statements
+                            .iter()
+                            .filter_map(|s| match s {
+                                Statement::Expression(e) => Some(e.expression),
+                                _ => None,
+                            })
+                            .collect(),
+                    ),
+                    Some(Expression::ArrowFunction(arrow)) => {
+                        (&arrow.parameter_list, vec![arrow.expression])
+                    }
+                    _ => return,
+                };
+                if let Some(param) = parameters.parameters.first() {
                     self.process_column_updates(table_name, param.variable.name, &stmts, names);
                 }
             }
@@ -495,7 +507,7 @@ impl<'a> SchemaAggregator<'a> {
                 table.set_column(&format!("{column}_id"), "string", true, None);
             }
             "rename" => {
-                if let Expression::Call(Call::Method(call)) = a.stmt.expression
+                if let Expression::Call(Call::Method(call)) = a.stmt
                     && let Some(new) = string(arg(&call.argument_list, 0))
                 {
                     self.rename_table(table_name, &new);
@@ -527,7 +539,7 @@ struct Alter<'x, 'arena> {
     unsigned: bool,
     second_arg: Option<&'x Expression<'arena>>,
     options: Option<Vec<String>>,
-    stmt: &'x ExpressionStatement<'arena>,
+    stmt: &'x Expression<'arena>,
 }
 
 fn nullable_argument_value(call: &MethodCall) -> bool {
@@ -542,18 +554,16 @@ fn nullable_argument_value(call: &MethodCall) -> bool {
     }
 }
 
-fn update_statements<'ast, 'arena>(
-    body: &'ast Block<'arena>,
-) -> Vec<&'ast ExpressionStatement<'arena>> {
+fn update_statements<'ast, 'arena>(body: &'ast Block<'arena>) -> Vec<&'ast Expression<'arena>> {
     let mut out = Vec::new();
     for s in &body.statements {
         match s {
             Statement::If(i) => {
                 let mut found = ExpressionStatements::default();
                 found.walk_if(i, &mut ());
-                out.extend(found.0);
+                out.extend(found.0.into_iter().map(|e| e.expression));
             }
-            Statement::Expression(e) => out.push(e),
+            Statement::Expression(e) => out.push(e.expression),
             _ => {}
         }
     }

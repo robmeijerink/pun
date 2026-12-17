@@ -1,0 +1,32 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 3
+    },
+    "files": {
+        "totals.php": {
+            "errors": 3,
+            "messages": [
+                {
+                    "message": "Return type (array{count: int, total: int}) of method FirstInterfacePhpdoc\\PlainFirst::totals() should be compatible with return type (array{count: int, filtered: int, total: int}) of method FirstInterfacePhpdoc\\ReadsDetailedTotals::totals()",
+                    "line": 29,
+                    "ignorable": true,
+                    "identifier": "method.childReturnType"
+                },
+                {
+                    "message": "Dumped type: array{count: int, filtered: int, total: int}",
+                    "line": 37,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array{count: int, total: int}",
+                    "line": 38,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

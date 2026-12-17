@@ -65,4 +65,89 @@ final class MatchKind
             default => 'Whole',
         };
     }
+
+
+    /** @param list<string> $types */
+    public static function mapped(array $types): string
+    {
+        $kind = match ($types[0]) {
+            'a' => 'support',
+            'b' => 'span',
+            default => 'whole',
+        };
+
+        return implode('', array_map(fn (array $pair) => match ($pair[0]) {
+            'support' => 'Support',
+            'span' => 'Span',
+            default => 'Whole',
+        }, [[$kind, 'x']]));
+    }
+
+    /** @param list<string> $types */
+    public static function filtered(array $types): int
+    {
+        $kind = match ($types[0]) {
+            'a' => 'support',
+            default => 'whole',
+        };
+
+        return count(array_filter([[$kind, 1]], static fn (array $pair): bool => match ($pair[0]) {
+            'support' => true,
+            default => false,
+        }));
+    }
+
+    /**
+     * @param list<string> $types
+     * @return list<array{string, int}>
+     */
+    public static function sorted(array $types): array
+    {
+        $kind = match ($types[0]) {
+            'a' => 'support',
+            default => 'whole',
+        };
+        $pairs = [[$kind, 1], ['whole', 2]];
+        usort($pairs, static function (array $a, array $b): int {
+            return match ($a[0]) {
+                'support' => -1,
+                default => $a[1] <=> $b[1],
+            };
+        });
+
+        return $pairs;
+    }
+
+    /** @param list<string> $types */
+    public static function mappedImpossible(array $types): string
+    {
+        $kind = match ($types[0]) {
+            'a' => 'support',
+            default => 'whole',
+        };
+
+        return implode('', array_map(fn (array $pair) => match ($pair[0]) {
+            'support' => 'Support',
+            'nope' => 'Nope',
+            default => 'Whole',
+        }, [[$kind, 'x']]));
+    }
+
+    /** @param list<string> $types */
+    public static function captured(array $types): string
+    {
+        $kind = match ($types[0]) {
+            'a' => 'support',
+            default => 'whole',
+        };
+        $label = function () use ($kind): string {
+            return match ($kind) {
+                'support' => 'S',
+                'nope' => 'N',
+                default => 'W',
+            };
+        };
+
+        return $label();
+    }
 }

@@ -276,6 +276,15 @@ fn populate_codebase_inner(
         }
     };
 
+    // The functions another file's declaration of the same name shadows are analysed against their own signature.
+    if !codebase.shadowed_functions.is_empty() {
+        let symbols = &codebase.symbols;
+        for metadata in codebase.shadowed_functions.values_mut() {
+            let source = ReferenceSource::Symbol(true, metadata.name.to_ascii_lowercase());
+            signatures::populate_function_like_metadata(metadata, symbols, &source, symbol_references, false);
+        }
+    }
+
     if let Some(dirty) = &dirty_symbols {
         for dirty_key in dirty {
             if let Some(function_like_metadata) = codebase.function_likes.get_mut(dirty_key) {

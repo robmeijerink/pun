@@ -1,0 +1,33 @@
+{
+    "test": "Type/PunCollectionFilterAssertsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-collection-filter-asserts.php",
+            "declares": [
+                "puncollectionfilterasserts\\animal",
+                "puncollectionfilterasserts\\dog",
+                "puncollectionfilterasserts\\filters",
+                "puncollectionfilterasserts\\objects",
+                "puncollectionfilterasserts\\strings"
+            ],
+            "asserts": [
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31,
+                32,
+                33,
+                34,
+                35
+            ],
+            "errors": []
+        }
+    ]
+}

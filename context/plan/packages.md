@@ -19,7 +19,7 @@ The everyday commands are top-level, with Composer's names and flags:
 | `pun update [packages]` | `composer update` | Resolves again, writes composer.lock, installs |
 | `pun require <pkg[:constraint]>` | `composer require` | Adds to composer.json, then a partial update |
 | `pun remove <pkg>` | `composer remove` | Removes from composer.json, then a partial update |
-| `pun composer <command>` | `composer <command>` | Every other Composer command. Built: `dump-autoload`, `run-script`, `exec`. Not built: `show`, `outdated`, `why`, `why-not`, `audit`, `validate`, `licenses`, `check-platform-reqs`, `config`, ... |
+| `pun composer <command>` | `composer <command>` | Every other Composer command. Built: `dump-autoload`, `run-script`, `exec`, `validate`, `config`, `licenses`, `check-platform-reqs`, `suggests`, `fund`, `show`/`info` (not `--all`, `--available`), `outdated`, `depends`/`why`, `prohibits`/`why-not`, `audit`, `status`, `reinstall`, `bump`. Not built: `init`, `create-project`, `global`, `search`, ... |
 
 `pun composer install` and `pun install` are the same command. A `pun composer` command Pun has not built yet is a
 run error (exit 2) that names it; Pun does not shell out to the Composer CLI.
@@ -112,8 +112,8 @@ teammates run, and it needs no resolver.
    *Left:* `.oracle/composer` and `scripts/install-parity.sh`.
 2. **Version parsing and constraints.** Done.
 3. **composer.json and composer.lock.** Models, `content-hash`, the lock writer, and `pun composer validate`. Done
-   when every corpus lock round-trips byte for byte and `validate` matches Composer's messages and exit codes.
-   *Left:* `pun composer validate`.
+   when every corpus lock round-trips byte for byte and `validate` matches Composer's messages and exit codes. Built;
+   `validate` matches Composer 2.11.2 on the cases of `crates/pun-cli/tests/fixtures/validate.json`.
 4. **`pun install` from a lock.** Done when install-parity gives identical vendor trees on pinkary,
    laravel-framework, larastan, laravel-pint and pest. Built; shown on pinkary.
 5. **`pun composer dump-autoload`.** Done when Composer's autoload fixtures pass and the corpus `vendor/composer/` is
@@ -137,8 +137,20 @@ teammates run, and it needs no resolver.
    repositories, and the root `filter.summary-url`.
 10. **The long tail of `pun composer`:** `show`, `outdated`, `why`, `why-not`, `audit`, `licenses`, `check-platform-reqs`,
     `config`, `init`, `create-project`, `global`, `status`, `reinstall`, `bump`, in that order, each with its machine
-    format matched. Built: `create-project`, but `--add-repository`, `--require` and its `self.version` rewrite, on the
-    cases of `crates/pun-cli/tests/fixtures/create_project.json`. The rest is not built.
+    format matched. Built: `config`, matching Composer 2.11.2 on the cases of
+    `crates/pun-cli/tests/fixtures/config.json`; `licenses`, `check-platform-reqs`, `suggests`, `fund`, `show` (not
+    `--all`, `--available`, nor the cooldown of `--latest`), `outdated`, `depends` and `prohibits`, with Composer's
+    result and exit codes (owner's decision: Pun's own output, the JSON keeping Composer's field names) on the cases
+    of `crates/pun-cli/tests/fixtures/composer_inspect.json`.
+    Built: `audit` (and the audit after `install --audit`, `update`,
+    `require` and `remove`), with Composer 2.11.2's result and exit codes on the cases of
+    `crates/pun-cli/tests/fixtures/audit.json` (`scripts/export-audit-cases.py`); its report is Pun's own, and the
+    cooldown policy is not reported yet. Built: `status`, on the cases of `crates/pun-cli/tests/fixtures/status.json`
+    (`scripts/export-status-cases.py`). Built: `reinstall`, on the cases of
+    `crates/pun-cli/tests/fixtures/reinstall.json` (`scripts/export-reinstall-cases.py`). Built: `bump`, on the cases of
+    `crates/pun-cli/tests/fixtures/bump.json` (`scripts/export-bump-cases.py`). Built: `create-project`, on the cases of
+    `crates/pun-cli/tests/fixtures/create_project.json`, but `--require` and its `self.version` rewrite. The rest is not
+    built.
 11. **Docs.** A docs section for the package manager (commands, compatibility, plugins, what is not supported).
     *Today:* command pages under docs/content/docs/commands/ and a workspaces guide exist. No benchmark figures are
     published (PLAN.md §2, 2026-11-23).

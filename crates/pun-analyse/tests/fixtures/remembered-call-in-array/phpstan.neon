@@ -1,0 +1,4 @@
+parameters:
+    level: 7
+    paths: [scheme.php]
+    phpVersion: 80500

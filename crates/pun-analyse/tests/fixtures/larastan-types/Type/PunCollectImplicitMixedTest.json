@@ -1,0 +1,72 @@
+{
+    "test": "Type/PunCollectImplicitMixedTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-collect-implicit-mixed.php",
+            "declares": [
+                "puncollectimplicitmixed\\box",
+                "puncollectimplicitmixed\\childtype",
+                "puncollectimplicitmixed\\holder",
+                "puncollectimplicitmixed\\parenttype",
+                "puncollectimplicitmixed\\takesstring",
+                "puncollectimplicitmixed\\test"
+            ],
+            "asserts": [
+                52,
+                53,
+                54,
+                55,
+                56,
+                57,
+                58,
+                59,
+                60,
+                61,
+                62,
+                63,
+                67
+            ],
+            "errors": [
+                {
+                    "line": 12,
+                    "identifier": "missingType.generics",
+                    "message": "PHPDoc tag @property for property PunCollectImplicitMixed\\Holder::$attribute_data contains generic class Illuminate\\Support\\Collection but does not specify its types: TKey, TValue",
+                    "tip": null
+                },
+                {
+                    "line": 50,
+                    "identifier": "missingType.generics",
+                    "message": "Function PunCollectImplicitMixed\\test() has parameter $raw with generic class Illuminate\\Support\\Collection but does not specify its types: TKey, TValue",
+                    "tip": null
+                },
+                {
+                    "line": 50,
+                    "identifier": "missingType.generics",
+                    "message": "Function PunCollectImplicitMixed\\test() has parameter $rawBox with generic class PunCollectImplicitMixed\\Box but does not specify its types: T",
+                    "tip": null
+                },
+                {
+                    "line": 64,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $s of function PunCollectImplicitMixed\\takesString expects string, array given.",
+                    "tip": null
+                },
+                {
+                    "line": 65,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $s of function PunCollectImplicitMixed\\takesString expects string, array<mixed> given.",
+                    "tip": null
+                },
+                {
+                    "line": 66,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $s of function PunCollectImplicitMixed\\takesString expects string, array<mixed> given.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

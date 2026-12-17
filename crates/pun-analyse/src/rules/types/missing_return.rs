@@ -153,6 +153,9 @@ pub(super) fn late(c: &Checker, t: &Type, class: Option<&ClassLikeMetadata>, php
             c.reflected_name(name.as_bytes()),
             args.iter().map(go).collect(),
         ),
+        // TransformStaticTypeTraverser: `$this` names the scope's class as the returned types do, an anonymous class
+        // by its display name
+        Type::This(name) => Type::This(c.reflected_name(name.as_bytes())),
         t => t.traverse(&go),
     }
 }

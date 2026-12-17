@@ -1,0 +1,33 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 3
+    },
+    "files": {
+        "Replace.php": {
+            "errors": 3,
+            "messages": [
+                {
+                    "message": "Dumped type: array{start: string, end: string, custom: true}",
+                    "line": 11,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array{name: string, label: int|string, extra?: bool}",
+                    "line": 32,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Function patched() should return array{name: string, label: string} but returns array{name: string, label: int|string, extra?: bool}.",
+                    "line": 34,
+                    "ignorable": true,
+                    "tip": "Offset 'label' (string) does not accept type int|string.",
+                    "identifier": "return.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -121,13 +122,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Static<'arena> {
 
                     docblock_type
                 }
-                (inferred_type, None) => artifacts
-                    .static_local_types
-                    .as_ref()
-                    .and_then(|types| types.get(&variable_name_atom))
-                    .cloned()
-                    .or(inferred_type)
-                    .unwrap_or_else(|| Rc::new(get_mixed())),
+                // StaticVariableHandler: with bleeding edge's `staticVariablesFromUsages` a variable takes the
+                // types inferred from its usages, starting with its default or null; without it, it is mixed
+                (inferred_type, None) => match &artifacts.static_local_types {
+                    Some(types) if context.settings.static_variables_from_usages => types
+                        .get(&variable_name_atom)
+                        .cloned()
+                        .or(inferred_type)
+                        .unwrap_or_else(|| Rc::new(get_null())),
+                    _ => Rc::new(get_mixed()),
+                },
             };
 
             block_context.locals.insert(variable_name_atom, variable_type);

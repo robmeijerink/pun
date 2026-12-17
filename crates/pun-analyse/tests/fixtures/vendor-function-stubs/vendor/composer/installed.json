@@ -1,0 +1,24 @@
+{
+  "packages": [
+    {
+      "name": "acme/helpers",
+      "version": "dev-main",
+      "install-path": "../acme/helpers",
+      "autoload": {
+        "files": [
+          "src/helpers.php"
+        ]
+      }
+    },
+    {
+      "name": "acme/polyfill-php99",
+      "version": "dev-main",
+      "install-path": "../acme/polyfill-php99",
+      "autoload": {
+        "files": [
+          "bootstrap.php"
+        ]
+      }
+    }
+  ]
+}

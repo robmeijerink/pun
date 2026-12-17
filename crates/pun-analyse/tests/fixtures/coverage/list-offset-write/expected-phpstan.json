@@ -1,0 +1,40 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "lists.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int, int>",
+   "tip": null
+  },
+  {
+   "file": "lists.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "lists.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "lists.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "lists.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  }
+ ]
+}

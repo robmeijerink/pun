@@ -9470,6 +9470,44 @@
                     ]
                 }
             }
+        },
+        {
+            "name": "pun/vendor-psr0-features",
+            "version": "1.0.0",
+            "version_normalized": "1.0.0.0",
+            "type": "library",
+            "install-path": "../pun/vendor-psr0-features",
+            "autoload": {
+                "psr-0": {
+                    "PunVendorPsr0Features\\": "src/"
+                }
+            },
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "PunVendorPsr0Features\\FeaturesServiceProvider"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "pun/vendor-view-namespaces",
+            "version": "1.0.0",
+            "version_normalized": "1.0.0.0",
+            "type": "library",
+            "install-path": "../pun/vendor-view-namespaces",
+            "autoload": {
+                "psr-4": {
+                    "PunVendorViewNamespaces\\": "src/"
+                }
+            },
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "PunVendorViewNamespaces\\ViewNamespacesServiceProvider"
+                    ]
+                }
+            }
         }
     ],
     "dev": true,

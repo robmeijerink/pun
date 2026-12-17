@@ -79,7 +79,9 @@ use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
+use crate::utils::expression::remembered_call_reads;
 use crate::utils::expression::variable::get_variables_referenced_in_expression;
+use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::unwrap_expression;
 
 pub(crate) mod array_assignment;
@@ -176,6 +178,13 @@ where
     }
 
     let target_variable_id = get_block_expression_id(target_expression, context, block_context);
+    // Pun: read before `remove_descendants()` below forgets the written offset fetch.
+    let offset_is_known = match target_expression {
+        Expression::ArrayAccess(array_access) => {
+            array_assignment::written_offset_is_known(context, block_context, array_access.into())
+        }
+        _ => true,
+    };
     let mut reads: Vec<_> = if assignment_operator.is_none()
         && matches!(target_expression, Expression::Variable(Variable::Direct(_)))
         && context.raw_callback_gather_depth == 0
@@ -272,6 +281,10 @@ where
                 if let Err(error) = binary_expression.analyze(context, block_context, artifacts) {
                     artifacts.finish_expression_type_checkpoint(CheckpointAction::Keep);
                     return Err(error);
+                }
+
+                if !matches!(assignment_operator, AssignmentOperator::Coalesce(_)) {
+                    report_string_offset_write(context, artifacts, target_expression, "use an assign-op operator on");
                 }
                 block_context.flags.set_inside_assignment_operation(false);
                 assignment_operation_type = if let Some(assignment_span) = assignment_span {
@@ -373,6 +386,28 @@ where
         ternary_assignment_conditions(context, block_context, artifacts, conditional, target, &mut pending_conditions);
     }
 
+    let self_assigned_facts = target_variable_id
+        .filter(|_| {
+            assignment_operator.is_none()
+                && matches!(
+                    (target_expression, source_expression.map(unwrap_expression)),
+                    (Expression::Variable(Variable::Direct(target)), Some(Expression::Variable(Variable::Direct(source))))
+                        if target.name == source.name
+                )
+        })
+        .map(|target_id| {
+            block_context
+                .locals
+                .iter()
+                .filter(|(id, _)| {
+                    **id != target_id
+                        && (var_has_root(**id, target_id)
+                            || uses_variable_as_offset(id.as_bytes(), target_id.as_bytes()))
+                })
+                .map(|(id, fact)| (*id, Rc::clone(fact)))
+                .collect::<Vec<_>>()
+        });
+
     // Pun: `??=` keeps the holder its own `??` read created (`$a['k'] ??= 5` leaves `$a['k']` known), as
     // PHPStan's AssignOp Coalesce does.
     let existing_target_type = existing_target_type.or_else(|| {
@@ -402,6 +437,8 @@ where
         None => PropertyWriteKind::Direct,
     };
 
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(assignment_operator.is_some());
     let successful = assign_to_expression(
         context,
         block_context,
@@ -412,7 +449,11 @@ where
         Rc::clone(&source_type),
         false,
         property_write_kind,
-    )?;
+        offset_is_known,
+    );
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    let successful = successful?;
+    block_context.locals.extend(self_assigned_facts.into_iter().flatten());
 
     if !successful {
         if matches!(
@@ -569,12 +610,22 @@ pub(crate) fn assign_to_expression<'ctx, 'ast, 'arena, A>(
     mut source_type: Rc<TUnion>,
     destructuring: bool,
     property_write_kind: PropertyWriteKind,
+    offset_is_known: bool,
 ) -> Result<bool, AnalysisError>
 where
     A: Arena,
 {
     if let Some(target_expression_id) = target_expression_id {
         artifacts.record_loop_assignment_target(target_expression_id);
+    } else if let Some(written_id) = match target_expression {
+        // Pun: a write without an id still writes its array: `$a[] = ...` the array appended to, an offset whose
+        // key has no id the variable at its root. A foreach that rewrites `$a[$k]` must see either.
+        Expression::ArrayAppend(append) => get_block_expression_id(append.array, context, block_context)
+            .or_else(|| get_root_expression_id(append.array)),
+        Expression::ArrayAccess(access) => get_root_expression_id(access.array),
+        _ => None,
+    } {
+        artifacts.record_loop_assignment_target(written_id);
     }
 
     if let Some(source_expression) = source_expression {
@@ -610,16 +661,26 @@ where
             unsafe { *target_expression_id.as_ref().unwrap_unchecked() },
             destructuring,
         ),
-        Expression::Access(Access::Property(property_access)) => property_assignment::analyze(
-            context,
-            block_context,
-            artifacts,
-            property_access,
-            &source_type,
-            source_expression.map(mago_span::HasSpan::span),
-            property_write_kind,
-            initializes_marker,
-        )?,
+        Expression::Access(Access::Property(property_access)) => {
+            if source_expression.is_none()
+                && let Some(target_expression_id) = target_expression_id
+            {
+                let existing_type =
+                    block_context.locals.get(&target_expression_id).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
+                block_context.remove_descendants(context, target_expression_id, &existing_type, Some(&source_type));
+            }
+
+            property_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                property_access,
+                &source_type,
+                source_expression.map(mago_span::HasSpan::span),
+                property_write_kind,
+                initializes_marker,
+            )?
+        }
         Expression::Access(Access::StaticProperty(property_access)) => static_property_assignment::analyze(
             context,
             block_context,
@@ -629,10 +690,26 @@ where
             target_expression_id,
         )?,
         Expression::ArrayAccess(array_access) => {
-            array_assignment::analyze(context, block_context, artifacts, array_access.into(), &source_type, initializes_marker)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_access.into(),
+                &source_type,
+                initializes_marker,
+                offset_is_known,
+            )?;
         }
         Expression::ArrayAppend(array_append) => {
-            array_assignment::analyze(context, block_context, artifacts, array_append.into(), &source_type, initializes_marker)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_append.into(),
+                &source_type,
+                initializes_marker,
+                offset_is_known,
+            )?;
         }
         Expression::Array(array) => {
             analyze_destructuring(
@@ -672,11 +749,71 @@ where
     Ok(true)
 }
 
+/// Reports a write PHP rejects on a string offset, such as `$s[0]++` or `$s[0] .= 'x'`, which throw an `Error`.
+pub(crate) fn report_string_offset_write<A>(
+    context: &mut Context<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    target_expression: &Expression<'_>,
+    action: &str,
+) where
+    A: Arena,
+{
+    let Expression::ArrayAccess(array_access) = target_expression else {
+        return;
+    };
+
+    let Some(base_type) = artifacts.get_expression_type(array_access.array) else {
+        return;
+    };
+
+    let strings = base_type
+        .types
+        .iter()
+        .filter(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_any_string()))
+        .count();
+    if strings == 0 {
+        return;
+    }
+
+    let (code, message) = if strings == base_type.types.len() {
+        (IssueCode::InvalidArrayAccess, format!("Cannot {action} a string offset."))
+    } else {
+        (IssueCode::PossiblyInvalidArrayAccess, format!("Possibly cannot {action} a string offset."))
+    };
+
+    context.collector.report_with_code(
+        code,
+        Issue::error(message)
+            .with_annotation(
+                Annotation::primary(target_expression.span())
+                    .with_message(format!("This offset is on a value of type `{}`", base_type.get_id())),
+            )
+            .with_note("PHP throws an `Error` here; a string offset can only be read or assigned with `=`.")
+            .with_help("Assign the changed character with `=`, or work on a copy of the value."),
+    );
+}
+
 /// Forgets the remembered results of mutation-free method calls that a write to `target_expression` may change.
 pub(crate) fn forget_stable_method_results(block_context: &mut BlockContext<'_>, target_expression: &Expression<'_>) {
     if let Some(root) = get_root_expression_id(target_expression) {
-        let belongs_to_root =
-            |key: &Word| key.as_bytes().strip_prefix(root.as_bytes()).is_some_and(|suffix| suffix.starts_with(b"->"));
+        // a write to a plain variable also forgets the calls that read it, or a variable bound to it by reference,
+        // as an argument or call it
+        let written: Vec<Word> = if matches!(target_expression, Expression::Variable(Variable::Direct(_))) {
+            let referenced = block_context.references_in_scope.get(&root).copied().unwrap_or(root);
+            let mut written = vec![root, referenced];
+            written.extend(
+                (block_context.references_in_scope.iter())
+                    .filter(|(_, target)| **target == root || **target == referenced)
+                    .map(|(reference, _)| *reference),
+            );
+            written
+        } else {
+            Vec::new()
+        };
+        let belongs_to_root = |key: &Word| {
+            key.as_bytes().strip_prefix(root.as_bytes()).is_some_and(|suffix| suffix.starts_with(b"->"))
+                || written.iter().any(|variable| remembered_call_reads(key.as_bytes(), variable.as_bytes()))
+        };
 
         block_context.stable_method_call_assertions.retain(|key, _| !belongs_to_root(key));
         block_context.stable_method_calls.retain(|key| !belongs_to_root(key));
@@ -754,6 +891,7 @@ where
             if created_null { Rc::new(source_type.to_non_nullable()) } else { Rc::clone(source_type) },
             false,
             PropertyWriteKind::Mutation,
+            true,
         )?;
     }
 
@@ -776,6 +914,7 @@ where
     }
 
     block_context.references_possibly_from_confusing_scope.remove(&target_variable_id);
+    block_context.references_to_external_scope.remove(&target_variable_id);
     block_context.add_conditionally_referenced_variable(target_variable_id.as_bytes());
     block_context.references_in_scope.insert(target_variable_id, referenced_variable_id);
     block_context.referenced_counts.entry(referenced_variable_id).and_modify(|count| *count += 1).or_insert(1);
@@ -1014,6 +1153,8 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
             context.template_arguments.borrow_mut().collect_send(context.codebase, &variable_type, &assigned_type);
         }
 
+        let mut variable_type = variable_type;
+        variable_type.set_from_docblock(true);
         assigned_type = Rc::new(variable_type);
         from_docblock = true;
     }
@@ -1098,8 +1239,25 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     }
 
     block_context.invalidate_variable_certainty(variable_id);
+    let holds_object = assigned_type.has_object_type();
     block_context.locals.insert(variable_id, assigned_type);
     block_context.variables_possibly_in_scope.insert(variable_id);
+
+    if holds_object
+        && !destructuring
+        && let Some(source) = source_expression.map(unwrap_expression)
+        && matches!(source, Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_))
+        && let Some(source_id) = get_expression_id(
+            source,
+            block_context.scope.get_class_like_name(),
+            context.resolved_names,
+            Some(context.codebase),
+        )
+        && let source_id = get_non_nullsafe_expression_id(source_id).unwrap_or(source_id)
+        && source_id != variable_id
+    {
+        block_context.object_alias_sources.insert(variable_id, source_id);
+    }
 
     if let Some(source) = source_expression
         && let Expression::Call(Call::Function(function_call)) = unwrap_expression(source)
@@ -1177,15 +1335,31 @@ where
     let mut null_source = false;
 
     let source_has_null = array_type.has_null();
-    let non_nullable_type = if source_has_null { Some(array_type.to_non_nullable()) } else { None };
-    let destructure_type: &TUnion = non_nullable_type.as_ref().unwrap_or(array_type);
-
     let is_destructurable =
         |atomic: &TAtomic| atomic.is_array() || atomic.extends_or_implements(context.codebase, b"ArrayAccess");
-    let can_be_destructured = destructure_type.types.iter().all(|atomic| {
+    let is_destructurable_member = |atomic: &TAtomic| {
         is_destructurable(atomic)
             || matches!(atomic, TAtomic::Derived(TDerived::Intersection(intersection)) if intersection.get_base_type().types.iter().all(is_destructurable))
-    });
+    };
+    let partly_scalar = !array_type.is_null()
+        && array_type.types.iter().any(is_destructurable_member)
+        && array_type.types.iter().all(|atomic| {
+            is_destructurable_member(atomic)
+                || atomic.is_null()
+                || matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_bool() || scalar.is_int() || scalar.is_float())
+        })
+        && !array_type.types.iter().all(|atomic| is_destructurable_member(atomic) || atomic.is_null());
+    let narrowed_type = if partly_scalar {
+        Some(TUnion::from_vec(
+            array_type.types.iter().filter(|atomic| is_destructurable_member(atomic)).cloned().collect(),
+        ))
+    } else if source_has_null {
+        Some(array_type.to_non_nullable())
+    } else {
+        None
+    };
+    let destructure_type: &TUnion = narrowed_type.as_ref().unwrap_or(array_type);
+    let can_be_destructured = destructure_type.types.iter().all(is_destructurable_member);
 
     if array_type.is_null() {
         let mut issue = Issue::error("Destructuring a `null` value.".to_string());
@@ -1243,7 +1417,23 @@ where
         context.collector.report_with_code(IssueCode::InvalidDestructuringSource, issue);
 
         non_array = true;
-    } else if source_has_null {
+    } else if partly_scalar {
+        let assigned_type_str = array_type.get_id();
+        let annotation_span = source_expression.map_or(target_span, HasSpan::span);
+
+        context.collector.report_with_code(
+            IssueCode::PossiblyInvalidArrayAccess,
+            Issue::warning(format!("Destructuring a value of type `{assigned_type_str}` that may not be an array."))
+                .with_annotation(
+                    Annotation::primary(annotation_span)
+                        .with_message(format!("This value has type `{assigned_type_str}`")),
+                )
+                .with_note("For a value that is not an array, PHP warns and assigns `null` to every target.")
+                .with_help("Ensure the value is an array before destructuring it."),
+        );
+
+        add_null = true;
+    } else if source_has_null && !array_type.ignore_nullable_issues() {
         let assigned_type_str = array_type.get_id();
 
         let mut issue = Issue::warning(format!("Destructuring a possibly null value of type `{assigned_type_str}`."));
@@ -2015,6 +2205,20 @@ fn ternary_assignment_conditions<'ctx, 'arena, A>(
             if let Some(non_empty) = non_empty {
                 return Some(TUnion::from_atomic(TAtomic::Array(non_empty)));
             }
+        }
+        // TypeCombinator::remove() of `''` from a string that may be empty: `non-empty-string` (`$n = is_array($s) ?
+        // $s['name'] : ''` then `$n !== ''` proves `$s` an array)
+        if let [TAtomic::Scalar(TScalar::String(string))] = arm.types.as_ref()
+            && string.get_known_literal_value().is_none()
+            && !string.is_non_empty
+            && !other.types.is_empty()
+            && other.types.iter().all(|atomic| {
+                matches!(atomic, TAtomic::Scalar(TScalar::String(other)) if other.get_known_literal_value() == Some(b""))
+            })
+        {
+            let mut non_empty = *string;
+            non_empty.is_non_empty = true;
+            return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::String(non_empty))));
         }
         let mut left = arm.types.iter().filter(|atomic| {
             !union_comparator::is_contained_by(

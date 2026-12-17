@@ -82,6 +82,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                 artifacts.record_loop_assignment_target(*value_id);
 
                 block_context.remove_variable(value_id.as_bytes(), true, context);
+                block_context.remove_possible_reference(value_id.as_bytes());
                 block_context.possibly_assigned_variable_ids.insert(*value_id);
                 block_context.references_possibly_from_confusing_scope.remove(value_id);
                 if matches!(value, Expression::Variable(_)) {
@@ -549,12 +550,20 @@ fn write_back<'ctx, 'arena, A: Arena>(
     mut value: TUnion,
 ) {
     receiver = unwrap_expression(receiver);
+    // Upstream 1.62 (c99fec3): an array whose items changed, and every array holding it, forgets what a true
+    // `in_array()` proved about it.
+    if let Some(id) = get_block_expression_id(receiver, context, block_context) {
+        block_context.forget_in_array_facts(id);
+    }
     while let Expression::ArrayAccess(access) = receiver
         && let Some(parent) = artifacts.get_expression_type(access.array)
         && let Some(index) = artifacts.get_rc_expression_type(access.index)
     {
         value = set_existing(context, parent, index, &value);
         receiver = unwrap_expression(access.array);
+        if let Some(id) = get_block_expression_id(receiver, context, block_context) {
+            block_context.forget_in_array_facts(id);
+        }
     }
     // UnsetHandler's PropertyAssignNode of `unset($this->p[...])`: the property's new value
     if matches!(receiver, Expression::Access(Access::Property(_) | Access::StaticProperty(_))) {

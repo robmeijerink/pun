@@ -4,6 +4,7 @@ use foldhash::HashMap;
 use foldhash::HashSet;
 
 use mago_word::Word;
+use mago_word::word;
 
 use crate::metadata::CodebaseMetadata;
 use crate::misc::GenericParent;
@@ -14,9 +15,11 @@ use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::with_properties::TObjectWithProperties;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use crate::ttype::combine_union_types;
 use crate::ttype::combiner;
 use crate::ttype::get_mixed;
 use crate::ttype::get_never;
@@ -31,6 +34,23 @@ use crate::ttype::wrap_atomic;
 #[must_use]
 pub fn replace(union: &TUnion, template_result: &TemplateResult, codebase: &CodebaseMetadata) -> TUnion {
     replace_with_polarity(union, template_result, codebase, Variance::Covariant)
+}
+
+fn projected_bound(
+    parameter_name: Word,
+    constraint: &TUnion,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) -> TUnion {
+    if constraint.is_mixed() {
+        return get_mixed();
+    }
+
+    let mut without_projection = template_result.clone();
+    without_projection.projections.remove(&parameter_name);
+
+    replace_with_polarity(constraint, &without_projection, codebase, polarity)
 }
 
 #[must_use]
@@ -52,7 +72,10 @@ pub fn replace_with_polarity(
         if let Some(projection) = template_result.projections.get(parameter_name).copied() {
             match projection.project(polarity) {
                 Some(true) => {}
-                Some(false) => return union.clone_with_types(get_mixed().types.into_owned()),
+                Some(false) => {
+                    let bound = projected_bound(*parameter_name, constraint, template_result, codebase, polarity);
+                    return union.clone_with_types(bound.types.into_owned());
+                }
                 None => return union.clone_with_types(get_never().types.into_owned()),
             }
         }
@@ -66,7 +89,20 @@ pub fn replace_with_polarity(
             template_result,
             polarity,
         )
-        .map_or_else(|| union.clone(), |replacement| union.clone_with_union(replacement));
+        .map_or_else(
+            || union.clone(),
+            |replacement| {
+                // Pun: a template replaced by a benevolent union (Pun's two ignore flags) stays benevolent, as
+                // TemplateTypeHelper::resolveTemplateTypes() returns the BenevolentUnionType itself
+                let benevolent = replacement.ignore_nullable_issues() && replacement.ignore_falsable_issues();
+                let mut replaced = union.clone_with_union(replacement);
+                if benevolent {
+                    replaced.set_ignore_nullable_issues(true);
+                    replaced.set_ignore_falsable_issues(true);
+                }
+                replaced
+            },
+        );
     }
 
     let mut new_types = Vec::with_capacity(union.types.len());
@@ -105,7 +141,9 @@ pub fn replace_with_polarity(
                     match projection.project(polarity) {
                         Some(true) => {}
                         Some(false) => {
-                            new_types.extend(get_mixed().types.into_owned());
+                            let bound =
+                                projected_bound(*parameter_name, constraint, template_result, codebase, polarity);
+                            new_types.extend(bound.types.into_owned());
                             continue;
                         }
                         None => {
@@ -157,6 +195,13 @@ pub fn replace_with_polarity(
                                 TClassLikeString::OfType {
                                     kind: *kind,
                                     constraint: Arc::new(template_type_part.clone()),
+                                },
+                            )));
+                        } else if let TAtomic::Object(TObject::Enum(enum_object)) = template_type_part {
+                            class_template_types.push(TAtomic::Scalar(TScalar::ClassLikeString(
+                                TClassLikeString::OfType {
+                                    kind: *kind,
+                                    constraint: Arc::new(TAtomic::Object(TObject::new_enum(enum_object.name))),
                                 },
                             )));
                         } else if let TAtomic::GenericParameter(TGenericParameter {
@@ -241,27 +286,37 @@ fn replace_template_parameter(
 
         if let Some(intersection_types) = intersection_types {
             if template_type_inner.types.iter().any(TType::can_be_intersected) {
-                let replaced_intersection_parts: Vec<TAtomic> = intersection_types
-                    .iter()
-                    .cloned()
-                    .map(|part| replace_atomic(part, template_result, codebase, Variance::Covariant))
-                    .collect();
+                for part in intersection_types {
+                    let replaced_part = match part {
+                        TAtomic::GenericParameter(_) => replace(&wrap_atomic(part.clone()), template_result, codebase),
+                        _ => wrap_atomic(replace_atomic(part.clone(), template_result, codebase, Variance::Covariant)),
+                    };
 
-                for atomic_template_type in template_type_inner.types.to_mut() {
-                    if matches!(
-                        atomic_template_type,
-                        TAtomic::Object(TObject::Named(_)) | TAtomic::Iterable(_) | TAtomic::GenericParameter(_)
-                    ) {
-                        for part in &replaced_intersection_parts {
-                            atomic_template_type.add_intersection_type(part.clone());
+                    // Distribute a union part over its members, so `T&(A|B)` becomes `(T&A)|(T&B)`.
+                    let mut distributed_types = Vec::with_capacity(template_type_inner.types.len());
+                    for atomic_template_type in template_type_inner.types.iter() {
+                        if !matches!(
+                            atomic_template_type,
+                            TAtomic::Object(TObject::Named(_)) | TAtomic::Iterable(_) | TAtomic::GenericParameter(_)
+                        ) {
+                            distributed_types.push(atomic_template_type.clone());
+                            continue;
+                        }
+
+                        for part_member in replaced_part.types.iter() {
+                            let mut intersected_type = atomic_template_type.clone();
+                            intersected_type.add_intersection_type(part_member.clone());
+                            distributed_types.push(intersected_type);
                         }
                     }
+
+                    template_type_inner = template_type_inner.clone_with_types(distributed_types);
                 }
             } else {
                 for part in intersection_types {
                     let part_type = replace(&wrap_atomic(part.clone()), template_result, codebase);
-                    template_type_inner =
-                        intersect_union_types(&template_type_inner, &part_type, codebase).unwrap_or_else(get_never);
+                    template_type_inner = intersect_union_types(&template_type_inner, &part_type, codebase)
+                        .unwrap_or_else(|| if part_type.is_objecty() { part_type } else { get_never() });
                 }
             }
         }
@@ -291,6 +346,15 @@ fn replace_template_parameter(
 /// template is replaced, a scalar, bool, float or null key is the array key PHP casts it to.
 fn to_array_key(key: &TUnion) -> TUnion {
     use crate::ttype::atomic::scalar::TScalar;
+    // Pun: ArrayType::__construct() turns a benevolent `(int|string)` key into the array-key alias it stands for
+    if key.ignore_nullable_issues()
+        && key.ignore_falsable_issues()
+        && key.types.len() == 2
+        && key.types.contains(&TAtomic::Scalar(TScalar::int()))
+        && key.types.contains(&TAtomic::Scalar(TScalar::string()))
+    {
+        return key.clone_with_types(vec![TAtomic::Scalar(TScalar::ArrayKey)]);
+    }
     if !key.types.iter().any(|t| matches!(t, TAtomic::Null | TAtomic::Scalar(TScalar::Generic | TScalar::Bool(_) | TScalar::Float(_)))) {
         return key.clone();
     }
@@ -386,10 +450,36 @@ fn replace_atomic(
             }
         }
         TAtomic::Object(TObject::Named(named_object)) => {
+            // An argument that is a projected template (`Box<T>` read through `Collection<*>`)
+            // keeps the projection: `*` and `covariant` take no writes, `contravariant` no reads.
+            let mut projected = vec![];
             if let Some(type_parameters) = named_object.get_type_parameters_mut() {
-                for parameter in type_parameters {
+                for (offset, parameter) in type_parameters.iter_mut().enumerate() {
+                    if let [TAtomic::GenericParameter(generic)] = parameter.types.as_ref()
+                        && let Some(projection) = template_result.projections.get(&generic.parameter_name).copied()
+                        && !projection.is_invariant()
+                    {
+                        projected
+                            .push((offset, if projection.is_bivariant() { Variance::Covariant } else { projection }));
+                    }
+
                     *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
                 }
+            }
+
+            if !projected.is_empty() {
+                let length = named_object.get_type_parameters().map_or(0, <[TUnion]>::len);
+                let mut variances =
+                    named_object.variances.as_deref().cloned().unwrap_or_else(|| vec![Variance::Invariant; length]);
+                for (offset, variance) in projected {
+                    if let Some(slot) = variances.get_mut(offset)
+                        && slot.is_invariant()
+                    {
+                        *slot = variance;
+                    }
+                }
+
+                named_object.variances = Some(Box::new(variances));
             }
 
             if let Some(intersection_types) = named_object.get_intersection_types_mut() {
@@ -404,6 +494,14 @@ fn replace_atomic(
         TAtomic::Object(TObject::WithProperties(shape)) => {
             for (_, property) in shape.known_properties.values_mut() {
                 *property = replace_with_polarity(property, template_result, codebase, polarity);
+            }
+
+            if !shape.template_keys.is_empty() {
+                resolve_template_keys(shape, template_result, codebase, polarity);
+                // every name was a template resolved to a non-literal string: PHPStan's ObjectWithoutClassType
+                if shape.known_properties.is_empty() {
+                    return TAtomic::Object(TObject::Any);
+                }
             }
         }
         TAtomic::Callable(TCallable::Signature(signature)) => {
@@ -491,6 +589,14 @@ fn replace_atomic(
                     }
                 }
             }
+            TDerived::IterableUnion(iterable_union) => {
+                for member in iterable_union.get_members_mut() {
+                    *member = replace(member, template_result, codebase);
+                }
+
+                let replaced_value_type = replace(iterable_union.get_value_type(), template_result, codebase);
+                *iterable_union.get_value_type_mut() = replaced_value_type;
+            }
         },
         TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
             *Arc::make_mut(constraint) = replace_atomic((**constraint).clone(), template_result, codebase, polarity);
@@ -499,4 +605,44 @@ fn replace_atomic(
     }
 
     atomic
+}
+
+/// Pun: renames the keys of an object shape that name a template (`object{TKey: int}`) once the template is
+/// replaced, like PHPStan's `LateResolvableObjectShapeType::getResult()`. A single literal string names the
+/// property; several literal strings each name an optional one; any other string leaves the name unknown, so the
+/// property is dropped. A key whose template is not replaced stays as written.
+fn resolve_template_keys(
+    shape: &mut TObjectWithProperties,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) {
+    for (key, key_type) in std::mem::take(&mut shape.template_keys) {
+        let key_type = replace_with_polarity(&key_type, template_result, codebase, polarity);
+        if key_type.has_template_types() {
+            shape.template_keys.insert(key, key_type);
+            continue;
+        }
+
+        let Some((optional, value_type)) = shape.known_properties.remove(&key) else {
+            continue;
+        };
+
+        let names: Vec<&[u8]> = key_type.types.iter().filter_map(|atomic| atomic.get_literal_string_value()).collect();
+        if let [name] = names.as_slice()
+            && key_type.types.len() == 1
+        {
+            shape.known_properties.insert(word(name), (optional, value_type));
+            continue;
+        }
+
+        for name in names {
+            let name = word(name);
+            let merged = match shape.known_properties.remove(&name) {
+                Some((_, existing)) => combine_union_types(&existing, &value_type, codebase, Default::default()),
+                None => value_type.clone(),
+            };
+            shape.known_properties.insert(name, (true, merged));
+        }
+    }
 }

@@ -7,12 +7,22 @@ use mago_syntax::cst::{ArgumentList, ClassLikeMemberSelector, Expression, Node, 
 use crate::rules::refactor::{function_name, object_class_name};
 use crate::rules::support::names::resolve_class_name;
 use crate::rules::support::rewrites::list_removal;
+use crate::rules::support::side_effects::listed;
 use crate::rules::types::class_scope;
 use crate::rules::types::facts::{facts, is_phpstan_phar_file};
 use crate::syntax::{node_span, unparenthesize};
 use crate::{Context, Report, Rule};
+use std::sync::LazyLock;
 
 pub struct NoExtraArguments;
+
+/// The built-in functions PHPStan reflects from the stubs in its phar, which shouldSkipFunctionReflection() skips
+/// (crates/pun-lint/data, written by scripts/export-stub-functions.php): Swoole's `defer()` among them.
+static STUBS: LazyLock<Vec<&str>> = LazyLock::new(|| {
+    include_str!("../../../data/stub-functions.txt")
+        .lines()
+        .collect()
+});
 
 fn user_maximum(function: &FunctionLikeMetadata) -> Option<usize> {
     let variadic = function.flags.uses_func_get_args()
@@ -73,6 +83,7 @@ impl Rule for NoExtraArguments {
                 let maximum = match codebase.get_function(name.as_bytes()) {
                     Some(f) if is_phpstan_phar_file(f.span.file_id) => None,
                     Some(f) if f.flags.is_user_defined() => user_maximum(f),
+                    _ if listed(&STUBS, &name) => None,
                     _ => pun_phpstan::symbols::function(&name).and_then(|f| {
                         let variadic = f
                             .variants

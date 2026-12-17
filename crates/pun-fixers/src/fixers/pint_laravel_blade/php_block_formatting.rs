@@ -1,5 +1,6 @@
 use super::php::{contains, ltrim_chars, rtrim, strpos, strrpos, trim, trim_chars};
 use crate::analyzers::preg::RawPreg;
+use pun_config::Rule;
 use pun_format::Pipeline;
 use pun_tokens::Tokens;
 use std::cell::OnceCell;
@@ -19,14 +20,17 @@ static PIPELINES: LazyLock<Pipelines> = LazyLock::new(Pipelines::default);
 
 pub(super) struct PhpFragmentFormatter {
     preset: String,
+    /// The run's rules; `None` runs the preset's, as Pint's `resources/presets/<preset>.php` does without a pint.json.
+    rules: Option<Vec<Rule>>,
     fragment: OnceCell<&'static Option<Pipeline>>,
     file: OnceCell<&'static Option<Pipeline>>,
 }
 
 impl PhpFragmentFormatter {
-    pub(super) fn new(preset: String) -> Self {
+    pub(super) fn new(preset: String, rules: Option<&[Rule]>) -> Self {
         PhpFragmentFormatter {
             preset,
+            rules: rules.map(<[Rule]>::to_vec),
             fragment: OnceCell::new(),
             file: OnceCell::new(),
         }
@@ -54,22 +58,43 @@ impl PhpFragmentFormatter {
             *PIPELINES
                 .lock()
                 .unwrap()
-                .entry((self.preset.clone(), fragment))
-                .or_insert_with(|| Box::leak(Box::new(pipeline(&self.preset, fragment))))
+                .entry((self.key(), fragment))
+                .or_insert_with(|| {
+                    Box::leak(Box::new(pipeline(
+                        &self.preset,
+                        self.rules.as_deref(),
+                        fragment,
+                    )))
+                })
         })
         .as_ref()
     }
+
+    /// The pipelines' cache key: the preset, or the run's rules with their options.
+    fn key(&self) -> String {
+        match &self.rules {
+            None => self.preset.clone(),
+            Some(rules) => rules
+                .iter()
+                .map(|r| format!("{}={}\n", r.name, r.options))
+                .collect(),
+        }
+    }
 }
 
-fn pipeline(preset: &str, fragment: bool) -> Option<Pipeline> {
+/// PhpFragmentFormatter::rules(): the rules the run applies to `.php` files, which are the preset's merged with
+/// the configured ones (ConfigurationFactory::preset()), so `concat_space` and the like hold in Blade too.
+fn pipeline(preset: &str, rules: Option<&[Rule]>, fragment: bool) -> Option<Pipeline> {
     let deny: Vec<&str> = if fragment {
         [DENYLIST, FRAGMENT_DENYLIST].concat()
     } else {
         DENYLIST.to_vec()
     };
-    let mut rules = pun_config::preset_rules(preset).unwrap_or_default();
-    rules.retain(|name, _| !deny.contains(&name.as_str()));
-    let rules = pun_config::rule_set(rules).unwrap();
+    let mut rules = match rules {
+        Some(rules) => rules.to_vec(),
+        None => pun_config::rule_set(pun_config::preset_rules(preset).unwrap_or_default()).unwrap(),
+    };
+    rules.retain(|r| !deny.contains(&r.name.as_str()));
     Pipeline::new(&rules, &|| {
         crate::all()
             .into_iter()

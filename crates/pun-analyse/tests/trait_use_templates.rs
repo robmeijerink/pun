@@ -68,3 +68,36 @@ fn a_trait_use_tag_binds_the_traits_templates_in_a_trait_property() {
     got.sort();
     assert_eq!(got, want);
 }
+
+// An inline `@var list<TRow>` in a trait method's body sees the trait's TRow as the using class's `@use` gives it, so
+// it names no unknown class and `makeMany()` returns `Box<Apple>` in `AppleMaker` (#346); a `@var` of another class
+// and the unbound use keep their errors: PHPStan 2.3.5's errors on vars.php at level 10
+#[test]
+fn a_trait_use_tag_binds_the_traits_templates_in_an_inline_var_tag() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/trait-var-templates");
+    let oracle: Value =
+        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap())
+            .unwrap();
+    let mut want: Vec<_> = (oracle["errors"].as_array().unwrap().iter())
+        .map(|e| {
+            (
+                e["file"].as_str().unwrap().to_owned(),
+                e["line"].as_i64().unwrap(),
+                e["identifier"].as_str().unwrap().to_owned(),
+                e["message"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let mut project = Project::new(vec![root.join("vars.php")], Vec::new());
+    project.level = 10;
+    let prefix = format!("{}/", root.display());
+    let mut got: Vec<_> = (run(&project).unwrap().into_iter())
+        .map(|e| {
+            let file = e.file.strip_prefix(&prefix).unwrap_or(&e.file).to_owned();
+            (file, e.line, e.identifier, e.message)
+        })
+        .collect();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+}

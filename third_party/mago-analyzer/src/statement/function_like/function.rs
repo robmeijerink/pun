@@ -78,11 +78,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Function<'arena> {
             ));
         };
 
-        if context.codebase.declaration_span(function_metadata.span) != self.span() {
+        let function_metadata = if context.codebase.declaration_span(function_metadata.span) == self.span() {
+            function_metadata
+        } else if let Some(shadowed) = context.codebase.shadowed_functions.get(&self.span()) {
+            // Another file declares a function of the same name: PHPStan analyses this body against its own
+            // signature.
+            shadowed.as_ref()
+        } else {
             report_duplicate_function_definition(context, function_name.as_ref(), self.span(), function_metadata.span);
 
             return Ok(());
-        }
+        };
 
         // Call plugin on_enter_function hooks
         if context.plugin_registry.has_function_decl_hooks() {

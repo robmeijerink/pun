@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "cart.php",
+   "line": 46,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$taxBreakdown with type App\\Bag<int, App\\TaxBreakdown>|null is not subtype of native type App\\TaxBreakdown|null.",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 49,
+   "identifier": "property.phpDocType",
+   "message": "PHPDoc tag @var for property App\\Cart::$oneArgument with type (App\\Bag&iterable<App\\TaxBreakdown>)|null is not subtype of native type App\\TaxBreakdown|null.",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown|null",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\TaxBreakdown|null",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\Bag<int, string>|null",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: App\\LineAmounts|null",
+   "tip": null
+  },
+  {
+   "file": "cart.php",
+   "line": 75,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>|null",
+   "tip": null
+  }
+ ]
+}

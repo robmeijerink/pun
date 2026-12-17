@@ -8,6 +8,7 @@ use crate::ttype::atomic::derived::value_of::TValueOf;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::atomic_comparator;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::union::TUnion;
 
 pub fn is_contained_by(
     codebase: &CodebaseMetadata,
@@ -115,6 +116,7 @@ pub fn is_contained_by(
         TDerived::New(new_type) => TNew::get_new_targets(&new_type.get_target_type().types, codebase),
         TDerived::TemplateType(template_type) => template_type.resolve(codebase),
         TDerived::Intersection(intersection) => Some(intersection.get_base_type().clone()),
+        TDerived::IterableUnion(iterable_union) => Some(TUnion::from_vec(iterable_union.resolve(codebase))),
         TDerived::PropertiesOf(_) | TDerived::IntMask(_) | TDerived::IntMaskOf(_) => {
             return false;
         }

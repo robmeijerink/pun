@@ -79,6 +79,7 @@ bitflags::bitflags! {
         const WRONG_PHP_DOC_TYPE_IN_VAR_TAG = 1 << 33;
         const MAYBES_IN_METHOD_SIGNATURES = 1 << 34;
         const STATIC_METHOD_SIGNATURES = 1 << 35;
+        const STATIC_VARIABLES_FROM_USAGES = 1 << 36;
     }
 }
 
@@ -379,6 +380,12 @@ impl Checks {
             project
                 .options
                 .contains(crate::ProjectOptions::UNRESOLVED_TEMPLATE_ARGUMENTS),
+        );
+        switches.set(
+            Switches::STATIC_VARIABLES_FROM_USAGES,
+            project
+                .options
+                .contains(crate::ProjectOptions::STATIC_VARIABLES_FROM_USAGES),
         );
         for (switch, option) in [
             (

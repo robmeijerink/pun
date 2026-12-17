@@ -1,0 +1,54 @@
+{
+ "phpstan": "2.3.7",
+ "level": "max",
+ "errors": [
+  {
+   "file": "shapes.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object{pivot: int}"
+  },
+  {
+   "file": "shapes.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int"
+  },
+  {
+   "file": "shapes.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object"
+  },
+  {
+   "file": "shapes.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object{a?: int, b?: int}"
+  },
+  {
+   "file": "shapes.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object{K: int, K2: string}"
+  },
+  {
+   "file": "shapes.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object{foo: int}"
+  },
+  {
+   "file": "shapes.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int"
+  },
+  {
+   "file": "shapes.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object{T: int}"
+  }
+ ]
+}

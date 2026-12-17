@@ -6,6 +6,7 @@ use crate::ttype::atomic::derived::index_access::TIndexAccess;
 use crate::ttype::atomic::derived::int_mask::TIntMask;
 use crate::ttype::atomic::derived::int_mask_of::TIntMaskOf;
 use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
+use crate::ttype::atomic::derived::iterable_union::TIterableUnion;
 use crate::ttype::atomic::derived::key_of::TKeyOf;
 use crate::ttype::atomic::derived::new::TNew;
 use crate::ttype::atomic::derived::properties_of::TPropertiesOf;
@@ -17,6 +18,7 @@ pub mod index_access;
 pub mod int_mask;
 pub mod int_mask_of;
 pub mod intersection;
+pub mod iterable_union;
 pub mod key_of;
 pub mod new;
 pub mod properties_of;
@@ -53,6 +55,8 @@ pub enum TDerived {
     TemplateType(TTemplateType),
     /// Represents an intersection whose base is a deferred type expression.
     Intersection(TDerivedIntersection),
+    /// Represents a PHPDoc union with `X[]` members (see [`TIterableUnion`]).
+    IterableUnion(TIterableUnion),
 }
 
 impl TDerived {
@@ -73,6 +77,7 @@ impl TDerived {
             TDerived::New(new_type) => Some(new_type.get_target_type()),
             TDerived::TemplateType(_) => None,
             TDerived::Intersection(intersection) => Some(intersection.get_base_type()),
+            TDerived::IterableUnion(_) => None,
         }
     }
 
@@ -92,6 +97,7 @@ impl TDerived {
             TDerived::New(new_type) => Some(new_type.get_target_type_mut()),
             TDerived::TemplateType(_) => None,
             TDerived::Intersection(intersection) => Some(intersection.get_base_type_mut()),
+            TDerived::IterableUnion(_) => None,
         }
     }
 }
@@ -108,6 +114,7 @@ impl TType for TDerived {
             TDerived::New(ttype) => ttype.append_child_nodes(children),
             TDerived::TemplateType(ttype) => ttype.append_child_nodes(children),
             TDerived::Intersection(ttype) => ttype.append_child_nodes(children),
+            TDerived::IterableUnion(ttype) => ttype.append_child_nodes(children),
         }
     }
 
@@ -122,6 +129,7 @@ impl TType for TDerived {
             TDerived::New(ttype) => ttype.needs_population(),
             TDerived::TemplateType(ttype) => ttype.needs_population(),
             TDerived::Intersection(ttype) => ttype.needs_population(),
+            TDerived::IterableUnion(ttype) => ttype.needs_population(),
         }
     }
 
@@ -136,6 +144,7 @@ impl TType for TDerived {
             TDerived::New(ttype) => ttype.is_expandable(),
             TDerived::TemplateType(ttype) => ttype.is_expandable(),
             TDerived::Intersection(ttype) => ttype.is_expandable(),
+            TDerived::IterableUnion(ttype) => ttype.is_expandable(),
         }
     }
 
@@ -183,6 +192,7 @@ impl TType for TDerived {
             TDerived::New(new_type) => new_type.get_id(),
             TDerived::TemplateType(template_type) => template_type.get_id(),
             TDerived::Intersection(intersection) => intersection.get_id(),
+            TDerived::IterableUnion(iterable_union) => iterable_union.get_id(),
         }
     }
 }

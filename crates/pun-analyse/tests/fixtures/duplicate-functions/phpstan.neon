@@ -1,0 +1,3 @@
+parameters:
+    level: max
+    paths: [one.php, two.php, guarded-one.php, guarded-two.php]

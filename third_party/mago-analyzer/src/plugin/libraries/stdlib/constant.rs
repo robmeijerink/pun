@@ -7,6 +7,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::union::TUnion;
+use mago_php_version::PHPVersion;
 
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -51,8 +52,10 @@ impl FunctionReturnTypeProvider for ConstantProvider {
             } else if let Some(meta) = codebase.get_constant(name) {
                 match &meta.type_metadata {
                     Some(t) if !t.from_docblock => t.type_union.clone(),
-                    _ if meta.flags.is_built_in() && get_platform_constant_type(name).is_some() => {
-                        get_platform_constant_type(name)?
+                    // Providers get no PHP version; 8.3 keeps 1.61's version-independent answer (only PHP_ZTS and
+                    // PHP_DEBUG differ, becoming `bool` from 8.4).
+                    _ if meta.flags.is_built_in() && get_platform_constant_type(name, PHPVersion::PHP83).is_some() => {
+                        get_platform_constant_type(name, PHPVersion::PHP83)?
                     }
                     Some(t) => t.type_union.clone(),
                     None => meta.inferred_type.clone()?,

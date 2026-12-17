@@ -1,0 +1,40 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "params.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, mixed>|string|null",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>|int|string",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<1, max>|non-empty-string",
+   "tip": null
+  }
+ ]
+}

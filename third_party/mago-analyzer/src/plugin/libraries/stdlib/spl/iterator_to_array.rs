@@ -90,11 +90,8 @@ impl FunctionReturnTypeProvider for IteratorToArrayProvider {
         let mut iterator_key_type = key_type.unwrap_or_else(get_arraykey);
         let iterator_value_type = value_type.unwrap_or_else(get_mixed);
 
-        let Some(preserve_keys) = preserve_keys else {
-            return Some(get_keyed_array(get_arraykey(), iterator_value_type));
-        };
-
-        if !preserve_keys {
+        // IteratorToArrayFunctionReturnTypeExtension: only a `false` flag makes a list
+        if preserve_keys == Some(false) {
             return Some(get_list(iterator_value_type));
         }
 

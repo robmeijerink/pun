@@ -626,6 +626,26 @@ impl<'a> IssetCheck<'_, 'a, '_> {
         let declaring = self.c.codebase.get_class_like(declaring.as_bytes())?;
         let metadata = declaring.properties.get(&mago_word::word(&variable))?;
         let is_static = matches!(e, Expression::Access(Access::StaticProperty(_)));
+        // ClassReflection::getInstanceProperty(): a native property the scope cannot read leaves the read to a
+        // `@property` tag or an extension's property, which is not native (Model's protected `$changes` beside a
+        // `@property $changes` or a relation `changes()`)
+        if !is_static
+            && let Some(class) = class
+            && !super::super::calls::can_call(
+                self.c,
+                self.c.class_scope(),
+                &String::from_utf8_lossy(declaring.name.as_bytes()),
+                metadata.read_visibility,
+            )
+            && super::super::property_access::allows_dynamic_properties(self.c, class)
+            && (class
+                .magic_property_ids
+                .contains_key(&mago_word::word(&variable))
+                || (self.c.class_reflection_extensions())
+                    .any(|x| x.has_property(self.c, class, &variable)))
+        {
+            return None;
+        }
         (metadata.flags.is_static() == is_static).then_some(Property {
             declaring,
             metadata,

@@ -1,0 +1,12 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "client.php",
+   "line": 43,
+   "identifier": "parameterByRef.unusedType",
+   "message": "Method ClosureByRefParameters\\Client::byValue() never assigns array<string, mixed> to &$failure so it can be removed from the by-ref type.",
+   "tip": "You can narrow the parameter out type with @param-out PHPDoc tag."
+  }
+ ]
+}

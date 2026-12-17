@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "rows.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, float|int|string|null>|false|null",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array>",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, float|int|string|null>|false|null",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array>",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 39,
+   "identifier": "return.unusedType",
+   "message": "Function MysqliRows\\numbered() never returns array<int, mixed> so it can be removed from the return type.",
+   "tip": null
+  },
+  {
+   "file": "rows.php",
+   "line": 44,
+   "identifier": "return.type",
+   "message": "Function MysqliRows\\numbered() should return array<int, mixed>|null but returns array<string, float|int|string|null>|null.",
+   "tip": null
+  }
+ ]
+}

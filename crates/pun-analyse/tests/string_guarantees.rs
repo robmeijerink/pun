@@ -327,7 +327,9 @@ fn scanner_generalizes_long_literals_without_erasing_either_guarantee() {
             .unwrap();
         assert_eq!(joined.get_single_string().unwrap().casing, expected);
     }
-    let separators = get_platform_constant_type(b"DIRECTORY_SEPARATOR").unwrap();
+    let separators =
+        get_platform_constant_type(b"DIRECTORY_SEPARATOR", mago_php_version::PHPVersion::PHP85)
+            .unwrap();
     assert!(separators.types.iter().all(|ty| matches!(ty,
         TAtomic::Scalar(TScalar::String(s)) if s.is_lowercase() && s.is_uppercase())));
 }

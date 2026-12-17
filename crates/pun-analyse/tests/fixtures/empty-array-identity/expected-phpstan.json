@@ -1,0 +1,82 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "ids.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string, int>|Countable",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}|Countable",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 90,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "ids.php",
+   "line": 92,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string, int>|null",
+   "tip": null
+  }
+ ]
+}

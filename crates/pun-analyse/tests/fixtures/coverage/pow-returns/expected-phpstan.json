@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "returns.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int)",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int)",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int)",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 8",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0.5",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1.4142135623730951",
+   "tip": null
+  }
+ ]
+}

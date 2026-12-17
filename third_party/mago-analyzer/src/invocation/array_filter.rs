@@ -91,8 +91,15 @@ where
         let rename = |assertions: &std::collections::BTreeMap<Word, Vec<mago_codex::assertion::Assertion>>| {
             let mut map: AssertionMap<Word, AssertionSet> = AssertionMap::default();
             for (parameter, dummy) in function.parameters.iter().zip(&dummies) {
+                // a parameter's assertions are one disjunction (`=non-empty-string|Stringable`), unless all are
+                // negations, as in post_process's resolve_invocation_assertion()
                 if let Some(found) = assertions.get(&parameter.get_name().0) {
-                    map.insert(*dummy, found.iter().map(|a| vec![a.clone()]).collect());
+                    let set = if found.iter().all(Assertion::is_negation) {
+                        found.iter().map(|a| vec![a.clone()]).collect()
+                    } else {
+                        vec![found.clone()]
+                    };
+                    map.insert(*dummy, set);
                 }
             }
             map

@@ -18,6 +18,14 @@ pub(super) const IDENTIFIERS: &[&str] = &[
 pub(super) fn scope(c: &Checker, at: Span) -> super::doc::NameScope {
     let k = c.class_scope();
     let mut scope = declared::scope_at(c, at, k);
+    // a trait method's body sees the trait's templates as the using class's `@use` gives them
+    if let (Some(t), Some(k)) = (
+        c.in_trait()
+            .and_then(|t| c.codebase.get_class_like(t.as_bytes())),
+        k,
+    ) {
+        scope.templates.extend(declared::trait_templates(c, t, k));
+    }
     let (Some(function), Some(span)) = (c.functions.last(), c.var_tag_functions.last()) else {
         return scope;
     };

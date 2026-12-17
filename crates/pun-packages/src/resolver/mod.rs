@@ -37,6 +37,9 @@ pub struct Options {
     pub prefer_lowest: bool,
     pub minimal_changes: bool,
     pub ignore_platform: IgnorePlatform,
+    /// `update --with` and `--patch-only`: each package of the name in the pool must match every constraint given
+    /// for it, else it leaves the pool with its aliases (Composer's temporary constraints).
+    pub temporary: Vec<(String, Constraint)>,
 }
 
 pub struct Resolution {
@@ -83,7 +86,7 @@ fn root_aliases(links: &[(String, String)]) -> Result<Vec<Map<String, Value>>> {
     Ok(out)
 }
 
-fn stability_flags(
+pub(crate) fn stability_flags(
     links: &[(String, String)],
     minimum: u8,
     flags: &mut IndexMap<String, u8>,
@@ -141,7 +144,7 @@ fn references(links: &[(String, String)]) -> Result<HashMap<String, String>> {
     Ok(out)
 }
 
-fn links(manifest: &Map<String, Value>, kind: &str) -> Vec<(String, String)> {
+pub(crate) fn links(manifest: &Map<String, Value>, kind: &str) -> Vec<(String, String)> {
     (manifest
         .get(kind)
         .and_then(Value::as_object)
@@ -170,7 +173,11 @@ pub fn resolve(
     let mut arena: Vec<Package> = vec![];
     let mut root_data = manifest.clone();
     root_data.entry("name").or_insert_with(|| "__root__".into());
-    root_data.entry("version").or_insert_with(|| "1.0.0".into());
+    // `RootPackageLoader::load`: composer.json's version, else `COMPOSER_ROOT_VERSION`.
+    let env_version = crate::installed::root_version(env);
+    root_data
+        .entry("version")
+        .or_insert_with(|| env_version.unwrap_or_else(|| "1.0.0".into()).into());
     let root_name = root_data["name"]
         .as_str()
         .unwrap_or("__root__")
@@ -285,6 +292,7 @@ pub fn resolve(
         .map(|n| n.to_ascii_lowercase())
         .collect();
     request.transitive = options.transitive;
+    request.temporary.clone_from(&options.temporary);
     let mut policy = Policy {
         prefer_stable: options.prefer_stable
             || manifest.get("prefer-stable") == Some(&Value::Bool(true)),
@@ -492,14 +500,16 @@ mod tests {
         let manifest = serde_json::from_value(manifest).unwrap();
         let fetcher = Fetcher::new(None, Auth::default(), false);
         let root = std::path::Path::new(".");
-        let repositories = repos::open(root, &manifest, None, &fetcher, env).unwrap();
+        let lock = lock.map(|l| Lock::from_composer_lock(&l.to_string()).unwrap());
+        let kept = lock.as_ref().filter(|_| !options.allow_list.is_empty());
+        let repositories = repos::open_keeping(root, &manifest, None, &fetcher, env, kept)
+            .map_err(|e| e.to_string())?;
         let platform = ["php", "ext-json"].map(|n| {
             json!({"name": n, "version": "8.5.12"})
                 .as_object()
                 .unwrap()
                 .clone()
         });
-        let lock = lock.map(|l| Lock::from_composer_lock(&l.to_string()).unwrap());
         let resolved = resolve(
             &manifest,
             platform.to_vec(),
@@ -673,6 +683,64 @@ mod tests {
         assert_eq!(
             update(m, None, &Options::default()).unwrap_err(),
             "no solution"
+        );
+    }
+
+    /// A partial update keeps a package from a vcs repository Pun can't read at its locked version, as Composer
+    /// keeps it (checked against Composer 2.11.2 with a local git repository that has a newer tag), and fails only
+    /// when the update would change it.
+    #[test]
+    fn keeps_unread_vcs_packages_on_partial_updates() {
+        let m = |vcs: &str| {
+            json!({"require": {"v/v": "^1.0", "b/b": "^1.0"}, "repositories": [
+                {"type": "vcs", "url": vcs},
+                {"type": "package", "package": [{"name": "b/b", "version": "1.0.0"}, {"name": "b/b", "version": "1.1.0"}]},
+                {"packagist.org": false}]})
+        };
+        let lock = |source: &str| {
+            json!({"content-hash": "x", "packages-dev": [], "packages": [
+                {"name": "b/b", "version": "1.0.0", "type": "library"},
+                {"name": "v/v", "version": "1.0.0", "type": "library",
+                 "source": {"type": "git", "url": source, "reference": "abc"}}
+            ]})
+        };
+        let only = |name: &str| Options {
+            allow_list: vec![name.into()],
+            ..Options::default()
+        };
+        let url = "https://git.test/v.git";
+        for vcs in [url, "https://git.test/V/", "https://git.test/v"] {
+            assert_eq!(
+                update(m(vcs), Some(lock(url)), &only("b/b")).unwrap()[0],
+                json!([["b/b", "1.1.0"], ["v/v", "1.0.0"]]),
+                "{vcs}"
+            );
+        }
+        let dist_only = json!({"content-hash": "x", "packages-dev": [], "packages": [
+            {"name": "b/b", "version": "1.0.0", "type": "library"},
+            {"name": "v/v", "version": "1.0.0", "type": "library", "dist": {"type": "zip", "url": url, "reference": "abc"}}
+        ]});
+        assert_eq!(
+            update(m(url), Some(dist_only), &only("b/b")).unwrap()[0],
+            json!([["b/b", "1.1.0"], ["v/v", "1.0.0"]])
+        );
+        assert_eq!(
+            update(m(url), Some(lock(url)), &only("v/v")).unwrap_err(),
+            "Pun does not read vcs repositories yet (https://git.test/v.git), so it can't update v/v; keep v/v out of the update, or publish it to a Composer repository"
+        );
+        let unread = "Pun does not read vcs repositories yet (https://git.test/v.git); publish the package to a Composer repository, or use a path repository";
+        assert_eq!(
+            update(m(url), Some(lock(url)), &Options::default()).unwrap_err(),
+            unread
+        );
+        assert_eq!(
+            update(
+                m(url),
+                Some(lock("https://git.test/other.git")),
+                &only("b/b")
+            )
+            .unwrap_err(),
+            unread
         );
     }
 

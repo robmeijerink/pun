@@ -1,0 +1,40 @@
+{
+    "test": "Type/PunProtectedModelPropertiesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-protected-model-properties.php",
+            "declares": [
+                "punprotectedmodelproperties\\change",
+                "punprotectedmodelproperties\\changeset",
+                "punprotectedmodelproperties\\auditlog",
+                "punprotectedmodelproperties\\punmodule",
+                "punprotectedmodelproperties\\plain",
+                "punprotectedmodelproperties\\consume",
+                "punprotectedmodelproperties\\changesof"
+            ],
+            "asserts": [
+                26,
+                55,
+                56,
+                57
+            ],
+            "errors": [
+                {
+                    "line": 58,
+                    "identifier": "property.protected",
+                    "message": "Access to protected property PunProtectedModelProperties\\Plain::$hidden.",
+                    "tip": null
+                },
+                {
+                    "line": 58,
+                    "identifier": "property.protected",
+                    "message": "Access to protected property PunProtectedModelProperties\\PunModule::$hidden.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

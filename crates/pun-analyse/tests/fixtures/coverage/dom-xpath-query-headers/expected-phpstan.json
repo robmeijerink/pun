@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "builtins.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DOMNodeList<DOMNameSpaceNode|DOMNode>|false",
+   "tip": null
+  },
+  {
+   "file": "builtins.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DOMNameSpaceNode|DOMNode",
+   "tip": null
+  },
+  {
+   "file": "builtins.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "builtins.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  }
+ ]
+}

@@ -299,6 +299,7 @@ fn std_class_shape(
     let shape = TObjectWithProperties {
         known_properties: properties,
         sealed: false,
+        template_keys: BTreeMap::new(),
     };
     std_class.intersection_types = Some(Box::new(vec![TAtomic::Object(TObject::WithProperties(
         shape,

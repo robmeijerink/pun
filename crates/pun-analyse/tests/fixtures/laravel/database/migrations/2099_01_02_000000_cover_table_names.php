@@ -23,5 +23,21 @@ return new class extends Migration
             $table->id();
             $table->integer('total');
         });
+        Schema::create('analyses', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        Schema::create('progress', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        Schema::create('people', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        Schema::create('user_statuses', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
     }
 };

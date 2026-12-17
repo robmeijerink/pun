@@ -287,7 +287,10 @@ fn matches_pint() {
             ),
             _ => format!(r#"Failed to read content from "{}"."#, fix.display()),
         };
-        assert!(want.stdout.starts_with("\n  "), "{}", want.stdout);
+        // Pint fails on the locked file whether or not it printed progress for another file first, and its box may
+        // wrap the path, so only the text before the path is checked.
+        let reason = message.split('"').next().unwrap();
+        assert!(want.stdout.contains(reason), "{}", want.stdout);
         assert_eq!(want.code, Some(1));
         assert_eq!(
             (got.stdout, err, got.code),

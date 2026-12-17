@@ -221,5 +221,14 @@ fn no_cache_leaves_the_cache_alone() {
     assert_eq!(pun(&d, &["check"], &[("PUN_NO_CACHE", "1")]).1, Some(0));
     assert!(!results.exists());
     assert_eq!(code(&d, &["format", "--test"]), Some(0));
-    assert_eq!(std::fs::read_dir(&results).unwrap().count(), 1);
+    let bins = (std::fs::read_dir(&results).unwrap())
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|x| x == "bin")
+        })
+        .count();
+    assert_eq!(bins, 1, "one cache file (beside its lock)");
 }

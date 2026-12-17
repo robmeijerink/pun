@@ -196,16 +196,16 @@ pub(super) fn state(program: &Program) -> State {
     state
 }
 
+/// The guard of a named property fetch on a variable or on a chain of them (`$meta->range->start`), keyed as
+/// `has_fetch_type()` looks it up.
 fn fetch_guard(e: &Expression) -> Option<Guard> {
     let Expression::Access(Access::Property(p)) = unparen(e) else {
         return None;
     };
-    let (Expression::Variable(Variable::Direct(v)), ClassLikeMemberSelector::Identifier(id)) =
-        (unparen(p.object), &p.property)
-    else {
+    let ClassLikeMemberSelector::Identifier(id) = &p.property else {
         return None;
     };
-    Some(var_guard(v.name, id.value))
+    Some(var_guard(object_key(p.object)?.as_bytes(), id.value))
 }
 
 /// The key of a variable or a chain of named property fetches on one (`$queued->job`), as `fetch_guard()` writes it.
@@ -285,6 +285,24 @@ pub(super) fn narrowed(
             }
             if let Some(first) = f.argument_list.arguments.first() {
                 narrowed(first.value(), truthy, resolve, out);
+                // TypeSpecifier::create() specifies the left side of `$x ?? null` when the checked type rejects the
+                // `null` in the context (`is_string($o->name ?? null)` is true) or accepts it (`is_null()` is false)
+                if let Expression::Binary(b) = unparen(first.value())
+                    && b.operator.is_null_coalesce()
+                    && matches!(unparen(b.rhs), Expression::Literal(Literal::Null(_)))
+                    && let Expression::Identifier(id) = f.function
+                {
+                    let function = match id {
+                        Identifier::Local(l) => String::from_utf8_lossy(l.value).into_owned(),
+                        _ => resolve(id),
+                    };
+                    let is_null = function
+                        .trim_start_matches('\\')
+                        .eq_ignore_ascii_case("is_null");
+                    if truthy != is_null {
+                        narrowed(b.lhs, truthy, resolve, out);
+                    }
+                }
             }
         }
         _ => {}

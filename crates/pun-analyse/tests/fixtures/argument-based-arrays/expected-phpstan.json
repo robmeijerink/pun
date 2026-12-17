@@ -1,0 +1,68 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "diff.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, mixed>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, int>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, mixed>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, mixed>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int<0, max>, int>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, mixed>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, int>",
+   "tip": null
+  },
+  {
+   "file": "diff.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<0|1, 1|2>",
+   "tip": null
+  }
+ ]
+}

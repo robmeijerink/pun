@@ -154,6 +154,8 @@ pub struct AnalysisArtifacts {
     pub fully_matched_switch_offsets: HashSet<u32>,
     pub inferred_parameter_types: Option<HashMap<usize, TUnion>>,
     pub inferred_return_type: Option<TUnion>,
+    /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
+    pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
     pub expected_return_type: Option<TUnion>,
     /// ArrayHandler's passed-to type: the value type an argument's parameter expects of the array literal analysed
     /// next, whose closure items take their parameter types from its callables.
@@ -182,6 +184,9 @@ pub struct AnalysisArtifacts {
     pub nullsafe_method_receiver_types: HashMap<Span, TUnion>,
     /// A property's whole new value after an offset write (`$this->p[] = $v`), by the root fetch's span.
     pub property_offset_writes: HashMap<Span, TUnion>,
+    /// Pun: a written array's type before an offset write (`$list[$key] = $v`), by the root expression's span
+    /// (`expression_types` holds its type after the write). Rector reads a dim fetch's array before the assignment.
+    pub offset_write_holder_types: HashMap<(u32, u32), TUnion>,
     /// Body-boundary value-read/write answers, separate from type and definedness observations.
     pub variable_writes: HashMap<Span, crate::variable_flow::VariableWritesNode>,
     /// The observation pass's template argument constraints; [`crate::template_arguments::Observed::solve()`]
@@ -238,6 +243,7 @@ impl AnalysisArtifacts {
             fully_matched_switch_offsets: HashSet::default(),
             inferred_parameter_types: None,
             inferred_return_type: None,
+            closure_signature_hints: HashMap::default(),
             expected_return_type: None,
             array_passed_to_type: None,
             callback_parameter_types: HashMap::default(),
@@ -255,6 +261,7 @@ impl AnalysisArtifacts {
             property_abrupt_scopes: HashMap::default(),
             nullsafe_method_receiver_types: HashMap::default(),
             property_offset_writes: HashMap::default(),
+            offset_write_holder_types: HashMap::default(),
             variable_writes: HashMap::default(),
             template_arguments: crate::template_arguments::Observed::default(),
             late_expression_types: HashMap::default(),

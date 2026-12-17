@@ -33,7 +33,8 @@ use mago_prelude::Prelude;
 use mago_span::HasSpan;
 use mago_syntax::cst::{
     Access, BinaryOperator, Call, ClassLikeConstantSelector, ClassLikeMemberSelector, Expression,
-    FunctionCall, Node, Program, Sequence, Trivia, TriviaKind, UnaryPrefixOperator, Variable,
+    FunctionCall, Hint, Literal, Node, Program, Sequence, Trivia, TriviaKind, UnaryPrefixOperator,
+    Variable,
 };
 use mago_syntax::parser::parse_file;
 use rayon::prelude::*;
@@ -232,13 +233,17 @@ impl Scanned {
             method.return_type_declaration_metadata = None;
             method.return_type_metadata = None;
         }
+        let mut names: Vec<Vec<u8>> = (names.iter())
+            .map(|(_, _, name, _)| name.to_ascii_lowercase())
+            .collect();
+        if kind == FileType::Host {
+            names.extend(string_class_names(program));
+        }
         Self {
             id: file.id,
             native,
             documented,
-            names: (names.iter())
-                .map(|(_, _, name, _)| name.to_ascii_lowercase())
-                .collect(),
+            names,
         }
     }
 
@@ -599,6 +604,13 @@ impl Facts {
         (self.file).get_or_init(|| mago_file(&self.path, &self.native_source, FileType::Host))
     }
 
+    /// The type of an array an offset write targets, before the write: Rector reads a dim fetch's array in the scope
+    /// before the assignment, where [`Self::full_type()`] gives its type after the write.
+    pub(crate) fn offset_write_holder_type(&self, span: Span) -> Option<&TUnion> {
+        (self.documented_artifacts()?.offset_write_holder_types)
+            .get(&(span.start as u32, span.end as u32))
+    }
+
     pub(crate) fn full_type(&self, span: Span) -> Option<&TUnion> {
         let full = (self.documented_artifacts()?.expression_types)
             .get(&(span.start as u32, span.end as u32))?;
@@ -827,8 +839,11 @@ impl Facts {
             &names,
             &self.codebase,
             &PLUGINS,
+            // PHPStan applies conditional expression holders to the PHPDoc scope only
+            // (`MutatingScope::processConditionalExpressionsAfterSpecifying()`).
             Settings {
                 analyze_dead_code: self.dead_code,
+                multi_expression_clauses: false,
                 ..settings(self.version)
             },
         );
@@ -879,7 +894,42 @@ impl Facts {
                             .is_some_and(|c| c.kind.is_enum()),
                         _ => false,
                     });
-                if unknown(t) || enum_property {
+                // PHPStan's native type of a built-in method is its signature, so a member of
+                // `ReflectionAttribute::newInstance()` (`object`, `@return T`) has a mixed native type.
+                let builtin_object = match crate::syntax::unparenthesize(object) {
+                    Expression::Call(Call::Method(c)) => Some((c.object, &c.method)),
+                    Expression::Call(Call::NullSafeMethod(c)) => Some((c.object, &c.method)),
+                    _ => None,
+                }
+                .is_some_and(|(receiver, method)| {
+                    let ClassLikeMemberSelector::Identifier(method) = method else {
+                        return false;
+                    };
+                    let r = crate::syntax::unparenthesize(receiver).span();
+                    (artifacts
+                        .expression_types
+                        .get(&(r.start.offset, r.end.offset)))
+                    .is_some_and(|t| {
+                        t.types.iter().any(|t| match t {
+                            TAtomic::Object(TObject::Named(n)) => {
+                                (self.codebase)
+                                    .get_declaring_method_class(n.name.as_bytes(), method.value)
+                                    .is_some_and(|c| is_builtin_class(c.as_bytes()))
+                                    && (self.codebase)
+                                        .get_declaring_method(n.name.as_bytes(), method.value)
+                                        .and_then(|m| m.return_type_declaration_metadata.as_ref())
+                                        .is_some_and(|d| {
+                                            matches!(
+                                                d.type_union.types.as_ref(),
+                                                [TAtomic::Object(TObject::Any)]
+                                            )
+                                        })
+                            }
+                            _ => false,
+                        })
+                    })
+                });
+                if unknown(t) || enum_property || builtin_object {
                     untyped.insert((span.start.offset, span.end.offset));
                 }
             });
@@ -999,10 +1049,38 @@ impl Facts {
                 }
             }
         }
+        // PHPStan's native type of a closure parameter is its declaration (a builtin's native
+        // `callable` passes no parameter types), so an offset of an `array` or untyped closure
+        // parameter is mixed natively, though the analyser infers its shape from the call.
+        any_node(Node::Program(program), &mut |n| {
+            let parameters = match n {
+                Node::Closure(c) => &c.parameter_list.parameters,
+                Node::ArrowFunction(f) => &f.parameter_list.parameters,
+                _ => return,
+            };
+            let names: Vec<&[u8]> = (parameters.iter())
+                .filter(|p| p.hint.as_ref().is_none_or(|h| matches!(h, Hint::Array(_))))
+                .map(|p| p.variable.name)
+                .collect();
+            if names.is_empty() {
+                return;
+            }
+            any_node(n, &mut |a| {
+                if let Node::ArrayAccess(a) = a
+                    && let Expression::Variable(Variable::Direct(v)) = a.array
+                    && names.contains(&v.name)
+                {
+                    untyped.insert((a.span().start.offset, a.span().end.offset));
+                }
+            });
+        });
         if !untyped.is_empty() {
             let mut around = Vec::new();
             any_node(Node::Program(program), &mut |n| match n {
                 Node::Parenthesized(p) => around.push((p.span(), false, vec![p.expression])),
+                Node::Binary(b) if b.operator.is_null_coalesce() => {
+                    around.push((b.span(), false, vec![b.lhs, b.rhs]));
+                }
                 Node::Conditional(c) => around.push((
                     c.span(),
                     false,
@@ -1287,6 +1365,34 @@ fn from_this(expr: &Expression<'_>) -> bool {
     }
 }
 
+/// The class names a project file writes in plain strings (`'App\\Models\\User'`), lowercased: PHP autoloads them
+/// when the string reaches `class_exists()` or a rule that reads them (Rector's `StringClassNameToClassConstantRector`
+/// does), so the walk loads them like the names in the code (#285). Only the project's own files: vendor code holds
+/// many such strings, and following them would load much of `vendor/` for no rule.
+fn string_class_names<'a>(program: &'a Program<'a>) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    any_node(Node::Program(program), &mut |node| {
+        if let Node::Literal(Literal::String(s)) = node
+            && let Some(value) = s.value
+        {
+            let name = value.strip_prefix(b"\\").unwrap_or(value);
+            if name.contains(&b'\\') && is_class_name(name) {
+                found.push(name.to_ascii_lowercase());
+            }
+        }
+    });
+    found
+}
+
+/// Whether `name` is a qualified PHP class name: segments of a letter, `_` or non-ASCII byte followed by those or
+/// digits, joined by `\`.
+fn is_class_name(name: &[u8]) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
+    name.split(|b| *b == b'\\').all(|segment| {
+        segment.first().is_some_and(|b| !b.is_ascii_digit()) && segment.iter().all(|b| word(*b))
+    })
+}
+
 fn any_node<'a>(node: Node<'a, 'a>, f: &mut impl FnMut(Node<'a, 'a>)) {
     let (mut stack, mut children) = (vec![node], Vec::new());
     while let Some(node) = stack.pop() {
@@ -1331,7 +1437,27 @@ fn build(ctx: &Context<'_>, dead_code: bool) -> Rc<Facts> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     note_project_read();
     if let Some(build) = pending.take() {
-        set_project_codebase(Some(build()));
+        // A panic here would leave the scan taken and never set, with every later file linted without the project
+        // and cached as if it had been: it stops here, is named, and counts as a note (no file reading the project
+        // is cached by this run).
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)) {
+            Ok(project) => set_project_codebase(Some(project)),
+            Err(panic) => {
+                note_stderr();
+                let message = (panic.downcast_ref::<&str>().map(ToString::to_string))
+                    .or_else(|| panic.downcast_ref::<String>().cloned())
+                    .unwrap_or_default();
+                #[expect(
+                    clippy::print_stderr,
+                    reason = "a contained panic has no other channel to the user"
+                )]
+                {
+                    eprintln!(
+                        "pun: the project scan panicked, so the lint rules that read other files see only the file they check: {message}"
+                    );
+                }
+            }
+        }
     }
     drop(pending);
     let project = PROJECT

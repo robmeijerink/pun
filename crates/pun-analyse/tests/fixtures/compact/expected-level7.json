@@ -1,0 +1,57 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 7
+    },
+    "files": {
+        "Compact.php": {
+            "errors": 7,
+            "messages": [
+                {
+                    "message": "Dumped type: array{count: int, label: string}",
+                    "line": 8,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Call to function compact() contains possibly undefined variable $label.",
+                    "line": 19,
+                    "ignorable": true,
+                    "identifier": "variable.undefined"
+                },
+                {
+                    "message": "Call to function compact() contains undefined variable $missing.",
+                    "line": 19,
+                    "ignorable": true,
+                    "identifier": "variable.undefined"
+                },
+                {
+                    "message": "Dumped type: array{count: int, label?: 'x'}",
+                    "line": 19,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Call to function compact() contains possibly undefined variable $label.",
+                    "line": 21,
+                    "ignorable": true,
+                    "identifier": "variable.undefined"
+                },
+                {
+                    "message": "Function maybe() should return array{count: int, label: string} but returns array{count: int, label?: 'x'}.",
+                    "line": 21,
+                    "ignorable": true,
+                    "tip": "Array might not have offset 'label'.",
+                    "identifier": "return.type"
+                },
+                {
+                    "message": "Dumped type: array<string, mixed>",
+                    "line": 26,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

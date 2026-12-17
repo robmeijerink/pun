@@ -54,6 +54,30 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: list<int>",
    "tip": null
+  },
+  {
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<string>",
+   "tip": null
+  },
+  {
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<string>",
+   "tip": null
+  },
+  {
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<int>",
+   "tip": null
+  },
+  {
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<string>",
+   "tip": null
   }
  ]
 }

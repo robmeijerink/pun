@@ -1,0 +1,38 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 4
+    },
+    "files": {
+        "rows.php": {
+            "errors": 4,
+            "messages": [
+                {
+                    "message": "Dumped type: NestedGenericAliases\\Box<NestedGenericAliases\\SelfBox>",
+                    "line": 56,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NestedGenericAliases\\Box<NestedGenericAliases\\Box<array{id: int, name: string}>>",
+                    "line": 61,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NestedGenericAliases\\Box<NestedGenericAliases\\Box<NestedGenericAliases\\Box<array{id: int, name: string}>>>",
+                    "line": 62,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $grouped of method NestedGenericAliases\\Rows::countOther() expects NestedGenericAliases\\Box<NestedGenericAliases\\Box<array{id: string}>>, NestedGenericAliases\\Box<NestedGenericAliases\\Box<array{id: int, name: string}>> given.",
+                    "line": 64,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

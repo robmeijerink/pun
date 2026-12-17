@@ -133,7 +133,12 @@ fn translation() -> TUnion {
     ty
 }
 
-pub(crate) struct Methods(pub(crate) Arc<App>, pub(crate) Vec<u8>);
+/// The app, the file's contents, and the file's resolved names by their start offset.
+pub(crate) struct Methods(
+    pub(crate) Arc<App>,
+    pub(crate) Vec<u8>,
+    pub(crate) std::collections::HashMap<u32, Vec<u8>>,
+);
 
 impl Provider for Methods {
     fn meta() -> &'static ProviderMeta {
@@ -423,7 +428,7 @@ fn collect(
         )
     };
     let Some(argument) = invocation.get_argument(0, &[b"value"]) else {
-        return (!infer_from_usage).then(default);
+        return collect_is_default(None, infer_from_usage).then(default);
     };
     let ty = context.get_expression_type(argument)?;
     if infer_from_usage
@@ -503,12 +508,21 @@ fn collect(
             vec![key, TUnion::from_vec(scalars)],
         ));
     }
-    let empty = !ty.types.is_empty()
-        && ty.types.iter().all(|t| match t {
-            TAtomic::Array(a) => a.is_empty(),
-            _ => false,
-        });
-    empty.then(default)
+    collect_is_default(Some(ty), infer_from_usage).then(default)
+}
+
+/// CollectExtension's own `Collection<(int|string), mixed>`: `collect()` without an argument, or with one that is only
+/// empty arrays (CollectionHelper::determineGenericCollectionTypeFromType()), unless `inferFromUsage` hands both to the
+/// helper's templates
+pub(crate) fn collect_is_default(argument: Option<&TUnion>, infer_from_usage: bool) -> bool {
+    !infer_from_usage
+        && argument.is_none_or(|ty| {
+            !ty.types.is_empty()
+                && ty
+                    .types
+                    .iter()
+                    .all(|t| matches!(t, TAtomic::Array(a) if a.is_empty()))
+        })
 }
 
 fn without_int(t: &TInteger, value: i64) -> Vec<TAtomic> {
@@ -596,6 +610,7 @@ fn remove_truthy(ty: &TUnion) -> TUnion {
 
 fn narrow(
     context: &ProviderContext<'_, '_, '_>,
+    names: &std::collections::HashMap<u32, Vec<u8>>,
     expression: &Expression<'_>,
     name: &[u8],
     ty: TUnion,
@@ -676,7 +691,7 @@ fn narrow(
     };
     match expression.unparenthesized() {
         Expression::UnaryPrefix(unary) if matches!(unary.operator, UnaryPrefixOperator::Not(_)) => {
-            narrow(context, unary.operand, name, ty, !truthy)
+            narrow(context, names, unary.operand, name, ty, !truthy)
         }
         Expression::Binary(binary) => match &binary.operator {
             BinaryOperator::And(_)
@@ -687,12 +702,12 @@ fn narrow(
                     binary.operator,
                     BinaryOperator::And(_) | BinaryOperator::LowAnd(_)
                 );
-                let first = narrow(context, binary.lhs, name, ty.clone(), and);
-                let both = narrow(context, binary.rhs, name, first, truthy);
+                let first = narrow(context, names, binary.lhs, name, ty.clone(), and);
+                let both = narrow(context, names, binary.rhs, name, first, truthy);
                 if and == truthy {
                     return both;
                 }
-                let either = narrow(context, binary.lhs, name, ty, !and);
+                let either = narrow(context, names, binary.lhs, name, ty, !and);
                 add_union_type(either, &both, codebase, CombinerOptions::default())
             }
             BinaryOperator::LessThan(_)
@@ -782,6 +797,42 @@ fn narrow(
                     }
                 })
             }
+            // TypeSpecifier's `instanceof` with a class name: an object of another class stays as it is, where
+            // PHPStan would intersect it
+            BinaryOperator::Instanceof(_) => {
+                let (Some(path), Expression::Identifier(class)) =
+                    (target(binary.lhs), binary.rhs.unparenthesized())
+                else {
+                    return ty;
+                };
+                let Some(class) = names.get(&class.span().start.offset) else {
+                    return ty;
+                };
+                let class = object(codebase, &String::from_utf8_lossy(class));
+                at_offsets(ty, &path, &|ty| {
+                    if !truthy {
+                        return remove(ty, &class);
+                    }
+                    let kept: Vec<TAtomic> = ty
+                        .types
+                        .iter()
+                        .filter_map(|t| {
+                            if contained(t, &class) {
+                                Some(t.clone())
+                            } else if contained(&class, t) {
+                                Some(class.clone())
+                            } else {
+                                matches!(t, TAtomic::Object(_)).then(|| t.clone())
+                            }
+                        })
+                        .collect();
+                    if kept.is_empty() {
+                        mago_codex::ttype::get_never()
+                    } else {
+                        TUnion::from_vec(kept)
+                    }
+                })
+            }
             _ => ty,
         },
         Expression::Call(Call::Function(call)) => {
@@ -794,6 +845,19 @@ fn narrow(
                 .next()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
+            // Larastan's Helpers.stub: `filled()` has `@phpstan-assert-if-true !=null $value`, `blank()` has
+            // `@phpstan-assert-if-false !=null $value`
+            if matches!(function.as_slice(), b"filled" | b"blank") {
+                return match call.argument_list.arguments.as_slice() {
+                    [argument] if truthy == (function == b"filled") => {
+                        match target(argument.value()) {
+                            Some(path) => at_offsets(ty, &path, &|ty| remove(ty, &TAtomic::Null)),
+                            None => ty,
+                        }
+                    }
+                    _ => ty,
+                };
+            }
             let checked = match function.as_slice() {
                 b"is_int" | b"is_integer" | b"is_long" => vec![TAtomic::Scalar(TScalar::int())],
                 b"is_string" => vec![TAtomic::Scalar(TScalar::string())],
@@ -1113,9 +1177,14 @@ impl Methods {
             _ => None,
         };
         let narrowed = match condition {
-            Some((name, condition)) => {
-                narrow(context, condition, name, value.clone(), method != "reject")
-            }
+            Some((name, condition)) => narrow(
+                context,
+                &self.2,
+                condition,
+                name,
+                value.clone(),
+                method != "reject",
+            ),
             None => value.clone(),
         };
         Some(generic(codebase, &class, vec![key, keep(narrowed)]))

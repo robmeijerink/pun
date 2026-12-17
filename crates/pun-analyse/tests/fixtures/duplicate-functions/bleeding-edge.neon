@@ -1,0 +1,5 @@
+includes:
+    - phar://phpstan.phar/conf/bleedingEdge.neon
+parameters:
+    level: max
+    paths: [one.php, two.php, guarded-one.php, guarded-two.php]

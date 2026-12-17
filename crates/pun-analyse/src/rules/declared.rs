@@ -976,12 +976,25 @@ fn inherit(
     {
         return Some(found);
     }
-    let interfaces = class.direct_parent_interfaces.iter().map(|i| {
-        if i.as_bytes().starts_with(b"__internal_do_not_use__") {
-            &b"BackedEnum"[..]
-        } else {
-            i.as_bytes()
-        }
+    // PhpDocInheritanceResolver walks getImmediateInterfaces() in the order the class lists them, and
+    // `direct_parent_interfaces` is a hash set
+    let mut interfaces: Vec<&[u8]> = class
+        .direct_parent_interfaces
+        .iter()
+        .map(|i| {
+            if i.as_bytes().starts_with(b"__internal_do_not_use__") {
+                &b"BackedEnum"[..]
+            } else {
+                i.as_bytes()
+            }
+        })
+        .collect();
+    interfaces.sort_by_cached_key(|i| {
+        class
+            .immediate_interface_position(mago_word::word(i), |n| {
+                c.codebase.get_class_like(n.as_bytes())
+            })
+            .unwrap_or(usize::MAX)
     });
     for interface in interfaces {
         if let Some(i) = c.codebase.get_class_like(interface)

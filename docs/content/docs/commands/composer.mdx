@@ -357,7 +357,7 @@ A script also runs as `pun composer <script>`, or by a name from `scripts-aliase
 - `bump` with `config.lock` set to `false` exits 2, as Composer 2.11.2 fails there too.
 - `config` doesn't open an editor (`--editor`) and exits 2.
 - `config` doesn't check the file it wrote against Composer's schema, as Composer does (which puts the old file back when it doesn't hold); for a value that isn't JSON, it gives only the first line of Composer's message.
-- `create-project` reads no repository from a `.json` file, and installs no package from its source (VCS) instead of its dist archive.
+- `create-project` reads no repository from a `.json` file, installs no package from its source (VCS) instead of its dist archive, and doesn't apply `policy.cooldown` when it picks the version. It needs a package: without one, Composer installs the project in the current directory, and Pun exits 2.
 
 ## Exit codes
 

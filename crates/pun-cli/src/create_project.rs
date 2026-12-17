@@ -175,7 +175,7 @@ fn install_root_package(
         lookup.insert("config".into(), serde_json::json!({"secure-http": false}));
     }
     let downloads = fetcher(cwd, &lookup);
-    let repositories: Vec<&String> = a.repository.iter().chain(&a.repository_url).collect();
+    let repositories = a.repositories();
     let global_repositories = if repositories.is_empty() {
         global.as_ref().and_then(|g| g.get("repositories"))
     } else {
@@ -233,6 +233,17 @@ fn install_root_package(
     Ok(package.pretty_version.clone())
 }
 
+impl CreateProjectArgs {
+    /// The repositories `execute` passes on: those of `--repository`, else the deprecated `--repository-url`.
+    fn repositories(&self) -> Vec<&String> {
+        if self.repository.is_empty() {
+            self.repository_url.iter().collect()
+        } else {
+            self.repository.iter().collect()
+        }
+    }
+}
+
 /// The rest of `installProject`, in the new project as its root package at `pretty_version`:
 /// `post-root-package-install`, the install (an update first without a lock), then `post-create-project-cmd`.
 fn install_dependencies(
@@ -262,7 +273,7 @@ fn install_dependencies(
     let mut project = project(Some(&root.to_path_buf()), true)?;
     // Composer edits the new composer.json here, before its first event, and loads the project again.
     let file = root.join("composer.json");
-    let repositories = a.add_repository && !(a.repository.is_empty() && a.repository_url.is_none());
+    let repositories = a.add_repository && !a.repositories().is_empty();
     if repositories {
         add_repositories(a, &file)?;
     }
@@ -307,8 +318,8 @@ fn edit_link(file: &Path, kind: &str, name: &str, constraint: &str) -> Result<()
 }
 
 /// The end of `installProject` for a package not installed from source: each link of the root package whose
-/// constraint is `self.version` (its target in lowercase, as Composer loads it) set to the root's version, its
-/// `version` or else the version installed.
+/// constraint is `self.version` (its target in lowercase, as Composer loads it; Composer refuses a root whose link
+/// targets aren't) set to the root's version, its `version` or else the version installed.
 fn rewrite_self_version(file: &Path, pretty_version: &str) -> Result<()> {
     let manifest: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
     let version = (manifest.get("version").and_then(Value::as_str)).unwrap_or(pretty_version);
@@ -316,17 +327,9 @@ fn rewrite_self_version(file: &Path, pretty_version: &str) -> Result<()> {
         let Some(links) = manifest.get(kind).and_then(Value::as_object) else {
             continue;
         };
-        let mut lowered: Vec<(String, &Value)> = vec![];
         for (target, constraint) in links {
-            let target = target.to_ascii_lowercase();
-            match lowered.iter_mut().find(|(t, _)| *t == target) {
-                Some(entry) => entry.1 = constraint,
-                None => lowered.push((target, constraint)),
-            }
-        }
-        for (target, constraint) in lowered {
-            if constraint.as_str() == Some("self.version") {
-                edit_link(file, kind, &target, version)?;
+            if constraint == "self.version" {
+                edit_link(file, kind, &target.to_ascii_lowercase(), version)?;
             }
         }
     }
@@ -338,7 +341,7 @@ fn rewrite_self_version(file: &Path, pretty_version: &str) -> Result<()> {
 /// for one that turns it off.
 fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
     let global = crate::update::global_config()?;
-    for (index, repository) in a.repository.iter().chain(&a.repository_url).enumerate() {
+    for (index, repository) in a.repositories().into_iter().enumerate() {
         let config = config_from_string(repository)?;
         let text = std::fs::read_to_string(file)?;
         let manifest: Value = serde_json::from_str(&text)?;
@@ -355,12 +358,11 @@ fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
             let name = repository_name(index, &config, &existing);
             manipulator.add_repository(&name, &Php::assoc(&Value::Object(config)), false)
         };
-        if !added {
-            bail!(
-                "Can't add the repository to {}: its `repositories` is neither a list nor an object",
-                file.display()
-            );
-        }
+        anyhow::ensure!(
+            added,
+            "Can't add the repository to {}: its `repositories` is neither a list nor an object",
+            file.display()
+        );
         std::fs::write(file, manipulator.text())?;
     }
     Ok(())
@@ -753,6 +755,24 @@ mod tests {
                 json!({"type": "composer", "url": "packagist.org"})
             ),
             "packagist.org2"
+        );
+        assert_eq!(
+            name(
+                json!([{"packagist": false}]),
+                Value::Null,
+                0,
+                json!({"type": "composer", "url": "packagist.org"})
+            ),
+            "packagist.org"
+        );
+        assert_eq!(
+            name(
+                Value::Null,
+                json!([{"type": "composer", "url": "https://repo.packagist.org"}]),
+                0,
+                json!({"type": "composer", "url": "packagist.org"})
+            ),
+            "packagist.org"
         );
     }
 }

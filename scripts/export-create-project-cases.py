@@ -104,6 +104,14 @@ LOCKED = {'src/locked-1.0.0/composer.json': j(LOCKED_JSON)}
 
 # A skeleton whose links say `self.version`, which Composer sets to the version it
 # installed once the install is done.
+# The same without a version of its own: the path repository's `versions` option gives it 1.2.0, so the new
+# project's version (and its self.version constraints) come from COMPOSER_ROOT_VERSION instead.
+SELF_VERSION_BARE = {'src/self-version-bare/composer.json': j({
+    'name': 'acme/self-version-bare', 'type': 'project', 'require': {'acme/lib': '^1.0'},
+    'replace': {'acme/part': 'self.version'}, 'conflict': {'acme/other': 'self.version'}})}
+BARE_REPO = ('--repository={"type":"path","url":"../src/*","options":{"symlink":false,'
+             '"versions":{"acme/self-version-bare":"1.2.0"}}}')
+
 SELF_VERSION = package('acme/self-version', '1.0.0', type='project', require={'acme/lib': '^1.0'},
                        replace={'acme/part': 'self.version'}, conflict={'acme/other': 'self.version'},
                        **{'require-dev': {'acme/dev-tool': 'self.version'}})
@@ -150,6 +158,12 @@ CASES = [
     # self.version constraints set to the version installed, after the install or without one.
     case('self-version', create('acme/self-version'), {**ALL, **SELF_VERSION}),
     case('self-version-no-install', create('acme/self-version', '--no-install'), {**ALL, **SELF_VERSION}),
+    case('self-version-from-the-installed-version', ['create-project', 'acme/self-version-bare', '../app', BARE_REPO,
+                                                      '--add-repository'], {**ALL, **SELF_VERSION_BARE}),
+    # The deprecated --repository-url: ignored next to --repository, else the repository.
+    case('repository-url-ignored', [*create('acme/skeleton'), '--repository-url=nope']),
+    case('repository-url', ['create-project', 'acme/skeleton', '../app', '--add-repository',
+                            '--repository-url=' + REPO.split('=', 1)[1]]),
     # Two repositories: the path one under its URL, and packagist.org turned off.
     case('add-two-repositories', [*create('acme/skeleton'), '--repository={"packagist.org":false}']),
     # The target directory.

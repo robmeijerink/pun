@@ -1177,12 +1177,15 @@ fn scrape_type_properties(
                                         );
 
                                         let item_type = if earlier_may_hold_key {
-                                            combine_union_types(
+                                            let mut item_type = combine_union_types(
                                                 existing_value_param,
                                                 &candidate_item_type,
                                                 codebase,
                                                 options.nested(),
-                                            )
+                                            );
+                                            let offset = crate::ttype::flags::UnionFlags::TEMPLATE_KEY_OFFSET;
+                                            item_type.flags.set(offset, candidate_item_type.flags.contains(offset));
+                                            item_type
                                         } else {
                                             candidate_item_type
                                         };
@@ -1781,8 +1784,27 @@ fn adjust_keyed_array_parameters(
     existing_key_param: &mut TUnion,
 ) {
     *existing_value_param = combine_union_types(existing_value_param, entry_type, codebase, options.nested());
+    if entry_type.flags.contains(crate::ttype::flags::UnionFlags::TEMPLATE_KEY_OFFSET)
+        && template_key_may_hold(existing_key_param, key, codebase)
+    {
+        return;
+    }
+
     let new_key_type = key.to_union();
     *existing_key_param = combine_union_types(existing_key_param, &new_key_type, codebase, options.nested());
+}
+
+/// Pun: the `'kind'` entry that `isset($data['kind'])` or `$data['kind'] ?? null` adds to `array<TKey, V>` is one of
+/// the `TKey` keys. PHPStan types it as `array<TKey, V>&hasOffsetValue('kind', V)`, and the union with the array before
+/// the check is `array<TKey, V>` again, so the reconciler marks such an entry `TEMPLATE_KEY_OFFSET` and its literal key
+/// is not added to a template key whose bound can hold it (shipfastlabs/pun#255). Any other entry, from a write, a
+/// shape or `+`, adds its key: PHPStan gives `array<'kind'|TKey, V>`.
+fn template_key_may_hold(key_param: &TUnion, key: &ArrayKey, codebase: &CodebaseMetadata) -> bool {
+    let key_type = key.to_union();
+    key_param.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(parameter)
+            if union_comparator::can_expression_types_be_identical(codebase, &key_type, &parameter.constraint, false, false))
+    })
 }
 
 fn flush_sealed_keyed_arrays_into_combination(
@@ -1888,13 +1910,28 @@ fn has_array_or_derived_types(combination: &TypeCombination) -> bool {
         || !combination.derived_types.is_empty()
 }
 
+/// Pun: PHPStan's callable accessory does not imply non-empty-string or non-falsy-string (`CallableType` answers
+/// maybe), so a callable input joins a container's explicit accessory only when it carries that accessory itself.
+/// The comparator keeps the implied guarantees, because PHPStan accepts a `callable-string` argument there.
+fn callable_accessories_contain(container: &TString, input: &TString) -> bool {
+    !input.is_callable
+        || ((!container.has_non_falsy_accessory() || input.has_non_falsy_accessory())
+            && (!container.has_non_empty_accessory()
+                || input.has_non_empty_accessory()
+                || input.has_non_falsy_accessory()))
+}
+
 fn combine_string_scalars(left: TString, right: TString, codebase: &CodebaseMetadata) -> Option<TString> {
     let left_atomic = TAtomic::Scalar(TScalar::String(left));
     let right_atomic = TAtomic::Scalar(TScalar::String(right));
-    if atomic_comparator::is_contained_by(codebase, &left_atomic, &right_atomic, false, &mut ComparisonResult::new()) {
+    if callable_accessories_contain(&right, &left)
+        && atomic_comparator::is_contained_by(codebase, &left_atomic, &right_atomic, false, &mut ComparisonResult::new())
+    {
         return Some(right);
     }
-    if atomic_comparator::is_contained_by(codebase, &right_atomic, &left_atomic, false, &mut ComparisonResult::new()) {
+    if callable_accessories_contain(&left, &right)
+        && atomic_comparator::is_contained_by(codebase, &right_atomic, &left_atomic, false, &mut ComparisonResult::new())
+    {
         return Some(left);
     }
 
@@ -1910,8 +1947,15 @@ fn combine_string_scalars(left: TString, right: TString, codebase: &CodebaseMeta
             }
             // Pun: PHPStan absorbs `'0'` only by dropping an explicit non-falsy-string accessory
             // (`TypeCombinator::downgradeNonFalsyStringToNonEmpty()`); a callable string is truthy without one.
-            if value == b"0" && other.get_known_literal_value().is_none() && other.is_truthy() && !other.is_callable {
-                other.is_truthy = false;
+            // `callable-string&non-falsy-string|'0'` is `callable-string`: the callable string keeps its implied
+            // guarantees, and PHPStan describes it without the non-empty-string the downgrade adds.
+            if value == b"0" && other.get_known_literal_value().is_none() && other.has_non_falsy_accessory() {
+                if other.is_callable {
+                    other.is_truthy_implied = true;
+                    other.is_non_empty_implied = true;
+                } else {
+                    other.is_truthy = false;
+                }
                 other.is_non_empty = true;
                 return Some(other);
             }

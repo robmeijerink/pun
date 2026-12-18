@@ -1,0 +1,59 @@
+---
+title: pun composer outdated
+description: Show the packages that have newer versions.
+sidebar:
+  label: outdated
+---
+
+Show the packages that have newer versions, as `composer outdated` does. It is [`pun composer show`](/docs/commands/composer/show) `--latest --outdated`.
+
+## Usage
+
+```bash
+pun composer outdated [package] [options]
+```
+
+```bash
+pun composer outdated
+pun composer outdated --direct --strict
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `[package]` | Show one package; a name with `*` filters the list instead. |
+| `-o`, `--outdated` | Only the packages that have a newer version or are abandoned (the default). |
+| `-a`, `--all` | Every installed package with its latest version. |
+| `--locked` | The packages of `composer.lock`, not the installed ones. |
+| `-D`, `--direct` | Only the packages the root requires. |
+| `--strict` | Exit 1 when a package is outdated. |
+| `-M`, `--major-only`, `-m`, `--minor-only`, `-p`, `--patch-only` | Only a newer major, minor or patch version. |
+| `-A`, `--sort-by-age` | Show the installed version's release date and sort the oldest release first. |
+| `--ignore=<package>` | Leave out this package (`*` wildcards allowed); repeatable. |
+| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Take a newer version whose platform requirements this PHP doesn't meet. |
+| `--cooldown-period=<period>` | Taken, as in Composer. See [Limitations](#limitations). |
+| `--no-dev` | Leave out the `require-dev` packages. |
+| `-f`, `--format=<format>` | `text` (default) or `json` (Composer's fields). |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same packages, latest versions and exit codes. The output, text and `--format=json` alike, is Pun's own; the JSON keeps Composer's field names.
+- Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- Asks the project's repositories for the packages it needs only, all in one batch, through Composer's cache.
+- Picks the newest version at the root's `minimum-stability` and stability flags (the installed version's stability under `prefer-stable`), skipping a version whose platform requirements this PHP doesn't meet.
+
+## Limitations
+
+- `outdated` takes `--cooldown-period` but applies no cooldown to the latest versions, and shows no `cooldown` status.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The packages were shown. |
+| 1 | `--strict` found an outdated package; an unknown `--format`, or options that don't go together. |
+| 2 | Another error. |

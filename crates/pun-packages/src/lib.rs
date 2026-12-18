@@ -10,6 +10,7 @@ pub mod fingerprint;
 pub mod install;
 pub mod installed;
 mod kept;
+mod loaded_plugins;
 pub mod lock;
 pub mod manifest_edit;
 pub mod paths;

@@ -12,7 +12,7 @@ mago-phpdoc-syntax = { path = "third_party/mago-phpdoc-syntax" }
 oxc_allocator = { git = "https://github.com/oxc-project/oxc", rev = "846e62abbbf7c646844a4b8729210dbe2317f5c7" }
 
 [workspace.package]
-version = "0.4.12"
+version = "0.4.14"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/shipfastlabs/pun"
@@ -53,7 +53,7 @@ blake3 = "1"
 clap = { version = "4", features = ["derive"] }
 # `pun migrate`'s checklist; no editor/password/fuzzy features.
 dialoguer = { version = "0.12", default-features = false }
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # pun-analyse: the on-demand autoload index; pun-tokens: the token collection's lookup maps
 foldhash = "0.2"
 indexmap = "2"

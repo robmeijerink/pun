@@ -41,9 +41,9 @@ use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::*;
 use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
-use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::error::TypeError;
 use crate::ttype::resolution::TypeResolutionContext;
+use crate::ttype::shared::MIXED_CALLABLE_ATOMIC;
 use crate::ttype::template::GenericTemplate;
 use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
@@ -301,12 +301,12 @@ pub fn get_union_from_type(
 
             let mut members = members.into_iter();
             let mut result = match members.next() {
-                Some(first) => get_union_from_type(first, scope, type_context, classname)?,
+                Some(first) => get_intersection_member_union(first, scope, type_context, classname)?,
                 None => get_mixed(),
             };
 
             for member in members {
-                let right = get_union_from_type(member, scope, type_context, classname)?;
+                let right = get_intersection_member_union(member, scope, type_context, classname)?;
                 result = intersect_unions(result, right, ttype)?;
             }
 
@@ -555,8 +555,15 @@ pub fn get_union_from_type(
             wrap_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(word("Stringable")))))
         }
         Type::CallableString(_) => get_callable_string(),
-        Type::LowercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Lowercase),
-        Type::UppercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Uppercase),
+        // Pun: PHPStan's TypeNodeResolver has no `lowercase-callable-string` or `uppercase-callable-string`, so the
+        // PHPDoc type is unresolvable and the native type stays.
+        Type::LowercaseCallableString(_) | Type::UppercaseCallableString(_) => {
+            return Err(TypeError::InvalidType(
+                ttype.to_string(),
+                "PHPStan does not resolve this type".to_string(),
+                ttype.span(),
+            ));
+        }
         Type::NumericString(_) => get_numeric_string(),
         Type::NonEmptyString(_) => get_non_empty_string(),
         Type::TruthyString(_) | Type::NonFalsyString(_) => get_truthy_string(),
@@ -824,6 +831,34 @@ fn unescape_shape_key(value: &[u8]) -> Cow<'_, [u8]> {
     Cow::Owned(result)
 }
 
+/// Pun: a `static::class` member of an intersection is `class-string<static>`, as PHPStan's TypeNodeResolver reads it,
+/// so a template's intersection with it has no constant string, while `self::class` and the class's own name stay its
+/// literal class string. A plain `static::class` stays the declaring class's literal.
+fn get_intersection_member_union(
+    member: &Type<'_>,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TUnion, TypeError> {
+    let mut unparenthesized = member;
+    while let Type::Parenthesized(parenthesized) = unparenthesized {
+        unparenthesized = parenthesized.inner;
+    }
+
+    if let Some(classname) = classname
+        && let Type::MemberReference(member_reference) = unparenthesized
+        && let ReferenceKind::Static(_) = member_reference.kind
+        && let MemberReferenceSelector::Identifier(identifier) = member_reference.member
+        && identifier.value.eq_ignore_ascii_case(b"class")
+    {
+        return Ok(wrap_atomic(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::class_string_of_type(
+            TAtomic::Object(TObject::Named(TNamedObject::new_static(classname))),
+        )))));
+    }
+
+    get_union_from_type(member, scope, type_context, classname)
+}
+
 fn collect_intersection_members<'arena>(ttype: &'arena Type<'arena>, members: &mut Vec<&'arena Type<'arena>>) {
     if let Type::Intersection(intersection) = ttype {
         collect_intersection_members(intersection.left, members);
@@ -860,6 +895,11 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
                 continue;
             }
 
+            if let Some(string) = callable_string_from_intersection(&left_type, right_type) {
+                intersection_types.push(string);
+                continue;
+            }
+
             if let Some(open_shape) = open_shape_from_intersection(&left_type, right_type) {
                 intersection_types.push(open_shape);
                 continue;
@@ -871,7 +911,21 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
                     TAtomic::Reference(TReference::Symbol { .. }) | TAtomic::Object(TObject::Named(_))
                 );
 
-            let (mut intersection, intersected_type) = if named_on_right {
+            // Pun: a template keeps a member reference (`T&Foo::class`) among its own intersection types rather than in
+            // a deferred intersection, so the expander resolves it to the literal PHPStan's TemplateIntersectionType holds.
+            let template_with_member_reference = match (&left_type, right_type) {
+                (TAtomic::GenericParameter(_), TAtomic::Reference(TReference::Member { .. })) => {
+                    Some((left_type.clone(), right_type.clone()))
+                }
+                (TAtomic::Reference(TReference::Member { .. }), TAtomic::GenericParameter(_)) => {
+                    Some((right_type.clone(), left_type.clone()))
+                }
+                _ => None,
+            };
+
+            let (mut intersection, intersected_type) = if let Some(pair) = template_with_member_reference {
+                pair
+            } else if named_on_right {
                 (right_type.clone(), left_type.clone())
             } else if left_type.can_be_intersected() {
                 if !right_type.can_be_intersected()
@@ -912,6 +966,19 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
     }
 
     Ok(TUnion::from_vec(intersection_types))
+}
+
+/// Pun: PHPStan's `TypeCombinator::intersect()` gives `string&callable` the callable accessory, so it is
+/// `callable-string`. A callable with a signature stays out, as PHPStan keeps that intersection.
+fn callable_string_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtomic> {
+    let ((TAtomic::Scalar(TScalar::String(string)), callable) | (callable, TAtomic::Scalar(TScalar::String(string)))) =
+        (left, right)
+    else {
+        return None;
+    };
+
+    (string.literal.is_none() && callable == &*MIXED_CALLABLE_ATOMIC)
+        .then(|| TAtomic::Scalar(TScalar::String(string.as_callable())))
 }
 
 /// `array{a: T}&array<K, V>` is the older spelling of the open shape `array{a: T, ...<K, V>}`.

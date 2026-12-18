@@ -1,0 +1,56 @@
+---
+title: pun composer validate
+description: Check composer.json and composer.lock as Composer does.
+sidebar:
+  label: validate
+---
+
+Check `composer.json` and `composer.lock`, as `composer validate` does.
+
+## Usage
+
+```bash
+pun composer validate [file] [options]
+```
+
+```bash
+pun composer validate
+pun composer validate --strict --with-dependencies
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `[file]` | The `composer.json` to check (default: `COMPOSER`, else `./composer.json`). |
+| `--no-check-all` | Skip the warnings for unbound (`*`, `>=1.0`) and exact (`1.2.3`) constraints. |
+| `--check-lock` | Check `composer.lock` even when `config.lock` is false. |
+| `--no-check-lock` | Report a stale `composer.lock` as warnings, not errors. |
+| `--no-check-publish` | Skip what only stops the package from being published. |
+| `--no-check-version` | Skip the warning for a `version` field. |
+| `-A`, `--with-dependencies` | Also check `vendor/<name>/composer.json` of every installed package. |
+| `--strict` | Exit 1 for warnings too. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Checks `composer.json` as `composer validate` does, with the same messages: the JSON syntax (the same parse errors), Composer's JSON schema (what only the strict schema refuses is a publish error), and Composer's own checks of names, versions, constraints, licenses (SPDX), URLs, authors, autoload and the rest.
+- Checks that `composer.lock` is up to date and has every requirement.
+- A `composer.json` that Composer can't load (a parse error, a value the schema refuses, a package requiring itself) is an error, not a report.
+
+## Limitations
+
+- `validate` reads `time` in the forms Composer documents (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`) and ISO 8601's, and reports no error for any other value or for an impossible date in those forms (`2020-13-01`). Composer reports a value PHP's `DateTime` can't parse.
+- When a JSON parse error's excerpt cuts a multibyte character in two, `validate` prints `�` where Composer prints the partial byte.
+- `validate` sends no `command` event to Composer plugins, so a plugin can't change its exit code.
+- Where Composer itself crashes on a value of the wrong type (a number as a constraint, a list mixing licenses and numbers), `validate` reports what Composer reports without the crash.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Valid. Warnings are allowed. |
+| 1 | `--strict` and there are warnings. |
+| 2 | Errors (publish and lock errors included, unless left out by an option), or another error. |
+| 3 | The `composer.json` is missing or unreadable. |

@@ -1,85 +1,71 @@
 # Plan: `pun migrate`
 
-Status: **built**. Build 1-6 and the composer.json step (plan/packages.md) are done. Decisions with dates:
-../PLAN.md §2.
+Status: `--remove-tools` is still open (../PLAN.md §4).
 
 ## 1. What it is
 
-`pun migrate` moves a project's pint.json, .php-cs-fixer(.dist).php, rector.php and phpstan.neon onto one pun.toml.
-It moves everything Pun supports and names everything it doesn't. The proof is the harness: `pun migrate` followed by
-`pun check --fix` gives the same files as the old tools.
-
-## 2. Today (`pun-cli` migrate.rs, `pun-config` migrate/)
-
-- An interactive picker detects pint.json, .php-cs-fixer.php, phpstan.neon, rector.php and mago.toml and shows a
-  checklist on a terminal. `--from pint,phpstan` and `--yes` skip it, as do agent mode and no terminal.
-- mago.toml is listed as "not supported yet". With no config at all, migrate offers a starter pun.toml.
-- The run is idempotent.
+`pun migrate` moves a project's pint.json, .php-cs-fixer(.dist).php, rector.php and phpstan.neon into one pun.toml. It
+moves everything Pun supports and names everything it doesn't. pun-harness checks the result. Running `pun migrate`
+and then `pun check --fix` gives the same files as the old tools.
 
 ## 3. The decided behaviour
 
-**Unsupported items are named, skipped, and Pun asks for a PR.** There is no fallback to PHP:
+**Migrate names each unsupported item, skips it, and asks for a PR.** It never falls back to PHP. Sample output:
 ```
  ✔ pint.json        → [format] preset laravel, 6 rules changed, 3 risky rules → [lint]
- ✔ rector.php       → [lint] sets rector/dead-code, rector/code-quality; 4 rules
  ✔ phpstan.neon     → [analyse] 212 rules (level 6), 14 ignoreErrors
  ⚠ phpdoc_tag_casing                   not supported by Pun yet; skipped
- ⚠ phpstan: Mockery extension          not supported by Pun yet; skipped
    Want them? Send a PR to https://github.com/shipfastlabs/pun
  ⚠ phpstan-baseline.neon was not copied. Run `pun analyse --generate-baseline` for a Pun baseline.
 ```
-- **pint.json and .php-cs-fixer.php:** the preset, then a delta of rules with TOML option names. `per` expands into
-  explicit rules; a `symfony` preset stops migrate with an error. Risky and code-deleting rules go to `[lint.rules]`
-  at `error`. Custom fixer classes are named as unsupported. The Finder (paths, exclude, notPath) moves to
-  `[format]`, `notName` too (`not-name`). PHP-CS-Fixer's `setIndent("\t")` and `setLineEnding("\r\n")` become the
-  options of `whitespace/indentation-type` and `whitespace/line-ending`; a 2-space indent is named as unsupported.
-- **rector.php:** paths and skip, Rector's sets to `rector/*` sets one to one (`withPhpSets()` to `rector/php-sets`), single rules to `[lint.rules]`, PHP and
-  Laravel level sets to the upgrade groups, all at `error`. Symfony, Doctrine and downgrade sets are named as
-  unsupported.
-- **phpstan.neon:** the level expands into the exact rules it ran, parameters into rule options, `ignoreErrors` into
-  `[[analyse.ignore]]` entries (`reportUnmatched: false` and `reportUnmatchedIgnoredErrors: false` become
-  `report-unmatched = false` on each entry), and every extension that isn't built in is named. Larastan, Pest's
+
+- On a terminal, a picker lists the pint.json, .php-cs-fixer.php, phpstan.neon, rector.php and mago.toml files that
+  migrate detects. `--from pint,phpstan`, `--yes`, agent mode and a run without a terminal skip the picker.
+- Migrate does not support mago.toml yet, and the picker lists it as "not supported yet". When the project has no
+  config at all, migrate offers a starter pun.toml.
+- A second run of migrate gives the same result as the first.
+- For pint.json and .php-cs-fixer.php, migrate writes the preset, then the rules that differ from it, with TOML option
+  names. It expands `per` into explicit rules. A `symfony` preset stops migrate with an error. Risky and code-deleting
+  rules go to `[lint.rules]` at `error`. Migrate names custom fixer classes as unsupported. `setIndent("\t")` and
+  `setLineEnding("\r\n")` become the options of `whitespace/indentation-type` and `whitespace/line-ending`. Migrate
+  names a 2-space indent as unsupported.
+- Migrate expands rule sets from the pinned PHP-CS-Fixer's own definitions in `crates/pun-config/presets/sets.json`,
+  which `scripts/export-rule-sets.php` exports. The `@auto` sets read the project's composer.json, so migrate leaves
+  them unexpanded and names them. Without a pun.toml, `pun format --preset per` names per's unported rules by Pun ID.
+- "Can run" means that Pun has a native fixer for the rule (`pun_fixers::all`). config.md Decisions ("Errors") applies
+  the same test at run time. Migrate names a rule without a native fixer and leaves it out. That covers a rule with no
+  Pun ID, a deprecated rule, a rule not ported yet, and a rule with an option that TOML can't hold. Migrate writes a
+  preset rule that Pun can't run as `false`, so the migrated pun.toml always runs, and migrate exits 0.
+- Migrate moves pint.json's paths, exclude, notPath and notName to `[format]` (`not-name`). It reads a
+  `.php-cs-fixer.php` Finder in the same `php -r` run. `in()` folders become `[files] paths`, relative, with the root
+  left out. `exclude()` without the default `vendor`, `notPath()` and `notName()` become `[format]` keys. Migrate names
+  any other Finder call, a `name()` other than `*.php`, or a non-Symfony Finder as
+  `Finder <call>: no pun.toml key for it`. It leaves out an empty Finder list.
+- From rector.php, migrate carries over paths and skip. Rector's sets map one to one onto `rector/*` sets
+  (`withPhpSets()` to `rector/php-sets`). Single rules go to `[lint.rules]`, and the PHP and Laravel level sets go to
+  the upgrade groups, all at `error`. Migrate names Symfony, Doctrine and downgrade sets as unsupported.
+- From phpstan.neon, migrate expands the level into the exact rules it ran, turns parameters into rule options, and
+  turns `ignoreErrors` into `[[analyse.ignore]]`. `reportUnmatched: false` and `reportUnmatchedIgnoredErrors: false`
+  become `report-unmatched = false` on each entry. Migrate names every extension that isn't built in. Larastan, Pest's
   plugin, phpstan-phpunit, strict-rules and deprecation-rules are built in. `stubFiles` carry over.
-- **Extensions:** migrate writes `[extensions]` for the Laravel, Pest and PHPUnit packages composer.lock locks.
-- **Merged rules:** upstream names that do the same thing (Pint's `array_push` and Rector's
-  `ChangeArrayPushToArrayAssignRector`) map to one Pun rule, written once even when both tools enabled it. An old Pun
-  ID in a pun.toml stops with an error naming the new rule. docs/content/docs/migrate/merged-rules.mdx lists every
+- Migrate writes `[extensions]` for the Laravel, Pest and PHPUnit packages that composer.lock locks.
+- Upstream names that do the same thing, such as Pint's `array_push` and Rector's
+  `ChangeArrayPushToArrayAssignRector`, map to one Pun rule, and migrate writes that rule once. When a pun.toml uses an
+  old Pun ID, Pun stops with an error that names the new rule. `docs/content/docs/migrate/merged-rules.mdx` lists every
   merge.
-- **Baselines are never copied.** Migrate tells the user to run `pun analyse --generate-baseline`.
-- **Ignore comments:** `@php-cs-fixer-ignore` becomes `@pun-ignore-file` with Pun IDs. When phpstan.neon is migrated,
-  `@phpstan-ignore <identifiers>` becomes `@pun-ignore <rule IDs>`, and `@phpstan-ignore-line` / `-next-line` become
-  `@pun-ignore` / `@pun-ignore-next-line` naming the rules analyse reports on that line. A comment Pun can't map is
-  left as is and named.
-- **Closest preset:** opt-in. With `--offer-preset` on a terminal, after writing exact rules, migrate offers the closest
-  preset with a count of the problems the switch adds and drops ("You're on PHPStan level 8; the closest Pun preset is
-  `strict`. Switch?"). Without the flag it never asks: the exact rules are what the project ran (Pushpak, 2026-11-23).
-- **No workflow edits.** Migrate doesn't touch composer scripts, CI, hooks or editor settings. Future `pun-init` and
-  `pun-migrate` agent skills will do that.
-
-## 4. Build
-
-1. Done. *Done when* `pun migrate` + `pun check --fix` equals Pint on all 8 corpus projects.
-2. Done.
-3. Done.
-4. Done. *Done when* migrated Pinkary gives the same `pun lint --fix` result as `rector process`, after format.
-5. Done. *Done when* migrated corpus projects report the same errors as PHPStan.
-6. Done.
+- Migrate never copies baselines. It tells the user to run `pun analyse --generate-baseline`.
+- Migrate rewrites ignore comments. `@php-cs-fixer-ignore` becomes `@pun-ignore-file` with Pun IDs. When the run also
+  migrates phpstan.neon, `@phpstan-ignore <identifiers>` becomes `@pun-ignore <rule IDs>`. `@phpstan-ignore-line` and
+  `-next-line` become `@pun-ignore` and `@pun-ignore-next-line`, naming the rules analyse reports on that line.
+  Migrate leaves a comment it can't map as it is and names it.
+- The closest-preset offer is opt-in. With `--offer-preset` on a terminal, migrate writes the exact rules and then
+  offers the closest preset, with the count of problems the switch adds and drops. Without the flag it never asks,
+  because the exact rules are what the project ran (Pushpak).
+- Migrate does not edit workflows. It doesn't touch composer scripts, CI, hooks or editor settings. The future
+  `pun-init` and `pun-migrate` agent skills will.
 
 ## Decisions
 
-- **Complete and explicit** (Pushpak): unsupported items are named and skipped with a request to send a PR to
-  shipfastlabs/pun, never sent to PHP. Baselines are never copied. Everything migrates at `error`. The closest preset
-  is offered interactively. No workflow wiring.
-- **Open:** `--remove-tools` (../PLAN.md §4).
-- **Rule sets expand from the pinned PHP-CS-Fixer's own set definitions.** crates/pun-config/presets/sets.json holds
-  every set (exported by scripts/export-rule-sets.php), so `per` and any set in a pint.json expand into explicit
-  rules. The `@auto` sets read the project's composer.json, so they stay unexpanded and are named.
-  `pun format --preset per` without a pun.toml names per's unported rules under their Pun IDs.
-- **"Can run" means a native fixer** (`pun_fixers::all`), the same test that config.md Build 6 applies at run
-  time. A rule without one (no Pun ID, deprecated, not ported, or an option TOML can't hold) is named and left out. A
-  preset rule Pun can't run is written as `false`, so the migrated pun.toml always runs. Migrate then exits 0.
-- **The `.php-cs-fixer.php` Finder** is read in the same `php -r` run. `in()` folders become `[files] paths`
-  (relative to the project, the root itself left out). `exclude()` (without the default `vendor`) and
-  `notPath()` and `notName()` become `[format]` keys, as for pint.json. Any other Finder call, a `name()` other than `*.php`, or a
-  Finder that is not a Symfony Finder is named as `Finder <call>: no pun.toml key for it`. An empty Finder list is left
-  out of pun.toml.
+- Migration is complete and explicit (Pushpak). Migrate names unsupported items and skips them with a request for a
+  PR, and never sends them to PHP. It never copies baselines. Everything migrates at `error`. Migrate does not wire up
+  workflows.

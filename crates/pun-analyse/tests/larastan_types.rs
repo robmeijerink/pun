@@ -198,6 +198,13 @@
 //! Type/PunThisBuildersTest.json (`whereHas()` with a closure on a scope's `Builder<$this>`, whose `builder-of` reads the
 //! `$this` model, not the builder `static` is called on) has its assertions and error from PHPStan 2.4.0 with Larastan
 //! 3.16.0 at level 8 in a Laravel 13.46.0 app.
+//! Type/PunProtectedPropertyFollowupTest.json (the same reads through a union, with `stdClass` too, and an
+//! intersection and into an `object{...}` shape, an accessor on a class that isn't a model, a trait's private property
+//! read from subclasses, one bringing it through another trait, and public trait properties a parent already has,
+//! from the same trait (typed by a stub), natively or from another trait, or only as an abstract hooked property, and
+//! a trait `@var` naming the trait's `@phpstan-type`, template or `self`) has its assertions and errors from PHPStan
+//! 2.3.5 with Larastan 3.14.0 at level 8 and `phpVersion: 80400` in a Laravel 13.40 app, with the stub in
+//! root/tests/Type/data/pun-protected-property-followup.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

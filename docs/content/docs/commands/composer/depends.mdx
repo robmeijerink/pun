@@ -1,0 +1,45 @@
+---
+title: pun composer depends
+description: Show which packages require a package.
+sidebar:
+  label: depends
+---
+
+Show which packages require a package, as `composer depends` does. Also runs as `pun composer why`.
+
+## Usage
+
+```bash
+pun composer depends <package> [options]
+```
+
+```bash
+pun composer why psr/log
+pun composer why psr/log --tree
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `<package>` | The package to inspect. |
+| `-r`, `--recursive` | Follow the dependents up to the root. |
+| `-t`, `--tree` | Show them as a tree (implies `--recursive`). |
+| `--locked` | Read `composer.lock` instead of the installed packages. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same packages, reasons and exit codes. The output is Pun's own.
+- Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Dependents were found. |
+| 1 | No package depends on it, or no packages are installed while composer.json requires some. |
+| 2 | Another error. |

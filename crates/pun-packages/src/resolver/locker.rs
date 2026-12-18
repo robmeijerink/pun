@@ -73,6 +73,7 @@ pub fn lock(resolution: &Resolution, manifest: &Map<String, Value>, options: &Op
         settings,
         packages: dump_all(&resolution.packages),
         packages_dev: dump_all(&resolution.packages_dev),
+        dev_missing: false,
     }
 }
 
@@ -562,6 +563,7 @@ mod tests {
             settings: object(json!({"stability-flags": {"acme/zero": 20, "acme/beta": 15}})),
             packages: vec![],
             packages_dev: vec![],
+            dev_missing: false,
         };
         let picked: Vec<(String, String)> = [
             ("acme/branch", "^1.0@dev"),

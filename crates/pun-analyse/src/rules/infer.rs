@@ -565,6 +565,24 @@ struct Found {
     possible_defined: HashSet<Span>,
     possible_reads: HashSet<Span>,
     possible_read_types: HashSet<Span>,
+    /// The `read` spans whose answer is only a failed read (see [`is_failed_read`]).
+    failed_reads: HashSet<Span>,
+}
+
+/// A read typed `*ERROR*`, or an offset of one: an offset of an error is a plain mixed.
+fn is_failed_read(expr: &Expression<'_>, context: &HookContext<'_, '_>) -> bool {
+    if context
+        .get_expression_type(expr)
+        .is_some_and(TUnion::is_error)
+    {
+        return true;
+    }
+    match expr {
+        Expression::ArrayAccess(access) => {
+            is_failed_read(access.array, context) || is_failed_read(access.index, context)
+        }
+        _ => false,
+    }
 }
 
 fn merge(
@@ -823,8 +841,17 @@ impl ExpressionHook for Definedness {
             let found = &mut *found;
             let span = expr.span();
             let answered = found.possible_read_types.contains(&span);
-            match found.read.entry(span) {
-                std::collections::hash_map::Entry::Occupied(_) if impossible && answered => {}
+            let replaced = match found.read.entry(span) {
+                std::collections::hash_map::Entry::Occupied(_) if impossible && answered => None,
+                // A read that failed in an earlier pass, such as an offset of the array still empty before the
+                // branch that fills it ran, is no alternative: PHPStan reads it only in its last pass's
+                // generalised scope (#244)
+                std::collections::hash_map::Entry::Occupied(mut previous)
+                    if answered && found.failed_reads.contains(&span) =>
+                {
+                    previous.insert(ty.clone());
+                    Some(true)
+                }
                 std::collections::hash_map::Entry::Occupied(mut previous)
                     if impossible || answered =>
                 {
@@ -839,16 +866,28 @@ impl ExpressionHook for Definedness {
                         combined.set_nullsafe_null(true);
                     }
                     previous.insert(combined);
+                    Some(false)
                 }
                 std::collections::hash_map::Entry::Occupied(mut previous) => {
                     previous.insert(ty.clone());
+                    Some(true)
                 }
                 std::collections::hash_map::Entry::Vacant(v) => {
                     v.insert(ty.clone());
+                    Some(true)
                 }
-            }
+            };
             if !impossible {
                 found.possible_read_types.insert(span);
+            }
+            match replaced {
+                Some(true) if is_failed_read(expr, context) => {
+                    found.failed_reads.insert(span);
+                }
+                Some(_) => {
+                    found.failed_reads.remove(&span);
+                }
+                None => {}
             }
         }
         if self.wanted.contains(&expr.span())

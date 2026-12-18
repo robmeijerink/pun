@@ -1,0 +1,55 @@
+---
+title: pun composer audit
+description: Check the packages for security advisories, abandoned packages and policy matches.
+sidebar:
+  label: audit
+---
+
+Check the installed packages for security advisories, abandoned packages and policy matches, as `composer audit` does.
+
+## Usage
+
+```bash
+pun composer audit [options]
+```
+
+```bash
+pun composer audit
+pun composer audit --locked --no-dev --format=json
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--no-dev` | Leave out the `require-dev` packages and what only they need. |
+| `-f`, `--format=<format>` | `table` (default), `plain`, `json` or `summary`. Pun prints its own report for each; `json` holds the same data as Composer's (`advisories`, `ignored-advisories`, `unreachable-repositories`, `abandoned`, `filter`). |
+| `--locked` | Audit the packages of `composer.lock` instead of the installed ones. |
+| `--abandoned=<mode>` | `ignore`, `report` or `fail` (default: `config.audit.abandoned`, `policy.abandoned.audit` or `COMPOSER_AUDIT_ABANDONED`, else `fail`). |
+| `--ignore-severity=<level>` | Ignore the advisories of this severity (`low`, `medium`, `high`, `critical`). Repeatable. |
+| `--ignore-unreachable` | Report a repository that can't be reached instead of failing. |
+| `-D`, `--direct` | Audit only the packages the root requires directly. |
+| `--no-plugins`, `--no-scripts` | Taken, as in Composer. The audit runs no plugins or scripts. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Reads the installed packages from `vendor/composer/installed.json`, or the lock's with `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- Asks each Composer repository for its advisories: Packagist's security-advisories API in one POST per 500 packages, sent at once, or the per-package metadata of a repository that has no API. Requests go through Composer's cache and auth.
+- Reports the malware list and custom `policy` lists (`sources` included) as Composer does, and abandoned packages.
+- Ignores advisories as `config.audit` (`ignore`, `ignore-severity`, `ignore-abandoned`, `ignore-unreachable`) or `config.policy` says.
+- `pun update`, `pun require` and `pun remove` audit the new lock afterwards (as `summary`, or `--audit-format`), unless `--no-audit` or `COMPOSER_NO_AUDIT=1`. `pun install --audit` audits the installed packages and exits 5 when the audit fails.
+
+## Limitations
+
+- `audit` doesn't report the cooldown policy's packages.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Nothing to report, or nothing that fails the audit. |
+| 1 | An advisory not ignored, an abandoned package under `--abandoned=fail`, or a package on a failing policy list; or no packages are installed while composer.json requires some. |
+| 2 | Another error. |

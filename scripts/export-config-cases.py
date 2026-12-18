@@ -55,6 +55,9 @@ CASES = [
     ('get-undefined', PROJECT, ['config', 'nope']),
     ('get-undefined-extra', PROJECT, ['config', 'extra.nope']),
     ('get-env', PROJECT, ['config', 'process-timeout'], {'COMPOSER_PROCESS_TIMEOUT': '42'}),
+    # -q: the value is still printed, as Composer writes it at its quiet verbosity.
+    ('get-quiet', PROJECT, ['config', '-q', 'process-timeout']),
+    ('list-quiet', PROJECT, ['config', '--list', '--quiet']),
     # The list of every setting.
     ('list', PROJECT, ['config', '--list']),
     ('list-source', PROJECT, ['config', '-l', '--source'], {}, GLOBAL),

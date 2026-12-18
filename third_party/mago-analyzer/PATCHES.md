@@ -3125,6 +3125,25 @@ This is a shared scope-join correction, not a nullsafe or assignment-specific re
 An alternative without constant strings vetoes the whole union. Template parameters use their
 bound, and intersections concatenate the constant strings supplied by their members, matching
 [`IntersectionType::getConstantStrings()`](https://github.com/phpstan/phpstan-src/blob/cb3b7e99489b2e3789ee2eec10501cb7a72580ea/src/Type/IntersectionType.php#L254-L264).
+A literal class string (`Foo::class`) counts as a constant string, as PHPStan's `ConstantStringType` holds it, so
+`$m = Foo::class; $this->$m()` reports `method.notFound`. A template bounded by a template that is bounded by a single
+constant string has none: PHPStan's `TemplateTypeFactory::create()` makes it a `TemplateStringType`, while a union
+bound stays a `TemplateUnionType` with its constant strings. `resolver/selector.rs`'s `name_bound()` holds that rule,
+as `pun-phpstan`'s `Type::constant_strings()` does, and both `constant_strings()` and `resolve_selector_from_type()`
+use it, so `@template U of T` with `T of 'name'` reads and calls through `$this->$name` as `mixed` and resolves no
+method. The same name rule now decides every dynamic member name: `resolver/method.rs` and `resolver/static_method.rs`
+call exactly the names `constant_strings()` gives a dynamic name (`selector.rs`'s `dynamic_constant_names()`), and a
+mixed call when there are none (`U|'name'`, `'name'|null`), as MethodCallHandler and StaticCallHandler do; a static
+first-class callable with a dynamic name (`C::$name(...)`) is a plain `Closure` before any resolution, as
+`expression/partial_application/static_method_partial_application.rs` now mirrors the instance form's shortcut, while
+Mago's own `{$name}(?)` partial application, which PHPStan does not parse, passes `constant_names_only: false` to
+both resolvers and keeps the selector's names and invalid-target verdict as before (`'known'|null` resolves `known`;
+`crates/pun-analyse/tests/failed_method_callables.rs` covers it), and `resolver/static_property.rs` resolves `self::${$name}` through
+`constant_strings()` and reads any other name as `mixed`, as StaticPropertyFetchHandler::composeResult() does (the
+string cast still runs for its own diagnostics). On Pun's side, `crates/pun-analyse/src/rules/names.rs`
+(`classConstant.notFound`) and `include_file.rs` call `pun-phpstan`'s `Type::constant_strings()` instead of their own
+copies, which followed template bounds without that rule (shipfastlabs/pun#34's `crates/pun-analyse/tests/fixtures/instance-property-reads` covers both against
+PHPStan 2.3.5).
 The public selector fixture covers literal unions, integer alternatives, unknown strings,
 callable strings, class strings, literal-bound templates and template intersections.
 From `crates/pun-analyse/tests/fixtures/call-scope-observations`, regenerate its capture with
@@ -3965,10 +3984,20 @@ narrowed by the expression's truthy specification. `statement/function_like/mod.
 
 `utils/conditional.rs` `conjunction_holders()` and `context/variable_scope.rs`
 `VariableState::add_expression_condition()`: BooleanNarrowingHelper::specifyConjunction()'s holders in the falsey
-scope of `A && B`. While A's single specified expression keeps its A-true type, B's specified expressions keep their
-B-false types, and the other way round. After `if ($n >= 10 && ! $u->v) { return; }`, `$n >= 20` proves `$u->v`.
-As buildConditionalHolderRecipe(), the condition is the side's falsey narrowing: a side whose falsey narrowing names
-several expressions (a disjunction such as `($a && $b) || $c`) builds no holder.
+scope of `A && B`. While A's single specified expression keeps a type that proves A true, B's specified expressions
+keep their B-false types, and the other way round. After `if ($n >= 10 && ! $u->v) { return; }`, `$n >= 20` proves
+`$u->v`. As buildConditionalHolderRecipe(), the condition is the side's falsey narrowing: a side whose falsey narrowing
+names several expressions (a disjunction such as `($a && $b) || $c`) builds no holder. As
+ConditionalExpressionHolderRecipe::evaluate() inverts that falsey narrowing (a sure type removed, a sure-not type
+intersected), the guard type is the expression's type reconciled with the negation of its falsey assertions
+(`negate_assertion_set()`), not the side's truthy narrowing, and a guard equal to the scope type builds no holder: the
+truthy narrowing of `! is_numeric($a) || (float) $a === 0.0` leaves `$a` mixed, so a holder guarded by it fired on
+every value (#202). Subtracting the falsey type instead loses precision where the reconciler cannot write the
+complement (`string` without `''|'0'`, `mixed` without `int`). Repeated falsey clauses are dropped first
+(`and_assertion_sets()`), as PHPStan keeps one sure type per expression, and a negation whose distribution exceeds
+`negation_complexity` builds no holder: `p($a) || p($a) || ...` would otherwise give 2^n clauses. The scope type the guard
+is compared with is read through `get_scope_type_for_key()`, so an offset or property guard (`$spec[1] !== '1'`) that
+no local holds yet still counts as a no-op when it changes nothing.
 
 ## array_key_exists() of mixed
 
@@ -5430,3 +5459,181 @@ it, with an unknown offset, a read offset, the next offset, `array_key_last()` a
 `artifacts.rs` `offset_write_holder_types` keeps the written array's type before the write, by the root expression's
 span, since `expression_types` holds the type after it: pun-lint's AddParamFromDimFetchKeyUseRector port reads it, as
 Rector reads `$list` in `$list[$key] = 3` before the assignment, so it still types `$key` as `int` for a list.
+
+## A foreach that exits on a bad value narrows its array
+
+`statement/loop/foreach.rs` `narrow_by_loop_exits()`: a loop that checks every value and returns or throws on a bad one
+(`foreach ($values as $value) { if (! is_string($value)) { return; } }`) kept `array<string, int|string>` after the
+loop, so passing the array on reported `argument.type` (shipfastlabs/pun#256). PHPStan's ForeachHandler rewrites the
+iterated array with the union of the value variable's types at the body's end and at each `continue` (with a key
+variable, `$array[$key]` unless the value variable is narrower, and the key type from the key variable), when no `break`
+leaves the loop, neither variable is reassigned in the body, and the array is a non-constant array. The rewrite applies
+to a foreach over a variable or property with plain key and value variables, not by reference; the loop now tracks its
+assignment targets for it, and a body that writes the iterated array is left to the entry rewrite of
+`assignments_only_target_current_entry()`. `crates/pun-analyse/tests/fixtures/coverage/foreach-exit-narrowing` covers it
+against PHPStan 2.3.5, with `throw`, `return` and `exit`, a key, a narrowed key, a property, a list and a nullable
+value; `break`, `continue`, a check on some values only, reassigned value and key variables, a shape and an `iterable`
+keep their type; a by-reference value and a write to the array keep their existing rewrites.
+
+## An `isset()` or `??` entry on a template-keyed array is marked as one of the template's keys
+
+`reconciler/simple_assertion_reconciler.rs` `reconcile_has_array_key()` and `reconcile_has_nonnull_entry_for_key()`
+mark the known entry they add to a keyed array whose key type holds a template with mago-codex's
+`UnionFlags::TEMPLATE_KEY_OFFSET` (`template_key_offset()`), so the combiner does not add the entry's literal key to the
+template key when the branches merge (shipfastlabs/pun#255; see mago-codex's PATCHES.md). pun-analyse's type
+conversion (`crates/pun-analyse/src/rules/types/convert.rs`) leaves a marked entry's key out of the key type too, so
+inside `if (isset($data['kind']))` the array reads `non-empty-array<TKey, mixed>&hasOffsetValue('kind', mixed~null)`.
+`crates/pun-analyse/tests/fixtures/coverage/coalesce-template-key` covers it against PHPStan 2.3.5.
+
+## A constructor's readonly property types carry into instance methods
+
+`statement/class_like/method.rs`, `statement/class_like/mod.rs`, `statement/return.rs` and `artifacts.rs`: PHPStan's
+`ClassMethodHandler` merges a constructor's end scope with the scope of each of its `return` statements, and
+`MutatingScope::rememberConstructorScope()` keeps the types of the `$this->...` fetches whose properties are all native
+readonly (`isReadonlyPropertyFetch($expr, true)`), so a readonly property with a broad native type (`Closure`, `array`)
+reads with the constructor parameter's PHPDoc type in instance methods. Pun read the native type
+(shipfastlabs/pun#252). A class with a constructor and a non-static readonly property, its own or inherited, now
+analyses its static methods, then the constructor, then its instance methods and hooks, the same order the
+`property_initialization_observations` setting already used. `return.rs` records the constructor's `$this->...`
+locals at each `return` (`AnalysisArtifacts::constructor_return_locals`); `remember_constructor_scope()` joins them
+with the end scope when the body can complete, keeps a fetch present in every exit whose chain
+(`$this->inner->value`) is readonly at each step, and stores the result in
+`AnalysisArtifacts::constructor_readonly_properties`, which each instance method seeds its locals with. Nothing is kept
+below PHP 8.1 or for a class with custom serialization (`__sleep()`, `__serialize()`, `__unserialize()`, or
+`Serializable` with an `unserialize()`; PHPStan's `classHasCustomSerialization()` does not list `__wakeup()`), and a
+constructor that always throws keeps nothing. A mutable property keeps its declared type. Pun does not port the other
+expressions `rememberConstructorExpressions()` keeps (`class_exists()`, `function_exists()`, constant fetches) or the
+native expression types.
+
+`expression/assignment/property_assignment.rs`: the comparator's replacement for a literal assigned to a property of
+its type (`5` for `int`) widened the memoized `$this->count` to `int`; PHPStan keeps `5`, which the remembered
+constructor types (`0|5` after an early return) depend on.
+`crates/pun-analyse/tests/fixtures/coverage/readonly-constructor-scope` covers a readonly property, a `readonly class`,
+a mutable control, an early return, an always-throwing constructor, every serialization method, an inherited
+`unserialize()`, a promoted parent property, a nested readonly fetch and a call before the read against PHPStan 2.3.5.
+
+## `is_string()` of a plain `callable`
+
+`reconciler/simple_assertion_reconciler.rs` `intersect_string()`: a plain `callable` narrowed by `is_string()` is
+`callable-string`, as PHPStan's `TypeCombinator::intersect()` of `callable` and `string` gives, so `(bool) $callable`
+is `true`. Upstream gave a derived `string&callable` intersection, which Pun describes as `mixed`. A callable with a
+signature keeps the derived intersection. A string assertion passes only an explicit non-falsy accessory
+(`has_non_falsy_accessory()`), so `is_callable()` of a string gives `callable-string`, not
+`callable-string&non-falsy-string`; the `did_remove_type` check counts a callable assertion as truthy, since the
+assertion no longer passes the implied guarantee. `reconciler/macros.rs` builds its sample callable string without
+an explicit accessory. `external/protocol.rs` encodes `TString::is_truthy_implied` as flag bit 5 and decodes it, so
+a callable string round-trips.
+`crates/pun-analyse/tests/callable_string_intersections.rs` covers it against PHPStan 2.3.5 at level 9.
+
+## Failed instance property reads
+
+`expression/access/property_access.rs`: a property read that no receiver arm resolves is an `ErrorType`, not
+`null`, as PHPStan's
+[`PropertyFetchHandler::composeResult()`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Analyser/ExprHandler/PropertyFetchHandler.php)
+returns when it finds no property reflection. Here that means an undeclared property on a final class without
+`__get`, or a receiver that is not an object. Upstream gave such a read `null`. That made `$user = $this->user;
+if ($user === null) { return; }` always true, so `pun analyse` reported `identical.alwaysTrue` and
+`deadCode.unreachable` there. `pun lint --fix` also removed the guard and everything after it through
+`lint/dead-code/no-always-true-if` (shipfastlabs/pun#34). A read where some arm resolves the property keeps that
+type with no `null` added, as PHPStan does. A nullsafe or null receiver still adds `null`, as before.
+
+`resolver/property.rs` marks with `has_invalid_selector` a dynamic selector whose own type, before the string
+coercion `resolve_member_selector()` applies, has no constant strings by `observations.rs`'s `constant_strings()`
+(`resolver/selector.rs`'s `dynamic_constant_names()` is empty)
+(`$this->$n` with `$n = 1`, `'name'|null`, a template bounded by `'name'|null`, or a template bounded by a template
+bounded by `'name'`), and the read adds `mixed` for it:
+composeResult() reads a name that getConstantStrings() does not cover as `MixedType`. A nullsafe fetch on a receiver that is only `null` stays `null`,
+as NullsafePropertyFetchHandler returns it before reading the name. Assignments keep reading `has_invalid_path`
+alone.
+
+The same holds on a class that is not final, an abstract class, an interface and an `#[AllowDynamicProperties]` class:
+PHPStan has no property reflection there either, so its read is `ErrorType` too. `resolver/property.rs` still marks
+those `has_possibly_defined_property`, which assignments and `artifacts/editor.rs` read, but the read no longer adds
+`mixed` for it; upstream read them as `mixed`. Upstream's `allows_dynamic_properties()` shortcut in
+`resolver/property.rs`, which resolved any name on an `#[AllowDynamicProperties]` class as `mixed`, now applies only
+to writes, so such a read reaches the same ErrorType path. `expression/binary/null_coalesce.rs` now specifies such a failed read
+on the isset-success edge of `??` too (see "Property fetches after `??`"), keeping its ErrorType: with a nullable
+receiver (`?Open $o`), the isset reconciliation of `$o` dropped the stored fetch, and the right-hand edge's `null`
+was then its only value, so `$v = $o->missing; if ($v === null)` read as always true and `no-always-true-if` removed
+the guard (`skip_undefined_property_nullable_coalesced.php.inc`).
+
+A read now resolves a dynamic name only through those constant strings (`dynamic_constant_names()`), as
+`resolver/method.rs` already calls one: `__benevolent<'name'|int>` reads `name`, `U of T&'name'` and `T&'name'` read
+`name`, and `T&Foo::class` reads `$Foo`, where the coerced selector cast `int` to a string, lost the intersection
+member, and read `mixed`. Assignments keep the coerced selector. A nullsafe fetch on a receiver that is only `null`
+returns `null` before the name resolves, so `$null?->{$string}` is `null`, not `mixed`.
+
+Not changed: Pun's AccessPropertiesRule port (`crates/pun-analyse/src/rules/types/access.rs`) reports
+`property.notFound` only for an identifier name, while PHPStan also reports it for each constant string of a dynamic one.
+
+Not changed: on a class with `__get` and no `@property` tag for the name, PHPStan also gives `ErrorType`, but the read
+stays `mixed` here. Mago's prelude gives `stdClass` a `__get`, so that path cannot tell a universal object crate
+(`stdClass`, Larastan's `Request` and `Optional`, `universalObjectCratesClasses`), which PHPStan reads as `mixed`, from
+any other class with `__get`.
+
+`crates/pun-analyse/tests/fixtures/instance-property-reads` and `instance-property-reads-open` cover it against
+PHPStan 2.3.5, and `RemoveAlwaysTrueIfConditionRector/Oracle/skip_undefined_property.php.inc`,
+`skip_undefined_property_open_class.php.inc` and `skip_undefined_property_nullable_coalesced.php.inc` cover it against
+Rector 2.9.2.
+
+## Dynamic property names in fetch ids and assignments
+
+`utils/expression/mod.rs` `get_member_selector_id()`: a `->{'name'}` selector whose string matches PHPStan's identifier
+pattern gets the id `name`, so `$this->{'name'}` and `$this->name` are one memoized expression, as
+[`Printer::pObjectProperty()`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Node/Printer/Printer.php#L95)
+prints both. Method calls share the selector id, as they share the printer. The pattern runs through `pcre2`, as
+upstream's `preg_match()` does, so `Cargo.toml` adds the `pcre2` dependency the workspace already locks.
+
+`context/block.rs` `remove_descendants()` and `filter_clauses()`: reassigning an expression also drops the locals and
+clauses whose id uses it inside a dynamic name (`var_references_dynamic()`), as
+[`ScopeOps`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Analyser/ScopeOps.php#L828)
+invalidates every expression that contains the reassigned one. `$o->{$n->key} = 7; $n->key = 'b'; $o->{$n->key}`
+read the remembered `7`. A name that reads an array element is still remembered after that element is written when
+the element has no memoized type of its own (`$holder->{$keys['k']} = 7; $keys['k'] = 'b'; $holder->{$keys['k']}` reads
+`7` where PHPStan reads `string`): the write reaches `assign_to_expression` without dropping the locals that use its
+base in a dynamic name, which PHPStan's `AssignHandler` invalidates.
+
+`expression/assignment/property_assignment.rs` `analyze()`: a write whose name is an expression (`$this->$name`,
+`$this->{'name'}`), or whose holder does not surely have a real property of that name (no resolved property, or a
+mixed, null, ambiguous or possibly defined path, or a member reached through `__get`/`__set` without a documented
+property, which `resolver/property.rs` now flags as `has_undocumented_property`), memoizes exactly the assigned type, as
+[`AssignHandler`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Analyser/ExprHandler/AssignHandler.php#L1658)'s
+fallback calls `assignExpression($var, $assignedExprType)`. It memoized `mixed` joined with the assigned type, so
+`$this->$name = 5; $this->$name` read `mixed` where PHPStan reads `5`, and `$open->extra = 2` on a class without the
+property read `mixed` where PHPStan reads `2`. `$either->count = 6` on `Open|\stdClass` read `int` where PHPStan reads
+`6`, because `stdClass` only maybe has the property.
+
+A name built by concatenation or interpolation (`$this->{'a' . 'b'}`, `$this->{"x$n"}`), or a string literal that is
+not an identifier (`$this->{'a-b'}`), has no expression id, so its write is still not remembered. `crates/pun-analyse/tests/fixtures/dynamic-property-names` covers the rest against
+PHPStan 2.3.5.
+
+## A `@property` tag over a real property
+
+`resolver/property.rs` `resolve_declared_property()` and `DeclaredProperty::declared_type_impl()`: a `@property*` tag
+applies to a real, reachable property of the same name as PHPStan's
+[`PhpClassReflectionExtension`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Reflection/Php/PhpClassReflectionExtension.php#L481)
+and [`PhpPropertyReflection`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Reflection/Php/PhpPropertyReflection.php#L109)
+apply it. The tag and the class it counts as declared by come from one walk, a port of
+`AnnotationsPropertiesClassReflectionExtension::findClassReflectionWithProperty()` (`find_annotation()`): the class's
+own tags, then its traits in `use` order (a tag on a trait counts as declared by the class-like that uses it), then
+its parent, then its interfaces; upstream took the tag from `magic_property_ids`, which the populator fills visiting
+traits in hash order. The tag applies only when its declaring class is at least as close to the accessed class as
+the property's declaration, by `ClassReflection::getClassHierarchyDistances()` (`class_hierarchy()`, over
+`collect_traits()`, which stops at a cyclic hierarchy), and not when a non-public property is accessed inside its
+declaring class. A property from a trait counts at the trait, as `findPropertyTrait()` does, or, when an ancestor
+already uses the trait, at the ancestor closest to the root that uses it, which PHP keeps as the declaring class; the
+scope is compared with the class that uses the trait. Upstream applied any tag, so `Base`'s `@property 'base' $p`
+overrode `Child`'s own `/** @var 'child' */ public string $p`. The tag's readable type governs reads when it fits the
+native type (mixed when there is none); otherwise the native type and the tag are decided as
+`TypehintHelper::decideType()` decides a native type and its PHPDoc: null is removed from the tag when the native type
+cannot hold it, a tag that still does not fit gives way to the native type (`fits_native()`, which also rejects an
+integer where only a float is native), and a native union adds back each member that cannot overlap the result
+(`add_native_union_members()`: `@property Narrow|null` over `public Wide|Other $p` reads as `Narrow|Other`). A `@property-write` tag alone reads as `never`. A
+`@property-write` type that differs from the readable type governs writes as it is, unless it is `never`; otherwise
+writes take the read type. Not ported: which trait a property comes from as BetterReflection merges it (parent first,
+then traits in `use` order with aliases resolved, the innermost declaring trait) and `ObjectType`'s second resolution
+on the ancestor that declares the result, so a trait an ancestor also uses, two traits declaring the property, or a
+trait used through `class_alias()` can still apply a tag PHPStan does not, or the reverse; and, in the union step, an
+`iterable` member next to a class tag that is not iterable (the comparator lets `iterable` overlap any non-final
+class) and a tag naming a `@phpstan-type` alias, compared before it is expanded.
+`crates/pun-analyse/tests/property_annotation_over_real.rs` covers it against PHPStan 2.3.5.

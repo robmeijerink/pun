@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "shapes.php",
+   "line": 28,
+   "identifier": "return.type",
+   "message": "Function optionalKeyUnknown() should return array{name: string, nickname?: string} but returns non-empty-array<string, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 54,
+   "identifier": "return.type",
+   "message": "Function optionalKeyWrongValue() should return array{name: string, nickname?: int} but returns non-empty-array<string, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 67,
+   "identifier": "return.type",
+   "message": "Function missingKey() should return array{name: string, age: int} but returns non-empty-array<string, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 80,
+   "identifier": "return.type",
+   "message": "Function wrongValue() should return array{name: string, age: int} but returns non-empty-array<string, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 106,
+   "identifier": "return.type",
+   "message": "Function typedValuesMissingKey() should return array{name: string, age: int} but returns non-empty-array<string, int|string>.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 124,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<non-empty-array<int, mixed>&hasOffsetValue(0, int)&hasOffsetValue(1, int)>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 138,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $pairs of function takesTuples expects list<array{int, int}>, list<non-empty-array<int, mixed>> given.",
+   "tip": null
+  }
+ ]
+}

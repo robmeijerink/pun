@@ -1,0 +1,43 @@
+---
+title: pun composer licenses
+description: Show the license of each dependency.
+sidebar:
+  label: licenses
+---
+
+Show the license of each dependency, as `composer licenses` does.
+
+## Usage
+
+```bash
+pun composer licenses [options]
+```
+
+```bash
+pun composer licenses
+pun composer licenses --format=summary
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-f`, `--format=<format>` | `text` (default), `json` (Composer's fields: `name`, `version`, `license`, `dependencies`) or `summary` (the number of dependencies under each license). |
+| `--no-dev` | Leave out the `require-dev` packages. |
+| `--locked` | Read `composer.lock` instead of the installed packages. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same packages, versions and licenses. The output, text and `--format=json` alike, is Pun's own; the JSON keeps Composer's field names.
+- Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The licenses were shown. |
+| 2 | An unknown `--format`, or another error. |

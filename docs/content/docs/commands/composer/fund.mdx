@@ -1,0 +1,42 @@
+---
+title: pun composer fund
+description: Show the funding links of the dependencies.
+sidebar:
+  label: fund
+---
+
+Show the funding links of the dependencies, as `composer fund` does.
+
+## Usage
+
+```bash
+pun composer fund [options]
+```
+
+```bash
+pun composer fund
+pun composer fund --format=json
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-f`, `--format=<format>` | `text` (default) or `json` (each vendor, each link, and its packages). |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same funding links and exit codes. The output, text and `--format=json` alike, is Pun's own.
+- Reads the installed packages from `vendor/composer/installed.json`.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- Asks the project's repositories for the packages it needs only, all in one batch, through Composer's cache.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The links were shown. |
+| 1 | An unknown `--format`. |
+| 2 | Another error. |

@@ -1,7 +1,16 @@
+use std::rc::Rc;
+
 use mago_allocator::Arena;
 use mago_codex::context::ScopeContext;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::union::TUnion;
+use mago_php_version::feature::Feature;
+use mago_word::Word;
+use mago_word::WordMap;
 use mago_word::ascii_lowercase_word;
 use mago_word::concat_word;
+use mago_word::word;
 
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::reference::ReferenceOrigin;
@@ -23,6 +32,113 @@ use crate::statement::function_like::check_function_like_types;
 use crate::statement::function_like::check_unused_function_template_parameters;
 use crate::statement::function_like::unused_parameter;
 use crate::utils::missing_type_hints;
+
+/// PHPStan's `ClassMethodHandler` and `MutatingScope::rememberConstructorScope()`: the constructor's end scope, merged
+/// with the scope of each of its `return` statements, keeps the type of every `$this->prop` fetch whose properties are
+/// all native readonly (`isReadonlyPropertyFetch($expr, true)`), and the class's instance methods start from it. A
+/// class with custom serialization (`__sleep()`, `__serialize()`, `__unserialize()`, or `Serializable` with its own
+/// `unserialize()`) keeps nothing, and neither does a PHP version without readonly properties.
+fn remember_constructor_scope<A>(
+    context: &Context<'_, '_, A>,
+    artifacts: &mut AnalysisArtifacts,
+    method_artifacts: &AnalysisArtifacts,
+    method_block_context: &BlockContext<'_>,
+    class_like_metadata: &ClassLikeMetadata,
+) where
+    A: Arena,
+{
+    if !context.settings.version.is_supported(Feature::ReadonlyProperties) {
+        return;
+    }
+
+    let class = class_like_metadata.name.as_bytes();
+    let custom_serialization = [b"__sleep".as_slice(), b"__serialize", b"__unserialize"]
+        .iter()
+        .any(|method| context.codebase.method_exists(class, method))
+        || (context.codebase.is_instance_of(class, b"Serializable")
+            && context.codebase.method_exists(class, b"unserialize"));
+    if custom_serialization {
+        return;
+    }
+
+    let mut exits: Vec<&WordMap<Rc<TUnion>>> = method_artifacts.constructor_return_locals.iter().collect();
+    if !method_block_context.flags.has_returned() && !method_block_context.variable_state.impossible {
+        exits.push(&method_block_context.locals);
+    }
+    let Some((first, rest)) = exits.split_first() else {
+        return;
+    };
+
+    let mut remembered = Vec::new();
+    for (access_id, ty) in first.iter() {
+        if !is_readonly_this_fetch(context, class_like_metadata, first, *access_id) {
+            continue;
+        }
+
+        let mut merged = (**ty).clone();
+        let mut in_every_exit = true;
+        for exit in rest {
+            let Some(other) = exit.get(access_id) else {
+                in_every_exit = false;
+                break;
+            };
+            merged = combine_union_types(&merged, other, context.codebase, context.settings.combiner_options());
+        }
+
+        if in_every_exit {
+            remembered.push((*access_id, Rc::new(merged)));
+        }
+    }
+
+    artifacts.constructor_readonly_properties.insert(class_like_metadata.name, remembered);
+}
+
+/// `MutatingScope::isReadonlyPropertyFetch($expr, true)`: `$this->a->b` with every property native readonly.
+fn is_readonly_this_fetch<A>(
+    context: &Context<'_, '_, A>,
+    class_like_metadata: &ClassLikeMetadata,
+    locals: &WordMap<Rc<TUnion>>,
+    access_id: Word,
+) -> bool
+where
+    A: Arena,
+{
+    let Some(path) = access_id.as_bytes().strip_prefix(b"$this->") else {
+        return false;
+    };
+
+    let mut class = class_like_metadata.name;
+    let mut prefix = b"$this".to_vec();
+    for segment in path.split(|byte| *byte == b'-') {
+        let segment = segment.strip_prefix(b">").unwrap_or(segment);
+        if segment.is_empty() || !segment.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80) {
+            return false;
+        }
+
+        let mut property_name = b"$".to_vec();
+        property_name.extend_from_slice(segment);
+        let Some(property) = context.codebase.get_declaring_property(class.as_bytes(), &property_name) else {
+            return false;
+        };
+        if !property.flags.is_readonly() || property.flags.is_static() {
+            return false;
+        }
+
+        prefix.extend_from_slice(b"->");
+        prefix.extend_from_slice(segment);
+        let prefix_type = locals
+            .get(&word(&prefix))
+            .map(|ty| (**ty).clone())
+            .or_else(|| property.type_metadata.as_ref().map(|metadata| metadata.type_union.clone()));
+        if let Some(named) = prefix_type.as_ref().and_then(TUnion::get_single_named_object) {
+            class = named.name;
+        } else if prefix.len() < access_id.as_bytes().len() {
+            return false;
+        }
+    }
+
+    true
+}
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
     fn analyze<'ctx, A>(
@@ -95,6 +211,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
 
             method_block_context.flags.set_collect_initializations(true);
 
+            // PHPStan's rememberConstructorScope: instance methods and hooks read a readonly property with
+            // the types its constructor assignments were given.
+            if !self.is_static()
+                && lowercase_method_name.as_bytes() != b"__construct"
+                && let Some(remembered) = artifacts.constructor_readonly_properties.get(&class_like_metadata.name)
+            {
+                for (access_id, ty) in remembered {
+                    method_block_context.locals.insert(*access_id, Rc::clone(ty));
+                }
+            }
+
             let track_markers = !context.settings.property_initialization_observations.is_empty();
             let constructor = lowercase_method_name.as_bytes() == b"__construct";
             if track_markers && !constructor && !self.is_static() {
@@ -130,6 +257,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
                 if !custom_serialization {
                     block_context.variable_state.property_initializations = crate::property_initialization::join(exits);
                 }
+            }
+
+            if constructor {
+                remember_constructor_scope(context, artifacts, &method_artifacts, &method_block_context, class_like_metadata);
             }
 
             let method_key = (class_like_metadata.name, lowercase_method_name);

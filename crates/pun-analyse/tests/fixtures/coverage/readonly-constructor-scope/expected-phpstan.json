@@ -1,0 +1,152 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "cases.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|5",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 5",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 130,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 151,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 3",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 171,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 7",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 177,
+   "identifier": "property.uninitializedReadonly",
+   "message": "Class ReadonlyConstructorScope\\Throws has an uninitialized readonly property $count. Assign it in the constructor.",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 187,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 207,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 5",
+   "tip": null
+  },
+  {
+   "file": "cases.php",
+   "line": 238,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|2",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 12,
+   "identifier": "missingType.iterableValue",
+   "message": "Property ReadonlyConstructorProperty\\Reader::$items type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "readonly.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(string): list<int>",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<string>",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 34,
+   "identifier": "missingType.iterableValue",
+   "message": "Property ReadonlyConstructorProperty\\Bundle::$items type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "readonly.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(string): list<int>",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<string>",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 56,
+   "identifier": "missingType.iterableValue",
+   "message": "Property ReadonlyConstructorProperty\\Mutable::$items type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "readonly.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure",
+   "tip": null
+  },
+  {
+   "file": "readonly.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  }
+ ]
+}

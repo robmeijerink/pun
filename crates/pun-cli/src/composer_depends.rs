@@ -17,6 +17,8 @@ use std::fmt::Write as _;
 
 #[derive(clap::Args)]
 pub(crate) struct DependsArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The package to inspect.
     package: String,
     /// Follow the dependents up to the root.
@@ -32,6 +34,8 @@ pub(crate) struct DependsArgs {
 
 #[derive(clap::Args)]
 pub(crate) struct ProhibitsArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The package to inspect.
     package: String,
     /// The version or constraint you expected to be installed.
@@ -48,7 +52,15 @@ pub(crate) struct ProhibitsArgs {
 }
 
 pub(crate) fn depends(a: &DependsArgs, globals: &Globals) -> Result<Exit> {
-    run(&a.package, None, a.recursive, a.tree, a.locked, globals)
+    run(
+        &a.package,
+        None,
+        a.recursive,
+        a.tree,
+        a.locked,
+        &a.taken,
+        globals,
+    )
 }
 
 pub(crate) fn prohibits(a: &ProhibitsArgs, globals: &Globals) -> Result<Exit> {
@@ -58,6 +70,7 @@ pub(crate) fn prohibits(a: &ProhibitsArgs, globals: &Globals) -> Result<Exit> {
         a.recursive,
         a.tree,
         a.locked,
+        &a.taken,
         globals,
     )
 }
@@ -70,6 +83,7 @@ fn run(
     recursive: bool,
     tree: bool,
     locked: bool,
+    taken: &crate::composer::Taken,
     globals: &Globals,
 ) -> Result<Exit> {
     let inverted = version.is_some();
@@ -79,6 +93,8 @@ fn run(
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root, _) = root_package(&project.manifest, &root)?;
 
+    // Composer opens the local repository whatever the command reads (`Factory::createComposer`).
+    let local = crate::composer::local_repository(&project, taken.no_plugins)?;
     let (repo, overrides) = if locked {
         let Some(lock) = &project.lock else {
             bail!("A valid composer.lock file is required to run this command with --locked");
@@ -88,9 +104,7 @@ fn run(
             lock.settings.get("platform-overrides").cloned(),
         )
     } else {
-        let vendor =
-            pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
-        let repo = Repo::installed(std::path::Path::new(&vendor))?;
+        let repo = local;
         if repo.is_empty() && (!root.requires.is_empty() || !root.dev_requires.is_empty()) {
             println!(
                 "No dependencies installed. Try running composer install or update, or use --locked."

@@ -80,6 +80,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
             false,
             self.arrow.span(),
             self.span(),
+            false,
         )?;
 
         let has_external_target = establish_unresolved_methods(

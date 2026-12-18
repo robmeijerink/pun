@@ -1,0 +1,74 @@
+---
+title: pun composer
+description: Run other Composer commands.
+sidebar:
+  label: Overview
+---
+
+Run Composer commands that have no `pun` command of their own, with Composer's options and exit codes.
+
+## Usage
+
+```bash
+pun composer <command> [options]
+```
+
+```bash
+pun composer dump-autoload -o
+pun composer run test
+pun composer show --tree
+pun composer audit --locked
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| [`dump-autoload`](/docs/commands/composer/dump-autoload) (`dumpautoload`) | Writes the autoloader again |
+| [`run-script`](/docs/commands/composer/run-script) (`run`) | Runs a script from `composer.json` |
+| [`exec`](/docs/commands/composer/exec) | Runs a binary of the bin dir or of composer.json's `bin` |
+| [`validate`](/docs/commands/composer/validate) | Checks `composer.json` and `composer.lock` |
+| [`config`](/docs/commands/composer/config) | Reads or writes a setting of composer.json or the global config |
+| [`show`](/docs/commands/composer/show) (`info`) | Shows the installed, locked or platform packages, or one package |
+| [`outdated`](/docs/commands/composer/outdated) | Shows the packages that have newer versions |
+| [`depends`](/docs/commands/composer/depends) (`why`) | Shows which packages require a package |
+| [`prohibits`](/docs/commands/composer/prohibits) (`why-not`) | Shows which packages keep a version of a package out |
+| [`licenses`](/docs/commands/composer/licenses) | Shows the license of each dependency |
+| [`suggests`](/docs/commands/composer/suggests) (`suggest`) | Shows the packages the dependencies suggest |
+| [`fund`](/docs/commands/composer/fund) | Shows the funding links of the dependencies |
+| [`audit`](/docs/commands/composer/audit) | Checks the packages for security advisories, abandoned packages and policy matches |
+| [`check-platform-reqs`](/docs/commands/composer/check-platform-reqs) | Checks the platform requirements against this PHP |
+| [`status`](/docs/commands/composer/status) | Lists the installed packages changed locally |
+| [`reinstall`](/docs/commands/composer/reinstall) | Removes packages and installs them again |
+| [`bump`](/docs/commands/composer/bump) | Raises composer.json's lower bounds to the locked versions |
+| [`create-project`](/docs/commands/composer/create-project) | Creates a new project from a package |
+
+`pun composer install`, `update`, `require`, `remove` and their aliases (`i`, `u`, `upgrade`, `r`, `rm`, `uninstall`) are the top-level commands [`pun install`](/docs/commands/install), [`pun update`](/docs/commands/update), [`pun require`](/docs/commands/require) and [`pun remove`](/docs/commands/remove).
+
+A script also runs as `pun composer <script>`. See [`run-script`](/docs/commands/composer/run-script#script-shortcuts).
+
+## Options
+
+Every command takes these, before or after its name:
+
+| Option | Description |
+| --- | --- |
+| `-d`, `--working-dir=<dir>` | Run in `<dir>`. |
+| `-n`, `--no-interaction` | Ask nothing: `run-script` without a script name exits 2, `exec` without a binary lists the binaries. |
+| `-q`, `-v`, `--ansi`, `--no-cache`, ... | Composer's [global options](/docs/commands/install#composers-global-options). |
+| `--no-plugins`, `--no-scripts` | Taken by every command, as in Composer. A command that reads the installed packages loads no plugins with `--no-plugins`. |
+
+## Limitations
+
+- Besides `install`, `update`, `require` and `remove`, only the commands on this page exist. Any other command exits 2.
+- These commands send no `command` event to Composer plugins.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The command succeeded. |
+| 2 | Unknown command or script, or another error. |
+| other | `create-project`: a failed script's exit code, as in Composer. |
+
+Each command's page lists its other exit codes.

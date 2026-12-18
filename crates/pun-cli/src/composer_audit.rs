@@ -142,6 +142,8 @@ pub(crate) fn after_install(
 /// `pun composer audit`.
 pub(crate) fn run(a: &AuditArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;
+    // Composer opens the local repository whatever the command reads (`Factory::createComposer`).
+    crate::composer::local_repository(&project, a.no_plugins)?;
     let installed;
     let packages: Vec<&LockedPackage> = if a.locked {
         let Some(lock) = &project.lock else {

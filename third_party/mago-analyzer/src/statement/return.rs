@@ -66,6 +66,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Return<'arena> {
                 &block_context.variable_state.property_initializations,
             );
         }
+        // ClassMethodHandler merges every return statement's scope into the scope rememberConstructorScope keeps.
+        if let Some(FunctionLikeIdentifier::Method(_, method_name)) = block_context.scope.get_function_like_identifier()
+            && method_name.as_bytes().eq_ignore_ascii_case(b"__construct")
+        {
+            artifacts.constructor_return_locals.push(
+                block_context
+                    .locals
+                    .iter()
+                    .filter(|(id, _)| id.as_bytes().starts_with(b"$this->"))
+                    .map(|(id, value)| (*id, Rc::clone(value)))
+                    .collect(),
+            );
+        }
         let inferred_return_type = if let Some(return_value) = self.value.as_ref() {
             block_context.flags.set_inside_return(true);
             return_value.analyze(context, block_context, artifacts)?;

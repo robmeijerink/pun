@@ -168,6 +168,12 @@ pub struct AnalysisArtifacts {
     pub method_calls_this_methods: HashMap<(Word, Word), HashSet<Word>>,
     pub method_calls_parent_constructor: HashMap<(Word, Word), bool>,
     pub method_calls_parent_initializer: HashMap<(Word, Word), Word>,
+    /// PHPStan's `rememberConstructorScope`: by class, the readonly `$this->prop` fetch types of the constructor's end
+    /// and return scopes, carried to the class's instance methods.
+    pub(crate) constructor_readonly_properties: HashMap<Word, Vec<(Word, Rc<TUnion>)>>,
+    /// Function-local: the `$this->...` locals at each `return` of a constructor, before its operand (ClassMethodHandler's
+    /// gathered return statements).
+    pub(crate) constructor_return_locals: Vec<WordMap<Rc<TUnion>>>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     /// Requested, owned rule-facing answers; distinct from the actual walk's expression types.
@@ -252,6 +258,8 @@ impl AnalysisArtifacts {
             method_calls_this_methods: HashMap::default(),
             method_calls_parent_constructor: HashMap::default(),
             method_calls_parent_initializer: HashMap::default(),
+            constructor_readonly_properties: HashMap::default(),
+            constructor_return_locals: Vec::new(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             call_scope_observations: HashMap::default(),

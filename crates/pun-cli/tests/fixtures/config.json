@@ -383,6 +383,48 @@
    }
   },
   {
+   "name": "get-quiet",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "-q",
+    "process-timeout"
+   ],
+   "exit": 0,
+   "stdout": "300\n",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "list-quiet",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "--list",
+    "--quiet"
+   ],
+   "exit": 0,
+   "stdout": "[repositories.packagist.org.type] composer\n[repositories.packagist.org.url] https://repo.packagist.org\n[process-timeout] 300\n[use-include-path] false\n[allow-plugins.acme/plugin] true\n[use-parent-dir] prompt\n[preferred-install] dist\n[audit.abandoned] fail\n[policy] true\n[notify-on-install] true\n[github-protocols] [https, ssh]\n[gitlab-protocol] \n[vendor-dir] lib/vendor ({dir}/lib/vendor)\n[bin-dir] {$vendor-dir}/bin ({dir}/lib/vendor/bin)\n[cache-dir] {user}/.cache\n[data-dir] {home}\n[cache-files-dir] {$cache-dir}/files ({user}/.cache/files)\n[cache-repo-dir] {$cache-dir}/repo ({user}/.cache/repo)\n[cache-vcs-dir] {$cache-dir}/vcs ({user}/.cache/vcs)\n[cache-ttl] 15552000\n[cache-files-ttl] 15552000\n[cache-files-maxsize] 300MiB (314572800)\n[cache-read-only] false\n[bin-compat] auto\n[discard-changes] false\n[autoloader-suffix] \n[sort-packages] true\n[optimize-autoloader] false\n[strict-psr-autoloader] false\n[classmap-authoritative] false\n[apcu-autoloader] false\n[prepend-autoloader] true\n[update-with-minimal-changes] false\n[github-domains] [github.com]\n[bitbucket-expose-hostname] true\n[disable-tls] false\n[secure-http] true\n[cafile] \n[capath] \n[github-expose-hostname] true\n[gitlab-domains] [gitlab.com]\n[store-auths] prompt\n[archive-format] tar\n[archive-dir] .\n[htaccess-protect] true\n[use-github-api] true\n[lock] true\n[platform-check] php-only\n[bump-after-update] false\n[allow-missing-requirements] false\n[forgejo-domains] [codeberg.org]\n[source-fallback] false\n[home] {home}\n",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
    "name": "list",
    "files": {
     "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"

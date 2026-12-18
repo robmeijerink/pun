@@ -1,0 +1,47 @@
+---
+title: pun composer suggests
+description: Show the packages the dependencies suggest.
+sidebar:
+  label: suggests
+---
+
+Show the packages the dependencies suggest, as `composer suggests` does. Also runs as `pun composer suggest`.
+
+## Usage
+
+```bash
+pun composer suggests [packages]... [options]
+```
+
+```bash
+pun composer suggests
+pun composer suggests --all
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `[packages]...` | Only the suggestions of these packages. |
+| `--by-package` | Group by suggesting package (the default). |
+| `--by-suggestion` | Group by suggested package. With `--by-package`, both. |
+| `-a`, `--all` | Include the suggestions of transitive dependencies. |
+| `--list` | List the suggested packages' names only. |
+| `--no-dev` | Leave out the suggestions of `require-dev` packages. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same suggestions and exit codes. The output is Pun's own.
+- Reads the installed packages from `vendor/composer/installed.json`.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The suggestions were shown. |
+| 1 | A package given isn't installed. |
+| 2 | Another error. |

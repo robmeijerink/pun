@@ -1,0 +1,57 @@
+---
+title: pun composer reinstall
+description: Remove installed packages and install them again.
+sidebar:
+  label: reinstall
+---
+
+Remove the installed packages a name or type picks and install them again, as `composer reinstall` does.
+
+## Usage
+
+```bash
+pun composer reinstall [packages]... [options]
+```
+
+```bash
+pun composer reinstall 'acme/*'
+pun composer reinstall --type=library-plugin
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `<packages>...` | The installed packages to reinstall. `*` matches any part of a name. |
+| `--type=<type>` | Reinstall the installed packages of this type instead. Repeatable. Can't be combined with package names. |
+| `--prefer-dist`, `--prefer-source`, `--prefer-install=<dist\|source\|auto>` | Where to install from. Pun installs from dist archives only, so a package with a source and `source` is an error. |
+| `--no-autoloader` | Don't write the autoloader. |
+| `-o`, `--optimize-autoloader` | Add PSR-0 and PSR-4 classes to the class map. |
+| `-a`, `--classmap-authoritative` | Load classes from the class map only. |
+| `--apcu-autoloader` | Cache class lookups in APCu. |
+| `--apcu-autoloader-prefix=<prefix>` | The APCu prefix. |
+| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Leave platform requirements out of `platform_check.php`. |
+| `--no-plugins` | Skip the Composer plugins. |
+| `--no-scripts` | Skip the `pre-install-cmd` and `post-install-cmd` scripts. |
+| `--no-progress` | Taken, as in Composer. Pun shows no progress bars. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Removes the installed packages the names or types pick and installs them again as `vendor/composer/installed.json` has them, in the dev mode of the last install. Files edited, added or deleted in those packages are put back as the archive has them; the other packages are left as they are.
+- Takes the files from Pun's store, extracting the archive again when a file in the store's entry was edited, else from the archive in Composer's cache.
+- Warns about a pattern that matches no installed package. When nothing matches, exits 1, as Composer does.
+- Runs `pre-install-cmd` and `post-install-cmd`, then writes the autoloader, scanning every package again.
+
+## Limitations
+
+- `reinstall` installs from dist archives only; it can't reinstall a package from its source.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Reinstalled. |
+| 1 | No package to reinstall. |
+| 2 | Another error. |

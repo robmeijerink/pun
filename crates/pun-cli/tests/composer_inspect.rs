@@ -3,15 +3,24 @@
 //! Composer's exit code and output for one command line. Pun's output is its own, so a case compares the data: the
 //! values of `--format=json`, or the rows of the text, and the exit code, where Composer's exception (exit 1) is Pun's
 //! run error (exit 2).
+//!
+//! The same holds for the cases of `fixtures/licenses.json`, `suggests.json` and `check_platform_reqs.json` (written by
+//! `scripts/export-licenses-cases.py`, `export-suggests-cases.py` and `export-platform-reqs-cases.py`), which cover
+//! each command's options, Composer's global options, broken files and plugins. They hold the platform Composer saw
+//! (`probe`), which Pun reads through a `PHP_BINARY` that prints it, so they hold on any machine.
 
 mod common;
 
 use common::{PUN, scratch};
 use pcre2::bytes::Regex;
 use serde_json::Value;
+use std::path::Path;
 use std::process::Command;
 
 const CASES: &str = include_str!("fixtures/composer_inspect.json");
+const LICENSES: &str = include_str!("fixtures/licenses.json");
+const SUGGESTS: &str = include_str!("fixtures/suggests.json");
+const PLATFORM_REQS: &str = include_str!("fixtures/check_platform_reqs.json");
 
 struct Outcome {
     exit: i32,
@@ -20,6 +29,17 @@ struct Outcome {
 }
 
 fn run(case: &Value) -> Outcome {
+    let args: Vec<&str> = strings(&case["args"]).collect();
+    run_in(case, &args, |_, _| {})
+}
+
+fn strings(v: &Value) -> impl Iterator<Item = &str> {
+    (v.as_array().into_iter().flatten()).map(|a| a.as_str().unwrap())
+}
+
+/// `pun composer <args>` in a project of the case's `files`, with `setup` given the command and the project's
+/// directory to add to them.
+fn run_in(case: &Value, args: &[&str], setup: impl FnOnce(&mut Command, &Path)) -> Outcome {
     let name = case["name"].as_str().unwrap();
     let dir = scratch("inspect", name);
     for (path, content) in case["files"].as_object().unwrap() {
@@ -27,19 +47,17 @@ fn run(case: &Value) -> Outcome {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, content.as_str().unwrap()).unwrap();
     }
-    let args: Vec<&str> = (case["args"].as_array().unwrap().iter())
-        .map(|a| a.as_str().unwrap())
-        .collect();
-    let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+    let mut command = Command::new(PUN);
+    common::clean_env(&mut command, &["PATH"])
         .arg("composer")
-        .args(&args)
+        .args(args)
         .current_dir(&dir)
         .env("PUN_AGENT", "0")
         .env("HOME", &dir)
         .env("COMPOSER_HOME", dir.join(".composer"))
-        .env("COMPOSER_CACHE_DIR", dir.join(".cache"))
-        .output()
-        .unwrap();
+        .env("COMPOSER_CACHE_DIR", dir.join(".cache"));
+    setup(&mut command, &dir);
+    let out = command.output().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     // The fixture writes the project's directory as `{dir}`.
     let here = dir.to_string_lossy().into_owned();
@@ -52,14 +70,118 @@ fn run(case: &Value) -> Outcome {
     }
 }
 
-/// Composer stopped with an exception, or without a composer.json: Pun's run error.
+/// A case of the command fixtures run as their recorder ran Composer: its files as one git commit where it says
+/// `git`, `COMPOSER_ROOT_VERSION=1.0.0` and its own `env` (a null leaves a variable out), the global options it puts
+/// `before` the command, and the platform `probe` through `PHP_BINARY`.
+fn replay(command: &str, case: &Value, probe: Option<&Value>) -> Outcome {
+    let mut args: Vec<&str> = strings(&case["before"]).collect();
+    // check-platform-reqs's cases hold the words after the command's name.
+    if command == "check-platform-reqs" {
+        args.push(command);
+    }
+    args.extend(strings(&case["args"]));
+    let bin = scratch("inspect-php", case["name"].as_str().unwrap());
+    let out = run_in(case, &args, |c, dir| {
+        if case["git"] == true {
+            git_commit(dir);
+        }
+        c.env("COMPOSER_ROOT_VERSION", "1.0.0");
+        for (key, value) in case
+            .get("env")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            match value.as_str() {
+                Some(value) => c.env(key, value),
+                None => c.env_remove(key),
+            };
+        }
+        if let Some(probe) = probe {
+            std::fs::write(bin.join("probe.json"), probe.to_string()).unwrap();
+            let php = bin.join("php");
+            let script = format!("#!/bin/sh\ncat '{}'\n", bin.join("probe.json").display());
+            std::fs::write(&php, script).unwrap();
+            std::fs::set_permissions(&php, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            c.env("PHP_BINARY", php);
+        }
+    });
+    std::fs::remove_dir_all(&bin).unwrap();
+    out
+}
+
+/// The case's files as the one commit of a repository on `main`, made as the recorder made it (the same author,
+/// committer and dates), so it has the same hash.
+fn git_commit(dir: &Path) {
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "-A"],
+        &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "one"],
+    ] {
+        let status = common::clean_env(&mut Command::new("git"), &["PATH"])
+            .args(args)
+            .current_dir(dir)
+            .env("HOME", dir)
+            .envs([
+                ("GIT_AUTHOR_NAME", "a"),
+                ("GIT_AUTHOR_EMAIL", "a@b"),
+                ("GIT_COMMITTER_NAME", "a"),
+                ("GIT_COMMITTER_EMAIL", "a@b"),
+                ("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z"),
+                ("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z"),
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+}
+
+/// A command fixture's case in this file's shape: the command's name first, its format as `--format=<format>`, and
+/// Composer's colours and links taken out of its output, as they are out of Pun's.
+fn shaped(command: &str, case: &Value) -> Value {
+    let mut words: Vec<String> = vec![command.to_string()];
+    let mut given = strings(&case["args"])
+        .skip_while(|a| *a == command)
+        .peekable();
+    while let Some(word) = given.next() {
+        match word {
+            "-f" | "--format" => {
+                let format = given.next().unwrap_or_default();
+                words.push(format!("--format={format}"));
+            }
+            _ => words.push(word.to_string()),
+        }
+    }
+    let mut out = case.clone();
+    out["args"] = words.into();
+    out["stdout"] = plain(case["stdout"].as_str().unwrap()).into();
+    out
+}
+
+/// `text` without its ANSI colours and terminal links.
+fn plain(text: &str) -> String {
+    let codes = Regex::new(r"\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\").unwrap();
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    for m in codes.find_iter(text.as_bytes()).flatten() {
+        out.extend_from_slice(&text.as_bytes()[at..m.start()]);
+        at = m.end();
+    }
+    out.extend_from_slice(&text.as_bytes()[at..]);
+    String::from_utf8(out).unwrap()
+}
+
+/// Composer stopped with an exception (whose lines a command fixture keeps as `message`), or without a composer.json:
+/// Pun's run error.
 fn composer_failed(case: &Value) -> bool {
     let stderr = case["stderr"].as_str().unwrap();
     case["exit"] == 1
-        && (Regex::new(r"(?m)^In \S+ line \d+:$")
-            .unwrap()
-            .is_match(stderr.as_bytes())
-            .unwrap()
+        && (case.get("message").is_some()
+            || Regex::new(r"(?m)^In \S+ line \d+:$")
+                .unwrap()
+                .is_match(stderr.as_bytes())
+                .unwrap()
             || stderr.starts_with("Composer could not find a composer.json file"))
 }
 
@@ -125,7 +247,10 @@ fn check(case: &Value, pun: &Outcome) {
         pun.stderr
     );
     let json = args.contains(&"--format=json");
+    let quiet = args.iter().any(|a| matches!(*a, "-q" | "--quiet"));
     match (args[0], json) {
+        // -q: Composer prints only errors, and nothing here.
+        _ if quiet => assert_eq!((stdout, pun.stdout.as_str()), ("", ""), "{name}"),
         (_, true) => {
             let expected: Value = serde_json::from_str(stdout).unwrap();
             let got: Value = serde_json::from_str(&pun.stdout)
@@ -300,6 +425,31 @@ fn normalize(command: &str, mut v: Value) -> Value {
     }
     walk(&mut v);
     v
+}
+
+/// Every case of the command fixtures, so one run reports every difference rather than the first.
+#[test]
+fn matches_composer_in_the_command_fixtures() {
+    let mut failed = vec![];
+    for (command, text) in [
+        ("licenses", LICENSES),
+        ("suggests", SUGGESTS),
+        ("check-platform-reqs", PLATFORM_REQS),
+    ] {
+        let fixture: Value = serde_json::from_str(text).unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let pun = replay(command, case, fixture.get("probe"));
+            let shaped = shaped(command, case);
+            if std::panic::catch_unwind(|| check(&shaped, &pun)).is_err() {
+                failed.push(format!("{command} {}", case["name"].as_str().unwrap()));
+            }
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "{} cases differ: {failed:?}",
+        failed.len()
+    );
 }
 
 #[test]

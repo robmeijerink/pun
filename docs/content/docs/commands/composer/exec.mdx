@@ -1,0 +1,52 @@
+---
+title: pun composer exec
+description: Run a binary of vendor/bin.
+sidebar:
+  label: exec
+---
+
+Run a binary of the bin dir or of composer.json's `bin`, as `composer exec` does.
+
+## Usage
+
+```bash
+pun composer exec [options] [<binary> [args]...]
+```
+
+```bash
+pun composer exec phpstan -- analyse --memory-limit=1G
+pun composer exec --list
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `<binary> [args]...` | The binary to run, and arguments passed on to it. Composer's options count up to `--`, also after the binary: put arguments that start with `-` after `--`. |
+| `-l`, `--list` | List the binaries. |
+| `-q`, `--quiet` | Print nothing, not even what the binary prints, but the line about a binary that failed. |
+| `-v`, `-vv`, `-vvv` | Print the command before it runs. Pun prints no further debug output. |
+| `--ansi`, `--no-ansi` | Colour the list and the error line, or don't; `--ansi` wins when both are given. By default each of stdout and stderr is coloured on a terminal. |
+| `--no-cache` | The binary sees `COMPOSER_CACHE_DIR=/dev/null`. |
+| `-d`, `--working-dir=<dir>` | Run in `<dir>`. |
+| `-n`, `--no-interaction` | Without a binary, list the binaries instead of asking. |
+| `--no-plugins`, `--no-scripts` | Taken, as in Composer. They change nothing here. |
+
+## What happens
+
+- Runs the binary as Composer does: as a command of its own (the binary may be any command line, or `@<script>`), through `/bin/sh` in the project's directory, with the bin dir first on the `PATH`, under the same `process-timeout` as [`run-script`](/docs/commands/composer/run-script). It prints no `> binary` line, and, unlike `run-script`, sets no `COMPOSER_DEV_MODE`.
+- A binary of composer.json's own `bin` runs through the interpreter its shebang names, else `php`.
+- Without a binary, in a terminal, asks which binary to run; otherwise, and with `--list`, lists the files of the bin dir (without a `.bat` beside its binary) and composer.json's `bin`, marked `(local)`.
+- Exits with the binary's exit code, after Composer's line about it when it isn't 0.
+
+## Limitations
+
+- `exec` doesn't take Composer's `--help`, `--version` or `--profile` after the binary: put them before `exec`, or after `--` for the binary.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The binary succeeded, or the binaries were listed. |
+| 2 | An unknown option, or another error. |
+| other | The failed binary's exit code, as in Composer. |

@@ -4,7 +4,7 @@
 
 use crate::Exit;
 use crate::composer::Globals;
-use crate::install::{php_binary, project};
+use crate::install::{php_binary, project_without_lock};
 use anyhow::{Result, bail};
 use pun_packages::constraint::Constraint;
 use pun_packages::query::{Repo, View, root_package};
@@ -17,6 +17,8 @@ use std::fmt::Write as _;
 
 #[derive(clap::Args)]
 pub(crate) struct CheckPlatformReqsArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// Leave out the requirements of the require-dev packages.
     #[arg(long)]
     no_dev: bool,
@@ -49,28 +51,23 @@ struct Line<'r> {
     reason = "CheckPlatformReqsCommand::execute's steps, in its order"
 )]
 pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> {
-    let project = project(globals.working_dir.as_ref(), false)?;
+    let project = project_without_lock(globals.working_dir.as_ref())?;
     let env = |k: &str| std::env::var(k).ok();
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root_package, root_data) = root_package(&project.manifest, &root)?;
     let non_dev = if a.no_dev { "non-dev " } else { "" };
-    let vendor =
-        pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
-    let installed = if a.lock {
-        Repo::default()
-    } else {
-        Repo::installed(std::path::Path::new(&vendor))?
-    };
-    let lock_repo;
-    let (repo, skipped): (&Repo, &[String]) = if a.lock {
-        eprintln!("Checking {non_dev}platform requirements using the lock file");
-        lock_repo = locked(&project, !a.no_dev)?;
-        (&lock_repo, &[])
-    } else if installed.is_empty() {
-        eprintln!(
-            "No vendor dir present, checking {non_dev}platform requirements from the lock file"
-        );
-        lock_repo = locked(&project, !a.no_dev)?;
+    let installed = crate::composer::local_repository(&project, a.taken.no_plugins)?;
+    let (lock, lock_repo);
+    let (repo, skipped): (&Repo, &[String]) = if a.lock || installed.is_empty() {
+        if a.lock {
+            eprintln!("Checking {non_dev}platform requirements using the lock file");
+        } else {
+            eprintln!(
+                "No vendor dir present, checking {non_dev}platform requirements from the lock file"
+            );
+        }
+        lock = required_lock(&project)?;
+        lock_repo = Repo::locked(&lock, !a.no_dev)?;
         (&lock_repo, &[])
     } else {
         eprintln!("Checking {non_dev}platform requirements for packages in the vendor dir");
@@ -249,10 +246,10 @@ pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> 
     })
 }
 
-/// The locked repository, which needs a lock.
-fn locked(project: &crate::install::Project, dev: bool) -> Result<Repo<'_>> {
-    match &project.lock {
-        Some(lock) => Ok(Repo::locked(lock, dev)?),
+/// The lock, which the locked repository needs: read only now, as Composer's `Locker` reads it when it is asked for.
+fn required_lock(project: &crate::install::Project) -> Result<pun_packages::lock::Lock> {
+    match project.read_lock()? {
+        Some(lock) => Ok(lock),
         None => bail!("No lockfile found. Unable to read locked packages"),
     }
 }

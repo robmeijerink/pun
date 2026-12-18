@@ -102,6 +102,7 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         settings: serde_json::Map::new(),
         packages,
         packages_dev,
+        dev_missing: false,
     };
     let config = |k: &str| {
         (project.manifest.get("config"))

@@ -1,0 +1,45 @@
+---
+title: pun composer check-platform-reqs
+description: Check the platform requirements against this PHP.
+sidebar:
+  label: check-platform-reqs
+---
+
+Check the platform requirements against the PHP Pun runs, as `composer check-platform-reqs` does.
+
+## Usage
+
+```bash
+pun composer check-platform-reqs [options]
+```
+
+```bash
+pun composer check-platform-reqs
+pun composer check-platform-reqs --no-dev
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--no-dev` | Leave out the requirements of the `require-dev` packages and the root's `require-dev`. |
+| `--lock` | Check the packages of `composer.lock`, not the installed ones. |
+| `-f`, `--format=<format>` | `text` (default) or `json` (Composer's fields: `name`, `version`, `status`, `failed_requirement`, `provider`). |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Gives the same result as Composer 2.11.2: the same platform verdicts and exit codes. The output, text and `--format=json` alike, is Pun's own; the JSON keeps Composer's field names.
+- Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--lock`. Reads the lock when nothing is installed. It reads installed.json first under `--lock` too, as Composer opens it for every command, so a broken one stops it.
+- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
+- Checks against the PHP that `pun install` reads (`PHP_BINARY`, else `php` on the `PATH`) and ignores `config.platform`, as Composer does. A requirement the root or a package provides counts as met by it.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Every requirement is met. |
+| 1 | A requirement the platform doesn't meet. |
+| 2 | A requirement missing from the platform, or another error. |

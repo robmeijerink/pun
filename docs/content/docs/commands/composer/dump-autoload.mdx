@@ -1,0 +1,55 @@
+---
+title: pun composer dump-autoload
+description: Write the autoloader again.
+sidebar:
+  label: dump-autoload
+---
+
+Write the autoloader again from `vendor/composer/installed.json`, as `composer dump-autoload` does. Also runs as `pun composer dumpautoload`.
+
+## Usage
+
+```bash
+pun composer dump-autoload [options]
+```
+
+```bash
+pun composer dump-autoload
+pun composer dump-autoload -o --no-dev
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-o`, `--optimize` | Add PSR-0 and PSR-4 classes to the class map. |
+| `-a`, `--classmap-authoritative` | Load classes from the class map only. |
+| `--apcu` | Cache class lookups in APCu. |
+| `--apcu-prefix=<prefix>` | The APCu prefix. |
+| `--dev` | Include `autoload-dev`. |
+| `--no-dev` | Skip `autoload-dev` and dev packages. |
+| `--no-scripts` | Skip the root package's scripts. |
+| `--no-plugins` | Skip Composer plugins. |
+| `--ignore-platform-req=<req>` | Leave one requirement out of `platform_check.php`. |
+| `--ignore-platform-reqs` | Write no `platform_check.php`. |
+| `--dry-run` | Build the autoloader and report it, but write no file. |
+| `--strict-psr` | Exit 1 when a class breaks its PSR-0 or PSR-4 rule. Needs `-o` or `-a`. |
+| `--strict-ambiguous` | Exit 2 when a class is in two files, or two paths differ only in case. Needs `-o` or `-a`. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Writes the autoloader again from `vendor/composer/installed.json`.
+- The files match `composer dump-autoload` byte for byte.
+- Runs the autoload scripts and allowed plugins.
+- Without `--dev` or `--no-dev`, follows the last install.
+- Pun never calls the Composer CLI.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Written. |
+| 1 | Written, but a package is missing from `vendor/`, or `--strict-psr` found a violation. |
+| 2 | `--strict-ambiguous` found an ambiguous class or path, or another error. |

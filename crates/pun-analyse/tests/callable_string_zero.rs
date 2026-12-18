@@ -3,8 +3,9 @@ use std::path::Path;
 use pun_analyse::{Project, run};
 use serde_json::Value;
 
-// `'0'` beside a callable string stays its own member, since a callable string has no explicit non-falsy accessory to
-// drop, while `'0'|non-falsy-string` is still `non-empty-string`: PHPStan 2.3.5's errors on zero.php at level 9
+// `'0'` beside a callable string stays its own member unless the string carries an explicit non-falsy accessory to
+// drop (`callable-string&non-falsy-string|'0'` is `callable-string`), while `'0'|non-falsy-string` is still
+// `non-empty-string`: PHPStan 2.3.5's errors on zero.php at level 9
 #[test]
 fn zero_beside_a_callable_string_stays_in_the_union() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/callable-string-zero");

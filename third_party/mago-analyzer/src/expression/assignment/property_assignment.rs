@@ -93,6 +93,18 @@ where
         })
     });
 
+    // AssignHandler's fallback: a write whose name is an expression, or whose holder does not definitely have a
+    // real property of that name (`hasInstanceProperty()` is not yes), remembers exactly the assigned type.
+    let assigns_fallback = !matches!(property_access.property, ClassLikeMemberSelector::Identifier(_))
+        || resolution_result.properties.is_empty()
+        || resolution_result.has_ambiguous_path
+        || resolution_result.has_error_path
+        || resolution_result.has_invalid_path
+        || resolution_result.encountered_null
+        || resolution_result.encountered_mixed
+        || resolution_result.has_possibly_defined_property
+        || resolution_result.has_undocumented_property;
+
     let mut resolved_property_type = None;
     let mut readable_type: Option<TUnion> = None;
     let mut has_read_clamp = false;
@@ -176,7 +188,12 @@ where
                 &mut union_comparison_result,
             );
 
-        if type_match_found && let Some(replacement) = union_comparison_result.replacement_union_type {
+        // Pun: the comparator widens a literal to the property type (`5` to `int`); PHPStan's AssignHandler keeps the
+        // assigned type, so `$this->count = 5` reads `5` until the next write (shipfastlabs/pun#252).
+        if type_match_found
+            && !assigned_value_type.is_literal_of(&resolved_property.property_type)
+            && let Some(replacement) = union_comparison_result.replacement_union_type
+        {
             widened_assigned_type = Some(match widened_assigned_type {
                 Some(existing) => add_union_type(existing, &replacement, context.codebase, CombinerOptions::default()),
                 None => replacement,
@@ -310,6 +327,11 @@ where
     let resulting_type = Rc::new(resulting_type.unwrap_or_else(get_never));
 
     if let Some(property_access_id) = property_access_id
+        && context.settings.memoize_properties
+        && assigns_fallback
+    {
+        block_context.locals.insert(property_access_id, Rc::new(assigned_value_type.clone()));
+    } else if let Some(property_access_id) = property_access_id
         && (!context.settings.memoize_properties || resolution_result.has_unreadable_property || has_hooks)
     {
         block_context.locals.remove(&property_access_id);

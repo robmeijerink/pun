@@ -243,6 +243,27 @@ pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Fetcher {
 /// The project in `working_dir` (or the current directory). With `create`, a directory without dependencies is a
 /// new project whose dependencies go in a new composer.json. In a workspace member, the project is the workspace's root.
 pub(crate) fn project(working_dir: Option<&PathBuf>, create: bool) -> Result<Project> {
+    open_project(working_dir, create, true)
+}
+
+/// The project without its lock read yet, for a command that reads it only when it needs it, as Composer's `Locker`
+/// does: [`Project::read_lock`] then reads it.
+pub(crate) fn project_without_lock(working_dir: Option<&PathBuf>) -> Result<Project> {
+    open_project(working_dir, false, false)
+}
+
+impl Project {
+    /// The lock, as [`project`] reads it, for a project [`project_without_lock`] opened.
+    pub(crate) fn read_lock(&self) -> Result<Option<Lock>> {
+        Ok(if self.use_lock {
+            Lock::read_file(&self.lock_path)?
+        } else {
+            None
+        })
+    }
+}
+
+fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) -> Result<Project> {
     let here = match working_dir {
         Some(d) => d
             .canonicalize()
@@ -273,7 +294,9 @@ pub(crate) fn project(working_dir: Option<&PathBuf>, create: bool) -> Result<Pro
         ),
     };
     let use_lock = lock_enabled(&manifest)?;
-    let lock = if use_lock {
+    let lock = if !read_lock {
+        None
+    } else if use_lock {
         Lock::read_file(&lock_path)?
     } else {
         if lock_path.exists() {

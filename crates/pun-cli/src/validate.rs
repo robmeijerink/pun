@@ -12,6 +12,8 @@ use std::path::Path;
     reason = "one bool per command-line flag"
 )]
 pub(crate) struct ValidateArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The composer.json to check (default: `COMPOSER`, else ./composer.json).
     file: Option<String>,
     /// Leave out the warnings for overly strict or loose version constraints.

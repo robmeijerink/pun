@@ -52,6 +52,9 @@ pub(crate) struct ConfigArgs {
     /// Composer's option to skip plugins; this command runs none.
     #[arg(long)]
     no_plugins: bool,
+    /// Composer's option to skip scripts; this command runs none.
+    #[arg(long)]
+    no_scripts: bool,
 }
 
 /// `Factory::getDataDir`: `COMPOSER_HOME`, else the home dir, or XDG's data dir where Composer uses XDG.

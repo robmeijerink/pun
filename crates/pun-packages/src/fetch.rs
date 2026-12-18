@@ -762,6 +762,30 @@ fn unzip(bytes: &[u8], dir: &Path, used: &AtomicU64) -> Result<Vec<PathBuf>> {
     if archive.len() > MAX_ENTRIES {
         bail!("the archive holds more than {MAX_ENTRIES} entries");
     }
+    // Every directory first, each once and parents before children, so writing a file creates nothing: a
+    // `create_dir_all` per file costs a failed `mkdir` per file, thousands in a large package.
+    let mut dirs = std::collections::BTreeSet::new();
+    let mut raw = archive.clone();
+    for i in 0..raw.len() {
+        let entry = raw.by_index_raw(i)?;
+        let Some(name) = entry.enclosed_name() else {
+            continue;
+        };
+        let leaf = if entry.is_dir() {
+            Some(name.as_path())
+        } else {
+            name.parent()
+        };
+        dirs.extend(
+            leaf.into_iter()
+                .flat_map(Path::ancestors)
+                .filter(|a| !a.as_os_str().is_empty())
+                .map(Path::to_path_buf),
+        );
+    }
+    for d in &dirs {
+        std::fs::create_dir(dir.join(d))?;
+    }
     let links = std::sync::Mutex::new(vec![]);
     (0..archive.len()).into_par_iter().try_for_each_init(
         || archive.clone(),
@@ -770,12 +794,10 @@ fn unzip(bytes: &[u8], dir: &Path, used: &AtomicU64) -> Result<Vec<PathBuf>> {
             let Some(name) = entry.enclosed_name() else {
                 return Ok(());
             };
-            let path = dir.join(name);
             if entry.is_dir() {
-                std::fs::create_dir_all(&path)?;
                 return Ok(());
             }
-            std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
+            let path = dir.join(name);
             let mode = entry.unix_mode();
             if entry.is_symlink() {
                 // PATH_MAX: a longer target can't be followed.

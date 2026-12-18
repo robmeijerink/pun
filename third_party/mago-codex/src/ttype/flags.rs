@@ -38,6 +38,9 @@ impl UnionFlags {
     pub const NON_ACCEPTING_NEVER: UnionFlags = UnionFlags(1 << 13);
     /// Indicates the type, or a type it was derived from, was declared in a docblock.
     pub const FROM_DOCBLOCK: UnionFlags = UnionFlags(1 << 14);
+    /// Pun: on a known entry of a template-keyed array, the entry was asserted by `isset()`, `??` or
+    /// `array_key_exists()`, so its key is one of the template's keys (PHPStan's `hasOffsetValue()`).
+    pub const TEMPLATE_KEY_OFFSET: UnionFlags = UnionFlags(1 << 15);
 }
 
 impl UnionFlags {

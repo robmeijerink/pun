@@ -556,7 +556,7 @@ fn ignore_rewrites(
     edits
 }
 
-/// rector.php's `[lint]` added to `parts` (context/plan/migrate.md Build 4); the ✔ line's text. Rector's paths become
+/// rector.php's `[lint]` added to `parts` (context/plan/migrate.md); the ✔ line's text. Rector's paths become
 /// `[lint] exclude` entries for the files `pun lint` would otherwise check outside them.
 fn rector_lint(
     root: &Path,
@@ -618,7 +618,7 @@ fn needs_vendor(root: &Path, config: &Path) -> bool {
     })
 }
 
-/// phpstan.neon's `[analyse]` added to `parts` (context/plan/migrate.md Build 5); the ✔ line's text. Baselines are
+/// phpstan.neon's `[analyse]` added to `parts` (context/plan/migrate.md); the ✔ line's text. Baselines are
 /// not copied: each gets the note to generate a Pun one.
 fn phpstan_analyse(
     root: &Path,

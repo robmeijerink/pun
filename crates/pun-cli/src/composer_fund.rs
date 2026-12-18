@@ -7,7 +7,6 @@ use crate::composer::Globals;
 use crate::install::{fetcher, project};
 use anyhow::Result;
 use pcre2::bytes::Regex;
-use pun_packages::query::Repo;
 use pun_packages::resolver::repos;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -15,6 +14,8 @@ use std::fmt::Write as _;
 
 #[derive(clap::Args)]
 pub(crate) struct FundArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The output: `text` or `json`.
     #[arg(short = 'f', long, default_value = "text")]
     format: String,
@@ -25,9 +26,7 @@ type Fundings = BTreeMap<String, Vec<(String, Vec<String>)>>;
 
 pub(crate) fn run(a: &FundArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;
-    let vendor =
-        pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
-    let installed = Repo::installed(std::path::Path::new(&vendor))?;
+    let installed = crate::composer::local_repository(&project, a.taken.no_plugins)?;
     let mut wanted: Vec<&str> = vec![];
     for p in installed
         .packages()

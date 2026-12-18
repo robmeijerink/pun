@@ -29,6 +29,8 @@ use std::path::PathBuf;
     reason = "one bool per command-line flag"
 )]
 pub(crate) struct ShowArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The package to show, or a name with `*` wildcards to filter the list.
     package: Option<String>,
     /// The version or constraint of the package to show.
@@ -110,6 +112,8 @@ pub(crate) struct ShowArgs {
     reason = "one bool per command-line flag"
 )]
 pub(crate) struct OutdatedArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// The package to show, or a name with `*` wildcards.
     package: Option<String>,
     /// Only the outdated packages (the default).
@@ -174,6 +178,7 @@ pub(crate) fn outdated(a: OutdatedArgs, globals: &Globals) -> Result<Exit> {
         sort_by_age: a.sort_by_age,
         cooldown_period: a.cooldown_period,
         format: a.format,
+        taken: a.taken,
         ignore: a.ignore,
         no_dev: a.no_dev,
         ignore_platform_req: a.ignore_platform_req,
@@ -318,6 +323,8 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         Ok(Repo::of(detected, Origin::Platform)?)
     };
 
+    // Composer opens the local repository whatever the command reads (`Factory::createComposer`).
+    let local = crate::composer::local_repository(&cx.project, a.taken.no_plugins)?;
     // The packages listed, and their kind.
     let mut owned: Option<Repo> = None;
     let self_only = a.root && !a.installed && !a.locked;
@@ -346,7 +353,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         }
         (Kind::Locked, views)
     } else {
-        let repo = owned.insert(Repo::installed(&cx.vendor)?);
+        let repo = owned.insert(local);
         let mut views: Vec<View> = if a.root { vec![root_view] } else { vec![] };
         if a.no_dev {
             views.extend(

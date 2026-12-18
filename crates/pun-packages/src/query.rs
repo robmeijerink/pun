@@ -25,6 +25,16 @@ pub struct Repo<'a> {
     pub list: Vec<usize>,
     /// installed.json's `dev-package-names`.
     pub dev_names: Vec<String>,
+    /// Composer's warnings about the installed plugins it didn't load.
+    pub warnings: Vec<String>,
+}
+
+/// What Composer reads, besides the vendor dir, when it opens a project's local repository: the root's composer.json
+/// (its `allow-plugins` and requirements), its lock (which `allow-plugins` may need), and `--no-plugins`.
+pub struct Local<'a> {
+    pub manifest: &'a Map<String, Value>,
+    pub lock_file: &'a Path,
+    pub no_plugins: bool,
 }
 
 /// A package and its JSON.
@@ -35,8 +45,12 @@ pub struct View<'r> {
 }
 
 impl<'a> Repo<'a> {
-    /// Composer's local repository: `vendor/composer/installed.json`, empty when it is missing.
-    pub fn installed(vendor: &Path) -> Result<Repo<'static>> {
+    /// Composer's local repository as `Factory::createComposer` leaves it: `vendor/composer/installed.json` (empty when
+    /// it is missing), without the packages that aren't installed. Before it Composer's plugin manager reads
+    /// `allow-plugins` (and, without any, the lock), and the plugins it loads decide where a package is installed.
+    pub fn installed(vendor: &Path, local: &Local) -> Result<Repo<'static>> {
+        let config = local.manifest.get("config").and_then(Value::as_object);
+        let rules = crate::loaded_plugins::rules(config, local.lock_file)?;
         let path = vendor.join("composer/installed.json");
         let Ok(text) = std::fs::read(&path) else {
             return Ok(Repo::default());
@@ -60,9 +74,10 @@ impl<'a> Repo<'a> {
             }
             v => (v, vec![]),
         };
+        // PHP reads an object as an array of its values, as it does a list.
         let packages = match packages {
             Value::Array(list) => list,
-            Value::Object(m) if m.is_empty() => vec![],
+            Value::Object(m) => m.into_iter().map(|(_, p)| p).collect(),
             _ => bail!(
                 "{}: [UnexpectedValueException] Could not parse package list from the repository",
                 invalid()
@@ -78,12 +93,37 @@ impl<'a> Repo<'a> {
             };
             repo.push(Cow::Owned(p), Origin::Locked)?;
         }
-        // `Factory::purgePackages`: a package whose directory is gone isn't installed (a metapackage has none).
+        let any_plugin = if local.no_plugins {
+            false
+        } else {
+            let root_requires: Vec<String> = ["require", "require-dev"]
+                .iter()
+                .filter_map(|k| local.manifest.get(*k).and_then(Value::as_object))
+                .flat_map(|links| links.keys().map(|t| t.to_ascii_lowercase()))
+                .collect();
+            let optional = |id: usize| {
+                (repo.raw[repo.raw_of[id]].get("extra")).and_then(|e| e.get("plugin-optional"))
+                    == Some(&Value::Bool(true))
+            };
+            let (any, warnings) = crate::loaded_plugins::load(
+                &repo.arena,
+                &repo.list,
+                &root_requires,
+                &rules,
+                optional,
+            )?;
+            repo.warnings = warnings;
+            any
+        };
+        // `Factory::purgePackages`: a package whose directory is gone isn't installed (a metapackage has none). Its
+        // directory is vendor/<name>, Composer's own installer's, unless a plugin loads: an installer plugin may have
+        // put it where installed.json says.
         let installed: Vec<bool> = (repo.raw.iter())
             .map(|p| {
                 let kind = p.get("type").and_then(Value::as_str);
+                let recorded = p.get("install-path").and_then(Value::as_str);
                 kind == Some("metapackage")
-                    || match p.get("install-path").and_then(Value::as_str) {
+                    || match recorded.filter(|_| any_plugin) {
                         Some(path) => vendor.join("composer").join(path).exists(),
                         None => (p.get("name").and_then(Value::as_str))
                             .is_some_and(|n| vendor.join(n).exists()),
@@ -106,6 +146,12 @@ impl<'a> Repo<'a> {
 
     /// Composer's locked repository: the lock's packages, with its dev packages when `dev`, and its root aliases.
     pub fn locked(lock: &'a Lock, dev: bool) -> Result<Repo<'a>> {
+        // `Locker::getLockedRepository`.
+        if dev && lock.dev_missing {
+            bail!(
+                "The lock file does not contain require-dev information, run install with the --no-dev option or delete it and run composer update to generate a new lock file."
+            );
+        }
         let mut repo = Repo::default();
         let dev_packages = if dev { &lock.packages_dev[..] } else { &[] };
         for p in lock.packages.iter().chain(dev_packages) {

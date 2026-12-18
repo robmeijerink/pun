@@ -1,0 +1,48 @@
+---
+title: pun composer bump
+description: Raise composer.json's lower bounds to the locked versions.
+sidebar:
+  label: bump
+---
+
+Raise the lower bound of composer.json's requirements to the locked versions, as `composer bump` does.
+
+## Usage
+
+```bash
+pun composer bump [packages]... [options]
+```
+
+```bash
+pun composer bump
+pun composer bump --dev-only --dry-run
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `<packages>...` | Bump only these packages. `*` matches any part of a name; a constraint after `:`, `=` or a space is ignored. |
+| `-D`, `--dev-only` | Bump only the requirements in `require-dev`. |
+| `-R`, `--no-dev-only` | Bump only the requirements in `require`. |
+| `--dry-run` | List the requirements that would change and change nothing. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Raises the lower bound of each requirement in `require` and `require-dev` to the version `composer.lock` holds (the installed version when there is no lock), with Composer's rules: `^1.0` becomes `^1.2.3`, `2.*` becomes `^2.4`, `~2.2.3` becomes `~2.2.6`, `>=1.5 <3` becomes `>=2 <3`; `dev-` requirements, branches and platform packages are left alone, and a `dev-` version counts only through its branch alias.
+- Edits composer.json in place, keeping its layout, then writes the lock's new content-hash, keeping the lock's modification time.
+- Refuses a lock that is out of date with composer.json, and warns when the project is not of type `project` (unless `--dev-only`).
+
+## Limitations
+
+- `bump` with `config.lock` set to `false` exits 2, as Composer 2.11.2 fails there too.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Bumped, or nothing to bump. |
+| 1 | `--dry-run` found requirements to change. |
+| 2 | The lock is out of date with composer.json, `config.lock` is `false`, or another error. |

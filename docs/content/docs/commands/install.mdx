@@ -42,7 +42,7 @@ pun install --ignore-platform-req=ext-imagick
 | `--prefer-source`, `--prefer-install=source` | Composer clones packages that have a source. Pun can't, so a package to install that has a source exits 2. |
 | `--strict-psr-autoloader` | Exit 6 when a class breaks its PSR-0 or PSR-4 rule. Needs `-o` or `-a`. Also `config.strict-psr-autoloader`. |
 | `--no-blocking`, `--no-security-blocking` | Turn off every blocking policy (advisories, malware, abandoned, cooldown) for this run. |
-| `--audit` | Audit the installed packages afterwards, as [`pun composer audit`](/docs/commands/composer). Exit 5 when the audit fails. |
+| `--audit` | Audit the installed packages afterwards, as [`pun composer audit`](/docs/commands/composer/audit). Exit 5 when the audit fails. |
 | `--audit-format=<format>` | The audit's report: `table`, `plain`, `json` or `summary` (default). |
 | `--dev` | Has no effect, as in Composer. |
 

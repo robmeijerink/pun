@@ -343,7 +343,6 @@
 3 Properties/TypesAssignedToPropertiesRuleTest::testBug13438d
 3 Properties/TypesAssignedToPropertiesRuleTest::testBug13438e
 3 Properties/TypesAssignedToPropertiesRuleTest::testBug13438f
-3 Properties/TypesAssignedToPropertiesRuleTest::testBug7912
 3 Properties/TypesAssignedToPropertiesRuleTest::testCloneWith
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ
 3 Properties/TypesAssignedToPropertiesRuleTest::testGenericObjectWithUnspecifiedTemplateTypes
@@ -395,7 +394,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug10884
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11609
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11054
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug14847
 4 DeadCode/UnreachableStatementRuleTest::testMultipleUnreachable
 # PHPStan 2.3's ClassConstantAccessType: a deferred `T::CONFIG_*` or `static::FOO_*` PHPDoc type is no unresolvable type
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testClassConstantWildcardUnresolvable

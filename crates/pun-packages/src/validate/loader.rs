@@ -1355,9 +1355,9 @@ mod tests {
         );
     }
 
-    /// Pun's choice for `time` (context/PLAN.md §3, docs/content/docs/commands/composer.mdx): a value outside the forms
-    /// it reads is no error, where Composer reports what PHP's `DateTime` says, and with no release date the licenses
-    /// are checked.
+    /// Pun's choice for `time` (context/PLAN.md §3, docs/content/docs/commands/composer/validate.mdx): a value outside
+    /// the forms it reads is no error, where Composer reports what PHP's `DateTime` says, and with no release date the
+    /// licenses are checked.
     #[test]
     fn time_outside_the_read_forms_is_no_error() {
         let invalid_license = "License \"Not-A-License\" is not a valid SPDX license identifier, see https://spdx.org/licenses/ if you use an open license.\nIf the software is closed-source, you may use \"proprietary\" as license.";

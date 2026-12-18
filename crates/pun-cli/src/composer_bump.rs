@@ -13,6 +13,8 @@ use serde_json::{Map, Value};
 
 #[derive(clap::Args)]
 pub(crate) struct BumpArgs {
+    #[command(flatten)]
+    pub(crate) taken: crate::composer::Taken,
     /// Bump only these packages; `*` matches any part of a name, and a constraint after `:`, `=` or a space is
     /// ignored.
     packages: Vec<String>,
@@ -67,6 +69,7 @@ pub(crate) fn run(a: &BumpArgs, globals: &Globals) -> Result<Exit> {
             settings: Map::new(),
             packages,
             packages_dev: vec![],
+            dev_missing: false,
         }
     };
 

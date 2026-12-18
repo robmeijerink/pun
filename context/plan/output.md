@@ -1,24 +1,20 @@
 # Plan: terminal output for every command
 
-Status: **walked through with Pushpak**; answers in "Decisions". Build 1-6 are built (`crates/pun-cli/src/render/`).
-Every command (format, lint, analyse, check, migrate, init) shares one human output, extended from format.md §9.
-Decisions with dates: ../PLAN.md §2. Build list: §4.
+Every command shares one human output (`crates/pun-cli/src/render/`), which extends the output in format.md §9.
 
-**The contract.** Machine formats (`--format=...`) and exit codes match the upstream tool: Pint's
-`--format=json|agent|checkstyle|junit|gitlab|github` for format, lint and check, PHPStan's `--error-format` formats
-for analyse. The one exception: a run error (Pun couldn't run) exits 2 where Pint exits 1. The human output and the
-agent mode output are Pun's own. `scripts/cli-parity.sh` compares the machine output and exit codes with Pint.
+**The contract.** Machine formats and exit codes match upstream. Format, lint and check use Pint's
+`--format=json|agent|checkstyle|junit|gitlab|github`, and analyse uses PHPStan's `--error-format` formats. There is one
+exception. A run error, where Pun couldn't run, exits 2 where Pint exits 1. The human and agent output are Pun's own.
+`scripts/cli-parity.sh` compares machine output and exit codes with Pint.
 
 ## 1. The shared parts
 
-Every command's human output is built from the same four pieces, so learning one command teaches all of them.
-
-**1. File lines** (format, and `--fix` runs): what happened to each file, rule IDs in a fixed column.
+**1. File lines.** Format and `--fix` runs print what happened to each file, with rule IDs in a fixed column.
 ```
  ✔ app/Models/User.php        format/imports/ordered, lint/dead-code/no-unused-private-method
 ```
 
-**2. Problem blocks** (lint and analyse): one block per problem, oxlint and rustc style, with the code it's about.
+**2. Problem blocks.** Lint and analyse print one block per problem with the code, in the style of oxlint and rustc.
 ```
  ✖ lint/laravel/no-debug-calls  dd() left in the code                        fixable
    ╭─ app/Http/Controllers/PostController.php:42:9
@@ -26,61 +22,47 @@ Every command's human output is built from the same four pieces, so learning one
  42│     dd($post);
    │     ━━━━━━━━━
    ╰─ help: remove the dd() call, or use Log::debug()
-
- ⚠ lint/style/prefer-early-return  return early instead of nesting the if
-   ╭─ app/Services/Billing.php:17:5
-   …
-
- ✖ analyse/undefined/method  Call to undefined method App\Models\User::fullName()
-   ╭─ app/Http/Controllers/ProfileController.php:23:16
- 23│     return $user->fullName();
-   │                   ━━━━━━━━
-   ╰─ help: did you mean `full_name` (a column on users)?
 ```
 
-**3. The summary line**: always last, always the same order, only non-zero parts.
+**3. The summary line.** It is always last, its parts come in a fixed order, and it shows only the parts that are not
+zero.
 ```
 ✖ 3 errors · 1 warning · 2 fixable (run pun check --fix) · 2 files need formatting · 412 files in 0.31s
-✔ No problems · 412 files in 0.08s
 ```
 
-**4. Run errors** (bad config, an unknown or unported rule in pun.toml, an unreadable file): one red line, then a
-hint. They exit 2.
+**4. Run errors.** A bad config, an unknown or unported rule, or an unreadable file prints one red line, then a hint.
+The run exits 2.
 ```
 ✖ pun.toml:7  unknown rule `lint/style/no-short-ternry`
   did you mean `lint/style/no-short-ternary`?
 ```
 
-**The look:**
-- Red ✖ means error. Yellow ⚠ means warning. Green ✔ means fixed or clean. Rule IDs are cyan, and the rule ID links to
-  its docs page in terminals that support links.
-- Paths are clickable (`path:line:col`).
-- Unchanged files and timings are dim.
-- ASCII fallbacks (`x`, `!`, `ok`) apply when the terminal can't show Unicode.
-- Colour is on for a terminal and off when piped. `NO_COLOR` and `--color=always|never` override it.
-- A spinner with a file counter shows only on a terminal, and only when a run passes one second.
+A red ✖ marks an error, a yellow ⚠ a warning, and a green ✔ a fixed or clean file. Rule IDs are cyan and link to
+their docs page. Paths are clickable (`path:line:col`). Unchanged files and timings are dim. Glyphs have ASCII
+fallbacks. Colour is on for a terminal and off when piped, and `NO_COLOR` and `--color=always|never` override it. A
+spinner with a file counter appears only on a terminal and only after one second.
 
 ## 2. Per command
 
 | Command | Shows | Exit code |
 | --- | --- | --- |
-| `pun format` | file lines (✔ formatted), summary | 0 (Pint parity) |
-| `pun format --test` | file lines (✖ needs formatting), summary | 1 if any file needs formatting (Pint parity) |
-| `pun lint` | problem blocks, summary | 1 if any error |
-| `pun lint --fix` | file lines for what was fixed, then problem blocks for what remains, summary | 1 if errors remain |
-| `pun analyse` | problem blocks, summary | 1 if any error |
-| `pun check` | one status line per step (format, lint, analyse) with its problems under it, one summary | 1 if any error or any file needs formatting |
-| `pun migrate` | one line per config moved, then each unsupported item as a ⚠ block, summary | 0 when the rest migrated (unsupported items are named and skipped) |
-| `pun init` | init.md §2 | 0 |
+| `pun format` | File lines (✔ formatted) and the summary | 0 (Pint parity) |
+| `pun format --test` | File lines (✖ needs formatting) and the summary | 1 if any file needs formatting (Pint parity) |
+| `pun lint` | Problem blocks and the summary | 1 if any error |
+| `pun lint --fix` | File lines for what Pun fixed, problem blocks for what remains, and the summary | 1 if errors remain |
+| `pun analyse` | Problem blocks and the summary | 1 if any error |
+| `pun check` | One status line per step with its problems under it, and one summary | 1 if any error or any file needs formatting |
+| `pun migrate` | One line per config moved, a ⚠ block for each unsupported item, and the summary | 0 when the rest migrated |
+| `pun init` | See init.md §2 | 0 |
 
-Exit code 2 means Pun itself couldn't run: a bad config, an unreadable file, or a crash. That is the same for every
-command.
+For every command, exit code 2 means Pun itself couldn't run, because of a bad config, an unreadable file or a crash.
 
 ## 3. Agent mode
 
-Under a coding agent every command prints compiler-style lines, not JSON. Detection: the laravel/agent-detector v2
-environment list and `/opt/.devin`, then the agent-detector crate; Cursor's `CURSOR_TRACE_ID` alone doesn't count.
-`PUN_AGENT=1|0`, `--agent` / `--no-agent` and `PAO_FORCE` / `PAO_DISABLE` override it.
+Under a coding agent, every command prints compiler-style lines instead of JSON. Pun detects an agent from the
+laravel/agent-detector v2 environment list and `/opt/.devin`, then from the agent-detector crate. Cursor's
+`CURSOR_TRACE_ID` alone doesn't count. `PUN_AGENT=1|0`, `--agent` or `--no-agent`, and `PAO_FORCE` or `PAO_DISABLE`
+override the detection.
 
 ```
 pun analyse: fail, 3 errors in 2 files (412 files checked, 0.21s)
@@ -89,137 +71,126 @@ app/Http/Kernel.php:12:1 lint/style/prefer-early-return [fix:safe] Use an early 
 +2 more; run with -v for all
 ```
 
-Summary line first (a passing run prints only that line); `path:line:col rule message` with an optional
-`[fix:safe|unsafe]`; bare diff hunks; no ANSI, progress or boxes; lists capped with `+N more`; errors are one line
-(`pun format: error: <message>`); `--format=json` stays available; exit codes don't change. Implemented once in
-`crates/pun-cli/src/agent.rs`, pinned per command in `crates/pun-cli/tests/agent.rs`.
-
-## 4. Build
-
-1. **The renderer**: file lines, problem blocks, the summary line, run errors with hints, `--concise`. Done.
-2. **The look**: brand colours, `NO_COLOR`, `--color`, ASCII fallbacks, links, the spinner. Done.
-3. **`pun format` on the renderer**, and Pint's human screen removed (format.md Build 2). Done.
-4. **GitHub annotations** when `GITHUB_ACTIONS` is set; `--format=github` forces them. Done.
-5. **`pun check`'s grouped view.** Done.
-6. **Exit code 2** for run errors in every command. Done.
+The summary line comes first, and a passing run prints only that line. Each problem is
+`path:line:col rule message`, with an optional `[fix:safe|unsafe]`. Diff hunks are bare. Agent mode prints no ANSI,
+progress or boxes. It caps lists with `+N more` and prints errors on one line (`pun format: error: <message>`).
+`--format=json` stays available, and exit codes don't change. The code is in `crates/pun-cli/src/agent.rs`, and the
+tests are in `crates/pun-cli/tests/agent.rs`.
 
 ## Decisions
 
 Pushpak:
 
-- format.md §9 is the approved starting point. Only lint `error` fails (oxlint); analyse findings are always errors.
-- **Problem blocks with code by default**; `--concise` prints one line per problem.
-- **`pun check` groups by command**, as Vite+'s `vp check` does. Each step prints one status line, its problems
-  follow under it, and the summary line comes last. A passing step is one line. Pushpak compared grouping by file and
-  by command and kept by command. The decided shape:
-  ```
-  ✔ format   All 412 files formatted                         (0.08s)
-  ✖ lint     2 errors, 1 warning in 2 files · 2 fixable      (0.12s)
-     …problem blocks…
-  ✖ analyse  1 error in 1 file                               (0.21s)
-     …problem blocks…
-  ✖ 3 errors · 1 warning · 2 fixable (run pun check --fix) · 412 files in 0.31s
-  ```
-  The built view follows Pushpak's brand mockup instead where they differ (see "`pun check`'s grouped view" below).
-- **GitHub annotations are automatic** when `GITHUB_ACTIONS` is set, on top of the normal output; `--format=github`
-  forces them.
-- **Clean files print nothing**; `-v` adds a dim line per clean file (assistant default, approved for format).
-- **Pint's human screen is dropped.** Exit codes and machine formats stay Pint- and PHPStan-compatible.
-- **Pun's brand colours** from docs/design/tokens.json (Sticker Pop) instead of the terminal's standard colours:
-  truecolor when `COLORTERM` is `truecolor` or `24bit`, the nearest 256-colour value otherwise, the standard 16
-  colours on basic terminals. The light or dark token variant follows the terminal's background (dark when it can't
-  tell).
+- format.md §9 is the starting point. Only a lint `error` fails a run, as in oxlint. Analyse findings are always
+  errors.
+- **Problem blocks show code by default.** `--concise` prints one line per problem.
+- **`pun check` groups by command**, as Vite+'s `vp check` does. It prints one status line per step with the step's
+  problems under it, and the summary last. A passing step is one line. The look follows Pushpak's brand mockup.
+- **GitHub annotations are automatic** when `GITHUB_ACTIONS` is set, and `--format=github` forces them.
+- **Clean files print nothing.** `-v` adds a dim line per clean file. This was the assistant's default, and Pushpak
+  approved it.
+- **Pun drops Pint's human screen.** Exit codes and machine formats stay compatible with Pint and PHPStan.
+- **Brand colours** come from docs/design/tokens.json (Sticker Pop). Pun uses truecolor when `COLORTERM` is
+  `truecolor` or `24bit`, else the nearest 256-colour value, else the standard 16. The light or dark variant follows
+  the terminal background, and Pun picks dark when the background is unknown.
+- **No `--ansi` or `--no-ansi`.** `--color=always|never` also decorates machine reports, as Pint's flags do.
 
 The assistant's calls where the plan is silent:
 
-**Layout** (Build 1, 3).
-- File lines pad the path to 27 characters (or the longest path in the batch plus two spaces), so the rules start in
-  one column. Rule IDs are full IDs (`format/arrays/syntax`), in the order the rules ran.
-- A problem's `fixable` label starts at character 78 of its header (two spaces after a longer message). An unsafe fix
+**Layout.**
+- File lines pad the path to 27 characters, or to the longest path plus two, so rules start in one column. Lines show
+  full rule IDs in the order the rules ran.
+- A problem's `fixable` label starts at character 78 of its header, or two spaces after a longer message. An unsafe fix
   reads `fixable (unsafe)`.
-- Code frames: one line of context before the span unless that line is blank; no context after. A tab shows as 4
-  spaces, and indentation deeper than 4 columns is cut to 4; the cut never passes the span's start column. A blank
-  line inside a multi-line span gets no marker. A span over more than 3 lines shows its first two lines, `…`, and its
-  last. An empty span, or one at the line end, gets a one-column marker. No help closes the frame with a bare `╰─`.
-  Columns count bytes, as `pun_lint::problem::LineIndex` does.
-- `--concise`: ` ✖ path:line:col  rule  message  fixable`.
-- Summary glyph: ✖ with any error or file needing formatting, ⚠ with only warnings, ✔ `No problems` otherwise.
-- `pun format`: file lines (sorted by path, `--fix`'s remaining fixes as ✖ lines), a blank line, the error blocks,
-  then the summary. `-v` adds a dim ✔ line per unchanged (or empty) file.
-- `pun format`'s summary has no glyph: `Formatted N files, M unchanged · T files in Xs`; under `--test`,
-  `N of T files need formatting · run \`pun format\` to fix · Xs` (`needs` for one), or `All T files formatted · Xs`.
-  Failed files add a red `E errors` before the `run` hint or the time; a `--test` run with only errors reads
-  `E errors · T files in Xs`. The time is dim.
-- `-v` diff under each changed file: `   <old> <new> │ <sign><line>`, both numbers right-aligned to the widest one
-  shown, blank on the side a line doesn't exist; removed lines red, added green, context dim; `…` between hunks; no
-  `---`/`+++` header or `\ No newline` markers.
-- Syntax errors use the problem block (rule `syntax-error`, as agent mode names it). The message is PHP's without
-  `Parse error: ` and the final ` on line N.`; the span is empty at the first non-blank column of the line PHP names
-  (the last line when PHP names the one after it).
-- A fixer that produced invalid code, or threw, is a run error naming the file, with the hint "a rule failed on this
-  file; please report it at https://github.com/shipfastlabs/pun/issues".
-- An abort (an unreadable file) prints the abort box alone, with no progress before it.
+- Code frames show one line of context before the span unless that line is blank, and none after. A tab shows as 4
+  spaces. Pun cuts indentation deeper than 4 columns to 4, but never past the span's start. A blank line inside a span
+  gets no marker. A span over 3 lines shows its first two lines, `…`, and its last line. An empty span, or a span at
+  the end of a line, gets a one-column marker. With no help, a bare `╰─` closes the frame. Columns count bytes
+  (`pun_lint::problem::LineIndex`).
+- `--concise` prints ` ✖ path:line:col  rule  message  fixable`.
+- The summary glyph is ✖ when there is any error or any file needing formatting, ⚠ when there are only warnings, and
+  otherwise ✔ `No problems`.
+- `pun format` prints file lines sorted by path, with `--fix`'s remaining fixes as ✖ lines. Then it prints a blank
+  line, the error blocks and the summary. `-v` adds a dim ✔ line per unchanged or empty file.
+- `pun format`'s summary has no glyph. It reads `Formatted N files, M unchanged · T files in Xs`. Under `--test`, it
+  reads `N of T files need formatting · run \`pun format\` to fix · Xs`, with `needs` for one file, or
+  `All T files formatted · Xs`. Failed files add a red `E errors` before the hint or the time. A `--test` run with
+  only errors reads `E errors · T files in Xs`. The time is dim.
+- The `-v` diff under each changed file has the shape `   <old> <new> │ <sign><line>`. The numbers are right-aligned
+  to the widest one, and blank on the side where a line doesn't exist. Removed lines are red, added lines green and
+  context dim. `…` separates hunks. The diff has no `---`/`+++` lines and no `\ No newline`.
+- Syntax errors use the problem block, with the rule `syntax-error`. The message is PHP's, without `Parse error: ` and
+  the final ` on line N.`. The empty span sits at the first non-blank column of the line PHP names. When PHP names the
+  line after the last one, the span sits on the last line.
+- A fixer that produced invalid code, or threw, is a run error that names the file, with the hint "a rule failed on
+  this file; please report it at https://github.com/shipfastlabs/pun/issues".
+- An abort, such as an unreadable file, prints the abort box alone, with no progress before it.
 
-**Colour, links and spinner** (Build 2).
-- Detection: `--color=always|never` win, then non-empty `NO_COLOR` or `TERM=dumb` turn colour off, then a terminal
-  gets colour and a pipe doesn't. 256 colours when `TERM` contains `256`. Light when `COLORFGBG`'s background is 7 or
-  9-15. Unicode with a UTF-8 locale (`LC_ALL`, `LC_CTYPE`, `LANG`, first set) and not `TERM=linux`, or in Windows
+**Colour, links and spinner.**
+- Colour detection goes in this order. `--color=always|never` wins. Then a non-empty `NO_COLOR` or `TERM=dumb` turns
+  colour off. Then a terminal gets colour and a pipe doesn't. Pun uses 256 colours when `TERM` contains `256`. The
+  light variant applies when `COLORFGBG`'s background is 7 or 9 to 15. Pun uses Unicode with a UTF-8 locale, read
+  from the first of `LC_ALL`, `LC_CTYPE` and `LANG` that is set, unless `TERM=linux`. It also uses Unicode in Windows
   Terminal.
-- ASCII fallbacks: `x` `!` `ok`, frame `,-` `|` `^` `` `- ``, `...`, and `-` for the summary's `·`.
-- Token roles on dark terminals: ✖ `gum`, ✔ `mint`, rule IDs `ok` (light blue), dim `ink-3`, warning `zap`. Light
-  terminals use `bad` for ✖, the terminal's green for ✔, `ok` for rule IDs, and SGR 33 for warnings, because the
-  tokens have no warning colour that reads on a light ground. At 16 colours: red, yellow, green, cyan and SGR 2
-  (dim). 256 colours pick the nearest of xterm 16-255 by RGB distance.
-- Links (OSC 8): only on a terminal (or `--color=always`), never under `--color=never`, and only in terminals known to
-  support them (iTerm2, WezTerm, VS Code, Ghostty, Hyper, Windows Terminal, Konsole, VTE ≥ 0.50, kitty, Alacritty,
-  foot); `FORCE_HYPERLINK` overrides. Paths link to `file://<root>/<path>` (percent-encoded). Rule IDs link to
-  `pun_config::RULE_DOCS_URL` (`https://punphp.com/docs/rules/`) plus the ID.
-- Spinner: on stderr, braille frames (`|/-\` in ASCII), `⠋ 120/412 files` every 80 ms after one second; dropping it
-  clears the line. It runs during the file walk for human output only (no `--format`, no `-q`, no agent), and is
-  dropped before the report prints.
+- The ASCII fallbacks are `x` `!` `ok`, the frame `,-` `|` `^` `` `- ``, `...`, and `-` for `·`.
+- On dark terminals, ✖ is `gum`, ✔ is `mint`, rule IDs are `ok`, dim text is `ink-3` and warnings are `zap`. On light
+  terminals, ✖ is `bad`, ✔ is the terminal's green, rule IDs are `ok`, and warnings use SGR 33 because no token reads
+  well on light. With 16 colours, Pun uses red, yellow, green, cyan and SGR 2. With 256 colours, it uses the nearest
+  xterm colour from 16 to 255 by RGB distance.
+- Links (OSC 8) appear only on a terminal or with `--color=always`, and never under `--color=never`. They appear only
+  in terminals known to support them: iTerm2, WezTerm, VS Code, Ghostty, Hyper, Windows Terminal, Konsole, VTE 0.50
+  or later, kitty, Alacritty and foot. `FORCE_HYPERLINK` overrides this. Paths link to `file://<root>/<path>`,
+  percent-encoded, and rule IDs link to `pun_config::RULE_DOCS_URL` plus the ID.
+- The spinner runs on stderr with braille frames (`|/-\` in ASCII). It prints `⠋ 120/412 files` every 80 ms after one
+  second, and Pun clears it when the spinner is dropped. It runs only during the file walk and only for human output,
+  so not with `--format`, `-q` or an agent. Pun drops it before the report.
 
-**Flags** (Build 3).
-- `--color` is on `pun format`, `pun lint`, `pun analyse` and `pun check`. `--color=always|never` also decorates the
-  machine reports or not, as Pint's `--ansi` / `--no-ansi` do; Pun has no `--ansi` / `--no-ansi` (Pushpak,
-  2026-11-23).
-- `-q` keeps Pint's stderr lines for `pun format` and `pun check` outside agent mode and without `--format`, as Pint
-  does. `pun lint` and `pun analyse` print nothing under `-q` (as PHP-CS-Fixer and PHPStan), in agent mode too.
-- `pun format --watch` records every file's content after the first run, so late filesystem events for the run's own
-  writes don't start a second run.
+**Flags.**
+- `pun format`, `pun lint`, `pun analyse` and `pun check` take `--color`.
+- With `-q`, `pun format` and `pun check` keep Pint's stderr lines outside agent mode and without `--format`.
+  `pun lint` and `pun analyse` print nothing under `-q`, in agent mode too.
+- `pun format --watch` records every file's content after the first run, so events from its own writes don't start a
+  second run.
 
-**GitHub annotations** (Build 4).
-- Shape: `::error file=<path>,line=<n>,col=<c>,title=<rule IDs>::<message>`, `::warning …` for a lint `warning`, and
-  `::error ::<message>` for a run error. This is PHPStan's `--error-format=github` with three differences: Pun writes
-  the problem's column (PHPStan always writes `col=0`; Pun keeps `col=0` for a whole file), adds `title=` (the rule
-  IDs, `, ` joined), and escapes per GitHub's workflow-command rules (message: newlines, `@mentions` in backticks,
-  `%`, `\r`; property values: `%`, `\r`, `\n`, `:`, `,`), so a path with `,` or `:` and a message with `%` survive.
-- What is annotated: under `--test` (and `pun lint` / `pun check` without `--fix`) each file that needs changes, at the
-  line of its first differing byte, with `File needs formatting` when only format rules change it and
-  `<lint rule IDs> can fix this file` otherwise; `--fix`'s remaining fixes the same way; syntax errors at the problem
-  block's place (rule `syntax-error`); a fixer's failure at its file (rule `fixer-error`). Fixed files print nothing.
-- Automatic mode: only `GITHUB_ACTIONS=true`, only for human output (no `--format`, `-q` or agent mode). The
-  annotations follow the human output on stdout. A run error prints Pun's run error on stderr plus
-  `::error ::<message>` on stdout. `--format=github` (also `--output-format=github`) prints only the annotations, as
-  plain text.
+**GitHub annotations.**
+- An annotation has the shape `::error file=<path>,line=<n>,col=<c>,title=<rule IDs>::<message>`. A lint `warning`
+  uses `::warning …`, and a run error uses `::error ::<message>`. This is PHPStan's `--error-format=github` with three
+  differences. Pun writes the real column, with `col=0` for a whole file. It adds `title=` with the rule IDs joined by
+  `, `. It escapes per GitHub's workflow-command rules. In the message, those rules cover newlines, `@mentions` in
+  backticks, `%` and `\r`. In properties, they cover `%`, `\r`, `\n`, `:` and `,`.
+- Pun annotates these places:
+  - Under `--test`, and for `pun lint` and `pun check` without `--fix`, each file that needs changes, at the line of
+    its first differing byte. The message is `File needs formatting` when only format rules change the file, and
+    otherwise `<lint rule IDs> can fix this file`.
+  - The fixes that remain after `--fix`, in the same way.
+  - Syntax errors, at the problem block's place (`syntax-error`).
+  - A fixer's failure, at its file (`fixer-error`).
 
-**Exit code 2** (Build 6).
-- Run errors are: config load errors, an unported rule, a bad `--format` / `--output-format`, Node or prettier
-  missing for Blade, an `--output-to-file` that can't be written, an unreadable path or file, a malformed
+  Fixed files print nothing.
+- Automatic mode applies only when `GITHUB_ACTIONS=true` and only for human output. Annotations follow the human
+  output on stdout. A run error prints Pun's run error on stderr plus `::error ::<message>` on stdout.
+  `--format=github`, or `--output-format=github`, prints only the annotations, without colour.
+
+**Exit code 2.**
+- These are run errors: config load errors, an unported rule, a bad `--format` or `--output-format`, Node or prettier
+  missing for Blade, an unwritable `--output-to-file`, an unreadable path or file, a malformed
   `@php-cs-fixer-ignore`, a fixer that threw or produced invalid code, and every error of `migrate`, `list-files`,
-  `config` and `explain`. Findings exit 1: a file needing formatting, a lint error, a syntax error in the input.
-- Run errors print on stderr through `Renderer::run_error`. A message of several lines (Pint's) shows its first line
-  as the error and the rest, indented, as the hint. Prettier and Node errors get Pun's own wording naming
-  `format/laravel/blade` and the install command for the project's package manager.
-- `--format=<machine>` and `-q` runs keep Pint's box (and Pint's yellow prettier warning) on stdout, with exit 2.
-  Config errors, which Pint has no box for, are Pun's run error there too. Agent mode keeps `agent::error`.
-- `scripts/cli-parity.sh` expects Pint 1 and Pun 2 for the argument sets in its `ABORTS` allow-list, and still
-  compares their machine stdout byte for byte.
+  `config` and `explain`. Findings exit 1. A finding is a file needing formatting, a lint error, or a syntax error in
+  the input.
+- Run errors print on stderr through `Renderer::run_error`. For a multi-line message, as Pint writes them, the first
+  line is the error and the rest, indented, is the hint. Prettier and Node errors name `format/laravel/blade` and the
+  install command for the project's package manager.
+- Runs with `--format=<machine>` or `-q` keep Pint's box on stdout, with its yellow prettier warning, and exit 2.
+  Config errors have no Pint box, so they print Pun's run error there too. Agent mode keeps `agent::error`.
+- `scripts/cli-parity.sh` expects Pint to exit 1 and Pun to exit 2 for the argument sets in its `ABORTS` allow-list,
+  and still compares machine stdout byte for byte.
 
-**`pun check`'s grouped view** (Build 5, matched to Pushpak's brand mockup).
-- Step lines start with the status glyph, then a coloured pill (format `zap`, lint `gum`, analyse `lilac`, bold
-  `code-bg` ink; bright yellow/magenta/blue backgrounds at 16 colours; the plain padded label without colour). There
-  is no per-step time, because the steps don't run separately.
-- Problems under a step are two lines, `path:line:col  rule` then the message dim, not code frames. `--concise` puts
-  them on one line. Lint fixes without `--fix` show at the first line they change, with the rule's summary.
-- The summary has no `N files in Xs` and is bold `zap` (bold only on light terminals).
-- Agent mode and every `--format` are the same as for the single commands.
+**`pun check`'s grouped view** (Pushpak's brand mockup).
+- Step lines start with the status glyph, then a coloured pill. The pill is `zap` for format, `gum` for lint and
+  `lilac` for analyse, with bold `code-bg` ink. With 16 colours, the pills are bright yellow, magenta and blue. Without
+  colour, the pill is a plain padded label. Step lines show no time per step.
+- Problems under a step take two lines, `path:line:col  rule` and then the message in dim text, instead of code
+  frames. `--concise` puts them on one line. Without `--fix`, lint fixes show at the first line they change, with the
+  rule's summary.
+- The summary has no `N files in Xs`. It is `zap`, and bold only on light terminals.
+- Agent mode and every `--format` work as they do for the single commands.

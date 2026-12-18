@@ -1,0 +1,82 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "parse.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 22,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $values of function ParseStrResult\\takesStringKeys expects array<string, mixed>, array<int|string, array<mixed>|string> given.",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|lowercase-string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|uppercase-string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|lowercase-string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|uppercase-string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|(lowercase-string&uppercase-string)>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|string>",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 65,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $string of function parse_str expects string, int|string given.",
+   "tip": null
+  },
+  {
+   "file": "parse.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, array<mixed>|string>",
+   "tip": null
+  }
+ ]
+}

@@ -33,7 +33,7 @@ The documentation is on the [Pun website](https://punphp.com/docs).
 
 ## Contributing
 
-Thank you for considering contributing to Pun! [AGENTS.md](AGENTS.md) explains how to build Pun (Rust 1.100 or later), which checks to run, and which upstream tools Pun is tested against. If Pun is missing a rule you rely on, open an issue or send a pull request.
+Thank you for considering contributing to Pun! [AGENTS.md](AGENTS.md) explains how to build Pun (Rust 1.100 or later), which checks to run, and which upstream tools Pun is tested against. If Pun is missing a rule you rely on, open an issue or send a pull request. [CONTRIBUTING.md](.github/CONTRIBUTING.md) lists what a pull request needs, and when drafts are closed.
 
 ## Security Vulnerabilities
 

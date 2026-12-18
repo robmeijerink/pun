@@ -1112,9 +1112,26 @@ where
     let mut block_context = BlockContext::new(scope, context.settings.register_super_globals);
 
     let mut ordered_members: Vec<_> = members.iter().collect();
-    if !context.settings.property_initialization_observations.is_empty() {
+    let has_constructor = members.iter().any(|member| {
+        matches!(member, ClassLikeMember::Method(method) if method.name.value.eq_ignore_ascii_case(b"__construct"))
+    });
+    // A readonly property may be declared on a parent class: `$this->count` of a promoted parent property is still
+    // remembered (isReadonlyPropertyFetch() reads the property's native reflection).
+    let has_readonly_property = class_like_metadata.declaring_property_ids.iter().any(|(name, declaring_class)| {
+        context
+            .codebase
+            .get_declaring_property(declaring_class.as_bytes(), name.as_bytes())
+            .is_some_and(|property| property.flags.is_readonly() && !property.flags.is_static())
+    });
+    if !context
+        .settings
+        .property_initialization_observations
+        .is_empty()
+        || (has_constructor && has_readonly_property)
+    {
         // ClassLikeHandler: static methods, constructor, then instance methods/hooks.
-        // This opt-in ordering never invokes a method body a second time.
+        // This ordering never invokes a method body a second time. A constructor runs before instance
+        // methods so its readonly property fetches can be remembered for them (PHPStan rememberConstructorScope).
         ordered_members.sort_by_key(|member| match member {
             ClassLikeMember::Method(method) if method.is_static() => 0,
             ClassLikeMember::Method(method) if method.name.value.eq_ignore_ascii_case(b"__construct") => 1,

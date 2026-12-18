@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "loops.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'start'",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 74,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \"*\" between 'none' and 2 results in an error.",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 74,
+   "identifier": "assignOp.invalid",
+   "message": "Binary operation \"+=\" between (float|int) and mixed results in an error.",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 91,
+   "identifier": "variable.undefined",
+   "message": "Variable $previous might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 104,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  }
+ ]
+}

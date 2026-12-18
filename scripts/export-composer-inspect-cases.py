@@ -100,6 +100,8 @@ PLATFORM_OK = {'composer.json': j(manifest(require={'acme/lib': '^1.0', 'ext-pun
                                            provide={'ext-pun-provided': '1.5.0'}))}
 
 # (name, files, argv after the global options, options)
+BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
+
 CASES = [
     # licenses
     ('licenses-json', APP, ['licenses', '--format=json'], {}),
@@ -208,6 +210,11 @@ CASES = [
     ('prohibits-unknown-version', PINNED, ['prohibits', 'acme/util', '9.0'], {}),
     ('prohibits-nothing', PINNED, ['prohibits', 'acme/util', '1.0.0'], {}),
     ('prohibits-locked', PINNED, ['prohibits', '--locked', 'acme/lib', '1.3.0'], {'installed': False}),
+    # Composer opens the local repository whatever a command reads: a broken installed.json stops --locked too.
+    ('show-locked-broken-installed', PINNED, ['show', '--locked'], {'after_lock': BROKEN_INSTALLED}),
+    ('depends-locked-broken-installed', PINNED, ['depends', '--locked', 'acme/lib'], {'after_lock': BROKEN_INSTALLED}),
+    ('prohibits-locked-broken-installed', PINNED, ['prohibits', '--locked', 'acme/lib', '1.3.0'],
+     {'after_lock': BROKEN_INSTALLED}),
     ('platform-text-unknown-format', APP, ['check-platform-reqs', '--format=xml'], {}),
 ]
 

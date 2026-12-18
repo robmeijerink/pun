@@ -1609,11 +1609,15 @@ recur into itself; written type parameters form a finite tree, and aliases insid
 
 ## `'0'` beside a callable string
 
-`ttype/combiner.rs` `combine_string_scalars()`: `'0'` joins a truthy string only when the string is not callable.
+`ttype/combiner.rs` `combine_string_scalars()`: `'0'` joins a string only when it has an explicit non-falsy accessory
+(`has_non_falsy_accessory()`).
 [`TypeCombinator::compareTypesInUnion()`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Type/TypeCombinator.php)
-absorbs `'0'` only by dropping an explicit `non-falsy-string` accessory (`downgradeNonFalsyStringToNonEmpty()`), and a
-callable string is truthy without one. `callable-string|'0'`, also after `is_callable()` on a `string`, was
+absorbs `'0'` only by dropping that accessory (`downgradeNonFalsyStringToNonEmpty()`), and a callable string is truthy
+without one. `callable-string|'0'`, also after `is_callable()` on a `string` or `is_string()` on a `callable`, was
 `callable-string`; it is `'0'|callable-string`, as the `''` branch above already kept `''|callable-string`.
+`callable-string&non-empty-string|'0'` keeps both members, and `callable-string&non-falsy-string|'0'` is
+`callable-string`: the callable string falls back to its implied guarantees, as PHPStan describes it without the
+non-empty-string the downgrade adds.
 `crates/pun-analyse/tests/callable_string_zero.rs` covers it against PHPStan 2.3.5.
 
 ## Late-static object type parameters do not re-expand themselves
@@ -1659,3 +1663,93 @@ already went through `merge_return_type_with_native()`; it is renamed `merge_doc
 `scanner/ttype.rs`, and a `@param` tag in a host or vendored file now goes through it too.
 `crates/pun-analyse/tests/fixtures/coverage/param-native-union` covers it, with a nullable native type and a PHPDoc
 type that describes every native member as controls, against PHPStan 2.3.5.
+
+## An entry `isset()` or `??` asserts on a template-keyed array does not add its key to the template
+
+`ttype/flags.rs` adds `UnionFlags::TEMPLATE_KEY_OFFSET`, and `ttype/combiner.rs` `adjust_keyed_array_parameters()`
+reads it: folding a known entry back into the array's parameters added the entry's literal key to the key type, so
+after `$data['kind'] ?? null` on `array<TKey, mixed>` the union of the two branches was `array<'kind'|TKey, mixed>`,
+and a copy built from it no longer fitted `array<TKey, mixed>` (shipfastlabs/pun#255). That entry is one of the `TKey`
+keys: PHPStan types the checked branch as `array<TKey, mixed>&hasOffsetValue('kind', mixed)`, and its union with the
+array before the check is `array<TKey, mixed>`. mago-analyzer's reconciler marks the entry it adds for `isset()`, `??`
+and `array_key_exists()` on an array whose key type holds a template, and the combiner skips the literal key only for
+a marked entry whose template bound can hold it; the path that merges an entry with the value parameter keeps the mark.
+Every other entry adds its key, as PHPStan does: a write (`$data['kind'] = 1`), a shape in a union
+(`$c ? ['kind' => 1] : $data`) and `['kind' => 1] + $data` all give `array<'kind'|TKey, mixed>`.
+`crates/pun-analyse/tests/fixtures/coverage/coalesce-template-key` covers it against PHPStan 2.3.5: the `??` reads, an
+`int`-bound template, `isset()` inside and after the `if` as the marked cases, and `writeKind()`, `shape()` and
+`merged()` (with their `return.type` errors) as the unmarked ones.
+
+## Callable strings from `string&callable` and their explicit accessories
+
+`ttype/builder.rs` `intersect_unions()`: `string&callable` and `callable&string` (also with `non-empty-string` or
+`non-falsy-string`) are `callable-string`, as
+[`TypeCombinator::intersect()`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Type/TypeCombinator.php)
+gives the string the callable accessory. Upstream could not intersect a string with a `callable`, so the PHPDoc type
+was dropped for the native `string`. Only the plain `callable` qualifies; a callable with a signature keeps the
+previous behavior. `lowercase-callable-string` and `uppercase-callable-string` are a `TypeError`: PHPStan's
+TypeNodeResolver does not know them, so it reports `parameter.unresolvableType` and keeps the native type.
+
+`ttype/atomic/scalar/string.rs`: a callable string is still non-empty and truthy, but `is_truthy_implied` (with
+`is_non_empty_implied`, as for numeric strings) records that callability supplies the guarantee.
+`has_non_falsy_accessory()` and `has_non_empty_accessory()` then tell `callable-string` from
+`callable-string&non-empty-string` and `callable-string&non-falsy-string`; `intersect()`, `as_callable()` and
+`get_id()` keep the explicit accessory, as PHPStan's description does. `TString::new()` derives truthiness from
+`is_callable`, so `callable_with_casing()` passes no explicit accessory. The external protocol encodes the new flag as
+bit 5. `ttype/mod.rs` `get_string_with_props()` returns the shared callable atomics only without an explicit
+accessory, so a narrowed `callable-string&non-empty-string` keeps it.
+
+`ttype/combiner.rs` `combine_string_scalars()`: PHPStan's `CallableType` answers maybe to `isNonEmptyString()` and
+`isNonFalsyString()`, so a callable string joins a string with an explicit accessory only when it carries that
+accessory too. `callable-string|callable-string&non-falsy-string` is `callable-string` in either order, and
+`callable-string|non-empty-string` keeps both members. The comparator still uses the implied guarantees, because
+PHPStan accepts a `callable-string` argument for a `callable-string&non-empty-string` parameter. `get_id()` gives a
+literal-origin callable string its own id (`callable-string&literal-string`); it used to share
+`truthy-literal-string` with `literal-string&non-falsy-string`, so the combiner kept only one of the two.
+`crates/pun-analyse/tests/callable_string_intersections.rs` covers it against PHPStan 2.3.5 at level 9.
+
+## Benevolent union string members
+
+`ttype/atomic/mod.rs` adds `TAtomic::is_benevolent_string_member()`: whether a member of a benevolent union is a
+string by PHPStan's `isString()->yes()`, the test `BenevolentUnionType::pickFromTypes()` vetoes a member without
+constant values by. `string`, `class-string`, `scalar`, `numeric` and `array-key` members count (PHPStan flattens the
+last three with a string member), and a template counts when every member of its bound is a string, through bounds
+that are templates; any atom counts when one of its intersection types does (`T&string`, as
+IntersectionType::isString() is yes when a member is). mago-analyzer's `observations::constant_strings()` and pun-analyse's `str_repeat()` return-type
+extension use it (shipfastlabs/pun#34; `crates/pun-analyse/tests/fixtures/instance-property-reads` covers both against
+PHPStan 2.3.5).
+
+## Template intersection members
+
+`ttype/expander.rs` expands the intersection members of a template parameter, not only its bound, as it already does
+for a deferred intersection. `@param T&Foo::class $name` kept `Foo::class` as an unexpanded member reference, which no
+name lookup reads; it is now the literal class string `'Foo'`, PHPStan's `'Foo'&T of string`. A `::class` of a class
+the codebase does not know is dropped, as PHPStan resolves it to no member and leaves `T of string`.
+`ttype/builder.rs` `intersect_unions()` keeps a member reference beside a template in the template's own intersection
+types, where upstream 1.66 builds a deferred intersection whose literal class string base cannot take the template.
+
+`self`, `static`, `$this` and `parent` of a member reference resolve through one function,
+`resolve_reference_class_name()`, which `resolve_array_key()`, `expand_member_reference()` and that drop share
+(`expand_member_reference()` still resolves `static` first through upstream's late-bound expansion over the class and
+its descendants, `MAX_LATE_BOUND_DESCENDANTS`), so
+`T&parent::class` is the parent's class string rather than a dropped unknown class. A `::class` takes the class's
+declared name, as PHPStan's TypeNodeResolver builds it: `\stdclass::class` is `'stdClass'`.
+
+`ttype/builder.rs` reads a `static::class` member of an intersection as `class-string<static>`
+(`get_intersection_member_union()`), the type PHPStan's TypeNodeResolver gives it and the scanner gives
+`static::class` in code, where it otherwise resolves `static` to the declaring class. A template's intersection with
+it has no constant string in a class that is not final, so `T&static::class` reads `mixed`, still counts as a string
+(a `__benevolent` union keeps it) and satisfies `class-string`; `T&self::class` is the class's literal, as in PHPStan.
+Not changed: in a final class PHPStan reads `T&static::class` as the literal, where Pun keeps the class string; a
+plain `@param static::class` stays the declaring class's literal (PHPStan: `class-string<static>` in a class that is
+not final); and a trait's `static::class` is not re-read for each class that uses it, as PHPStan's FileTypeMapper does.
+`crates/pun-analyse/tests/fixtures/instance-property-reads` covers these cases against PHPStan 2.3.5.
+
+## The order of a class-like's trait uses
+
+`metadata/class_like.rs`: `add_used_trait()` also records each trait a class-like's own `use` statements name in
+`used_trait_order`, in declaration order, and `direct_trait_names_in_order()` returns it (the unordered
+`direct_trait_names()` for a class-like built without its source). `used_traits` is a hash set and loses the order
+that PHP's `ReflectionClass::getTraits()` keeps and PHPStan's property tag lookup and hierarchy distances follow.
+`mago-analyzer`'s `resolver/property.rs` uses it (see that crate's PATCHES.md, "A `@property` tag over a real
+property"); `crates/pun-analyse/tests/property_annotation_over_real.rs` covers it against PHPStan 2.3.5.

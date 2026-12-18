@@ -22,6 +22,8 @@ pub struct Lock {
     pub settings: Map<String, Value>,
     pub packages: Vec<LockedPackage>,
     pub packages_dev: Vec<LockedPackage>,
+    /// The lock has no `packages-dev` at all, which Composer reads as a lock made without require-dev.
+    pub dev_missing: bool,
 }
 
 /// One package of a lock, in composer.lock's shape. The keys keep the order they were read in, so a lock writes
@@ -138,6 +140,7 @@ impl Lock {
             Some(Value::String(h)) => h.clone(),
             _ => bail!("composer.lock has no content-hash"),
         };
+        let dev_missing = root.get("packages-dev").is_none_or(Value::is_null);
         let mut packages = |key: &str| -> Result<Vec<LockedPackage>> {
             match root.shift_remove(key) {
                 None => Ok(vec![]),
@@ -163,6 +166,7 @@ impl Lock {
             settings,
             packages,
             packages_dev,
+            dev_missing,
         })
     }
 

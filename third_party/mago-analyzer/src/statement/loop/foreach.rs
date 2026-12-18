@@ -228,6 +228,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             loop_block_context.references_to_external_scope.insert(Word::from(direct_variable.name));
         }
 
+        let exit_narrowing_target = if !is_by_reference
+            && matches!(value_expression, Expression::Variable(Variable::Direct(_)))
+            && self.target.key().is_none_or(|key| matches!(key, Expression::Variable(Variable::Direct(_))))
+            && let (Some(iterator_id), Some(value_id)) = (iterator_variable_id, value_expression_id)
+        {
+            Some(ExitNarrowingTarget {
+                iterator_id,
+                key_id: key_expression_id,
+                value_id,
+                value_type: source_value_type.clone(),
+            })
+        } else {
+            None
+        };
+
         let foreach_entry = if !is_by_reference
             && matches!(iterator, Expression::Variable(Variable::Direct(_)))
             && self.target.key().is_some_and(|key| matches!(key, Expression::Variable(Variable::Direct(_))))
@@ -243,6 +258,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         } else {
             None
         };
+        let foreach_entry_id = foreach_entry.as_ref().map(|(_, _, _, entry_id, _)| *entry_id);
 
         // ForeachHandler's conditional holders are independent of entry write-back above:
         // references and literal iterables also correlate each constant key with its value.
@@ -281,7 +297,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             loop_scope.tracks_assignment_targets = true;
         }
 
-        if reference_entry.is_some() {
+        if reference_entry.is_some() || exit_narrowing_target.is_some() {
             loop_scope.tracks_assignment_targets = true;
         }
 
@@ -358,6 +374,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
             Some((iterator_id, Rc::new(value_type)))
         });
+
+        let exit_narrowing = match exit_narrowing_target {
+            Some(target) if refined_entry.is_none() => {
+                narrow_by_loop_exits(context, &loop_scope, &target, foreach_entry_id).map(|types| (target, types))
+            }
+            _ => None,
+        };
 
         r#loop::inherit_loop_block_context(
             context,
@@ -439,6 +462,26 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             } else {
                 block_context.locals.insert(iterator_id, Rc::new(refined));
             }
+        }
+
+        if let Some((target, (key_type, value_type))) = exit_narrowing
+            && let Some(iterator_type) = artifacts.get_expression_type(iterator)
+            && let Some((original_key_type, original_value_type)) =
+                non_constant_array_parameters(context, iterator_type)
+            && let Some(current_type) = block_context.locals.get(&target.iterator_id)
+        {
+            let mut narrowed = (**current_type).clone();
+            if value_type != original_value_type
+                && let Some(refined) = refine_foreach_array_values(&narrowed, &value_type)
+            {
+                narrowed = refined;
+            }
+            if let Some(key_type) = key_type
+                && key_type != original_key_type
+            {
+                narrowed = refine_foreach_array_keys(narrowed, &key_type);
+            }
+            block_context.locals.insert(target.iterator_id, Rc::new(narrowed));
         }
 
         if let Some(arrays) = unrolled_arrays {
@@ -653,6 +696,110 @@ fn assignments_only_target_current_entry(
     }
 
     true
+}
+
+/// A foreach whose key and value are plain variables, over an array ForeachHandler can write back to.
+struct ExitNarrowingTarget {
+    iterator_id: Word,
+    key_id: Option<Word>,
+    value_id: Word,
+    value_type: TUnion,
+}
+
+/// ForeachHandler rewrites the iterated array with what its key and value variables hold at the body's end and at
+/// each `continue`, so a body that returns or throws on a bad value narrows the array after the loop:
+/// `if (!is_string($value)) { return; }` leaves `array<string, string>`. It does so only when no `break` leaves the
+/// loop and the body reassigns neither variable (its `OriginalForeachKeyExpr`/`OriginalForeachValueExpr` stay). A body
+/// that writes the array is left to the entry rewrite of `assignments_only_target_current_entry()`. Returns the key
+/// type (with a key variable) and the value type.
+fn narrow_by_loop_exits<A: Arena>(
+    context: &Context<'_, '_, A>,
+    loop_scope: &LoopScope,
+    target: &ExitNarrowingTarget,
+    entry_id: Option<Word>,
+) -> Option<(Option<TUnion>, TUnion)> {
+    if loop_scope.final_actions.contains(ControlAction::Break)
+        || loop_scope.assignment_targets.iter().any(|assigned| {
+            *assigned == target.value_id
+                || Some(*assigned) == target.key_id
+                || var_has_root(*assigned, target.iterator_id)
+        })
+    {
+        return None;
+    }
+
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    for exit in loop_scope.foreach_body_scope.iter().chain(&loop_scope.foreach_continue_scopes) {
+        let locals = exit.locals();
+        let value = locals.get(&target.value_id)?;
+        let Some(key_id) = target.key_id else {
+            values.push((**value).clone());
+            continue;
+        };
+
+        // With a key, ForeachHandler reads `$array[$key]` and takes the value variable only where it is narrower.
+        let entry = entry_id.and_then(|id| locals.get(&id)).map_or(&target.value_type, |entry| &**entry);
+        let value_is_narrower = union_comparator::is_contained_by(
+            context.codebase,
+            value,
+            entry,
+            false,
+            false,
+            false,
+            &mut ComparisonResult::default(),
+        );
+        values.push(if value_is_narrower { (**value).clone() } else { entry.clone() });
+        keys.push((**locals.get(&key_id)?).clone());
+    }
+
+    let combine = |left: TUnion, right: TUnion| {
+        combine_union_types(&left, &right, context.codebase, context.settings.combiner_options())
+    };
+    let value = values.into_iter().reduce(combine)?;
+    Some((keys.into_iter().reduce(combine), value))
+}
+
+/// The key and value type of an iterated type that is only arrays, none of them a constant shape
+/// (ForeachHandler's `isArray()->yes() && isConstantArray()->no()`).
+fn non_constant_array_parameters<A: Arena>(
+    context: &Context<'_, '_, A>,
+    iterator_type: &TUnion,
+) -> Option<(TUnion, TUnion)> {
+    iterator_type
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Array(array @ TArray::List(list)) if !list.element_type.is_never() => {
+                Some(get_array_parameters(array, context.codebase))
+            }
+            TAtomic::Array(array @ TArray::Keyed(keyed))
+                if keyed.parameters.is_some() && keyed.known_items.is_none() =>
+            {
+                Some(get_array_parameters(array, context.codebase))
+            }
+            _ => None,
+        })
+        .reduce(|left, right| {
+            let (left, right) = (left?, right?);
+            let combine = |left: &TUnion, right: &TUnion| {
+                combine_union_types(left, right, context.codebase, context.settings.combiner_options())
+            };
+            Some((combine(&left.0, &right.0), combine(&left.1, &right.1)))
+        })?
+}
+
+/// ForeachHandler's `mapKeyType()`: a list keeps its keys.
+fn refine_foreach_array_keys(mut array_type: TUnion, key_type: &TUnion) -> TUnion {
+    for atomic in array_type.types.to_mut() {
+        if let TAtomic::Array(TArray::Keyed(keyed)) = atomic
+            && let Some((_, value_type)) = keyed.parameters.as_ref()
+        {
+            keyed.parameters = Some((Arc::new(key_type.clone()), Arc::clone(value_type)));
+        }
+    }
+
+    array_type
 }
 
 fn refine_foreach_array_values(array_type: &TUnion, value_type: &TUnion) -> Option<TUnion> {

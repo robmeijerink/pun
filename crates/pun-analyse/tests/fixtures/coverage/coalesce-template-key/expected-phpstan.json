@@ -1,0 +1,82 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<TKey of (int|string) (function CoalesceTemplateKey\\copyAll(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<TKey of (int|string) (function CoalesceTemplateKey\\readKind(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<TKey of (int|string) (function CoalesceTemplateKey\\hasNoKind(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<TKey of int (function CoalesceTemplateKey\\intKeys(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<'kind'|TKey of (int|string) (function CoalesceTemplateKey\\writeKind(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<'kind'|TKey of (int|string) (function CoalesceTemplateKey\\shape(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 86,
+   "identifier": "return.type",
+   "message": "Function CoalesceTemplateKey\\shape() should return array<TKey of (int|string), mixed> but returns array<string|TKey of (int|string), mixed>.",
+   "tip": "Type string is not always the same as TKey. It breaks the contract for some argument types, typically subtypes."
+  },
+  {
+   "file": "keys.php",
+   "line": 99,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<'kind'|TKey of (int|string) (function CoalesceTemplateKey\\merged(), argument), mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 101,
+   "identifier": "return.type",
+   "message": "Function CoalesceTemplateKey\\merged() should return array<TKey of (int|string), mixed> but returns array<string|TKey of (int|string), mixed>.",
+   "tip": "Type string is not always the same as TKey. It breaks the contract for some argument types, typically subtypes."
+  },
+  {
+   "file": "keys.php",
+   "line": 112,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<TKey of (int|string) (function CoalesceTemplateKey\\issetKind(), argument), mixed>&hasOffsetValue('kind', mixed~null)",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 114,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<TKey of (int|string) (function CoalesceTemplateKey\\issetKind(), argument), mixed>",
+   "tip": null
+  }
+ ]
+}

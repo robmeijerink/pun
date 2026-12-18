@@ -1,0 +1,124 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "loops.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, 1>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 110,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_int() with 1 will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 114,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 125,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 140,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 152,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 163,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 174,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 186,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 197,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{a: int|string, b: int|string}",
+   "tip": null
+  },
+  {
+   "file": "loops.php",
+   "line": 208,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: iterable<string, int|string>",
+   "tip": null
+  }
+ ]
+}

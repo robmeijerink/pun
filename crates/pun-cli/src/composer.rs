@@ -63,6 +63,39 @@ pub(crate) struct Common {
     pub(crate) profile: bool,
 }
 
+/// `--no-plugins` and `--no-scripts`, which Composer's `Application` gives every command: for a command that has no
+/// use of its own for them.
+#[derive(clap::Args, Clone, Default)]
+pub(crate) struct Taken {
+    /// Load no Composer plugins.
+    #[arg(long)]
+    pub(crate) no_plugins: bool,
+    /// Taken, as Composer takes it: this command runs no scripts.
+    #[arg(long)]
+    pub(crate) no_scripts: bool,
+}
+
+/// The local repository as Composer opens a project (`Factory::createComposer`), before any command's own work:
+/// installed.json, after the plugin manager has read `allow-plugins` (which may read the lock) and loaded the plugins
+/// it may (none with `--no-plugins`). Composer's warnings about the plugins it didn't load come first.
+pub(crate) fn local_repository(
+    project: &crate::install::Project,
+    no_plugins: bool,
+) -> Result<pun_packages::query::Repo<'static>> {
+    let vendor =
+        pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
+    let local = pun_packages::query::Local {
+        manifest: &project.manifest,
+        lock_file: &project.lock_path,
+        no_plugins,
+    };
+    let repo = pun_packages::query::Repo::installed(std::path::Path::new(&vendor), &local)?;
+    for warning in &repo.warnings {
+        eprintln!(" ! {warning}");
+    }
+    Ok(repo)
+}
+
 /// The run's global options, set once by [`Common::apply`].
 static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -385,6 +418,18 @@ impl ComposerArgs {
 
 pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
     let globals = a.globals;
+    // Under -q Composer prints only errors. `run-script`, `exec` and a script's own command keep the scripts'
+    // warnings and the failed binary's line, and silence the rest themselves; `config` prints a setting's value
+    // under -q too, as Composer writes it at its quiet verbosity.
+    if !matches!(
+        a.cmd,
+        ComposerCmd::RunScript(_)
+            | ComposerCmd::Exec(_)
+            | ComposerCmd::Other(_)
+            | ComposerCmd::Config(_)
+    ) {
+        silence();
+    }
     match a.cmd {
         ComposerCmd::DumpAutoload(d) => dump(&d, &globals),
         ComposerCmd::RunScript(r) => {

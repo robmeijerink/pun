@@ -29,6 +29,7 @@ use crate::context::block_flags::BlockContextFlags;
 use crate::context::scope::control_action::ControlActionSet;
 use crate::context::scope::finally_scope::FinallyScope;
 use crate::context::scope::var_has_root;
+use crate::context::scope::var_references_dynamic;
 use crate::reconciler::assertion_reconciler;
 use crate::reconciler::negated_assertion_reconciler;
 use crate::utils::expression::uses_variable_as_offset;
@@ -37,6 +38,7 @@ use mago_bytes::BytesDisplay;
 #[path = "variable_scope.rs"]
 mod variable_scope;
 pub use variable_scope::{VariableCertainty, VariableScope, VariableState};
+pub(crate) use variable_scope::equal_types;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum BreakContext {
@@ -530,6 +532,7 @@ impl<'ctx> BlockContext<'ctx> {
             for (var_id, assertions) in &clause.possibilities {
                 if var_has_root(*var_id, remove_var_id)
                     || uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
+                    || var_references_dynamic(*var_id, remove_var_id)
                     || assertions.values().any(|assertion| {
                         assertion.referenced_variable().is_some_and(|variable| var_has_root(variable, remove_var_id))
                     })
@@ -656,6 +659,7 @@ impl<'ctx> BlockContext<'ctx> {
         self.locals.retain(|var_id, _| {
             !var_has_root(*var_id, remove_var_id)
                 && !uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
+                && !var_references_dynamic(*var_id, remove_var_id)
         });
         self.object_alias_sources
             .retain(|alias, source| !var_has_root(*alias, remove_var_id) && !var_has_root(*source, remove_var_id));

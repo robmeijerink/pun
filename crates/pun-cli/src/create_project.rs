@@ -77,13 +77,13 @@ pub(crate) struct CreateProjectArgs {
     #[arg(long)]
     ignore_platform_reqs: bool,
     /// Taken, as in Composer: Pun installs packages from their dist archives.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "prefer_install")]
     prefer_dist: bool,
     /// Taken, as in Composer; Pun installs from dist archives (sources aren't supported yet).
-    #[arg(long)]
+    #[arg(long, conflicts_with = "prefer_install")]
     prefer_source: bool,
-    /// Taken, as in Composer; Pun installs from dist archives.
-    #[arg(long, value_name = "TYPE")]
+    /// `dist`, `source` or `auto`: taken, as in Composer; Pun installs from dist archives.
+    #[arg(long, value_name = "TYPE", value_parser = ["dist", "source", "auto"])]
     prefer_install: Option<String>,
     /// Taken, as in Composer. Pun downloads no VCS history.
     #[arg(long)]
@@ -166,8 +166,12 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
             bail!("Project directory \"{directory}\" is not empty.");
         }
     }
+    let stability = stability(a.stability.as_deref(), version.as_deref())?;
+    // `installRootPackage`'s `createComposerInstance` reads the `audit` config, which refuses a bad
+    // COMPOSER_AUDIT_ABANDONED: before the lookup, and so before the new directory exists.
+    crate::install::check_env(&env)?;
     let wanted = Wanted {
-        stability: stability(a.stability.as_deref(), version.as_deref())?,
+        stability,
         constraint: version.as_deref().map(constraint::parse).transpose()?,
         version,
         name,
@@ -409,6 +413,13 @@ fn install_dependencies(
     }
     events(project.dispatch(&install, "post-root-package-install"))?;
     if !a.no_install {
+        // `createAuditConfig`: Composer checks the format only as it sets the install up.
+        let formats = crate::composer_audit::FORMATS;
+        if let Some(format) = &install.audit_format
+            && !formats.contains(&format.as_str())
+        {
+            bail!("--audit-format must be one of {}.", formats.join(", "));
+        }
         let exit = match project.lock.take() {
             None => {
                 let mut plan = crate::update::Plan::default();

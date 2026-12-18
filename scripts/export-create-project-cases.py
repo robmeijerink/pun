@@ -85,12 +85,14 @@ def create(name, *words, add=True):
     return ['create-project', name, '../app', *words, REPO, *(['--add-repository'] if add else [])]
 
 
-def case(name, args, packages=None, files=None, dirs=(), cwd='run', executable=(), home=None):
-    """A case; `home` is the config.json of COMPOSER_HOME, when it isn't HOME_CONFIG's."""
+def case(name, args, packages=None, files=None, dirs=(), cwd='run', executable=(), home=None, env=None):
+    """A case; `home` is the config.json of COMPOSER_HOME, when it isn't HOME_CONFIG's; `env`, the variables it sets."""
     out = {'name': name, 'packages': ALL if packages is None else packages, 'files': files or {}, 'dirs': list(dirs),
            'executable': [*EXECUTABLE, *executable], 'args': args, 'cwd': cwd}
     if home is not None:
         out['home'] = home
+    if env is not None:
+        out['env'] = env
     return out
 
 
@@ -162,6 +164,11 @@ CASES = [
     case('no-install', create('acme/skeleton', '--no-install')),
     case('no-scripts', create('acme/skeleton', '--no-scripts')),
     case('no-dev', create('acme/skeleton', '--no-dev')),
+    # Checked only as the install is set up: after the package is in place, and not at all with --no-install.
+    case('audit-format-invalid', create('acme/skeleton', '--audit-format=foo')),
+    case('audit-format-invalid-no-install', create('acme/skeleton', '--audit-format=foo', '--no-install')),
+    # A bad COMPOSER_AUDIT_ABANDONED stops Composer before it looks the package up.
+    case('audit-abandoned-invalid', create('acme/skeleton'), env={'COMPOSER_AUDIT_ABANDONED': 'bad'}),
     case('no-plugins-progress-audit', create('acme/skeleton', '--no-plugins', '--no-progress', '--no-audit',
                                              '--prefer-dist')),
     case('failing-script', create('acme/failing'), {**ALL, **FAILING}),
@@ -217,9 +224,9 @@ CASES = [
 ]
 
 
-def composer(cwd, args, home, timeout=120):
+def composer(cwd, args, home, extra=None, timeout=120):
     env = {'PATH': os.environ['PATH'], 'HOME': home, 'COMPOSER_HOME': os.path.join(home, '.composer'),
-           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500'}
+           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500', **(extra or {})}
     return subprocess.run(['php', PHAR, *args], cwd=cwd, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                           timeout=timeout)
 
@@ -298,7 +305,7 @@ def record(c):
             os.makedirs(os.path.join(work, d), exist_ok=True)
         write(os.path.join(home, '.composer'), {'config.json': c['home']} if 'home' in c else HOME_CONFIG)
         before = {p: open(os.path.join(work, p), 'rb').read() for p in c['packages']}
-        r = composer(os.path.join(work, c['cwd']), c['args'], home)
+        r = composer(os.path.join(work, c['cwd']), c['args'], home, c.get('env'))
         here = os.path.realpath(work)
 
         def placeholders(text):

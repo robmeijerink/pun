@@ -1097,6 +1097,140 @@
    "executable_after": []
   },
   {
+   "name": "audit-format-invalid",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--audit-format=foo",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "exit": 1,
+   "after": {
+    "app/VERSION": "2.0.0\n",
+    "app/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    },\n    \"repositories\": [{\n        \"name\": \"../src/*\",\n        \"type\": \"path\",\n        \"url\": \"../src/*\",\n        \"options\": {\n            \"symlink\": false\n        }\n    }]\n}\n",
+    "app/root-installed.txt": "yes",
+    "app/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n"
+   },
+   "executable_after": [],
+   "message": [
+    "--audit-format must be one of table, plain, json, summary."
+   ]
+  },
+  {
+   "name": "audit-format-invalid-no-install",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--audit-format=foo",
+    "--no-install",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "exit": 0,
+   "after": {
+    "app/VERSION": "2.0.0\n",
+    "app/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    },\n    \"repositories\": [{\n        \"name\": \"../src/*\",\n        \"type\": \"path\",\n        \"url\": \"../src/*\",\n        \"options\": {\n            \"symlink\": false\n        }\n    }]\n}\n",
+    "app/created.txt": "yes",
+    "app/root-installed.txt": "yes",
+    "app/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n"
+   },
+   "executable_after": []
+  },
+  {
+   "name": "audit-abandoned-invalid",
+   "packages": {
+    "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.1.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n}\n",
+    "src/lib-1.2.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.2.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",
+    "src/lib-1.2.0/src/A.php": "<?php\n\nnamespace Acme\\Lib;\n\nclass A\n{\n    public const VERSION = 2;\n}\n",
+    "src/dev-tool-1.0.0/composer.json": "{\n    \"name\": \"acme/dev-tool\",\n    \"version\": \"1.0.0\"\n}\n",
+    "src/dev-tool-1.0.0/README.md": "dev tool\n",
+    "src/skeleton-1.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.0.0/VERSION": "1.0.0\n",
+    "src/skeleton-1.1.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"1.1.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-1.1.0/VERSION": "1.1.0\n",
+    "src/skeleton-1.1.0/bin/tool": "#!/bin/sh\necho tool\n",
+    "src/skeleton-2.0.0/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"2.0.0\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"require-dev\": {\n        \"acme/dev-tool\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    },\n    \"autoload\": {\n        \"psr-4\": {\n            \"App\\\\\": \"app/\"\n        }\n    }\n}\n",
+    "src/skeleton-2.0.0/VERSION": "2.0.0\n",
+    "src/skeleton-2.0.0/app/Kernel.php": "<?php\n\nnamespace App;\n\nclass Kernel\n{\n}\n",
+    "src/skeleton-3.0.0-beta1/composer.json": "{\n    \"name\": \"acme/skeleton\",\n    \"version\": \"3.0.0-beta1\",\n    \"type\": \"project\",\n    \"require\": {\n        \"acme/lib\": \"^1.0\"\n    },\n    \"scripts\": {\n        \"post-root-package-install\": \"php -r \\\"file_put_contents('root-installed.txt', 'yes');\\\"\",\n        \"post-create-project-cmd\": \"php -r \\\"file_put_contents('created.txt', 'yes');\\\"\"\n    }\n}\n",
+    "src/skeleton-3.0.0-beta1/VERSION": "3.0.0-beta1\n"
+   },
+   "files": {},
+   "dirs": [],
+   "executable": [
+    "src/skeleton-1.1.0/bin/tool"
+   ],
+   "args": [
+    "create-project",
+    "acme/skeleton",
+    "../app",
+    "--repository={\"type\":\"path\",\"url\":\"../src/*\",\"options\":{\"symlink\":false}}",
+    "--add-repository"
+   ],
+   "cwd": "run",
+   "env": {
+    "COMPOSER_AUDIT_ABANDONED": "bad"
+   },
+   "exit": 1,
+   "after": {},
+   "executable_after": [],
+   "message": [
+    "Invalid value for COMPOSER_AUDIT_ABANDONED: bad. Expected one of ignore, report, fail."
+   ]
+  },
+  {
    "name": "no-plugins-progress-audit",
    "packages": {
     "src/lib-1.1.0/composer.json": "{\n    \"name\": \"acme/lib\",\n    \"version\": \"1.1.0\",\n    \"autoload\": {\n        \"psr-4\": {\n            \"Acme\\\\Lib\\\\\": \"src/\"\n        }\n    }\n}\n",

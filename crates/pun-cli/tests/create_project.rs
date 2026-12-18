@@ -75,16 +75,25 @@ fn run(case: &Value) -> Outcome {
         .and_then(Value::as_str)
         .unwrap_or(HOME_CONFIG);
     std::fs::write(home.join(".composer/config.json"), home_config).unwrap();
-    let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+    let mut command = Command::new(PUN);
+    common::clean_env(&mut command, &["PATH"])
         .arg("composer")
         .args(strings(&case["args"]))
         .current_dir(dir.join(case["cwd"].as_str().unwrap()))
         .env("PUN_AGENT", "0")
         .env("HOME", &home)
         .env("COMPOSER_HOME", home.join(".composer"))
-        .env("COMPOSER_CACHE_DIR", home.join(".cache"))
-        .output()
-        .unwrap();
+        .env("COMPOSER_CACHE_DIR", home.join(".cache"));
+    // The environment variables a case sets (`env`).
+    for (key, value) in case
+        .get("env")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        command.env(key, value.as_str().unwrap());
+    }
+    let out = command.output().unwrap();
     // The fixture writes the working directory as `{dir}`.
     let here = dir.canonicalize().unwrap().to_string_lossy().into_owned();
     let text = |bytes: &[u8]| {

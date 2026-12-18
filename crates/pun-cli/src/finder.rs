@@ -107,10 +107,10 @@ impl Finder {
             .matching(&cfg.root, globs.into_iter().cloned())?;
         for d in &cfg.finder.in_dirs {
             let p = cfg.root.join(d);
-            if !p.is_dir() {
+            if !p.exists() {
                 return Err(FinderError::DirectoryNotFound(d.clone()).into());
             }
-            f.dirs.push(p);
+            push(&mut f, p);
         }
         for p in &cfg.finder.not_path {
             f.not_paths.push(path_regex(p)?);

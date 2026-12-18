@@ -179,6 +179,20 @@ fn path_arguments_replace_paths_but_keep_excludes() {
             "tests/Pest.php"
         ]
     );
+    assert_eq!(
+        list(
+            &root,
+            "[files]\npaths = [\"Root.php\", \"tests\"]\n",
+            Some(Command::Format),
+            &[]
+        )
+        .unwrap(),
+        [
+            "Root.php",
+            "tests/Feature/ExampleTest.php",
+            "tests/Pest.php"
+        ]
+    );
     assert!(
         list(&root, "[files]\nexclude = [\"a/{b\"]\n", None, &[])
             .unwrap_err()

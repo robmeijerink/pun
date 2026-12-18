@@ -12,7 +12,7 @@ use pun_packages::lock::LockedPackage;
 use pun_packages::manifest_edit::{Manipulator, Php, json_set, name_version_pairs};
 use pun_packages::resolver::filters::Filters;
 use pun_packages::resolver::version_selector::{
-    Candidates, best_candidate, find_packages, platform_constraints,
+    Candidates, Platform, best_candidate, find_packages, platform_constraints,
 };
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, stability_of};
@@ -52,7 +52,7 @@ pub(crate) struct CreateProjectArgs {
     /// Leave out the dev dependencies (`require-dev`).
     #[arg(long)]
     no_dev: bool,
-    /// Taken, as in Composer: the dev dependencies are installed by default.
+    /// Taken, as in Composer, with its deprecation warning: the dev dependencies are installed by default.
     #[arg(long)]
     dev: bool,
     /// Skip the scripts of the new project.
@@ -61,7 +61,7 @@ pub(crate) struct CreateProjectArgs {
     /// Skip the Composer plugins.
     #[arg(long)]
     no_plugins: bool,
-    /// Composer's old spelling of `--no-plugins`.
+    /// Composer's old spelling of `--no-plugins`, with its deprecation warning.
     #[arg(long, hide = true)]
     no_custom_installers: bool,
     /// Put the package's files in place, but don't install its dependencies.
@@ -126,6 +126,16 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
     // Composer changes into `-d` first, and names the new directory from where it then is.
     if let Some(d) = &globals.working_dir {
         std::env::set_current_dir(d).with_context(|| format!("can't open {}", d.display()))?;
+    }
+    if a.dev {
+        eprintln!(
+            "You are using the deprecated option \"dev\". Dev packages are installed by default now."
+        );
+    }
+    if a.no_custom_installers {
+        eprintln!(
+            "You are using the deprecated option \"no-custom-installers\". Use \"no-plugins\" instead."
+        );
     }
     let install = install_args(a);
     let cwd = std::env::current_dir()?;
@@ -279,12 +289,6 @@ fn install_root_package(
         let base = &candidates.arena[candidates.arena[i].alias_of.unwrap_or(i)];
         filters.withheld(base, now).is_some()
     };
-    let ready = Candidates {
-        arena: candidates.arena.clone(),
-        found: (candidates.found.iter().copied())
-            .filter(|&i| !withheld(i))
-            .collect(),
-    };
     if let Some(&latest) = candidates.found.first().filter(|&&i| withheld(i)) {
         let package = &candidates.arena[latest];
         eprintln!(
@@ -292,31 +296,21 @@ fn install_root_package(
             package.pretty_name, package.pretty_version
         );
     }
+    let found = (candidates.found.iter().copied())
+        .filter(|&i| !withheld(i))
+        .collect();
+    // The candidates past the cooldown; `all` keeps every one for the error below.
+    let all = candidates.found;
+    let ready = Candidates {
+        arena: candidates.arena,
+        found,
+    };
     let (chosen, warnings) = best_candidate(&ready, &platform, &wanted.ignore);
     for warning in &warnings {
         eprintln!(" ! {warning}");
     }
     let Some(chosen) = chosen else {
-        let asked = match &wanted.version {
-            Some(v) => format!("version {v}"),
-            None => format!("stability {}", wanted.stability),
-        };
-        let message = format!("Could not find package {} with {asked}", wanted.name);
-        let installable_elsewhere = wanted.ignore != IgnorePlatform::All
-            && (best_candidate(&ready, &platform, &IgnorePlatform::All).0).is_some();
-        if installable_elsewhere {
-            bail!(
-                "{message} in a version installable using your PHP version, PHP extensions and Composer version."
-            );
-        }
-        let cooled = ready.found.len() != candidates.found.len()
-            && (best_candidate(&candidates, &platform, &wanted.ignore).0).is_some();
-        if cooled {
-            bail!(
-                "{message} that is past the cooldown period configured in \"policy.cooldown\". To exempt the package from the cooldown policy, add it to the \"policy.cooldown.ignore\" config, or run the command with --no-cooldown for a one-off bypass."
-            );
-        }
-        bail!("{message}.");
+        return Err(not_found(wanted, ready, all, &platform));
     };
     let package = &ready.arena[chosen];
     eprintln!(
@@ -327,6 +321,38 @@ fn install_root_package(
     let root = Path::new(directory).canonicalize()?;
     place(&downloads, &LockedPackage(package.data()), cwd, &root)?;
     Ok(package.pretty_version.clone())
+}
+
+/// `installRootPackage`'s error when no version of the package fits: whether one would without the platform checks,
+/// else without the cooldown (`ready` holds the candidates past it, `all` every one).
+fn not_found(
+    wanted: &Wanted,
+    mut ready: Candidates,
+    all: Vec<usize>,
+    platform: &Platform,
+) -> anyhow::Error {
+    let asked = match &wanted.version {
+        Some(v) => format!("version {v}"),
+        None => format!("stability {}", wanted.stability),
+    };
+    let message = format!("Could not find package {} with {asked}", wanted.name);
+    if wanted.ignore != IgnorePlatform::All
+        && (best_candidate(&ready, platform, &IgnorePlatform::All).0).is_some()
+    {
+        return anyhow::anyhow!(
+            "{message} in a version installable using your PHP version, PHP extensions and Composer version."
+        );
+    }
+    let cooled = ready.found.len() != all.len() && {
+        ready.found = all;
+        (best_candidate(&ready, platform, &wanted.ignore).0).is_some()
+    };
+    if cooled {
+        return anyhow::anyhow!(
+            "{message} that is past the cooldown period configured in \"policy.cooldown\". To exempt the package from the cooldown policy, add it to the \"policy.cooldown.ignore\" config, or run the command with --no-cooldown for a one-off bypass."
+        );
+    }
+    anyhow::anyhow!("{message}.")
 }
 
 impl CreateProjectArgs {
@@ -470,69 +496,21 @@ fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The keys of `Config::getRepositories` after `Config::merge` of each `repositories` in turn, from the defaults
-/// (`packagist.org`): a list's repositories under their index, or the next free one when it's taken; an object's
-/// under their name (`packagist` as `packagist.org`); `false` or `{name: false}` takes one away, and a Composer
-/// repository at packagist.org takes away `packagist.org`.
+/// The keys of `Config::getRepositories` after `Config::merge` of each `repositories` in turn (the global config's,
+/// then the project's), over the defaults.
 fn repository_keys(sources: &[Option<&Value>]) -> Vec<String> {
-    let mut keys = vec!["packagist.org".to_string()];
-    let disable = |keys: &mut Vec<String>, name: &str| {
-        let name = if name == "packagist" && !keys.iter().any(|k| k == name) {
-            "packagist.org"
-        } else {
-            name
-        };
-        keys.retain(|k| k != name);
-    };
-    let packagist = pcre2::bytes::Regex::new(r"^https?://(?:[a-z0-9-.]+\.)?packagist.org(/|$)")
-        .expect("valid pattern");
-    for source in sources.iter().flatten() {
-        let entries: Vec<(String, &Value)> = match source {
-            Value::Array(list) => (list.iter().enumerate())
-                .map(|(i, v)| (i.to_string(), v))
-                .collect(),
-            Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
-            _ => continue,
-        };
-        for (name, repository) in entries.into_iter().rev() {
-            match repository {
-                Value::Bool(false) => {
-                    disable(&mut keys, &name);
-                    continue;
-                }
-                Value::Object(m)
-                    if m.len() == 1 && m.values().all(|v| *v == Value::Bool(false)) =>
-                {
-                    disable(&mut keys, m.keys().next().expect("one key"));
-                    continue;
-                }
-                _ => {}
-            }
-            let field = |k: &str| repository.get(k).and_then(Value::as_str);
-            if field("type") == Some("composer")
-                && field("url").is_some_and(|u| packagist.is_match(u.as_bytes()).unwrap_or(false))
-            {
-                disable(&mut keys, "packagist.org");
-            }
-            let int = |k: &str| k.parse::<u64>().ok().filter(|n| n.to_string() == k);
-            let key = match int(&name) {
-                Some(_) if keys.contains(&name) => {
-                    let next = keys
-                        .iter()
-                        .filter_map(|k| int(k))
-                        .max()
-                        .map_or(0, |n| n + 1);
-                    next.to_string()
-                }
-                _ if name == "packagist" => "packagist.org".to_string(),
-                _ => name,
-            };
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
+    let env: pun_packages::composer_config::Env = std::rc::Rc::new(|k| std::env::var(k).ok());
+    let mut config = pun_packages::composer_config::Config::new(None, env);
+    for repositories in sources.iter().flatten() {
+        let data = Php::assoc(&serde_json::json!({ "repositories": repositories }));
+        config.merge(&data, "unknown");
     }
-    keys
+    match config.repositories() {
+        Php::Array(entries) | Php::Object(entries) => {
+            entries.iter().map(|(key, _)| key.clone()).collect()
+        }
+        Php::Scalar(_) => vec![],
+    }
 }
 
 /// `RepositoryFactory::generateRepositoryName`: the repository's URL without `http://` or `https://`, else its
@@ -561,14 +539,15 @@ fn events(result: pun_packages::error::Result<()>) -> Result<()> {
 }
 
 /// `parseNameVersionPairs` of the package argument: its name in lowercase and its version, which the version
-/// argument, when given, replaces.
+/// argument, when given, replaces. A version PHP reads as false (`""` or `"0"`) is none: Composer then looks the
+/// package up without a constraint, at the stability `parseStability` gives it (stable).
 fn package_and_version(spec: &str, version: Option<&str>) -> (String, Option<String>) {
+    let falsy = |v: &String| v.is_empty() || v == "0";
     let pairs = name_version_pairs(&[spec.to_string()]);
     let (name, from_spec) = pairs.into_iter().next().unwrap_or((spec.to_string(), None));
-    let version = version
-        .filter(|v| !v.is_empty())
-        .map(String::from)
-        .or(from_spec);
+    let version = (version.map(String::from).filter(|v| !falsy(v)))
+        .or(from_spec)
+        .filter(|v| !falsy(v));
     (name.to_ascii_lowercase(), version)
 }
 
@@ -825,6 +804,12 @@ mod tests {
             p("acme/app:^1.0", Some("2.0")),
             ("acme/app".into(), Some("2.0".into()))
         );
+        // PHP's `!$packageVersion`: "0" is no version, so the one after the name stays.
+        assert_eq!(
+            p("acme/app:^1.0", Some("0")),
+            ("acme/app".into(), Some("^1.0".into()))
+        );
+        assert_eq!(p("acme/app:0", None), ("acme/app".into(), None));
     }
 
     /// `configFromString`: a URL starting `http` is a Composer repository, a JSON object its own config (a path one

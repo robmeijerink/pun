@@ -143,6 +143,9 @@ CASES = [
     case('version-after-colon', create('acme/skeleton:1.0.0')),
     case('version-after-equals', create('acme/skeleton=1.0.0')),
     case('version-exact', create('acme/skeleton', '1.1.0')),
+    # A version PHP reads as false: "0" is no version (the newest stable), and the one after the name wins over it.
+    case('version-zero', create('acme/skeleton', '0')),
+    case('version-zero-after-colon', create('acme/skeleton:1.0.0', '0')),
     case('stability-option', create('acme/skeleton', '--stability=beta')),
     case('stability-short-option', create('acme/skeleton', '-s', 'beta')),
     case('stability-in-constraint', create('acme/skeleton:^3.0@beta')),

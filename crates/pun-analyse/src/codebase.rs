@@ -1144,10 +1144,14 @@ pub(crate) fn build(
     for chunk in scanned {
         // BetterReflectionProvider::getFunction(): a package's function is located in its file before the stubs, and
         // NativeFunctionReflectionProvider gives way to it unless its path names a polyfill, so Laravel's `defer()`
-        // is not Swoole's
+        // is not Swoole's. getCustomFunction() still reads the PHPDoc of a name PHPStan's stub files declare, so the
+        // stub stays for those: Mockery's array_is_list() polyfill narrows its argument to a list (#361)
         for (key, function) in &chunk.function_likes {
             if key.0.is_empty()
                 && (metadata.function_likes.get(key)).is_some_and(|f| f.flags.is_built_in())
+                && !include_str!("../data/stub-phpdoc-functions.txt")
+                    .lines()
+                    .any(|name| name.as_bytes().eq_ignore_ascii_case(key.1.as_bytes()))
                 && (sources.scanned.get(&function.span.file_id))
                     .and_then(|s| s.file.path.as_ref())
                     .is_some_and(|p| {

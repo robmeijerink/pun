@@ -1,0 +1,14 @@
+{
+  "packages": [
+    {
+      "name": "mockery/mockery",
+      "version": "1.6.12",
+      "install-path": "../mockery/mockery",
+      "autoload": {
+        "files": [
+          "library/helpers.php"
+        ]
+      }
+    }
+  ]
+}

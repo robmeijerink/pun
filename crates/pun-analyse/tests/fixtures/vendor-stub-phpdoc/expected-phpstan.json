@@ -1,0 +1,30 @@
+{
+  "level": 6,
+  "errors": [
+    {
+      "line": 15,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list"
+    },
+    {
+      "line": 17,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: mixed~list"
+    },
+    {
+      "line": 20,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list"
+    },
+    {
+      "line": 23,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: list<int>"
+    },
+    {
+      "line": 27,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: non-falsy-string"
+    }
+  ]
+}

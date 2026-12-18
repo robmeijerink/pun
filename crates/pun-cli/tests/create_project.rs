@@ -210,6 +210,14 @@ fn create_project_matches_composer() {
             }
         }
         differences.extend(files_difference(case, &got));
+        for warning in case.get("warnings").into_iter().flat_map(strings) {
+            if !got.stderr.contains(warning) {
+                differences.push(format!(
+                    "missing warning: {warning}\nstderr:\n{}",
+                    got.stderr
+                ));
+            }
+        }
         if !differences.is_empty() {
             failures.push(format!(
                 "=== {}\n{}",

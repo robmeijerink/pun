@@ -169,6 +169,9 @@ CASES = [
     case('audit-format-invalid-no-install', create('acme/skeleton', '--audit-format=foo', '--no-install')),
     # A bad COMPOSER_AUDIT_ABANDONED stops Composer before it looks the package up.
     case('audit-abandoned-invalid', create('acme/skeleton'), env={'COMPOSER_AUDIT_ABANDONED': 'bad'}),
+    # The deprecated --dev (dev packages are installed anyway) and --no-custom-installers (--no-plugins), with
+    # Composer's warnings.
+    case('deprecated-options', create('acme/skeleton', '--dev', '--no-custom-installers')),
     case('no-plugins-progress-audit', create('acme/skeleton', '--no-plugins', '--no-progress', '--no-audit',
                                              '--prefer-dist')),
     case('failing-script', create('acme/failing'), {**ALL, **FAILING}),
@@ -319,6 +322,10 @@ def record(c):
         if message is not None and r.returncode == 1:
             # The test reads only these lines of a run error.
             out['message'] = message
+        # Composer's warnings for its deprecated options, which Pun prints too.
+        warnings = [l.strip() for l in r.stderr.splitlines() if l.strip().startswith('You are using the deprecated option')]
+        if warnings:
+            out['warnings'] = warnings
         dumped = json.dumps(out)
         assert '/var/folders' not in dumped and home not in dumped and '/tmp/' not in dumped, (c['name'], dumped[:2000])
         return out

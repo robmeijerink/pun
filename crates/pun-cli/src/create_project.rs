@@ -516,12 +516,7 @@ fn repository_keys(sources: &[Option<&Value>]) -> Vec<String> {
         let data = Php::assoc(&serde_json::json!({ "repositories": repositories }));
         config.merge(&data, "unknown");
     }
-    match config.repositories() {
-        Php::Array(entries) | Php::Object(entries) => {
-            entries.iter().map(|(key, _)| key.clone()).collect()
-        }
-        Php::Scalar(_) => vec![],
-    }
+    config.repository_names()
 }
 
 /// `RepositoryFactory::generateRepositoryName`: the repository's URL without `http://` or `https://`, else its

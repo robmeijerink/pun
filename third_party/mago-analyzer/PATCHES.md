@@ -5637,3 +5637,20 @@ trait used through `class_alias()` can still apply a tag PHPStan does not, or th
 `iterable` member next to a class tag that is not iterable (the comparator lets `iterable` overlap any non-final
 class) and a tag naming a `@phpstan-type` alias, compared before it is expanded.
 `crates/pun-analyse/tests/property_annotation_over_real.rs` covers it against PHPStan 2.3.5.
+
+## A key that might not exist reads as its value
+
+`utils/expression/array.rs`: a read of an optional key of an array shape by a literal key (`$flags['a']` on
+`array{a?: bool, b: bool}`, in `handle_array_access_on_keyed_array()`), by a union of literal keys (`$flags[$key]`
+with `$key` of `'a'|'b'`), or of an optional element of a list shape (`$pair[1]` on `list{0: int, 1?: string}`, in
+`handle_array_access_on_list()`) added `null` to the value's type, beside upstream's possibly undefined key issue,
+which Pun does not report. PHPStan's
+[`ConstantArrayType::getOffsetValueType()`](https://github.com/phpstan/phpstan-src/blob/95d9e8b0578ebf75439a3744a845ef25417028fa/src/Type/Constant/ConstantArrayType.php#L1288)
+gives the value's type and leaves the missing key to `NonexistentOffsetInArrayDimFetchRule`'s `offsetAccess.notFound`,
+so the `null` reported errors PHPStan does not (`booleanAnd.leftNotBoolean`, `if.condNotBoolean`,
+`booleanNot.exprNotBoolean`, `method.nonObject`, `argument.type`, `return.type`, `plus.leftNonNumeric`,
+`foreach.nonIterable`, and a second `offsetAccess.notFound` on `$nested['outer']['inner']`) and hid an
+`identical.alwaysFalse` on `=== null`. The three reads keep the value's type, still marked possibly undefined, as a
+read by a general key already did. The branches behind `strict_array_index_existence`, which Pun does not set, keep
+the `null`. `crates/pun-analyse/tests/fixtures/coverage/optional-keys` covers it against PHPStan 2.3.5 at level 8, with
+`booleansInConditions` and `numericOperandsInArithmeticOperators`.

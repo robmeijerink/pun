@@ -1,0 +1,194 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 31,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a'|'b' might not exist on array{a?: bool, b?: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 33,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset string might not exist on array{a?: bool, b?: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 34,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 1 might not exist on array{0: int, 1?: int}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 35,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 1 might not exist on array{0: int, 1?: string}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 38,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'outer' might not exist on array{outer?: array{inner: bool}}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 40,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 53,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 56,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a'|'b' might not exist on array{a?: bool, b?: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 60,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 68,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'box' might not exist on array{box?: OptionalKeys\\Box}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 76,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 84,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: bool, b: bool}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 94,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{b: true, a?: false}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 94,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between false and null will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 102,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'n' might not exist on array{n?: int}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 111,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'items' might not exist on array{items?: list<int>}.",
+   "tip": null
+  }
+ ]
+}

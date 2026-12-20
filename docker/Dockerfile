@@ -11,7 +11,7 @@
 ARG PHP_VERSION=8.4
 
 # Pun is a static musl binary, so Alpine only adds git and the CA bundle.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS pun
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS pun
 ARG TARGETARCH
 # git for `pun check --staged` and dirty-file runs, the CA bundle for downloads. A mounted or checked-out project is
 # usually owned by another user than the container's, which git otherwise refuses as a dubious ownership.

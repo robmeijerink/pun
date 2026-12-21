@@ -67,7 +67,8 @@ baseline = "pun-baseline.toml"
   `checkClassCaseSensitivity`, `checkThisOnly` and `checkMaybeUndefinedVariables`, follow the switches and the highest
   PHPStan level among the enabled rules. Other parameters are rule options (`[phpstan-parameters]` in mapping.toml).
   Each `strictRules.*` switch follows its rule, and turning on any strict-rules rule applies strict-rules' own
-  parameters. `featureToggles.checkImportedClassNameCase` and `featureToggles.internalTag` have no key and stay off.
+  parameters. Its three `polluteScope*` ones need the `strict` preset or a strict-rules rule the preset doesn't have,
+  so `essential` and `recommended` read loops and blocks as plain PHPStan does. `featureToggles.checkImportedClassNameCase` and `featureToggles.internalTag` have no key and stay off.
 
 ## 4. Rules
 

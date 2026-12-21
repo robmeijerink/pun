@@ -2439,6 +2439,44 @@ fn strict_rules_parameters_follow_its_rules_neon() {
     assert_eq!(cast(&off, true), Some(V::Bool(false)));
 }
 
+/// #362: PHPStan without strict-rules keeps a loop's variables after it, and with strict-rules it doesn't. The two
+/// strict-rules checks every preset has don't bring that in; `strict`, or a check the config adds, does.
+#[test]
+fn strict_rules_scope_needs_more_than_the_preset() {
+    use pun_phpstan::Value as V;
+    let d = dir(&[]);
+    for (preset, rules, narrowed) in [
+        ("essential", "", false),
+        ("recommended", "", false),
+        // Restates what the preset has
+        ("recommended", "functions/closure-uses-this", false),
+        ("recommended", "operators/non-boolean-and-operand", true),
+        ("strict", "", true),
+        ("max", "", true),
+        // PHPStan's levels have no strict-rules check, so any one means the package is in
+        ("phpstan/level_5", "", false),
+        ("phpstan/level_5", "functions/closure-uses-this", true),
+    ] {
+        let mut toml = format!("[analyse]\npreset = \"{preset}\"\n");
+        if !rules.is_empty() {
+            let _ = write!(toml, "[analyse.rules]\n\"{rules}\" = \"on\"\n");
+        }
+        let p = from_toml(&d, &toml).unwrap().analyse.parameters(&d);
+        for name in [
+            "polluteScopeWithLoopInitialAssignments",
+            "polluteScopeWithAlwaysIterableForeach",
+            "polluteScopeWithBlock",
+        ] {
+            let expected = narrowed.then_some(V::Bool(false));
+            assert_eq!(
+                p.get_str(name),
+                expected.as_ref(),
+                "{preset} {rules}: {name}"
+            );
+        }
+    }
+}
+
 #[test]
 fn larastan_follows_the_locked_laravel() {
     use crate::composer::Version;

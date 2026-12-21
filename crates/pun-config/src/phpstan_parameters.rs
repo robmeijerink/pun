@@ -1,16 +1,13 @@
 use crate::composer::Version;
-use crate::{Analyse, mapping};
+use crate::{Analyse, AnalysePreset, mapping};
 use pun_phpstan::php::normalize_path;
 use pun_phpstan::{Array, Key, Value};
 use std::collections::HashSet;
 use std::path::Path;
 
 /// The parameters phpstan-strict-rules' rules.neon sets (2.1.1), applied when one of its checks is on. The last
-/// one is `%featureToggles.bleedingEdge%` there.
-const STRICT_RULES_PARAMETERS: [(&str, bool); 12] = [
-    ("polluteScopeWithLoopInitialAssignments", false),
-    ("polluteScopeWithAlwaysIterableForeach", false),
-    ("polluteScopeWithBlock", false),
+/// one is `%featureToggles.bleedingEdge%` there. The scope ones are in [`STRICT_RULES_SCOPE`].
+const STRICT_RULES_PARAMETERS: [(&str, bool); 9] = [
     ("checkDynamicProperties", true),
     ("checkExplicitMixedMissingReturn", true),
     ("checkFunctionNameCase", true),
@@ -20,6 +17,15 @@ const STRICT_RULES_PARAMETERS: [(&str, bool); 12] = [
     ("reportMaybesInPropertyPhpDocTypes", true),
     ("reportWrongPhpDocTypeInVarTag", true),
     ("checkStrictPrintfPlaceholderTypes", true),
+];
+
+/// The parameters of that rules.neon that end a variable's scope with its loop or block, all `false` there. They
+/// report code that PHPStan accepts without strict-rules, so the few strict-rules checks the presets below `strict`
+/// turn on don't bring them in ([`Analyse::strict_scope`]).
+const STRICT_RULES_SCOPE: [&str; 3] = [
+    "polluteScopeWithLoopInitialAssignments",
+    "polluteScopeWithAlwaysIterableForeach",
+    "polluteScopeWithBlock",
 ];
 
 /// The bootstrap file nesbot/carbon's `extension.neon` names, from the project root.
@@ -60,6 +66,25 @@ impl Analyse {
             .filter(|(s, _)| self.switches.contains(s))
             .map(|(_, l)| i64::from(*l));
         u8::try_from(rules.chain(switches).max().unwrap_or(0)).expect("PHPStan levels are 0 to 10")
+    }
+
+    /// Whether strict-rules' scope parameters apply: the preset is `strict` or above, or a strict-rules check is on
+    /// that the preset doesn't turn on itself.
+    fn strict_scope(&self) -> bool {
+        let classes = mapping::section(&["upstream", "phpstan-classes"]).table();
+        let rules = mapping::section(&["rules", "analyse"]).table();
+        let in_preset = |id: &str| {
+            (rules.get(id).and_then(|e| e.get("preset")?.as_str()))
+                .and_then(AnalysePreset::parse)
+                .is_some_and(|p| self.preset.includes(p))
+        };
+        let on = self.on();
+        self.preset.includes(AnalysePreset::Strict)
+            || (classes.values())
+                .filter(|e| package(e) == Some("phpstan-strict-rules"))
+                .filter_map(|e| e.get("pun")?.as_str())
+                .filter(|id| on.contains(id))
+                .any(|id| !id.strip_prefix("analyse/").is_some_and(in_preset))
     }
 
     /// `stubFiles`, `scanFiles`, `scanDirectories` and `bootstrapFiles`, as absolute paths, and what the extensions'
@@ -143,7 +168,7 @@ impl Analyse {
         let strict_rules = installed("phpstan-strict-rules");
         p.set(Key::from("strictRulesInstalled"), Value::Bool(strict_rules));
         if strict_rules {
-            strict_rules_parameters(&mut p, self.bleeding_edge);
+            strict_rules_parameters(&mut p, self.strict_scope(), self.bleeding_edge);
         }
         for e in classes.values() {
             let (Some(gate), Some(pun)) = (
@@ -218,9 +243,14 @@ fn bleeding_edge_toggles(p: &mut Array) {
     }
 }
 
-fn strict_rules_parameters(p: &mut Array, bleeding_edge: bool) {
+fn strict_rules_parameters(p: &mut Array, scope: bool, bleeding_edge: bool) {
     for (name, value) in STRICT_RULES_PARAMETERS {
         p.set(Key::from(name), Value::Bool(value));
+    }
+    if scope {
+        for name in STRICT_RULES_SCOPE {
+            p.set(Key::from(name), Value::Bool(false));
+        }
     }
     if bleeding_edge {
         p.set(Key::from("reportNonIntStringArrayKey"), Value::Bool(true));

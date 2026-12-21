@@ -337,6 +337,23 @@ fn literal_key(index: &Expression<'_>) -> Option<ArrayKey> {
     }
 }
 
+/// Rector's `NodeTypeResolver::resolveArrayDimFetchType()`: a literal string key that the array's constant shape marks
+/// optional reads as `mixed`, so the argument gives no strict type. The read itself has the value's type, as in PHPStan.
+fn is_optional_shape_key(facts: &Facts, array: &Expression<'_>, key: &ArrayKey) -> bool {
+    if !matches!(key, ArrayKey::String(_)) {
+        return false;
+    }
+    facts
+        .full_type(node_span(unparenthesize(array)))
+        .is_some_and(|array| match array.types.as_ref() {
+            [TAtomic::Array(TArray::Keyed(k))] => k
+                .known_items
+                .as_ref()
+                .is_some_and(|items| items.get(key).is_some_and(|(optional, _)| *optional)),
+            _ => false,
+        })
+}
+
 fn is_optional_offset(facts: &Facts, expr: &Expression<'_>) -> bool {
     let Expression::ArrayAccess(access) = unparenthesize(expr) else {
         return false;
@@ -344,6 +361,9 @@ fn is_optional_offset(facts: &Facts, expr: &Expression<'_>) -> bool {
     let Some(key) = literal_key(access.index) else {
         return false;
     };
+    if is_optional_shape_key(facts, access.array, &key) {
+        return true;
+    }
     let nullable = facts
         .native_type(node_span(unparenthesize(expr)))
         .is_some_and(|t| t.types.iter().any(|a| matches!(a, TAtomic::Null)));

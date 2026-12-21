@@ -913,8 +913,6 @@ where
                                 )
                             ),
                         );
-
-                        resulting_type = resulting_type.as_nullable();
                     }
                 }
 
@@ -1165,8 +1163,6 @@ where
                         "Ensure the key {array_key} is always set before accessing it, or use `isset()` or the null coalesce operator (`??`) to handle potential missing keys."
                     )),
                 );
-
-                expression_type = expression_type.as_nullable();
             }
         } else if array_like_type.types.len() > 1 {
             let sibling_list_may_lack_key = array_like_type.types.iter().any(|atomic_type| {
@@ -1529,8 +1525,6 @@ where
                     "Ensure the key {index_type_str} is always set before accessing it, or use `isset()` or the null coalesce operator (`??`) to handle potential missing keys."
                 )),
             );
-
-            return value_parameter.into_owned().as_nullable();
         }
 
         value_parameter.into_owned()

@@ -1,0 +1,10 @@
+includes:
+    - conf/rules.neon
+parameters:
+    level: 8
+    phpVersion: 80500
+    paths: [.]
+    strictRules:
+        allRules: false
+        booleansInConditions: true
+        numericOperandsInArithmeticOperators: true

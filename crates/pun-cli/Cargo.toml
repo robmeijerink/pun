@@ -48,8 +48,8 @@ flate2.workspace = true
 pcre2.workspace = true
 notify.workspace = true
 dialoguer.workspace = true
-libc.workspace = true
 memchr.workspace = true
+rustix.workspace = true
 
 [features]
 pprof = ["dep:pprof"]

@@ -104,7 +104,8 @@ static INTERACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 static NO_CACHE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COLOR: std::sync::Mutex<ColorChoice> = std::sync::Mutex::new(ColorChoice::Auto);
 /// The real stderr and stdout while `-q` points them at /dev/null.
-static SAVED: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+static SAVED: std::sync::Mutex<Option<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)>> =
+    std::sync::Mutex::new(None);
 
 impl Common {
     /// Applies the options to the whole run, as Composer's `Application` does before the command starts: `-q` (or
@@ -156,29 +157,22 @@ pub(crate) fn silence() {
     if !QUIET.load(Relaxed) || SILENCED.swap(true, Relaxed) {
         return;
     }
-    // SAFETY: plain descriptor calls; a failed `open` or `dup` leaves the streams as they are.
-    unsafe {
-        let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-        let (out, err) = (libc::dup(1), libc::dup(2));
-        if null >= 0 && out >= 0 && err >= 0 {
-            libc::dup2(null, 1);
-            libc::dup2(null, 2);
-            libc::close(null);
-            *SAVED.lock().expect("the streams") = Some((out, err));
-        }
+    // A failed `open` or `dup` leaves the streams as they are.
+    let null = std::fs::OpenOptions::new().write(true).open("/dev/null");
+    let out = rustix::io::dup(rustix::stdio::stdout());
+    let err = rustix::io::dup(rustix::stdio::stderr());
+    if let (Ok(null), Ok(out), Ok(err)) = (null, out, err) {
+        let _ = rustix::stdio::dup2_stdout(&null);
+        let _ = rustix::stdio::dup2_stderr(&null);
+        *SAVED.lock().expect("the streams") = Some((out, err));
     }
 }
 
 /// Puts stdout and stderr back after `-q`, for the error a failed run still prints, as Composer prints it under -q.
 pub(crate) fn unquiet() {
     if let Some((out, err)) = SAVED.lock().expect("the streams").take() {
-        // SAFETY: `out` and `err` are the descriptors `apply` saved.
-        unsafe {
-            libc::dup2(out, 1);
-            libc::dup2(err, 2);
-            libc::close(out);
-            libc::close(err);
-        }
+        let _ = rustix::stdio::dup2_stdout(&out);
+        let _ = rustix::stdio::dup2_stderr(&err);
     }
 }
 

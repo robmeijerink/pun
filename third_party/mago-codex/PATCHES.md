@@ -1,15 +1,47 @@
-# Mago codex 1.66.2: maintained patch
+# Mago codex 1.68.0: maintained patch
 
 ## Source
 
-The library source and normalized manifest come from the published `mago-codex` 1.66.2 package
-(checksum `bca9fed81e75d2e24dfefde219a9096c9cd71e3f86f7833b09a0ae4f34503a6d`). Its
+The library source and normalized manifest come from the published `mago-codex` 1.68.0 package
+(checksum `f10f314f9b8cc0154828dd6ff864fdf1e51c27b4178c28128180092757c306d0`). Its
 `.cargo_vcs_info.json` identifies upstream revision
-[`08eaa50e`](https://github.com/carthage-software/mago/tree/08eaa50e7d0eb3432b49423aaf21840e40ee84db/crates/codex).
+[`5b3c41f0`](https://github.com/carthage-software/mago/tree/5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c/crates/codex).
 Both license files come from that revision. Registry bookkeeping, the package lockfile, external
 tests, and benchmarks are omitted, along with their manifest targets and development dependencies.
-Sibling Mago dependencies remain pinned to `=1.66.2`. The root manifest patches this crate and
+Sibling Mago dependencies remain pinned to `=1.68.0`. The root manifest patches this crate and
 excludes its directory from Pun's workspace members.
+
+## Mago 1.67.0 and 1.68.0 changes rejected for PHPStan parity
+
+Each was checked against PHPStan 2.3.5 with upstream's own test for the change or a PHPStan-derived test in
+`pun-analyse`.
+
+- `metadata/class_like_constant.rs` (f66ee769): `narrow_to_native_type()` stays out, now also in the form that reads
+  the int value of a `float` constant as a float; see the 1.66.x list below.
+- `ttype/combiner.rs` (f0f98f12): Pun's string combining stays, so a `callable-string` and a literal string combine as
+  before.
+- `ttype/union.rs` (659a6f21): widening literal values leaves `false` and `true` alone. PHPStan keeps `false` in a
+  closure for a by-reference variable that another closure sets to `true`
+  (`$read = static fn () => $synced ? 'synced' : null` is `static-Closure(): null`).
+- `ttype/atomic/mod.rs` (cb6b285e): a template with an always truthy bound is not itself truthy. For `T of non-empty-mixed` and a
+  `T&SimpleXMLElement $value`, PHPStan gives `bool` for `(bool) $value`; upstream gives `true`.
+- `ttype/expander.rs` (181647fa): a template default that names a later template is not resolved through it. PHPStan
+  dumps `U = V = string` and reports `expects string, U = V = string given`.
+- `ttype/template/inferred_type_replacer.rs` (44c0fda5): a scalar still binds `T` of `T&Countable`. PHPStan returns
+  `1|IntersectedTemplateCountable` and reports both the argument and the return type.
+- `populator/docblock.rs` (5020af34): an `@method` tag does not take the remaining parameters of the method it
+  overrides. PHPStan reports `invoked with 2 parameters, 1 required`.
+- `operator_overloading.rs` (b1736182) and `consts.rs` (643e2803, in part): `MongoDB\BSON\Int64` overloads no operator
+  and is never falsy. PHPStan reports `Binary operation "+" between MongoDB\BSON\Int64 and … results in an error.`,
+  gives `(float|int)`, and calls `(bool) $int64` always true. `GMP` and `BcMath\Number` may be falsy, as upstream.
+
+## Mago 1.67.0 and 1.68.0 merge adaptations
+
+- `ttype/template/inferred_type_replacer.rs`, `ttype/expander.rs`: upstream's `distribute_intersections` runs beside
+  Pun's `to_array_key`.
+- Taken as upstream wrote them: an array whose key or value is `never` is empty, an enum's class-string is a
+  `class-string<UnitEnum>`, an array with only literal keys is compared as a sealed shape (bd619122), and
+  `bound_by_extends`.
 
 ## Superseded by upstream 1.66.x
 

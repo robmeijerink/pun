@@ -536,8 +536,20 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
         }
     }
     // Mago's stubs type `getallheaders()` and `apache_request_headers()` as `array<string, string>|false`, where
-    // PHPStan's function map says `array` (PHP 8 never returns false).
-    for name in ["getallheaders", "apache_request_headers"] {
+    // PHPStan's function map says `array` (PHP 8 never returns false). Its strings of the other functions are
+    // non-empty, non-falsy or numeric, and its `str_getcsv()` reads a literal blank line, where PHPStan has none of it.
+    for name in [
+        "getallheaders",
+        "apache_request_headers",
+        "base_convert",
+        "decbin",
+        "dechex",
+        "decoct",
+        "nl2br",
+        "spl_object_hash",
+        "str_getcsv",
+        "str_rot13",
+    ] {
         if let Some(function) = metadata
             .function_likes
             .get_mut(&(mago_word::empty_word(), mago_word::word(name)))
@@ -552,6 +564,85 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
             function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
         }
     }
+    // Mago's stubs count replacements with `non-negative-int`; PHPStan's `$count` of these two is an `int`.
+    for name in ["str_ireplace", "str_replace"] {
+        if let Some(function) = metadata
+            .function_likes
+            .get_mut(&(mago_word::empty_word(), mago_word::word(name)))
+        {
+            for out in (function.parameters.iter_mut()).filter_map(|p| p.out_type.as_mut()) {
+                out.type_union = get_int();
+            }
+        }
+    }
+    // Mago's stubs key a `PDOStatement` by `int`, and give MongoDB's documents, arrays and iterators the type of
+    // their values, magic properties and the constants of its 2.6 driver. PHPStan's have none of these: the keys
+    // are `mixed`, and the values too when a method reads them.
+    for class in metadata.class_likes.values_mut() {
+        match class.name.as_bytes().to_ascii_lowercase().as_slice() {
+            b"pdostatement" => {
+                let offsets = (class.template_extended_offsets.values_mut())
+                    .filter_map(|types| types.first_mut());
+                let parameters = (class.template_extended_parameters.values_mut())
+                    .filter_map(|types| types.values_mut().next());
+                for key in offsets.chain(parameters) {
+                    *key = mago_codex::ttype::get_explicit_mixed();
+                }
+            }
+            b"mongodb\\driver\\clientencryption" => {
+                let known = builtins.classes.get("mongodb\\driver\\clientencryption");
+                class.constants.retain(|name, _| {
+                    known.is_none_or(|k| {
+                        (k.constants.iter()).any(|(known, _)| known.as_bytes() == name.as_bytes())
+                    })
+                });
+            }
+            b"mongodb\\bson\\document" | b"mongodb\\bson\\packedarray" => {
+                for name in ["__get", "__isset"].map(mago_word::word) {
+                    class.methods.remove(&name);
+                    class.declaring_method_ids.remove(&name);
+                    class.appearing_method_ids.remove(&name);
+                }
+                let is_array_access =
+                    |name: &mago_word::Word| name.as_bytes().eq_ignore_ascii_case(b"ArrayAccess");
+                let offsets = (class.template_extended_offsets.iter_mut())
+                    .filter(|(name, _)| is_array_access(name))
+                    .filter_map(|(_, types)| types.last_mut());
+                let parameters = (class.template_extended_parameters.iter_mut())
+                    .filter(|(name, _)| is_array_access(name))
+                    .filter_map(|(_, types)| types.values_mut().last());
+                for value in offsets.chain(parameters) {
+                    *value = mago_codex::ttype::get_explicit_mixed();
+                }
+            }
+            _ => {}
+        }
+    }
+    for ((class, name), method) in &mut metadata.function_likes {
+        let name = name.as_bytes().to_ascii_lowercase();
+        if match class.as_bytes().to_ascii_lowercase().as_slice() {
+            b"pdostatement" => name == b"getiterator",
+            b"mongodb\\bson\\document"
+            | b"mongodb\\bson\\packedarray"
+            | b"mongodb\\bson\\iterator" => {
+                matches!(
+                    name.as_slice(),
+                    b"get" | b"offsetget" | b"getiterator" | b"current" | b"key"
+                )
+            }
+            _ => false,
+        } {
+            method
+                .return_type_metadata
+                .clone_from(&method.return_type_declaration_metadata);
+        }
+    }
+    metadata.function_likes.retain(|(class, name), _| {
+        !(class
+            .as_bytes()
+            .eq_ignore_ascii_case(b"MongoDB\\BSON\\Document")
+            && matches!(name.as_bytes(), b"__get" | b"__isset"))
+    });
     // `DOMXPath::query()`'s nodes are `DOMNode` in Mago's stubs and `DOMNameSpaceNode|DOMNode` in PHPStan's, where
     // `DOMNameSpaceNode` does not extend `DOMNode`. The keys keep the declared case of a class name.
     if let Some(query) = metadata

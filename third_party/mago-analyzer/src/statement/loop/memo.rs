@@ -1,5 +1,7 @@
 use std::rc::Rc;
 
+use foldhash::HashMap;
+use foldhash::HashSet;
 use mago_allocator::Arena;
 use mago_codex::context::ScopeContext;
 use mago_codex::ttype::atomic::TAtomic;
@@ -35,6 +37,7 @@ use mago_word::WordSet;
 use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
+use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
@@ -46,7 +49,7 @@ const DYNAMIC_SCOPE_FUNCTIONS: [&[u8]; 6] =
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LoopMemo {
     footprint: Option<Option<Rc<WordSet>>>,
-    last: Option<Rc<MemoEntry>>,
+    entries: Vec<Rc<MemoEntry>>,
 }
 
 #[derive(Debug)]
@@ -57,6 +60,8 @@ struct MemoEntry {
     issues: IssueCollection,
     expression_types: Vec<((u32, u32), Rc<TUnion>)>,
     assignment_targets: WordSet,
+    constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
+    hint_names: Option<Vec<Word>>,
 }
 
 pub(crate) fn analyze_loop<'ctx, 'arena, A>(
@@ -87,10 +92,13 @@ where
 
     let scope = ScopeContext::new(block_context.scope.get_reference_origin());
     let projected = project(block_context, &footprint).with_scope(scope);
-    if let Some(entry) = memo.last.clone()
-        && entry.retains_expression_types == retains_expression_types
-        && convergence::same_block(&entry.key, &projected)
-    {
+    let unkept = Unkept::split(block_context, &footprint);
+    let entry = memo.entries.iter().rev().find(|entry| {
+        entry.retains_expression_types == retains_expression_types
+            && convergence::same_block(&entry.key, &projected)
+            && entry.hint_names.as_deref().is_none_or(|names| unkept.has_local_names(names))
+    });
+    if let Some(entry) = entry.cloned() {
         for issue in entry.issues.iter() {
             context.collector.report(issue.clone());
         }
@@ -99,8 +107,8 @@ where
         for target in &entry.assignment_targets {
             artifacts.record_loop_assignment_target(*target);
         }
+        artifacts.constructor_returns.extend(entry.constructor_returns.clone());
 
-        let unkept = Unkept::split(block_context, &footprint);
         let scope = block_context.scope;
         *block_context = entry.output.clone().with_scope(scope);
         unkept.restore(block_context, &footprint);
@@ -110,8 +118,8 @@ where
 
     let outputs = convergence::output_lengths(artifacts);
     let has_bare_return = artifacts.has_bare_return;
-    let unkept = Unkept::split(block_context, &footprint);
     let previous_targets = artifacts.assignment_target_log.replace(WordSet::default());
+    let previous_constructor_returns = std::mem::take(&mut artifacts.constructor_returns);
     artifacts.begin_silent_expression_type_recording();
 
     let (result, issues) = context.record(|context| analyze(context, block_context, artifacts));
@@ -122,6 +130,8 @@ where
     if let Some(log) = &mut artifacts.assignment_target_log {
         log.extend(assignment_targets.iter().copied());
     }
+    let constructor_returns = std::mem::replace(&mut artifacts.constructor_returns, previous_constructor_returns);
+    artifacts.constructor_returns.extend(constructor_returns.clone());
 
     let storable = result.is_ok()
         && outputs == convergence::output_lengths(artifacts)
@@ -135,10 +145,6 @@ where
             context.collector.report(issue);
         }
 
-        if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
-            memo.last = None;
-        }
-
         return result;
     }
 
@@ -146,6 +152,10 @@ where
         context.collector.report(issue.clone());
     }
 
+    let hint_names = issues
+        .iter()
+        .any(|issue| issue.code.as_deref() == Some(IssueCode::UndefinedVariable.as_str()))
+        .then(|| unkept.local_names());
     let entry = Rc::new(MemoEntry {
         key: projected,
         retains_expression_types,
@@ -153,10 +163,12 @@ where
         issues,
         expression_types,
         assignment_targets,
+        constructor_returns,
+        hint_names,
     });
 
     if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
-        memo.last = Some(entry);
+        memo.entries.push(entry);
     }
 
     result
@@ -201,7 +213,7 @@ pub(super) fn is_untouched(id: Word, footprint: &WordSet, block_context: &BlockC
 fn is_kept(id: Word, footprint: &WordSet, locals: &WordMap<Rc<TUnion>>) -> bool {
     let bytes = id.as_bytes();
 
-    bytes.iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+    id.is_access_path()
         || footprint.contains(&id)
         || bytes.starts_with(b"$_")
         || matches!(bytes, b"$GLOBALS" | b"$argc" | b"$argv" | b"$http_response_header" | b"$php_errormsg")
@@ -310,6 +322,14 @@ impl Unkept {
             referenced_counts,
             parent_conflicting_clause_variables: set(&block_context.parent_conflicting_clause_variables),
         }
+    }
+
+    fn local_names(&self) -> Vec<Word> {
+        self.locals.iter().map(|(id, _)| *id).collect()
+    }
+
+    fn has_local_names(&self, names: &[Word]) -> bool {
+        self.locals.iter().map(|(id, _)| id).eq(names)
     }
 
     fn matches(&self, other: &Self) -> bool {

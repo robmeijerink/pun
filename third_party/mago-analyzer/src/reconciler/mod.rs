@@ -67,6 +67,28 @@ pub mod simple_negated_assertion_reconciler;
 mod macros;
 
 #[allow(clippy::similar_names)]
+/// Marks `$this` properties an assertion proves set as initialized: `isset()` does, and so does any narrowing
+/// that reads the property, since reading one before it is initialized throws.
+fn record_properties_proven_set(block_context: &mut BlockContext<'_>, new_types: &AssertionMap<Word, AssertionSet>) {
+    let proves_set = |assertion: &Assertion| match assertion {
+        Assertion::IsIsset | Assertion::Truthy | Assertion::NonEmpty => true,
+        Assertion::IsType(atomic) | Assertion::IsIdentical(atomic) => !atomic.is_null() && !atomic.is_mixed(),
+        Assertion::IsNotType(atomic) => atomic.is_null(),
+        _ => false,
+    };
+
+    for (key, assertion_set) in new_types {
+        if let Some(property) = key.as_bytes().strip_prefix(b"$this->")
+            && !property.iter().any(|byte| matches!(byte, b'-' | b'[' | b':'))
+            && assertion_set.iter().any(|clause| !clause.is_empty() && clause.iter().all(proves_set))
+        {
+            let property_name = mago_word::concat_word!(b"$", property);
+            block_context.definitely_initialized_properties.insert(property_name);
+            block_context.possibly_initialized_properties.insert(property_name);
+        }
+    }
+}
+
 pub fn reconcile_keyed_types<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     new_types: &AssertionMap<Word, AssertionSet>,
@@ -82,6 +104,10 @@ pub fn reconcile_keyed_types<'ctx, A>(
 {
     if new_types.is_empty() {
         return;
+    }
+
+    if block_context.flags.collect_initializations() {
+        record_properties_proven_set(block_context, new_types);
     }
 
     let mut reference_graph: WordMap<WordSet> = WordMap::default();
@@ -1950,7 +1976,10 @@ where
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         }
-                    } else if matches!(existing_key_type_part, TAtomic::Scalar(TScalar::String(_))) {
+                    } else if matches!(
+                        existing_key_type_part,
+                        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_))
+                    ) {
                         new_base_type_candidate = get_string();
 
                         if has_isset || has_inverted_isset || has_inverted_key_exists {
@@ -2476,6 +2505,10 @@ pub(crate) fn narrowing_keeps_property(
     object_id: &[u8],
     property_id: &[u8],
 ) -> bool {
+    if property_id.strip_prefix(object_id).is_some_and(|rest| rest.starts_with(b"::in_array(")) {
+        return true;
+    }
+
     let Some(before) = before else {
         return false;
     };

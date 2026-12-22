@@ -441,7 +441,6 @@ fn same_scope(left: &LoopScope, right: &LoopScope) -> bool {
         && same_optional_types(left.break_locals.as_ref(), right.break_locals.as_ref())
         && same_optional_types(left.continue_locals.as_ref(), right.continue_locals.as_ref())
         && same_types(&left.possibly_defined_loop_variables, &right.possibly_defined_loop_variables)
-        && same_types(&left.by_reference_loop_mutations, &right.by_reference_loop_mutations)
         && left.assignment_targets == right.assignment_targets
         && left.tracks_assignment_targets == right.tracks_assignment_targets
         && left.variables_possibly_in_scope == right.variables_possibly_in_scope
@@ -577,6 +576,7 @@ mod tests {
         );
         assert_eq!(original.resolved_method_calls, optimized.resolved_method_calls);
         assert_eq!(original.call_terminations, optimized.call_terminations);
+        assert_eq!(original.constructor_returns, optimized.constructor_returns);
         assert_eq!(
             format!("{:?}", original.pending_readonly_property_writes),
             format!("{:?}", optimized.pending_readonly_property_writes)
@@ -763,6 +763,87 @@ mod tests {
         ] {
             assert_analysis_parity(source, 4);
         }
+    }
+
+    #[test]
+    fn replayed_nested_loops_suggest_variables_of_later_passes() {
+        assert_analysis_parity(
+            "<?php
+            function next_row(): int|false { return 1; }
+
+            /** @param list<int> $rows */
+            function report(array $rows): void {
+                foreach ($rows as $row) {
+                    while ($line = next_row()) {
+                        while (next_row()) {
+                            echo $cont;
+                        }
+                        $line = $count;
+                    }
+                    $count = $row;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
+    fn nested_loops_reuse_the_results_of_all_earlier_passes() {
+        let source = "<?php
+            function nested(array $rows): void {
+                foreach ($rows as $first) {
+                    $a = 0;
+                    foreach ($rows as $second) {
+                        $b = 0;
+                        foreach ($rows as $third) {
+                            $c = 0;
+                            foreach ($rows as $fourth) {
+                                $d = 0;
+                                foreach ($rows as $fifth) {
+                                    $a++;
+                                    $b++;
+                                    $c++;
+                                    $d++;
+                                    echo $fifth;
+                                }
+                                echo $d;
+                            }
+                            echo $c;
+                        }
+                        echo $b;
+                    }
+                    echo $a;
+                }
+            }";
+        assert_analysis_parity(source, 4);
+        assert_eq!(count_body_passes(source), 30, "a nested loop must not run again for a state it has already seen");
+    }
+
+    #[test]
+    fn a_reused_loop_result_restores_its_constructor_returns() {
+        assert_analysis_parity(
+            "<?php
+            final class LastMatch {
+                public int $match;
+
+                /** @param list<int> $rows */
+                public function __construct(array $rows, int $tries) {
+                    foreach ($rows as $row) {
+                        while ($tries > 0) {
+                            foreach ($rows as $candidate) {
+                                $tries = $candidate;
+                                if ($candidate === $row) {
+                                    return;
+                                }
+                            }
+                            $this->match = $tries;
+                        }
+                    }
+                    $this->match = 0;
+                }
+            }",
+            4,
+        );
     }
 
     #[test]

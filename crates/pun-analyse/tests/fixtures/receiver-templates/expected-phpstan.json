@@ -1,0 +1,140 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 21
+  },
+  "files": {
+    "types.php": {
+      "errors": 21,
+      "messages": [
+        {
+          "message": "Dumped type: class-string<ReceiverTemplates\\Items<(int|string), TModel of ReceiverTemplates\\Model (class ReceiverTemplates\\Query, argument)>>|null",
+          "line": 52,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: ReceiverTemplates\\Items<(int|string), ReceiverTemplates\\Post>",
+          "line": 53,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: ReceiverTemplates\\Items<(int|string), ReceiverTemplates\\Model>",
+          "line": 54,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Property ReceiverTemplates\\Factory::$resolvers with generic class ReceiverTemplates\\Factory does not specify its types: TModel",
+          "line": 80,
+          "ignorable": true,
+          "identifier": "missingType.generics"
+        },
+        {
+          "message": "Dumped type: TModel of ReceiverTemplates\\Model (class ReceiverTemplates\\Factory, argument)|null",
+          "line": 88,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: ReceiverTemplates\\Model|null",
+          "line": 97,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: int|string|false",
+          "line": 104,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: int|string|false",
+          "line": 107,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: array<mixed>",
+          "line": 114,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: array<mixed>",
+          "line": 115,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: list<mixed>",
+          "line": 118,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Parameter #1 $value of function count expects array|Countable, list<string>|false given.",
+          "line": 125,
+          "ignorable": true,
+          "identifier": "argument.type"
+        },
+        {
+          "message": "Parameter #1 $value of function count expects array|Countable, list<string>|false given.",
+          "line": 128,
+          "ignorable": true,
+          "identifier": "argument.type"
+        },
+        {
+          "message": "Offset 'names' might not exist on array{names?: list<string>}.",
+          "line": 136,
+          "ignorable": true,
+          "identifier": "offsetAccess.notFound"
+        },
+        {
+          "message": "Dumped type: array{names: non-empty-list<string>}",
+          "line": 137,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: static(ReceiverTemplates\\Clock)|null",
+          "line": 151,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: static(ReceiverTemplates\\Clock)",
+          "line": 152,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: int",
+          "line": 163,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: (int|string)",
+          "line": 164,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Dumped type: int",
+          "line": 165,
+          "ignorable": false,
+          "identifier": "phpstan.dumpType"
+        },
+        {
+          "message": "Binary operation \"+\" between int|string|null and 1 results in an error.",
+          "line": 168,
+          "ignorable": true,
+          "identifier": "binaryOp.invalid"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

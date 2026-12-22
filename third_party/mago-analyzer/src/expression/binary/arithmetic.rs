@@ -26,6 +26,7 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
@@ -82,6 +83,8 @@ where
 
     let left_type = generic_bound(&left_type).map_or(left_type, Rc::new);
     let right_type = generic_bound(&right_type).map_or(right_type, Rc::new);
+    let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
+    let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
 
     if left_type.is_never() || right_type.is_never() {
         assign_arithmetic_type(artifacts, get_never(), binary);
@@ -422,8 +425,8 @@ where
                     binary.operator,
                     BinaryOperator::BitwiseAnd(_) | BinaryOperator::BitwiseOr(_) | BinaryOperator::BitwiseXor(_)
                 )
-                && left_atomic.is_string()
-                && right_atomic.is_string()
+                && left_atomic.is_any_string()
+                && right_atomic.is_any_string()
             {
                 pair_result_atomics.push(string_bitwise_result(&binary.operator, left_atomic, right_atomic));
                 has_valid_left_operand = true;
@@ -649,7 +652,7 @@ where
         infer_subtraction_type_from_active_relation(context, block_context, binary, &left_type, &right_type)
             .unwrap_or_else(|| {
                 if result_atomic_types.is_empty() {
-                    get_mixed()
+                    if matches!(binary.operator, BinaryOperator::Modulo(_)) { get_int() } else { get_mixed() }
                 } else {
                     TUnion::from_vec(combiner::combine(
                         result_atomic_types,
@@ -792,6 +795,30 @@ fn is_same_template(left: &TUnion, right: &TUnion) -> bool {
         ([TAtomic::GenericParameter(left)], [TAtomic::GenericParameter(right)])
             if left.parameter_name == right.parameter_name && left.defining_entity == right.defining_entity
     )
+}
+
+/// An `array-key` operand is an `int` or a `string`, so only its string half is invalid.
+///
+/// Pun: on its own only. PHPStan's benevolent `(int|string)` leaves the string out, `int|string|false` does not.
+fn split_array_key(union: &TUnion) -> Option<TUnion> {
+    if !union.is_single() || !union.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::ArrayKey))) {
+        return None;
+    }
+
+    let mut split = union.clone();
+    split.types = split
+        .types
+        .iter()
+        .flat_map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::ArrayKey) => {
+                vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::string())]
+            }
+            atomic => vec![atomic.clone()],
+        })
+        .collect::<Vec<_>>()
+        .into();
+
+    Some(split)
 }
 
 fn generic_bound(union: &TUnion) -> Option<TUnion> {

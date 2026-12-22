@@ -9,6 +9,7 @@ use mago_word::word;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -18,6 +19,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_specialized_template_type;
+use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
@@ -405,14 +407,20 @@ where
             .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
             .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
-        let host = match classname.get_object_type(context.codebase) {
-            TAtomic::Object(TObject::Named(named))
+        let named_host = |atomic: &TAtomic| match atomic {
+            TAtomic::Object(object @ TObject::Named(named))
                 if named.name.as_bytes().eq_ignore_ascii_case(fq_class_id.as_bytes()) =>
             {
-                TObject::Named(named)
+                Some(object.clone())
             }
-            _ => TObject::Named(TNamedObject::new(class_metadata.original_name)),
+            _ => None,
         };
+        // A `class-string<T>` names the class of `T`'s bound, with its type arguments.
+        let host = match classname.get_object_type(context.codebase) {
+            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(named_host),
+            atomic => named_host(&atomic),
+        }
+        .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
         let mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
@@ -589,7 +597,7 @@ where
         let is_visible = falls_back_to_magic
             || check_method_visibility_by_id(
                 context,
-                block_context.scope.get_class_like_name(),
+                Some(block_context),
                 &method_id,
                 access_span,
                 Some(selector.span()),
@@ -674,6 +682,7 @@ where
         declaring_object: None,
         is_static: function_like.method_metadata.as_ref().is_some_and(|m| m.is_static),
         mixin_without_magic_method: None,
+        template_result: TemplateResult::default(),
     })
 }
 
@@ -1036,7 +1045,20 @@ where
     for mixin_type in mixins {
         for mixin_atomic in mixin_type.type_union.types.as_ref() {
             let candidates = match mixin_atomic {
-                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => constraint.types.as_ref(),
+                TAtomic::GenericParameter(TGenericParameter {
+                    parameter_name, constraint, defining_entity, ..
+                }) => {
+                    if let (Some(carrier), TObject::Named(named), GenericParent::ClassLike(defining_class)) =
+                        (carrier, host, defining_entity)
+                        && named.name.as_bytes().eq_ignore_ascii_case(defining_class.as_bytes())
+                        && let Some(index) = carrier.get_template_index_for_name(*parameter_name)
+                        && let Some(argument) = named.get_type_parameters().and_then(|arguments| arguments.get(index))
+                    {
+                        argument.types.as_ref()
+                    } else {
+                        constraint.types.as_ref()
+                    }
+                }
                 atomic => std::slice::from_ref(atomic),
             };
 
@@ -1111,13 +1133,7 @@ where
     }
 
     // Check visibility
-    if !check_method_visibility_by_id(
-        context,
-        block_context.scope.get_class_like_name(),
-        &method_id,
-        access_span,
-        Some(selector.span()),
-    ) {
+    if !check_method_visibility_by_id(context, Some(block_context), &method_id, access_span, Some(selector.span())) {
         return vec![];
     }
 
@@ -1151,5 +1167,6 @@ where
         declaring_object,
         is_static,
         mixin_without_magic_method: None,
+        template_result: TemplateResult::default(),
     }]
 }

@@ -49,6 +49,8 @@ use crate::context::scope::var_has_root;
 use crate::context::scope::var_references_dynamic;
 use crate::context::utils::inherit_branch_context_properties;
 use crate::context::utils::is_plain_variable_id;
+use crate::context::utils::merge_older_assignments;
+use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::formula;
 use crate::formula::negate_or_synthesize;
@@ -100,13 +102,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
         } = if_conditional_scope;
         let pre_if_body_locals = if_block_context.locals.clone();
 
-        let mut mixed_variables = vec![];
-        for (variable_id, variable_type) in &if_block_context.locals {
-            if variable_type.is_mixed() && block_context.locals.contains_key(variable_id) {
-                mixed_variables.push(*variable_id);
-            }
-        }
-
         let mut if_clauses = formula::get_formula(
             self.condition.span(),
             self.condition.span(),
@@ -140,6 +135,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
 
             vec![]
         });
+
+        let mut mixed_variables = vec![];
+        if has_access_path(&if_clauses) {
+            for (variable_id, variable_type) in &if_block_context.locals {
+                if variable_type.is_mixed() && block_context.locals.contains_key(variable_id) {
+                    mixed_variables.push(*variable_id);
+                }
+            }
+        }
 
         for clause in &mut if_clauses {
             let keys: WordSet = clause.possibilities.keys().copied().collect();
@@ -518,13 +522,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             );
         }
 
-        for (variable_id, variable_type) in if_scope.possibly_redefined_variables {
-            let Some(existing_type) = block_context.locals.remove(&variable_id).map(Rc::unwrap_or_clone) else {
-                continue;
-            };
+        // Read every existing type first: merging a variable forgets its descendants, which may be merged too.
+        let possibly_redefined_variables: Vec<_> = if_scope
+            .possibly_redefined_variables
+            .into_iter()
+            .filter_map(|(variable_id, variable_type)| {
+                Some((variable_id, block_context.locals.get(&variable_id).cloned()?, variable_type))
+            })
+            .collect();
 
+        let mut merged_types = Vec::with_capacity(possibly_redefined_variables.len());
+        for (variable_id, existing_type, variable_type) in possibly_redefined_variables {
             if if_scope.updated_variables.contains(&variable_id) {
-                block_context.locals.insert(variable_id, Rc::new(existing_type));
+                merged_types.push((variable_id, existing_type));
 
                 continue;
             }
@@ -540,7 +550,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
                 block_context.remove_variable_from_conflicting_clauses(context, variable_id, Some(&new_type));
             }
 
-            block_context.locals.insert(variable_id, Rc::new(new_type));
+            merged_types.push((variable_id, Rc::new(new_type)));
+        }
+
+        for (variable_id, merged_type) in merged_types {
+            block_context.locals.insert(variable_id, merged_type);
         }
 
         for (variable_id, variable_type) in branch_descendants {
@@ -716,6 +730,7 @@ where
         .get_expression_type(if_statement.condition)
         .is_some_and(|ty| ty.is_always_falsy())
         .then(|| artifacts.branch_flow());
+    let references_before_body = if_block_context.get_reference_ids();
     analyze_statements(if_statement.body.statements(), context, &mut if_block_context, artifacts)?;
     if let Some(flow) = discarded_flow {
         artifacts.restore_branch_flow(flow);
@@ -754,8 +769,8 @@ where
     let new_assigned_variable_ids = if_block_context.assigned_variable_ids.clone();
     let new_possibly_assigned_variable_ids = if_block_context.possibly_assigned_variable_ids.clone();
 
-    if_block_context.assigned_variable_ids.extend(assigned_variable_ids);
-    if_block_context.possibly_assigned_variable_ids.extend(possibly_assigned_variable_ids);
+    merge_older_assignments(&mut if_block_context.assigned_variable_ids, assigned_variable_ids);
+    merge_older_ids(&mut if_block_context.possibly_assigned_variable_ids, possibly_assigned_variable_ids);
 
     inherit_branch_context_properties(context, outer_block_context, &if_block_context);
 
@@ -828,7 +843,11 @@ where
         }
     }
 
-    outer_block_context.update_references_possibly_from_confusing_scope(&if_block_context);
+    outer_block_context.update_references_after_branch(
+        &if_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
@@ -861,6 +880,15 @@ where
     let mut else_if_block_context = if_conditional_scope.if_body_context;
     let mut conditionally_referenced_variable_ids = if_conditional_scope.conditionally_referenced_variable_ids;
     let assigned_in_conditional_variable_ids = if_conditional_scope.assigned_in_conditional_variable_ids;
+
+    // The earlier branches' clauses describe the old value of a variable this condition reassigns.
+    if !assigned_in_conditional_variable_ids.is_empty() {
+        else_if_block_context.clauses = BlockContext::remove_reconciled_clause_refs(
+            &else_if_block_context.clauses,
+            &assigned_in_conditional_variable_ids.keys().copied().collect::<WordSet>(),
+        )
+        .0;
+    }
 
     let post_condition_context = if_conditional_scope.post_if_context;
     for variable_id in &post_condition_context.possibly_undefined_variable_ids {
@@ -1121,6 +1149,7 @@ where
     let pre_possibly_assigned_variable_ids = std::mem::take(&mut else_if_block_context.possibly_assigned_variable_ids);
 
     let discarded_flow = unreachable.then(|| artifacts.branch_flow());
+    let references_before_body = else_if_block_context.get_reference_ids();
     analyze_statements(else_if_clause.1, context, &mut else_if_block_context, artifacts)?;
     if let Some(flow) = discarded_flow {
         artifacts.restore_branch_flow(flow);
@@ -1142,8 +1171,8 @@ where
 
     let new_assigned_variable_ids = else_if_block_context.assigned_variable_ids.clone();
     let new_possibly_assigned_variable_ids = else_if_block_context.possibly_assigned_variable_ids.clone();
-    else_if_block_context.assigned_variable_ids.extend(pre_assigned_variable_ids);
-    else_if_block_context.possibly_assigned_variable_ids.extend(pre_possibly_assigned_variable_ids);
+    merge_older_assignments(&mut else_if_block_context.assigned_variable_ids, pre_assigned_variable_ids);
+    merge_older_ids(&mut else_if_block_context.possibly_assigned_variable_ids, pre_possibly_assigned_variable_ids);
 
     inherit_branch_context_properties(context, outer_block_context, &else_if_block_context);
 
@@ -1184,8 +1213,12 @@ where
             if_scope,
             &mut else_if_block_context,
             outer_block_context,
-            new_assigned_variable_ids.into_iter().chain(assigned_in_conditional_variable_ids).collect(),
-            new_possibly_assigned_variable_ids.clone(),
+            new_assigned_variable_ids.into_iter().chain(assigned_in_conditional_variable_ids.clone()).collect(),
+            new_possibly_assigned_variable_ids
+                .iter()
+                .copied()
+                .chain(assigned_in_conditional_variable_ids.keys().copied())
+                .collect(),
             &newly_reconciled_variable_ids,
             true,
         );
@@ -1248,7 +1281,11 @@ where
         .negated_clauses
         .saturate_with(negated_formula.into_iter().map(Rc::new), &context.settings.algebra_thresholds());
 
-    outer_block_context.update_references_possibly_from_confusing_scope(&else_if_block_context);
+    outer_block_context.update_references_after_branch(
+        &else_if_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
@@ -1405,6 +1442,7 @@ where
     let pre_assigned_variable_ids = std::mem::take(&mut else_block_context.assigned_variable_ids);
     let pre_possibly_assigned_variable_ids = std::mem::take(&mut else_block_context.possibly_assigned_variable_ids);
 
+    let references_before_body = else_block_context.get_reference_ids();
     if let Some(statements) = else_statements {
         analyze_statements(statements, context, else_block_context, artifacts)?;
         if context.called_method_properties.processing {
@@ -1424,8 +1462,8 @@ where
 
     let new_assigned_variable_ids = else_block_context.assigned_variable_ids.clone();
     let new_possibly_assigned_variable_ids = else_block_context.possibly_assigned_variable_ids.clone();
-    else_block_context.assigned_variable_ids.extend(pre_assigned_variable_ids);
-    else_block_context.possibly_assigned_variable_ids.extend(pre_possibly_assigned_variable_ids);
+    merge_older_assignments(&mut else_block_context.assigned_variable_ids, pre_assigned_variable_ids);
+    merge_older_ids(&mut else_block_context.possibly_assigned_variable_ids, pre_possibly_assigned_variable_ids);
 
     if else_statements.is_some() {
         inherit_branch_context_properties(context, outer_block_context, else_block_context);
@@ -1482,7 +1520,11 @@ where
         }
     }
 
-    outer_block_context.update_references_possibly_from_confusing_scope(else_block_context);
+    outer_block_context.update_references_after_branch(
+        else_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
@@ -1628,11 +1670,12 @@ fn update_if_scope<'ctx, A>(
     let mut removed_variables = WordSet::default();
     let mut redefined_variables =
         if_block_context.get_redefined_locals(&outer_block_context.locals, false, &mut removed_variables);
+    let has_new_locals = outer_block_context.locals.len() - removed_variables.len() < if_block_context.locals.len();
     if_scope
         .removed_variables
         .extend(removed_variables.into_iter().filter(|variable_id| !is_plain_variable_id(variable_id.as_bytes())));
 
-    for (variable_id, variable_type) in &if_block_context.locals {
+    for (variable_id, variable_type) in if_block_context.locals.iter().filter(|_| has_new_locals) {
         if outer_block_context.locals.contains_key(variable_id) {
             continue;
         }
@@ -1655,6 +1698,12 @@ fn update_if_scope<'ctx, A>(
             for (new_variable, new_variable_type) in new_variables.iter_mut() {
                 if !if_block_context.has_variable_atom(*new_variable) {
                     to_remove.push(*new_variable);
+                } else if !is_plain_variable_id(new_variable.as_bytes())
+                    // SAFETY: has_variable returned true
+                    && unsafe { if_block_context.locals.get(new_variable).unwrap_unchecked() }.is_never()
+                {
+                    // An offset or property that is `never` in this branch is absent from it.
+                    Rc::make_mut(new_variable_type).set_possibly_undefined(true, None);
                 } else {
                     *new_variable_type = Rc::new(combine_union_types(
                         new_variable_type,
@@ -1676,6 +1725,7 @@ fn update_if_scope<'ctx, A>(
                     if_block_context
                         .locals
                         .iter()
+                        .filter(|_| has_new_locals)
                         .filter(|(variable_id, _)| !outer_block_context.locals.contains_key(*variable_id))
                         .map(|(variable_id, variable_type)| (*variable_id, Rc::clone(variable_type)))
                         .collect(),
@@ -1915,6 +1965,10 @@ where
             property_id.as_bytes(),
         )
     })
+}
+
+fn has_access_path(clauses: &[Clause]) -> bool {
+    clauses.iter().any(|clause| clause.possibilities.keys().any(|key| key.may_be_access_path()))
 }
 
 #[cfg(test)]

@@ -1,4 +1,8 @@
+use foldhash::HashSet;
 use mago_span::Span;
+use mago_word::Word;
+use mago_word::WordSet;
+
 use crate::context::block::VariableScope;
 
 #[derive(Clone, Debug)]
@@ -12,11 +16,14 @@ pub(crate) struct FinallyExit {
 pub struct FinallyScope {
     pub(crate) break_depth: usize,
     pub(crate) exits: Vec<FinallyExit>,
+    /// Constructor returns this `finally` runs before, with the properties initialized and the `$this` methods
+    /// called at each.
+    pub constructor_returns: Vec<(Span, WordSet, HashSet<Word>)>,
 }
 
 impl FinallyScope {
     pub fn new() -> Self {
-        Self { break_depth: 0, exits: Vec::new() }
+        Self { break_depth: 0, exits: Vec::new(), constructor_returns: Vec::new() }
     }
 
     /// A break inside this try is not an exit through its finally block.

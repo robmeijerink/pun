@@ -36,7 +36,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
             block_context,
             &reflection_scope,
             artifacts,
-            template_result,
+            vec![template_result; invocation_targets.len()],
             invocation_targets,
             InvocationArgumentsSource::PipeInput(self),
             self.span(),

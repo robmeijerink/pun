@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::misc::GenericParent;
@@ -13,6 +14,7 @@ use mago_codex::ttype::atomic::array::keyed::KnownItems;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::iterable::TIterable;
 use mago_codex::ttype::atomic::object::TObject;
@@ -23,6 +25,7 @@ use mago_codex::ttype::atomic::reference::TReference;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
@@ -78,7 +81,40 @@ pub fn reconcile<A>(
 where
     A: Arena,
 {
+    match assertion {
+        Assertion::IsStrictSubclassOf(atomic) => {
+            let assertion = Assertion::IsType(atomic.clone());
+
+            return reconcile(
+                context,
+                &assertion,
+                existing_var_type,
+                key,
+                inside_loop,
+                span,
+                can_report_issues,
+                negated,
+            );
+        }
+        Assertion::IsNotStrictSubclassOf(atomic) => {
+            return match existing_var_type {
+                Some(existing) => remove_strict_subclasses(context.codebase, existing, atomic),
+                None => get_mixed(),
+            };
+        }
+        _ => {}
+    }
+
     let from_docblock = existing_var_type.is_some_and(TUnion::from_docblock);
+    // A recursive alias stays an alias one level down: unfold it before narrowing it.
+    let unfolded_aliases = existing_var_type
+        .filter(|existing| existing.types.iter().any(|atomic| matches!(atomic, TAtomic::Alias(_))))
+        .map(|existing| {
+            let mut unfolded = existing.clone();
+            expander::expand_union(context.codebase, &mut unfolded, &TypeExpansionOptions::default());
+            unfolded
+        });
+    let existing_var_type = unfolded_aliases.as_ref().or(existing_var_type);
     let previous = std::mem::replace(&mut context.reconciling_docblock_type, from_docblock);
     let mut result =
         reconcile_existing(context, assertion, existing_var_type, key, inside_loop, span, can_report_issues, negated);
@@ -93,6 +129,51 @@ where
     result.set_from_docblock(from_docblock && !determined_by_assertion);
 
     result
+}
+
+/// What fails `is_subclass_of($x, C::class)`: anything but a strict subclass of `C`, so `C` itself stays.
+fn remove_strict_subclasses(codebase: &CodebaseMetadata, existing: &TUnion, target: &TAtomic) -> TUnion {
+    let class_of = |atomic: &TAtomic| -> Option<Word> {
+        match atomic {
+            TAtomic::Object(TObject::Named(named)) => Some(named.name),
+            TAtomic::Object(TObject::Enum(enum_object)) => Some(enum_object.name),
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) => Some(*value),
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                match constraint.as_ref() {
+                    TAtomic::Object(TObject::Named(named)) => Some(named.name),
+                    TAtomic::Object(TObject::Enum(enum_object)) => Some(enum_object.name),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    };
+
+    let Some(target_class) = class_of(target) else {
+        return existing.clone();
+    };
+
+    let target_is_class_string = matches!(target, TAtomic::Scalar(TScalar::ClassLikeString(_)));
+    let kept: Vec<TAtomic> = existing
+        .types
+        .iter()
+        .filter(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::ClassLikeString(_))) != target_is_class_string
+                || !class_of(atomic).is_some_and(|class| {
+                    !class.as_bytes().eq_ignore_ascii_case(target_class.as_bytes())
+                        && codebase.is_instance_of(class.as_bytes(), target_class.as_bytes())
+                })
+        })
+        .cloned()
+        .collect();
+
+    if kept.len() == existing.types.len() {
+        existing.clone()
+    } else if kept.is_empty() {
+        get_never()
+    } else {
+        existing.clone_with_types(kept)
+    }
 }
 
 fn reconcile_existing<A>(
@@ -155,6 +236,10 @@ where
             if can_report_issues { span } else { None },
             negated,
         );
+    }
+
+    if let Assertion::IsEqual(TAtomic::GenericParameter(_)) = assertion {
+        return existing_var_type.clone();
     }
 
     let simple_asserted_type = simple_assertion_reconciler::reconcile(
@@ -260,6 +345,23 @@ where
                             *is_optional = *is_optional && *new_is_optional;
                             *existing_item_type = intersected;
                         }
+                        _ => {
+                            variant_compatible = false;
+                            break;
+                        }
+                    }
+
+                    if !*new_is_optional {
+                        has_non_optional = true;
+                    }
+                } else if let Some((parameter_key, parameter_value)) = &existing_keyed_array.parameters {
+                    match intersect_union_with_union(context, &key.to_union(), parameter_key)
+                        .and_then(|_| intersect_union_with_union(context, parameter_value, new_item_type))
+                    {
+                        Some(intersected) if !intersected.is_never() => {
+                            Arc::make_mut(&mut new_known_items).insert(*key, (*new_is_optional, intersected));
+                        }
+                        _ if *new_is_optional => {}
                         _ => {
                             variant_compatible = false;
                             break;
@@ -663,6 +765,41 @@ where
         ))));
     }
 
+    // A literal passes `class_exists()` and its siblings only when it names a class-like.
+    // Pun: PHPStan's ClassExistsFunctionTypeSpecifyingExtension checks the kind for `enum_exists()` alone, and the
+    // literal stays the string it was, a leading backslash included.
+    if let (
+        TAtomic::Scalar(TScalar::String(string)),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind })),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind })),
+        TAtomic::Scalar(TScalar::String(string)),
+    ) = (first_type, second_type)
+        && let Some(name) = string.get_known_literal_value()
+    {
+        let metadata = context.codebase.get_class_like(name.strip_prefix(b"\\").unwrap_or(name))?;
+        let is_kind = !matches!(kind, TClassLikeStringKind::Enum) || metadata.kind.is_enum();
+
+        return is_kind.then(|| TAtomic::Scalar(TScalar::String(string.clone())));
+    }
+
+    // `enum-string` narrowed to `class-string<C>` names an enum that is a `C`.
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: TClassLikeStringKind::Enum })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: TClassLikeStringKind::Enum })),
+    ) = (first_type, second_type)
+    {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+            kind: TClassLikeStringKind::Enum,
+            constraint: Arc::clone(constraint),
+        })));
+    }
+
     let specialized_second_type;
     let second_type = if let (TAtomic::Object(TObject::Named(ancestor)), TAtomic::Object(TObject::Named(descendant))) =
         (first_type, second_type)
@@ -1052,6 +1189,20 @@ where
                 callable: list.callable.clone(),
             })));
         }
+        // Two templates can hold the same value where their bounds overlap.
+        (TAtomic::GenericParameter(first), TAtomic::GenericParameter(second))
+            if first.parameter_name != second.parameter_name || first.defining_entity != second.defining_entity =>
+        {
+            let overlap = intersect_union_with_union(context, &first.constraint, &second.constraint)?;
+            if overlap.is_never() {
+                return None;
+            }
+
+            let mut narrowed = first.clone();
+            narrowed.constraint = Arc::new(overlap);
+
+            return Some(TAtomic::GenericParameter(narrowed));
+        }
         (TAtomic::GenericParameter(TGenericParameter { constraint, .. }), TAtomic::Object(TObject::Named(_))) => {
             let new_as = intersect_union_with_atomic(context, constraint, second_type);
 
@@ -1355,6 +1506,22 @@ where
     A: Arena,
 {
     if let TAtomic::Scalar(TScalar::String(string)) = atomic {
+        if string.get_known_literal_value().is_some()
+            && !cast_atomic_to_callable(atomic, context.codebase, None).is_some_and(|callable| {
+                match callable.as_ref() {
+                    TCallable::Alias(FunctionLikeIdentifier::Function(name)) => {
+                        context.codebase.function_exists(name.as_bytes())
+                    }
+                    TCallable::Alias(FunctionLikeIdentifier::Method(class, method)) => {
+                        context.codebase.method_exists(class.as_bytes(), method.as_bytes())
+                    }
+                    _ => true,
+                }
+            })
+        {
+            return None;
+        }
+
         return Some(TAtomic::Scalar(TScalar::String(string.as_callable())));
     }
 
@@ -2002,6 +2169,20 @@ where
             TAtomic::Null if is_loose_equality && assertion_integer == 0 => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
+            TAtomic::Object(TObject::Enum(_)) => {
+                did_remove_type = true;
+            }
+            TAtomic::Object(object)
+                if is_loose_equality && (assertion_integer == 1 || compares_with_numbers(context.codebase, object)) =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Resource(_) if is_loose_equality && assertion_integer >= 1 => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Callable(_) | TAtomic::Iterable(_) if is_loose_equality && assertion_integer == 1 => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
                 let get_int_literal = || TUnion::from_atomic(literal_asserted_type.clone());
@@ -2038,6 +2219,18 @@ where
     }
 
     get_never()
+}
+
+/// Whether objects of this type compare with a number by value, rather than as `1` after a failed cast.
+fn compares_with_numbers(codebase: &CodebaseMetadata, object: &TObject) -> bool {
+    object.get_name().is_some_and(|name| {
+        let name = name.as_bytes();
+
+        [b"GMP".as_slice(), b"BcMath\\Number"]
+            .iter()
+            .any(|class| name.eq_ignore_ascii_case(class))
+            || codebase.is_instance_of(name, b"SimpleXMLElement")
+    })
 }
 
 fn handle_literal_equality_with_str<A>(
@@ -2405,6 +2598,23 @@ where
                 );
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Object(TObject::Enum(_)) => {
+                did_remove_type = true;
+            }
+            TAtomic::Object(object)
+                if is_loose_equality
+                    && (assertion_float_val == 1.0 || compares_with_numbers(context.codebase, object)) =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Resource(_)
+                if is_loose_equality && assertion_float_val >= 1.0 && assertion_float_val.fract() == 0.0 =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Callable(_) | TAtomic::Iterable(_) if is_loose_equality && assertion_float_val == 1.0 => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
             TAtomic::GenericParameter(generic_parameter) => {

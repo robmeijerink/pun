@@ -199,13 +199,15 @@ pub(in super::super) fn method(c: &mut Checker, m: &Method) {
     if unused.is_empty() {
         return;
     }
-    let explicit = c
-        .doc_before(c.file.id, m.span().start.offset)
-        .is_some_and(|(_, entry)| {
-            let scope = var_tags::scope(c, m.span());
-            declared::with_classes(c, || invalid_throws::throws_type(&entry.phpdoc, &scope))
-                .is_some()
-        });
+    // PHPStan looks the docblock up in the file of the class that uses the trait, so it finds none for a class
+    // declared inside a trait of another file.
+    let explicit = !c.in_anonymous_class_of_other_file()
+        && c.doc_before(c.file.id, m.span().start.offset)
+            .is_some_and(|(_, entry)| {
+                let scope = var_tags::scope(c, m.span());
+                declared::with_classes(c, || invalid_throws::throws_type(&entry.phpdoc, &scope))
+                    .is_some()
+            });
     if !explicit
         && !c
             .exceptions

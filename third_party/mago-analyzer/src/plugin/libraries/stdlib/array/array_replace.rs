@@ -18,6 +18,7 @@ use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
+use crate::utils::template::with_template_bounds;
 
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_replace", "array_replace", "Returns the shape of the replaced array");
@@ -47,7 +48,8 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
 
         let mut replaced: Option<TKeyedArray> = None;
         for argument in invocation.arguments() {
-            let argument_type = context.get_expression_type(argument.value()?)?;
+            let bound_type = with_template_bounds(context.get_expression_type(argument.value()?)?);
+            let argument_type = &*bound_type;
             let merged_members = (!argument_type.is_single())
                 .then(|| merge_spread_members(argument_type, context.codebase(), CombinerOptions::default()))
                 .flatten();
@@ -75,7 +77,7 @@ fn replace_lists(context: &ProviderContext<'_, '_, '_>, invocation: &InvocationI
     let mut element_types = Vec::new();
     let mut non_empty = false;
     for argument in invocation.arguments() {
-        let argument_type = context.get_expression_type(argument.value()?)?;
+        let argument_type = with_template_bounds(context.get_expression_type(argument.value()?)?);
         if argument.is_unpacked() || !argument_type.is_single() {
             return None;
         }

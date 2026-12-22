@@ -3,10 +3,15 @@ use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
+use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -288,8 +293,12 @@ where
                     );
                 }
 
-                let mut property_type =
-                    prop_meta.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone());
+                let mut property_type = bound_class_templates(
+                    context.codebase,
+                    block_context.scope.get_class_like_name(),
+                    required_declaring_metadata,
+                    prop_meta.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone()),
+                );
 
                 expander::expand_union(
                     context.codebase,
@@ -365,14 +374,18 @@ where
         );
     }
 
-    let mut property_type =
+    let mut property_type = bound_class_templates(
+        context.codebase,
+        block_context.scope.get_class_like_name(),
+        declaring_class_metadata,
         decide_property_type(
             context.codebase,
             property_metadata.type_metadata.as_ref(),
             property_metadata,
             declaring_class_id,
         )
-        .into_owned();
+        .into_owned(),
+    );
 
     expander::expand_union(
         context.codebase,
@@ -393,6 +406,30 @@ where
         is_magic: false,
         read_type: None,
     })
+}
+
+/// One static slot serves every subclass, so a class template in its type can only mean its bound.
+///
+/// Pun: only outside the class. Inside it PHPStan keeps the template (`class-string<TModel>`).
+fn bound_class_templates(
+    codebase: &CodebaseMetadata,
+    scope_class: Option<Word>,
+    class_metadata: &ClassLikeMetadata,
+    property_type: TUnion,
+) -> TUnion {
+    if class_metadata.template_types.is_empty()
+        || !property_type.has_template_types()
+        || scope_class.is_some_and(|scope| codebase.is_instance_of(scope.as_bytes(), class_metadata.name.as_bytes()))
+    {
+        return property_type;
+    }
+
+    let mut bounds = TemplateResult::default();
+    for (name, template) in &class_metadata.template_types {
+        bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
+    }
+
+    inferred_type_replacer::replace(&property_type, &bounds, codebase)
 }
 
 fn report_non_existent_property<A>(

@@ -73,6 +73,8 @@ pub struct ResolvedMethod {
     /// If Some, this method was found in a mixin but the target class lacks the magic method
     /// needed to forward the call. Contains the mixin class name and whether the target is final.
     pub mixin_without_magic_method: Option<MixinWithoutMagicMethod>,
+    /// The template result containing the class template bounds of the object the method was found on.
+    pub template_result: TemplateResult,
 }
 
 /// An otherwise undocumented method call that can be handled by a magic method.
@@ -145,8 +147,6 @@ pub struct MethodCandidate<'ctx> {
 /// Holds the results of resolving a method call, including valid targets and summary flags.
 #[derive(Default, Debug)]
 pub struct MethodResolutionResult {
-    /// The template result containing any type variables and bounds.
-    pub template_result: TemplateResult,
     /// A list of resolved methods, each with its template result and identifiers.
     pub resolved_methods: Vec<ResolvedMethod>,
     /// Ordered union / uniquely widest intersection reflection for virtual markers.
@@ -544,15 +544,42 @@ pub(crate) fn collect_asserted_descendant_method_references<'ctx, A>(
         return;
     };
 
-    for descendant in context.codebase.get_all_descendants(class_name.as_bytes()) {
-        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes())
-            || !is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name))
-        {
+    // Trait code runs as each class that uses it, which reaches all of its methods and the non-private ones of its
+    // descendants: the classes that use the trait, directly or through a parent.
+    let used_trait = context.codebase.get_class_like(class_name.as_bytes()).filter(|metadata| metadata.kind.is_trait());
+    let descendants = match used_trait {
+        Some(used_trait) => {
+            context.codebase.all_class_like_descendants.get(&used_trait.name).cloned().unwrap_or_default()
+        }
+        None => context.codebase.get_all_descendants(class_name.as_bytes()),
+    };
+
+    for descendant in descendants {
+        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes()) {
             continue;
         }
 
         let method_id =
             context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(descendant, method_name));
+        let visible = match used_trait {
+            Some(used_trait) => {
+                context.codebase.get_class_like(descendant.as_bytes()).is_some_and(|metadata| {
+                    metadata
+                        .direct_trait_names()
+                        .any(|name| name.as_bytes().eq_ignore_ascii_case(used_trait.name.as_bytes()))
+                }) || context
+                    .codebase
+                    .get_method_by_id(&method_id)
+                    .and_then(|method| method.method_metadata.as_ref())
+                    .is_some_and(|method| !method.visibility.is_private())
+            }
+            None => is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name)),
+        };
+
+        if !visible {
+            continue;
+        }
+
         if !references.contains(&method_id) {
             references.push(method_id);
         }
@@ -612,8 +639,9 @@ where
             Some(&object),
         );
 
+        let mut template_result = TemplateResult::default();
         if let Some(class_template_parameters) = class_template_parameters {
-            result.template_result.add_lower_bounds(class_template_parameters);
+            template_result.add_lower_bounds(class_template_parameters);
         }
 
         for (index, parameter) in object.get_type_parameters().unwrap_or_default().iter().enumerate() {
@@ -621,8 +649,7 @@ where
                 continue;
             };
 
-            result
-                .template_result
+            template_result
                 .template_types
                 .entry(template_name)
                 .or_default()
@@ -666,6 +693,7 @@ where
             classname,
             is_static: false,
             mixin_without_magic_method,
+            template_result,
         });
     }
 
@@ -739,7 +767,7 @@ where
         // Pun: like PHPStan, an inaccessible declared method stays the target even when `__call` exists.
         if !check_method_visibility_by_id(
             context,
-            block_context.scope.get_class_like_name(),
+            Some(block_context),
             &visibility_id,
             access_span,
             Some(selector.span()),
@@ -878,7 +906,7 @@ where
             if let Some(function_like_metadata) = function_like_metadata {
                 if !check_method_visibility_by_id(
                     context,
-                    block_context.scope.get_class_like_name(),
+                    Some(block_context),
                     &MethodIdentifier::new(mixin_metadata.original_name, method_name),
                     access_span,
                     Some(selector.span()),
@@ -964,6 +992,11 @@ where
     }
 
     if candidates.len() > 1 {
+        // PHP calls a method another member of the intersection declares without reaching `__call()`.
+        if candidates.iter().any(|candidate| !candidate.from_mixin) {
+            candidates.retain(|candidate| !candidate.from_mixin);
+        }
+
         let mut seen = HashSet::default();
         candidates.retain(|candidate| seen.insert(candidate.method_identifier));
 

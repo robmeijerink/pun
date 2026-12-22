@@ -1248,6 +1248,7 @@ where
                 )?;
 
                 block_context.assigned_variable_ids.insert(argument_id, argument.start_offset());
+                block_context.possibly_assigned_variable_ids.insert(argument_id);
                 block_context.by_reference_constraints.insert(
                     argument_id,
                     ReferenceConstraint::new(
@@ -1256,8 +1257,6 @@ where
                         Some(Rc::clone(&new_type)),
                     ),
                 );
-
-                record_by_reference_mutation_in_loop(artifacts, argument_id, new_type);
             } else {
                 if let Some(argument_id) = &argument_id
                     && let Some(existing_type) = block_context.locals.get(argument_id).cloned()
@@ -1282,7 +1281,7 @@ where
 
                 if let Some(argument_id) = argument_id {
                     block_context.assigned_variable_ids.insert(argument_id, argument.start_offset());
-                    record_by_reference_mutation_in_loop(artifacts, argument_id, new_type);
+                    block_context.possibly_assigned_variable_ids.insert(argument_id);
                 }
             }
         }
@@ -1363,19 +1362,6 @@ fn refresh_array_root_type<A>(
         && let Some(root_type) = block_context.locals.get(&root_id)
     {
         artifacts.set_rc_expression_type(root, Rc::clone(root_type));
-    }
-}
-
-/// Records a by-reference mutation in the enclosing loop scope so the multi-pass
-/// analysis widens the variable's type on the next pass.
-fn record_by_reference_mutation_in_loop(artifacts: &mut AnalysisArtifacts, variable_id: Word, new_type: Rc<TUnion>) {
-    let Some(loop_scope) = artifacts.get_loop_scope_mut() else {
-        return;
-    };
-
-    if loop_scope.parent_context_variables.contains_key(&variable_id) {
-        loop_scope.possibly_redefined_loop_parent_variables.insert(variable_id, Rc::clone(&new_type));
-        loop_scope.by_reference_loop_mutations.insert(variable_id, new_type);
     }
 }
 
@@ -1753,11 +1739,19 @@ fn array_has_string_keys(atomic: &TAtomic) -> bool {
 }
 
 fn references_method_call_key(key: Word) -> bool {
+    if !key.may_be_access_path() {
+        return false;
+    }
+
     let bytes = key.as_bytes();
     memchr::memchr_iter(b'(', bytes).any(|index| bytes.get(index + 1) == Some(&b')'))
 }
 
 fn is_property_or_index_key(var_id: Word) -> bool {
+    if !var_id.may_be_access_path() {
+        return false;
+    }
+
     let s = var_id.as_bytes();
     memchr::memmem::find(s, b"->").is_some() || (s.starts_with(b"$") && s.contains(&b'['))
 }
@@ -1877,6 +1871,10 @@ where
 /// superglobal. These are reachable from any function body, so a non-pure call
 /// might mutate them regardless of its arguments.
 fn is_superglobal_index_key(var_id: Word) -> bool {
+    if !var_id.may_be_access_path() {
+        return false;
+    }
+
     let s = var_id.as_bytes();
     if !s.starts_with(b"$_") && !s.starts_with(b"$GLOBALS[") {
         return false;

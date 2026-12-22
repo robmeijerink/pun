@@ -235,7 +235,7 @@ gives another date. Code cites some decisions by their date.
 - **Extensions** (2026-11-15, plan/extensions.md). Pun implements Laravel, Pest and PHPUnit support through one
   compiled-in Rust `Extension` trait, and pun.toml's `[extensions]` turns each one on. `pun extension list` shows
   which extensions are on and why. Livewire, Filament and similar extensions come later.
-- **Mago.** Pun takes the Mago crates from crates.io, pinned to `=1.66.2`, and bumps them together. mago-analyzer,
+- **Mago.** Pun takes the Mago crates from crates.io, pinned to `=1.68.0`, and bumps them together. mago-analyzer,
   mago-codex, mago-syntax and mago-phpdoc-syntax are vendored with patches in `third_party/`, each with its
   PATCHES.md.
 - **FrankenPHP** (for the later `pun run`). Pun first links libphp through a Rust SAPI and moves to FrankenPHP later

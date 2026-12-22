@@ -149,7 +149,7 @@ impl TArray {
 
         match &self {
             Self::Keyed(keyed_array) => {
-                keyed_array.parameters.is_none()
+                keyed_array.parameters.as_ref().is_none_or(|(key, value)| key.is_never() || value.is_never())
                     && keyed_array.known_items.as_deref().is_none_or(KnownItems::is_empty)
             }
             Self::List(list) => {

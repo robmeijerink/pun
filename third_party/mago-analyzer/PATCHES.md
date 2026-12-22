@@ -1,22 +1,162 @@
-# Mago analyzer 1.66.2: maintained patches
+# Mago analyzer 1.68.0: maintained patches
 
 ## Source
 
 This directory contains the library source and normalized manifest from the published
-`mago-analyzer` 1.66.2 package. The package's `.cargo_vcs_info.json` identifies upstream
-revision `08eaa50e7d0eb3432b49423aaf21840e40ee84db`, directory `crates/analyzer`:
+`mago-analyzer` 1.68.0 package. The package's `.cargo_vcs_info.json` identifies upstream
+revision `5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c`, directory `crates/analyzer`:
 
-<https://github.com/carthage-software/mago/tree/08eaa50e7d0eb3432b49423aaf21840e40ee84db/crates/analyzer>
+<https://github.com/carthage-software/mago/tree/5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c/crates/analyzer>
 
 The crates.io package checksum is
-`45bb26feb90ba9f6b33df6f7e697f1039ceab6fefc83d4ada7041961ebc72f04`.
+`dd119d7762c77d8b4d7689fdb7d9769905758149793a59bf4c41012ac2cb161a`.
 `LICENSE-MIT` and `LICENSE-APACHE` come from the same upstream revision.
 
 The copy excludes registry bookkeeping, the package lockfile, upstream test fixtures,
 and benchmarks. The manifest removes those test targets and their development dependencies,
 except `indoc`, which the inline loop-convergence tests need.
-Every sibling `mago-*` dependency remains pinned to `=1.66.2`.
+Every sibling `mago-*` dependency remains pinned to `=1.68.0`.
 The root manifest patches `mago-analyzer` and `mago-codex`, excluding both directories from Pun's workspace members.
+
+## Superseded by upstream 1.67.0 and 1.68.0
+
+No Pun patch became redundant as a whole. `external/metadata.rs` and `external/protocol.rs` move Pun's
+`Assertion::Overwrite` from kind 47 to 49, since upstream now uses 47 and 48 for its strict-subclass assertions.
+
+## Mago 1.67.0 and 1.68.0 changes rejected for PHPStan parity
+
+These were checked against PHPStan 2.3.5 with upstream's own test for the change, a probe where that test says
+nothing, or a PHPStan-derived test in `pun-analyse`. The exceptions are a9b5af3f, 06d76d8e, c2957535, 3049be48,
+8fd949c5 and 432212cf: they are left out because Pun's own code already covers the same ground, and have no probe of
+their own. A commit named without "in part" is not in this copy.
+
+Conditions and formulas:
+
+- `formula.rs`, `boolval()` (1f2de724): narrows nothing. PHPStan keeps `int|string` on both sides of
+  `if (boolval($value))`.
+- `formula.rs`, `assertion.rs`, a coalesce compared with a literal (a621126e, b302976c, 80789151):
+  `get_coalesce_literal_comparison_formula()` stays. After `($name ?? '') !== ''` PHPStan still has
+  `non-empty-string|null`, and reports it where a `string` is expected.
+- `formula.rs`, a ternary condition (22e30070): taken, except that an arm which is always true keeps its own clause.
+  PHPStan keeps `null` in the else branch of `$node === null ? true : $node instanceof Left`.
+- `assertion.rs`, a compared property the other operand writes (a46d0da1): keeps the comparison's facts. PHPStan has
+  `int<min, 4>` for `$holder->value` there.
+- `assertion.rs`, `$a = ($b = $c)` (89870647): narrows only the outer variable. PHPStan keeps `User|null` for the inner
+  one and reports the property access on it.
+- `assertion.rs`, `in_array()` makes its haystack non-empty (ca7ee8f6): taken for a strict comparison, or a loose one
+  whose items' type covers the needle, as `InArrayFunctionTypeSpecifyingExtension` does
+  (`in_array_proves_non_empty()`). A loose `in_array($string, $ints)` says nothing.
+- `expression/binary/utils.rs`, an int and a non-numeric string (d095db87): taken, except for a plain `int` on the
+  right. PHPStan gives `false` for `$int == 'a'` and `bool` for `'a' == $int`, but `false` for a literal or a range
+  there.
+- `expression/binary/utils.rs`, a template bounded by a literal float (7cbe934a): `$value < 2.0` with `T of 1.5` stays
+  `bool`.
+- `expression/match.rs`, a `match` without a default (24c05e90): taken when the arms are exhaustive. Otherwise PHPStan
+  merges the scope no arm matched: after `match ($int) { 1 => $q = 1, 2 => $q = 2 }` the subject is `int`, and `$q`
+  might not be defined.
+- `expression/match.rs`, variables assigned by an arm (750a9f39): made `$enabled` `*NEVER*` in
+  `$enabled && match (true) { … }`, where PHPStan has `true`.
+- `utils/expression/`, the key of every offset in an `isset()` chain (e296e04b): Pun's own isset-chain narrowing stays.
+
+Calls and templates:
+
+- `invocation/resolver.rs`, a conditional return type ignores the argument's members the parameter rejects (725ea771):
+  PHPStan reads the whole argument. Upstream makes `count()` of `non-empty-list<string>|false` an `int<1, max>`, so
+  `count(preg_split('/_/', $name)) > 0` would always be true, and `array_pop()` of it a `string`.
+- `invocation/resolver.rs`, a conditional return naming `static::CONSTANT` (c3bd6111): PHPStan resolves it to one branch
+  (`int`) for a receiver that may be a subclass.
+- `invocation/resolver.rs`, `invocation/template_inference.rs`, a template the result only takes as input (55c89626):
+  PHPStan reports `expects callable(int|string): void, callable(1): void given`.
+- `invocation/template_inference.rs`, a method template that shadows a class template (63e0e8c6): PHPStan reads the
+  class template (`Call to an undefined method ShadowB::onlyA()`).
+- `invocation/template_inference.rs`, `T&Countable` (44c0fda5): see mago-codex's PATCHES.md.
+- `invocation/post_process.rs`, an assertion on a template from an inexact class-string (47cbe394): PHPStan narrows with
+  the bound, so the else branch is `*NEVER*`.
+- `invocation/analyzer.rs`, issues in a closure argument of a union receiver (a9b5af3f): Pun walks the arguments once
+  for all receivers, so there is nothing to intersect.
+- `invocation/arguments.rs`, a closure in an array argument (6b15e37d): rejected as f77ea76 was in 1.66.x.
+- `utils/expression/mod.rs`, a call argument that reassigns the receiver (b860924d): PHPStan keeps the receiver's
+  narrowing.
+- `invocation/resolver.rs` (4acc794e, in part): a `static` that only a template argument brings in is the caller's when
+  the receiver's own type arguments name it. Any other one is the receiver's: with
+  `@use HasCollection<Collection<array-key, static>>`, `TModel::newCollection()` is `Collection<array-key, TModel>`.
+- `invocation/arguments.rs`, an item that may be missing is `null` when passed by reference (142c7e16): after
+  `array_push($a['k'], 1)` on `array{k?: list<int>}` PHPStan has `array{k: non-empty-list<int>}`.
+- `expression/call/function_call.rs`: upstream's `drop_false_after_in_array()` (already in 1.66) is removed. PHPStan
+  keeps `int|string|false` for `array_search()` after a true `in_array()` with the same arguments, strict or not. The
+  fact `get_in_array_fact_id()` records is no longer read.
+- The callback return type `array_map()` computes from its template (06d76d8e) and the by-reference return of a
+  provider-typed call (c2957535): Pun's own code answers both.
+
+Scopes and writes:
+
+- `expression/yield.rs`, `context/block.rs` (f5b3fafd, 7286d629): `yield` forgets neither the properties of `$this` nor
+  bound globals, and `Fiber::suspend()` forgets no bound globals. PHPStan keeps `string` for `$this->value` after a
+  `yield`.
+- `expression/yield.rs` (bf0a81d0): a generator that is sent `void` keeps `void`, which PHPStan reports as an argument.
+- `context/scope/finally_scope.rs`, `statement/try.rs` (509df03c, f52ad05e, adfed4b2, 2cc2a13d in part, 3951be2d):
+  "Actual finally entries and abrupt-exit transfer" already records what a `catch` and a `finally` see.
+- `statement/loop/mod.rs` (432212cf): a variable set before every `continue` is not made defined after the loop.
+  `body_end_is_reached` stays out, and `do.rs` tests `!back_edge_dead`.
+- `expression/assignment/array_assignment.rs` (9542827e): a nested write under an unknown key makes the items
+  `array<string, int>|string`, as PHPStan.
+- `expression/closure.rs`, `statement/static.rs`, `statement/function_like/mod.rs` (659a6f21): the types a closure's
+  by-reference writes give its captures stay as Pun infers them; see mago-codex's PATCHES.md. `capture_feedback.rs` and
+  `inference_parity.rs` in `pun-analyse` hold PHPStan's answers.
+
+Offsets, properties and operators:
+
+- `resolver/static_property.rs` (8d0f82b8): an undeclared static property is `*ERROR*`, not `*NEVER*`.
+- `resolver/static_property.rs` (731af187, in part): a class template in a static property's type is read as its bound
+  only outside the class. Inside it PHPStan keeps the template: `static::$resolvers[…]($this)` is
+  `class-string<TModel>`, not `class-string<Model>`.
+- `resolver/property.rs` (3049be48, 8fd949c5): Pun already resolves the class templates of a magic property.
+- `utils/expression/array.rs` (5d6401b4): the split of a callable's offsets into its string and array forms.
+- `utils/expression/array.rs` (1aada4a1, in part): an offset of `array-key`, a numeric or a scalar reads its string
+  part, without `null`.
+- `utils/expression/array.rs` (8963826b, in part): a literal offset that may be missing keeps the type of the items that
+  exist. PHPStan reports `Offset 1|5 might not exist` and gives `int`, not `int|null`.
+- `utils/expression/array.rs` (3ec69249, in part): an offset read does not unfold a recursive alias, which PHPStan reads
+  as `mixed`. Narrowing one does (`is_array($selection['a'])`).
+- `reconciler/simple_assertion_reconciler.rs` (3219dcf8, in part): `isset($key[0])` on `array-key` gives `string`.
+  PHPStan's `string&hasOffset(0)` is no `non-empty-string`.
+- `reconciler/assertion_reconciler.rs` (c8d1e50a, in part): `class_exists()` drops a literal that names no class, but
+  keeps the literal as written, a leading backslash included, and only `enum_exists()` checks the kind.
+- `expression/binary/arithmetic.rs`, `expression/unary.rs` (b1736182): no operators for `MongoDB\BSON\Int64`; see
+  mago-codex's PATCHES.md. Its casts (ebcc4011) are taken.
+
+## Mago 1.67.0 and 1.68.0 merge adaptations
+
+- `statement/loop/memo.rs`, `statement/loop/convergence.rs`: upstream's reuse of nested-loop results (92a16b58,
+  965c0161) is merged but does nothing here, because Pun disables the loop memo (`const ENABLED: bool = false`). The
+  cheaper branch merges (ffb007a8) and plain variable names (64fb4f81) are in use.
+- `expression/call/`, `invocation/analyzer.rs`: the template arguments of each union member stay apart (be9a12d7), and
+  Pun's single argument walk uses the merged `walk_templates`.
+- `statement/loop/do.rs`: a do-while left by `break` (60b212a9) reads `loop_scope.break_locals` first, so what a
+  `finally` writes on the way out counts (`finally_entry_observation.rs`).
+- `invocation/template_inference.rs`: `bind_templates_named_by_constraint()` (1064dcdc) skips the parts of the argument
+  that a template-free member of the bound accepts, as PHPStan's `UnionType::inferTemplateTypes()` does. A
+  `Collection<int, string>` passed for `string|iterable<string>|Traversable<K, string>` binds nothing.
+- `expression/binary/arithmetic.rs`, `expression/unary.rs`: `split_array_key()` (95bcd6e5) splits an `array-key`
+  operand only when it is the whole operand, and `~$key` stays an `array-key`. PHPStan gives `int` for `$key + 1` and
+  `(int|string)` for `~$key`, but `*ERROR*` for `int|string|null` plus `1`.
+- `context/block.rs`: `update_references_after_branch()` tests `flags.inside_try()`, since Pun's scope has no
+  `catch_scope`.
+- `context/scope/finally_scope.rs`: Pun's exits, plus upstream's `constructor_returns`.
+- `expression/unary.rs`: `+$arrayKey` is `int`, as PHPStan; upstream gives `float|int`.
+- Outside the vendored crate: mago-prelude 1.68 narrows built-ins PHPStan does not. `pun-analyse`'s `codebase.rs` takes
+  PHPStan's types for `base_convert()`, `decbin()`, `dechex()`, `decoct()`, `nl2br()`, `spl_object_hash()`,
+  `str_getcsv()` and `str_rot13()`, the `$count` of `str_replace()` and `str_ireplace()` (`int`), and the key of a
+  `PDOStatement` (`mixed`). It drops the magic properties and value types of MongoDB's `Document`, `PackedArray` and
+  `Iterator`, and the `ClientEncryption` constants PHPStan does not know; the `ArrayAccess` value of `Document` and
+  `PackedArray` is `mixed`.
+- `pun-analyse`'s `return_types.rs` `iterable_keys()`: only a constant `array{}` counts as empty, since f37af63c makes
+  `array<never, …>` empty too.
+- `pun-analyse`'s `array_merge.rs`: an array of unknown keys (after `is_array()`) merges to `array<mixed>`. Upstream's
+  `never`-keyed result is now empty (f37af63c), which lost PHPStan's findings on it.
+- `pun-analyse`'s `throws.rs`: upstream makes an anonymous class final, as PHPStan. PHPStan finds no docblock for one
+  declared in a trait of another file, so a too wide `@throws` is not reported there.
+- `pun-analyse`'s `tests/receiver_templates.rs` covers the above and the rejections found on real projects.
 
 ## Superseded by upstream 1.66.x
 

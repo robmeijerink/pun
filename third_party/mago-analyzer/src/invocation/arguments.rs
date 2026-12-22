@@ -30,6 +30,8 @@ use mago_reporting::IssueCollection;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Variable;
+use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -302,6 +304,22 @@ fn analyze_argument_expression<'ctx, 'arena, A: Arena>(
             let result = argument_expression.analyze(context, block_context, artifacts);
             block_context.flags.set_inside_reference(was_inside_reference);
             result?;
+        }
+        Expression::Variable(Variable::Direct(variable)) if referenced_parameter => {
+            argument_expression.analyze(context, block_context, artifacts)?;
+
+            // Binding a reference to a variable that may not exist creates it as `null`.
+            if let Some(variable_type) = artifacts.get_expression_type(argument_expression)
+                && (variable_type.possibly_undefined_from_try()
+                    || (variable_type.possibly_undefined()
+                        && block_context.possibly_undefined_variable_ids.contains(&word(variable.name))))
+                && !variable_type.is_nullable()
+            {
+                let mut variable_type = variable_type.clone();
+                variable_type.set_possibly_undefined(false, None);
+                variable_type.types.to_mut().push(TAtomic::Null);
+                artifacts.set_expression_type(argument_expression, variable_type);
+            }
         }
         _ => argument_expression.analyze(context, block_context, artifacts)?,
     }
@@ -609,6 +627,14 @@ pub fn verify_argument_type<'arena, A>(
                                     .filter(|parameter| !parameter.has_default() && !parameter.is_variadic())
                                     .count();
 
+                                // A builtin throws on arguments past its parameters, where a user function ignores them.
+                                let rejects_extra_arguments =
+                                    !signature.get_parameters().last().is_some_and(|parameter| parameter.is_variadic())
+                                        && context
+                                            .codebase
+                                            .get_function_like(id)
+                                            .is_some_and(|metadata| metadata.flags.is_built_in());
+
                                 parameter_type.types.iter().all(|container| match container {
                                     TAtomic::Callable(TCallable::Signature(container_signature)) => {
                                         let parameters = container_signature.get_parameters();
@@ -620,7 +646,18 @@ pub fn verify_argument_type<'arena, A>(
                                                         .filter(|parameter| !parameter.has_default())
                                                         .count();
 
+                                        let passes_extra_arguments = parameters.len()
+                                            > signature.get_parameters().len()
+                                            || parameters.last().is_some_and(|parameter| {
+                                                parameter.is_variadic()
+                                                    && parameter
+                                                        .get_type_signature()
+                                                        .is_some_and(|parameter_type| !parameter_type.is_mixed())
+                                            });
+
                                         arity_fits
+                                            && !(rejects_extra_arguments && passes_extra_arguments)
+                                            && (!container_signature.is_pure() || signature.is_pure())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,

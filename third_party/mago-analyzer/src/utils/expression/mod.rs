@@ -665,6 +665,10 @@ where
     before
         .keys()
         .filter(|id| {
+            if !id.may_be_access_path() {
+                return false;
+            }
+
             let bytes = id.as_bytes();
             let Some(root_end) =
                 [memchr::memmem::find(bytes, b"->"), memchr::memmem::find(bytes, b"::"), memchr::memchr(b'[', bytes)]
@@ -722,6 +726,19 @@ pub fn get_index_id<'ast, 'arena>(
         }
         Expression::Parenthesized(parenthesized) if is_arithmetic_offset(parenthesized.expression) => {
             return get_index_id(parenthesized.expression, this_class_name, resolved_names, codebase);
+        }
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::IntCast(..) | UnaryPrefixOperator::IntegerCast(..),
+            operand,
+        }) if is_arithmetic_offset(operand) => {
+            let operand = operand.unparenthesized();
+            let operand_id = get_index_id(operand, this_class_name, resolved_names, codebase)?;
+
+            if matches!(operand, Expression::Binary(_)) {
+                concat_word!(b"(int) (", operand_id.as_bytes(), b")")
+            } else {
+                concat_word!(b"(int) ", operand_id.as_bytes())
+            }
         }
         Expression::Binary(binary) if is_arithmetic_offset(expression) => {
             let operand_id = |operand: &'ast Expression<'arena>| {
@@ -876,6 +893,10 @@ pub fn is_offset_access_path(derived_path: Word, base_path: Word) -> bool {
 ///   or if `derived_path` is identical to `base_path`).
 #[inline]
 pub fn is_derived_access_path(derived_path: Word, base_path: Word) -> bool {
+    if !derived_path.may_be_access_path() {
+        return false;
+    }
+
     let derived = derived_path.as_bytes();
     let base = base_path.as_bytes();
     derived.starts_with(base) && derived.get(base.len()).is_some_and(|&b| b == b':' || b == b'-' || b == b'[')

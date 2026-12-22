@@ -872,7 +872,9 @@ fn scan_function_like_docblock<A>(
         }
 
         let assertion_subject = assertion_subject_word(&assertion_tag.subject);
-        let assertions = parse_assertions_from_tag(assertion_tag, classname, &type_context, scope, metadata);
+        let conditional = matches!(tag.value, TagValue::AssertIfTrue(_) | TagValue::AssertIfFalse(_));
+        let assertions =
+            parse_assertions_from_tag(assertion_tag, conditional, classname, &type_context, scope, metadata);
 
         let bucket = match &tag.value {
             TagValue::AssertIfTrue(_) => &mut metadata.if_true_assertions,
@@ -968,6 +970,7 @@ fn scan_parameter_docblocks<A>(
 
 fn parse_assertions_from_tag(
     assertion_tag: &AssertTagValue<'_>,
+    conditional: bool,
     classname: Option<Word>,
     type_context: &TypeResolutionContext,
     scope: &NamespaceScope,
@@ -976,7 +979,8 @@ fn parse_assertions_from_tag(
     let mut assertions = Vec::new();
 
     let is_negation = assertion_tag.is_negated();
-    let is_equal = assertion_tag.is_equality();
+    // `=` only keeps a conditional assertion from narrowing the other branch; a plain assertion has none.
+    let is_equal = conditional && assertion_tag.is_equality();
 
     let asserted_type = match &assertion_tag.pattern {
         AssertPattern::Truthy(_) => {

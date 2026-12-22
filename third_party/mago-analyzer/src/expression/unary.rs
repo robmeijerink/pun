@@ -23,6 +23,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
@@ -36,7 +37,6 @@ use mago_codex::ttype::get_error;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_int;
-use mago_codex::ttype::get_int_or_float;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
@@ -194,10 +194,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         OverloadedOperator::Arithmetic,
                     );
 
-                    if operand_type.is_numeric() && !operand_type.is_int_or_float() {
-                        artifacts.set_expression_type(self, get_int_or_float());
-                    } else {
+                    if operand_type.is_int_or_float() {
                         artifacts.set_rc_expression_type(self, operand_type);
+                    } else {
+                        artifacts.set_expression_type(self, unary_plus_type(context, &operand_type));
                     }
                 } else {
                     artifacts.set_expression_type(self, get_mixed());
@@ -217,7 +217,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 let mut invalid_operand_messages: Vec<(String, Span)> = vec![];
                 let operand_span = self.operand.span();
 
-                for operand_part in operand_type.as_ref().map(|o| o.types.as_ref()).unwrap_or_default() {
+                let mut operand_parts: Vec<&TAtomic> =
+                    operand_type.as_ref().map(|o| o.types.iter().collect()).unwrap_or_default();
+                let mut part_index = 0;
+                while let Some(&operand_part) = operand_parts.get(part_index) {
+                    part_index += 1;
                     match operand_part {
                         TAtomic::Null | TAtomic::Void => {
                             // -null results in int(0).
@@ -262,15 +266,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                 }
                             },
                             TScalar::String(string) => {
-                                if string.is_numeric {
-                                    // numeric-string → valid, produces int|float
-                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
-                                } else if let Some(TStringLiteral::Value(value)) = &string.literal {
+                                if let Some(TStringLiteral::Value(value)) = &string.literal {
                                     // literal string with known value → check if numeric
                                     if str_is_numeric_bytes(value.as_bytes()) {
-                                        resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                        resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                                        resulting_types.extend(
+                                            adjust_numeric_string(Some(value.as_bytes()), 0)
+                                                .into_iter()
+                                                .map(negate_literal_number),
+                                        );
                                     } else {
                                         // non-numeric literal string → FATAL in PHP
                                         invalid_operand_messages.push((
@@ -278,6 +281,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                             operand_span,
                                         ));
                                     }
+                                } else if string.is_numeric {
+                                    // numeric-string → valid, produces int|float
+                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
                                 } else {
                                     // general string (could be numeric at runtime) → possibly invalid
                                     invalid_operand_messages.push((
@@ -297,19 +304,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         TAtomic::GenericParameter(parameter) => {
                             if parameter.constraint.is_int_or_float() {
                                 resulting_types.push(TAtomic::GenericParameter(parameter.clone()));
-                            } else if parameter.constraint.is_numeric() {
-                                // numeric constraint includes numeric-string
-                                resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                resulting_types.push(TAtomic::Scalar(TScalar::float()));
                             } else {
-                                invalid_operand_messages.push((
-                                    format!(
-                                        "Cannot negate template parameter `{}` with constraint `{}`",
-                                        parameter.parameter_name,
-                                        parameter.constraint.get_id()
-                                    ),
-                                    operand_span,
-                                ));
+                                operand_parts.extend(parameter.constraint.types.iter());
                             }
                         }
                         TAtomic::Array(_) => {
@@ -642,7 +638,7 @@ fn inc_dec_string_type(operand: &TUnion) -> Option<Rc<TUnion>> {
             TString::unspecified_literal(false),
         )))));
     }
-    let mut result = get_int_or_float();
+    let mut result = TUnion::from_vec(vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]);
     if !operand.types.iter().all(|ty| matches!(ty, TAtomic::Scalar(TScalar::String(s)) if s.is_numeric)) {
         result = TUnion::from_vec(vec![
             TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float()), TAtomic::Scalar(TScalar::string()),
@@ -671,6 +667,16 @@ fn adjust_numeric_string(value: Option<&[u8]>, adjustment: i64) -> Vec<TAtomic> 
     }
 
     vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
+}
+
+fn negate_literal_number(number: TAtomic) -> TAtomic {
+    match (number.get_literal_int_value(), number.get_literal_float_value()) {
+        (Some(value), _) => TAtomic::Scalar(
+            value.checked_neg().map_or_else(|| TScalar::literal_float(-(value as f64)), TScalar::literal_int),
+        ),
+        (_, Some(value)) => TAtomic::Scalar(TScalar::literal_float(-value)),
+        _ => number,
+    }
 }
 
 fn report_deprecated_string_increment<A>(context: &mut Context<'_, '_, A>, operand_span: Span, value: &[u8])
@@ -1586,6 +1592,7 @@ where
 
     let mut resulting_float_atomics = Vec::new();
     let mut reported_error_for_object = false;
+    let mut is_general_float = false;
 
     for atomic_type in operand_type.types.as_ref() {
         match atomic_type {
@@ -1614,7 +1621,7 @@ where
                         {
                             resulting_float_atomics.push(TAtomic::Scalar(TScalar::finite_float()));
                         } else {
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::Float(f) => resulting_float_atomics.push(TAtomic::Scalar(TScalar::Float(*f))),
@@ -1632,7 +1639,7 @@ where
                                 );
                             }
                         } else {
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::ClassLikeString(_) => {
@@ -1648,9 +1655,7 @@ where
 
                         resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(0.0)));
                     }
-                    _ => {
-                        return get_float();
-                    }
+                    _ => is_general_float = true,
                 }
             }
             TAtomic::Array(arr) => {
@@ -1707,7 +1712,7 @@ where
         }
     }
 
-    if resulting_float_atomics.is_empty() {
+    if is_general_float || resulting_float_atomics.is_empty() {
         return get_float();
     }
 
@@ -1828,6 +1833,49 @@ impl NumericInterval {
     }
 }
 
+/// The type of `+$operand`, which PHP computes as `$operand * 1`.
+fn unary_plus_type<A>(context: &Context<'_, '_, A>, operand_type: &TUnion) -> TUnion
+where
+    A: Arena,
+{
+    let mut operand_parts: Vec<&TAtomic> = operand_type.types.iter().collect();
+    let mut resulting_types = vec![];
+    let mut part_index = 0;
+    while let Some(&operand_part) = operand_parts.get(part_index) {
+        part_index += 1;
+        match operand_part {
+            TAtomic::Null | TAtomic::Void | TAtomic::Scalar(TScalar::Bool(TBool { value: Some(false) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+            }
+            TAtomic::Scalar(TScalar::Bool(TBool { value: Some(true) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Bool(_)) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => resulting_types.push(operand_part.clone()),
+            // Pun: PHPStan gives `int` for the benevolent `array-key`.
+            TAtomic::Scalar(TScalar::ArrayKey) => resulting_types.push(TAtomic::Scalar(TScalar::int())),
+            TAtomic::Scalar(_) => match operand_part.get_literal_string_value() {
+                Some(value) if str_is_numeric_bytes(value) => {
+                    resulting_types.extend(adjust_numeric_string(Some(value), 0));
+                }
+                _ => {
+                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                }
+            },
+            TAtomic::GenericParameter(parameter) if !parameter.constraint.is_int_or_float() => {
+                operand_parts.extend(parameter.constraint.types.iter());
+            }
+            _ => resulting_types.push(operand_part.clone()),
+        }
+    }
+
+    TUnion::from_vec(combine(resulting_types, context.codebase, context.settings.combiner_options()))
+}
+
 fn casts_to_number<A>(object: &TObject, context: &Context<'_, '_, A>) -> bool
 where
     A: Arena,
@@ -1835,6 +1883,7 @@ where
     object.get_name().is_some_and(|name| {
         context.codebase.is_instance_of(name.as_bytes(), b"SimpleXMLElement")
             || context.codebase.is_instance_of(name.as_bytes(), b"GMP")
+            || context.codebase.is_instance_of(name.as_bytes(), b"MongoDB\\BSON\\Int64")
     })
 }
 
@@ -1877,7 +1926,15 @@ where
 
                 TAtomic::Scalar(TScalar::literal_int(1))
             }
-            TAtomic::Object(object) if casts_to_number(object, context) => return get_int(),
+            TAtomic::Object(object)
+                if casts_to_number(object, context)
+                    || object.get_name().is_some_and(|name| {
+                        name.as_bytes().eq_ignore_ascii_case(b"CurlHandle")
+                            || name.as_bytes().eq_ignore_ascii_case(b"CurlMultiHandle")
+                    }) =>
+            {
+                return get_int();
+            }
             TAtomic::Object(_) => TAtomic::Scalar(TScalar::literal_int(1)),
             TAtomic::Callable(callable)
                 if callable
@@ -2380,28 +2437,52 @@ fn bitwise_not_result<A>(atomics: &[TAtomic], context: &Context<'_, '_, A>) -> T
 where
     A: Arena,
 {
-    let results =
-        atomics
-            .iter()
-            .map(|atomic| match atomic {
-                TAtomic::Scalar(TScalar::Integer(integer)) => match integer.get_literal_value() {
-                    Some(value) => TAtomic::Scalar(TScalar::literal_int(!value)),
-                    None => TAtomic::Scalar(TScalar::int()),
-                },
-                TAtomic::Scalar(TScalar::Float(float)) => match float.get_literal_value() {
-                    Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
-                        TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
-                    }
-                    _ => TAtomic::Scalar(TScalar::int()),
-                },
-                TAtomic::Scalar(TScalar::String(string)) => TAtomic::Scalar(TScalar::String(
-                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified),
-                )),
-                other => other.clone(),
-            })
-            .collect::<Vec<_>>();
+    let mut results = Vec::with_capacity(atomics.len());
+    bitwise_not_atomics(atomics, &mut results);
 
     TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
+}
+
+/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
+fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
+    for atomic in atomics {
+        match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => {
+                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
+                    Some(value) => TInteger::literal(!value),
+                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
+                    None => TInteger::from_bounds(
+                        integer.get_maximum_value().map(|maximum| !maximum),
+                        integer.get_minimum_value().map(|minimum| !minimum),
+                    ),
+                })))
+            }
+            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
+                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
+                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
+                }
+                _ => TAtomic::Scalar(TScalar::int()),
+            }),
+            TAtomic::Scalar(TScalar::String(string)) => {
+                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
+                    TString::unspecified_literal(string.is_non_empty())
+                } else {
+                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
+                })))
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::Numeric) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            // Pun: PHPStan's `(int|string)` stays benevolent.
+            TAtomic::Scalar(TScalar::ArrayKey) => results.push(atomic.clone()),
+            TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
+            other => results.push(other.clone()),
+        }
+    }
 }
 
 /// Whether this pass of the loop assigned the variable on every path before the operation, so its value does not

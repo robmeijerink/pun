@@ -16,6 +16,7 @@ use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::with_properties::TObjectWithProperties;
+use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -111,6 +112,13 @@ pub fn replace_with_polarity(
     let mut benevolent: Option<TUnion> = None;
 
     for atomic_type in union.types.as_ref() {
+        if let TAtomic::Object(TObject::Named(named)) = atomic_type
+            && let Some(distributed) = distribute_intersections(named, template_result, codebase, polarity)
+        {
+            new_types.extend(distributed);
+            continue;
+        }
+
         let mut atomic_type = atomic_type.clone();
         atomic_type = replace_atomic(atomic_type, template_result, codebase, polarity);
 
@@ -279,7 +287,13 @@ fn replace_template_parameter(
         let mut template_type_inner = if !constraint.is_mixed()
             && (traversed_type.is_mixed() || (polarity == Variance::Contravariant && traversed_type.is_placeholder()))
         {
-            if constraint.is_array_key() { wrap_atomic(TAtomic::Scalar(TScalar::ArrayKey)) } else { constraint.clone() }
+            if constraint.is_array_key() {
+                wrap_atomic(TAtomic::Scalar(TScalar::ArrayKey))
+            } else if constraint.has_template_types() {
+                replace(constraint, template_result, codebase)
+            } else {
+                constraint.clone()
+            }
         } else {
             traversed_type
         };
@@ -376,6 +390,56 @@ fn to_array_key(key: &TUnion) -> TUnion {
     key.clone_with_types(types)
 }
 
+/// The most intersections a union in an intersection distributes into: `Foo&T` with `T` as `A|B` is `Foo&A|Foo&B`.
+const MAXIMUM_DISTRIBUTED_INTERSECTIONS: usize = 16;
+
+/// Distributes an intersection over a member a template replaces with several types, or `None` when none does.
+fn distribute_intersections(
+    named: &TNamedObject,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) -> Option<Vec<TAtomic>> {
+    let intersection_types = named.intersection_types.as_deref()?;
+    let replaced_members: Vec<Vec<TAtomic>> = intersection_types
+        .iter()
+        .map(|member| {
+            replace_with_polarity(&TUnion::from_atomic(member.clone()), template_result, codebase, polarity)
+                .types
+                .into_owned()
+        })
+        .collect();
+
+    if replaced_members.iter().all(|alternatives| alternatives.len() <= 1)
+        || replaced_members.iter().map(Vec::len).product::<usize>() > MAXIMUM_DISTRIBUTED_INTERSECTIONS
+    {
+        return None;
+    }
+
+    let mut base = named.clone();
+    base.intersection_types = None;
+    let base = replace_atomic(TAtomic::Object(TObject::Named(base)), template_result, codebase, polarity);
+
+    let mut results = vec![base];
+    for alternatives in replaced_members {
+        results = results
+            .iter()
+            .flat_map(|partial| {
+                alternatives.iter().map(move |alternative| {
+                    let mut partial = partial.clone();
+                    if let TAtomic::Object(TObject::Named(partial_named)) = &mut partial {
+                        partial_named.add_intersection_type(alternative.clone());
+                    }
+
+                    partial
+                })
+            })
+            .collect();
+    }
+
+    Some(results)
+}
+
 fn replace_atomic(
     mut atomic: TAtomic,
     template_result: &TemplateResult,
@@ -453,6 +517,7 @@ fn replace_atomic(
             // An argument that is a projected template (`Box<T>` read through `Collection<*>`)
             // keeps the projection: `*` and `covariant` take no writes, `contravariant` no reads.
             let mut projected = vec![];
+            let use_site_variances = named_object.variances.as_deref().cloned();
             if let Some(type_parameters) = named_object.get_type_parameters_mut() {
                 for (offset, parameter) in type_parameters.iter_mut().enumerate() {
                     if let [TAtomic::GenericParameter(generic)] = parameter.types.as_ref()
@@ -463,7 +528,18 @@ fn replace_atomic(
                             .push((offset, if projection.is_bivariant() { Variance::Covariant } else { projection }));
                     }
 
-                    *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
+                    // A `contravariant` argument is written, not read: it turns the position around.
+                    let parameter_polarity = if use_site_variances
+                        .as_ref()
+                        .and_then(|variances| variances.get(offset))
+                        .is_some_and(|variance| matches!(variance, Variance::Contravariant))
+                    {
+                        polarity.flip()
+                    } else {
+                        polarity
+                    };
+
+                    *parameter = replace_with_polarity(parameter, template_result, codebase, parameter_polarity);
                 }
             }
 

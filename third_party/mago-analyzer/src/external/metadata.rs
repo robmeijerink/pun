@@ -841,7 +841,9 @@ fn write_assertion(writer: &mut PayloadWriter, assertion: &Assertion) -> Result<
         Assertion::NotCountable(_) => 44,
         Assertion::StringLengthLessThan(_) => 45,
         Assertion::StringLengthGreaterThanOrEqual(_) => 46,
-        Assertion::Overwrite(_) => 47,
+        Assertion::IsStrictSubclassOf(_) => 47,
+        Assertion::IsNotStrictSubclassOf(_) => 48,
+        Assertion::Overwrite(_) => 49,
     };
     writer.write_u8(kind);
 
@@ -849,6 +851,8 @@ fn write_assertion(writer: &mut PayloadWriter, assertion: &Assertion) -> Result<
         Assertion::IsType(atomic)
         | Assertion::Overwrite(atomic)
         | Assertion::IsNotType(atomic)
+        | Assertion::IsStrictSubclassOf(atomic)
+        | Assertion::IsNotStrictSubclassOf(atomic)
         | Assertion::IsIdentical(atomic)
         | Assertion::IsNotIdentical(atomic)
         | Assertion::IsEqual(atomic)

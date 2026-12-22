@@ -153,6 +153,17 @@ where
         resulting_union = resulting_union.with_never_kind(never_kind);
     }
 
+    let names_static = |union: &TUnion| {
+        union.any_child_node(|node| match node {
+            TypeRef::Atomic(TAtomic::Object(TObject::Named(named))) => named.is_static || named.is_this,
+            TypeRef::Atomic(TAtomic::Reference(TReference::Member { class_like_name, .. })) => {
+                class_like_name.as_bytes().eq_ignore_ascii_case(b"static")
+            }
+            _ => false,
+        })
+    };
+    let declares_static = names_static(&resulting_union);
+
     if !template_result.lower_bounds.is_empty() || resulting_union.has_template_types() {
         // Replace templates first so derived types (e.g. `template-type<T, ...>`)
         // see concrete object/target types before expansion runs their resolution logic.
@@ -167,8 +178,19 @@ where
     let allow_mixin_static_rebind;
 
     if let Some(method_context) = invocation.target.get_method_context() {
-        static_class_type = method_context.class_type.clone();
         allow_mixin_static_rebind = method_context.declaring_object_type.is_some();
+        // Pun: a `static` or `$this` in the receiver's own type arguments names the caller's class. Any other, such as
+        // the one a class gives a trait's template (`@use HasItems<Items<static>>`), is the receiver, as in PHPStan.
+        let argument_names_static = matches!(
+            &method_context.class_type,
+            StaticClassType::Object(TObject::Named(receiver))
+                if receiver.type_parameters.iter().flatten().any(names_static)
+        );
+        static_class_type = if declares_static || allow_mixin_static_rebind || !argument_names_static {
+            method_context.class_type.clone()
+        } else {
+            StaticClassType::default()
+        };
         self_class = Some(method_context.class_like_metadata.name);
 
         if let Some(declaring_method_id) = &method_context.declaring_method_id {
@@ -696,6 +718,25 @@ where
 
     if !subject.is_never() && target.is_never() {
         return if negated { then_type } else { otherwise_type };
+    }
+
+    // `is non-empty-mixed` asks whether the value is truthy, which containment in `mixed` cannot answer.
+    if !subject.is_never()
+        && target.types.iter().all(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if mixed.is_truthy()))
+    {
+        let holds = if subject.is_always_truthy() {
+            Some(true)
+        } else if subject.is_always_falsy() {
+            Some(false)
+        } else {
+            None
+        };
+
+        return match holds.map(|holds| holds != negated) {
+            Some(true) => then_type,
+            Some(false) => otherwise_type,
+            None => add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default()),
+        };
     }
 
     if !subject.is_never() {

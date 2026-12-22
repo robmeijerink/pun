@@ -11,6 +11,7 @@ use mago_bytes::trim_start_byte;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
@@ -70,6 +71,7 @@ use crate::invocation::template_result::refine_template_result_for_function_like
 use crate::plugin::context::HookContext;
 use crate::plugin::context::InvocationInfo;
 use crate::utils::expression::get_block_expression_id;
+use crate::utils::template::with_template_bounds;
 
 fn narrow_class_related_argument<A>(
     context: &Context<'_, '_, A>,
@@ -887,7 +889,6 @@ where
                             &mut keyed,
                             *argument_offset,
                             argument_expression.span(),
-                            false,
                         );
                         closure_parameter_bounds(context, Some(&parameter_type), &keyed)
                     }
@@ -977,7 +978,6 @@ where
                     template_result,
                     *argument_offset,
                     argument_type.1,
-                    false,
                 );
             }
         }
@@ -1080,7 +1080,6 @@ where
                             template_result,
                             *parameter_offset,
                             argument_expression.span(),
-                            false,
                         );
                     }
                 }
@@ -1118,7 +1117,8 @@ where
         }
     }
 
-    for (argument_offset, parameter) in &closure_arguments {
+    let ordered_closure_arguments = order_closures_by_bound_templates(&closure_arguments, template_result);
+    for (argument_offset, parameter) in &ordered_closure_arguments {
         let Some(argument) = invocation.arguments_source.get_argument(*argument_offset) else {
             continue;
         };
@@ -1296,7 +1296,6 @@ where
                 &mut observation_templates,
                 *argument_offset,
                 argument_expression.span(),
-                false,
             );
             observation_type = observation_type
                 .map(|ty| resolve_invocation_type(context, invocation, &observation_templates, parameter_types, ty));
@@ -1341,7 +1340,6 @@ where
                 template_result,
                 *argument_offset,
                 argument_type.1,
-                true,
             );
         }
     }
@@ -1427,7 +1425,6 @@ where
                                 template_result,
                                 parameter_position,
                                 argument_expression.span(),
-                                false,
                             );
                         }
                     }
@@ -1460,7 +1457,6 @@ where
                                 template_result,
                                 parameter_position,
                                 argument_expression.span(),
-                                false,
                             );
                         }
                     }
@@ -1961,8 +1957,9 @@ where
                         continue;
                     };
 
-                    let argument_value_type =
-                        artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed); // Get type of the iterable
+                    let argument_value_type = artifacts
+                        .get_expression_type(argument_expression)
+                        .map_or_else(get_mixed, |argument_type| with_template_bounds(argument_type).into_owned());
 
                     // ArgumentsHandler's observeUnpackedArgument(): each unpacked value goes to the variadic parameter
                     if let Some(declared) = &observed_variadic_parameter_type {
@@ -2064,8 +2061,9 @@ where
 
                         // Nonvariadic unpacks were evaluated before template inference.
                         // A semantic hook's missing type is not permission to replay it.
-                        let argument_value_type =
-                            artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
+                        let argument_value_type = artifacts
+                            .get_expression_type(argument_expression)
+                            .map_or_else(get_mixed, |argument_type| with_template_bounds(argument_type).into_owned());
 
                         // Count the number of elements that would be unpacked
                         let unpacked_count = argument_value_type
@@ -2454,7 +2452,6 @@ fn infer_generic_callable_arguments<'ctx, 'arena, A>(
                         template_result,
                         argument_offset,
                         *argument_span,
-                        false,
                     );
                 }
 
@@ -2475,7 +2472,6 @@ fn infer_generic_callable_arguments<'ctx, 'arena, A>(
                         template_result,
                         argument_offset,
                         *argument_span,
-                        false,
                     );
                 }
             }
@@ -2557,6 +2553,65 @@ fn observe_template_argument<A: Arena>(
 }
 
 /// Gets the effective parameter type, expanding class-relative types based on call context.
+/// Orders closure arguments so that a closure whose parameters wait for a template another closure's
+/// return binds comes after that closure: in `maptwice(fn($b) => ..., fn($a) => ..., $list)` the second
+/// closure is typed from `$list` first, and its return then types the first.
+fn order_closures_by_bound_templates<'target>(
+    closure_arguments: &[(usize, Option<(usize, InvocationTargetParameter<'target>)>)],
+    template_result: &TemplateResult,
+) -> Vec<(usize, Option<(usize, InvocationTargetParameter<'target>)>)> {
+    if closure_arguments.len() < 2 {
+        return closure_arguments.to_vec();
+    }
+
+    let templates = |union: Option<&TUnion>, into: &mut Vec<(Word, GenericParent)>| {
+        for atomic in union.map(TUnion::get_template_types).unwrap_or_default() {
+            if let TAtomic::GenericParameter(parameter) = atomic {
+                into.push((parameter.parameter_name, parameter.defining_entity));
+            }
+        }
+    };
+
+    let mut pending: Vec<_> = closure_arguments
+        .iter()
+        .map(|argument| {
+            let (mut waits, mut binds) = (Vec::new(), Vec::new());
+            for atomic in
+                argument.1.and_then(|(_, parameter)| parameter.get_type()).iter().flat_map(|union| union.types.iter())
+            {
+                if let TAtomic::Callable(TCallable::Signature(signature)) = atomic {
+                    for callable_parameter in signature.get_parameters() {
+                        templates(callable_parameter.get_type_signature(), &mut waits);
+                    }
+
+                    templates(signature.get_return_type(), &mut binds);
+                }
+            }
+
+            waits.retain(|(name, entity)| {
+                template_result.lower_bounds.get(name).and_then(|bounds| bounds.get(entity)).is_none_or(Vec::is_empty)
+            });
+
+            (*argument, waits, binds)
+        })
+        .collect();
+
+    let mut ordered = Vec::with_capacity(pending.len());
+    while !pending.is_empty() {
+        let index = (0..pending.len())
+            .find(|&index| {
+                !pending[index].1.iter().any(|template| {
+                    pending.iter().enumerate().any(|(other, (_, _, binds))| other != index && binds.contains(template))
+                })
+            })
+            .unwrap_or(0);
+
+        ordered.push(pending.remove(index).0);
+    }
+
+    ordered
+}
+
 fn get_parameter_type<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     invocation_target_parameter: Option<InvocationTargetParameter<'_>>,
@@ -2738,10 +2793,10 @@ fn populate_parameter_types_from_unpacked<A>(
                     continue;
                 };
 
-                for (key, (is_optional, element_type)) in known_items.iter() {
+                for (key, (is_optional, element_type)) in renumber_unpacked_items(context, known_items) {
                     let parameter_offset = match key {
                         ArrayKey::Integer(offset) => {
-                            usize::try_from(*offset).ok().map(|offset| starting_parameter_position + offset)
+                            usize::try_from(offset).ok().map(|offset| starting_parameter_position + offset)
                         }
                         ArrayKey::String(name) => find_named_parameter_offset(invocation_target, name.as_bytes()),
                         ArrayKey::ClassLikeConstant { .. } => None,
@@ -2752,8 +2807,8 @@ fn populate_parameter_types_from_unpacked<A>(
                             context,
                             invocation_target,
                             parameter_offset,
-                            element_type,
-                            !*is_optional && !element_type.possibly_undefined(),
+                            &element_type,
+                            !is_optional && !element_type.possibly_undefined(),
                             &mut branch_types,
                         );
                     }
@@ -2790,6 +2845,51 @@ fn populate_parameter_types_from_unpacked<A>(
             parameter_types.insert(parameter_name, candidate_type);
         }
     }
+}
+
+/// Renumbers the integer keys of an unpacked shape to the argument positions PHP gives them.
+///
+/// An item after an optional one can land on more than one position, so each position holds
+/// the union of the items that can reach it, and is optional unless enough required items precede it.
+fn renumber_unpacked_items<A>(
+    context: &Context<'_, '_, A>,
+    known_items: &mago_codex::ttype::atomic::array::keyed::KnownItems,
+) -> Vec<(ArrayKey, (bool, TUnion))>
+where
+    A: Arena,
+{
+    let mut positions: Vec<Option<TUnion>> = Vec::new();
+    let mut required_count = 0;
+    let mut others = Vec::new();
+
+    for (key, (is_optional, element_type)) in known_items {
+        if !matches!(key, ArrayKey::Integer(_)) {
+            others.push((*key, (*is_optional, element_type.clone())));
+            continue;
+        }
+
+        positions.push(None);
+        for position in &mut positions[required_count..] {
+            *position = Some(match position.take() {
+                Some(existing) => add_union_type(existing, element_type, context.codebase, CombinerOptions::default()),
+                None => element_type.clone(),
+            });
+        }
+
+        if !*is_optional && !element_type.possibly_undefined() {
+            required_count += 1;
+        }
+    }
+
+    let mut items: Vec<(ArrayKey, (bool, TUnion))> = positions
+        .into_iter()
+        .zip(0i64..)
+        .filter_map(|(element_type, position)| {
+            Some((ArrayKey::Integer(position), (position >= required_count as i64, element_type?)))
+        })
+        .collect();
+    items.extend(others);
+    items
 }
 
 fn insert_unpacked_parameter_type<A>(
@@ -2992,11 +3092,12 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
         return;
     };
 
-    for (array_key, (_, element_type)) in known_items.iter() {
+    for (array_key, (_, element_type)) in renumber_unpacked_items(context, known_items) {
+        let element_type = &element_type;
         let parameter_name = match array_key {
             ArrayKey::String(key_str) => concat_word!(b"$", key_str.as_bytes()),
             ArrayKey::Integer(key_int) => {
-                let Ok(key_offset) = usize::try_from(*key_int) else {
+                let Ok(key_offset) = usize::try_from(key_int) else {
                     continue;
                 };
                 if let Some(parameter_ref) = invocation_target.get_parameter(starting_parameter_position + key_offset) {
@@ -3251,7 +3352,7 @@ fn extract_class_name_from_atomic(atomic: &TAtomic) -> Option<Word> {
 /// For `array_filter`, narrows the callback parameter type to only the callable signature
 /// matching the `mode` argument, so closure parameters get the correct inferred type.
 ///
-/// mode 0 (default) → `callable(V): bool`, mode 1 → `callable(V, K): bool`, mode 2 → `callable(K): bool`
+/// mode 0 (default) → `callable(V): mixed`, mode 1 → `callable(V, K): mixed`, mode 2 → `callable(K): mixed`
 fn filter_array_filter_callback_type(
     target: &InvocationTarget<'_>,
     parameter_type: &mut TUnion,

@@ -174,6 +174,9 @@ pub struct AnalysisArtifacts {
     /// Function-local: the `$this->...` locals at each `return` of a constructor, before its operand (ClassMethodHandler's
     /// gathered return statements).
     pub(crate) constructor_return_locals: Vec<WordMap<Rc<TUnion>>>,
+    /// Early returns from a class's constructor, with the properties initialized and the `$this` methods called
+    /// before each.
+    pub constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     /// Requested, owned rule-facing answers; distinct from the actual walk's expression types.
@@ -260,6 +263,7 @@ impl AnalysisArtifacts {
             method_calls_parent_initializer: HashMap::default(),
             constructor_readonly_properties: HashMap::default(),
             constructor_return_locals: Vec::new(),
+            constructor_returns: HashMap::default(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             call_scope_observations: HashMap::default(),

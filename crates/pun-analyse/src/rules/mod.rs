@@ -586,6 +586,18 @@ impl<'a, 'arena> Checker<'a, 'arena> {
                 .is_some_and(|n| n.starts_with("{anonymous-class:"))
     }
 
+    /// Whether an anonymous class is walked in a trait whose user is declared in another file.
+    fn in_anonymous_class_of_other_file(&self) -> bool {
+        self.trait_context
+            .as_ref()
+            .is_some_and(|t| t.class_file != self.file_name())
+            && self
+                .classes
+                .last()
+                .and_then(|k| k.name.as_deref())
+                .is_some_and(|n| n.starts_with("{anonymous-class:"))
+    }
+
     fn enter_class(&mut self, name: Option<String>, members: &[ClassLikeMember<'arena>]) {
         let constructor_guards = members
             .iter()

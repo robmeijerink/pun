@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use foldhash::HashMap;
 use indexmap::IndexMap;
@@ -56,12 +57,14 @@ use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
 use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
+use crate::utils::expression::get_block_expression_id;
 use crate::utils::names::display_class_like_name;
 use crate::utils::symbol_existence::is_static_property_proven;
 use crate::utils::template::get_template_types_for_class_member;
 use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
 use crate::visibility::effective_write_visibility;
+use crate::visibility::is_reached_through_narrowed_this;
 use crate::visibility::is_visible_from_scope;
 
 /// Represents a successfully resolved instance property.
@@ -137,7 +140,28 @@ where
         && !matches!(property_selector, ClassLikeMemberSelector::Identifier(_))
         && crate::context::non_nullability::may_short_circuit(object_expression, artifacts))
     .then(|| block_context.clone());
-    let selectors = resolve_member_selector(context, block_context, artifacts, property_selector, true)?;
+    // The name in `$a?->{...}` is only read once `$a` is known not to be null.
+    let narrowed_receiver = if is_null_safe
+        && matches!(property_selector, ClassLikeMemberSelector::Expression(_))
+        && let Some(object_id) = get_block_expression_id(object_expression, context, block_context)
+        && let Some(object_type) = artifacts.get_rc_expression_type(object_expression).filter(|t| t.can_be_null())
+    {
+        let narrowed = Rc::new(object_type.to_non_nullable());
+        Some((object_id, block_context.locals.insert(object_id, narrowed)))
+    } else {
+        None
+    };
+
+    let selectors = resolve_member_selector(context, block_context, artifacts, property_selector, true);
+
+    if let Some((object_id, previous_type)) = narrowed_receiver {
+        match previous_type {
+            Some(previous_type) => block_context.locals.insert(object_id, previous_type),
+            None => block_context.locals.remove(&object_id),
+        };
+    }
+
+    let selectors = selectors?;
     if let Some(before) = short_circuit {
         crate::context::non_nullability::merge_short_circuit(block_context, &before, context);
     }
@@ -250,7 +274,7 @@ where
                     result.encountered_mixed = true;
                 }
 
-                if !block_context.flags.inside_isset() || !object_atomic.is_mixed() {
+                if !block_context.flags.inside_isset() {
                     report_access_on_non_object(
                         context,
                         &object_type,
@@ -477,15 +501,30 @@ where
             resolved_property.lookup_class = Some(classname);
 
             if resolved_property.is_magic {
-                if magic_method.is_none() {
-                    report_magic_property_without_get_set_method(
+                match magic_method {
+                    None => report_magic_property_without_get_set_method(
                         context,
                         object_expression.span(),
                         property_selector.span(),
                         classname,
                         *prop_name,
                         for_assignment,
-                    );
+                    ),
+                    Some(method) if for_assignment || !block_context.flags.inside_isset() => {
+                        let class_like =
+                            context.codebase.get_class_like(magic_method_identifier.get_class_name().as_bytes());
+                        for thrown_type in context.codebase.get_function_like_thrown_types(class_like, method) {
+                            for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names)
+                            {
+                                block_context
+                                    .possibly_thrown_exceptions
+                                    .entry(exception)
+                                    .or_default()
+                                    .insert(property_selector.span());
+                            }
+                        }
+                    }
+                    Some(_) => {}
                 }
 
                 artifacts
@@ -529,6 +568,7 @@ where
 
     if let Some(missing_properties) = result.missing_isset_properties.take()
         && result.properties.is_empty()
+        && !result.has_possibly_defined_property
     {
         for (class_id, prop_name) in missing_properties {
             report_non_existent_property(
@@ -1344,6 +1384,28 @@ where
             )
     });
 
+    // A real property of another member of the intersection answers before this class's `@property`.
+    let resolution = match resolution {
+        Some(magic) if magic.is_magic() => Some(
+            object
+                .get_intersection_types()
+                .into_iter()
+                .flatten()
+                .filter_map(|atomic| match atomic {
+                    TAtomic::Object(TObject::Named(TNamedObject { name, .. })) => {
+                        context.codebase.get_class_like(name.as_bytes())
+                    }
+                    _ => None,
+                })
+                .find_map(|member_metadata| {
+                    resolve_property_for_external_access(context.codebase, member_metadata, prop_name)
+                        .filter(|member_resolution| !member_resolution.is_magic())
+                })
+                .unwrap_or(magic),
+        ),
+        resolution => resolution,
+    };
+
     let Some(resolution) = resolution else {
         for required_class in class_metadata.require_extends.iter().chain(class_metadata.require_implements.iter()) {
             let Some(required_metadata) = context.codebase.get_class_like(required_class.as_bytes()) else {
@@ -1563,6 +1625,8 @@ where
 
         match result.missing_isset_properties.as_mut() {
             Some(missing_properties) => missing_properties.push((class_id, prop_name)),
+            // `isset()` checks whether a property a subclass may declare is there.
+            None if !for_assignment && block_context.flags.inside_isset() && result.has_possibly_defined_property => {}
             None => {
                 report_non_existent_property(context, class_id, prop_name, selector.span(), object_expr.span(), false)
             }
@@ -2481,9 +2545,27 @@ where
                 };
 
                 // Intersection-member access is external, so a non-public real property defers
-                // to a magic `@property*` annotation when one is documented.
+                // to a magic `@property*` annotation when one is documented, unless a trait whose
+                // `$this` is narrowed to the member reaches its protected properties.
                 let Some(resolution) =
-                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name)
+                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name).or_else(|| {
+                        resolve_declared_property(
+                            context.codebase,
+                            class_metadata,
+                            prop_name,
+                            true, // `instance_access`
+                            block_context.scope.get_class_like_name(),
+                        )
+                        .filter(|resolution| {
+                            !resolution.is_magic()
+                                && is_reached_through_narrowed_this(
+                                    context.codebase,
+                                    block_context,
+                                    resolution.property.read_visibility,
+                                    resolution.declaring_class.name.as_bytes(),
+                                )
+                        })
+                    })
                 else {
                     continue;
                 };

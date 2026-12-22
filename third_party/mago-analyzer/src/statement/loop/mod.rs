@@ -95,12 +95,15 @@ use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::loop_scope::merge_exit_locals;
 use crate::context::scope::var_has_root;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::merge_older_assignments;
+use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
 use crate::statement::r#loop::assignment_map_visitor::get_repeated_variables;
+use crate::statement::r#loop::cleaner::clean_expression;
 use crate::statement::r#loop::cleaner::clean_nodes;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::exception::get_throw_type_atomics;
@@ -200,7 +203,7 @@ where
         initialization_expression.analyze(context, block_context, artifacts)?;
     }
 
-    block_context.assigned_variable_ids.extend(pre_assigned_var_ids);
+    merge_older_assignments(&mut block_context.assigned_variable_ids, pre_assigned_var_ids);
 
     let mut loop_block_context = block_context.clone();
     loop_block_context.flags.set_inside_loop(true);
@@ -340,6 +343,7 @@ where
     let mut detached = back_edge_dead.then(|| block_context.clone());
     let update_context = detached.as_mut().unwrap_or(block_context);
     for expression in expressions {
+        clean_expression(expression, artifacts);
         expression.analyze(context, update_context, artifacts)?;
     }
     Ok(())
@@ -475,7 +479,7 @@ fn inherit_loop_block_context<'ctx, A>(
                         .is_some_and(|defined_at_every_continue| defined_at_every_continue.contains(&variable))
                     {
                         block_context.locals.insert(variable, variable_type);
-                    } else if !variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                    } else if !variable.is_access_path() {
                         let mut variable_type = Rc::unwrap_or_clone(variable_type);
                         variable_type.set_possibly_undefined(true, None);
                         block_context.locals.insert(variable, Rc::new(variable_type));
@@ -487,9 +491,7 @@ fn inherit_loop_block_context<'ctx, A>(
 
         if has_break {
             for (variable, variable_type) in &loop_scope.possibly_defined_loop_parent_variables {
-                if block_context.locals.contains_key(variable)
-                    || variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
-                {
+                if block_context.locals.contains_key(variable) || variable.is_access_path() {
                     continue;
                 }
 
@@ -531,9 +533,7 @@ fn inherit_loop_block_context<'ctx, A>(
         // run, possibly undefined. Pun's scope merge above covers the body's own exit.
         if !always_enters_loop {
             for (variable, continue_type) in &loop_scope.possibly_defined_loop_variables {
-                if block_context.locals.contains_key(variable)
-                    || variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
-                {
+                if block_context.locals.contains_key(variable) || variable.is_access_path() {
                     continue;
                 }
 
@@ -553,7 +553,7 @@ fn inherit_loop_block_context<'ctx, A>(
         for (variable, variable_type) in &block_context.locals {
             if !variable_type.possibly_undefined()
                 && !loop_scope.parent_context_variables.contains_key(variable)
-                && !variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                && !variable.is_access_path()
             {
                 block_context.assigned_variable_ids.entry(*variable).or_insert(loop_scope.span.start.offset);
             }
@@ -826,6 +826,7 @@ where
                         condition_offset + 1 == pre_conditions.len(),
                     )?);
                 }
+                // SAFETY: `artifacts.loop_scope` was set above before analyzing the condition.
                 loop_scope = unsafe { artifacts.take_loop_scope_unchecked() };
 
                 pre_conditions_applied = true;
@@ -951,15 +952,23 @@ where
             #[cfg(test)]
             convergence::record_body_pass();
 
-            let mut has_changes = pre_loop_context
+            let forgotten_variable_ids: Vec<Word> = pre_loop_context
                 .locals
-                .iter()
-                .any(|(variable_id, _)| !continue_context.locals.contains_key(variable_id));
+                .keys()
+                .filter(|variable_id| !continue_context.locals.contains_key(*variable_id))
+                .copied()
+                .collect();
+            let mut has_changes = !forgotten_variable_ids.is_empty();
             // WhileHandler merges the back edge with the original entry before
             // re-evaluating the condition. Include expression specifications in
             // both that join and the decision to run another diagnostic pass.
             has_changes |= pre_loop_context.stable_method_call_assertions != continue_context.stable_method_call_assertions;
             continue_context.retain_common_method_calls(&original_parent_context);
+
+            // A call in the body may have changed what it made the analysis forget, such as a property.
+            for variable_id in forgotten_variable_ids {
+                pre_loop_context.remove_variable_from_conflicting_clauses(context, variable_id, None);
+            }
 
             let mut different_from_pre_loop_types = HashSet::default();
 
@@ -1047,35 +1056,6 @@ where
 
                         previous_pass_types.insert(variable_id, current_type);
                     }
-
-                    // Include widened types from by-reference mutations so they
-                    // propagate to subsequent iterations. This uses a dedicated
-                    // field separate from `possibly_redefined_loop_parent_variables`
-                    // to avoid leaking break-path types into the continue context.
-                    if let Some(byref_type) = loop_scope.by_reference_loop_mutations.get(&variable_id) {
-                        let existing = continue_context.locals.get(&variable_id).cloned();
-                        let combined = match existing {
-                            Some(existing_type) if existing_type.as_ref() != byref_type.as_ref() => {
-                                if !has_self_descending_reference {
-                                    has_changes = true;
-                                }
-                                simplify_generic_subset_arrays(combine_loop_types(
-                                    &existing_type,
-                                    byref_type,
-                                    codebase,
-                                    CombinerOptions {
-                                        fold_empty_array: always_enters_loop.get(),
-                                        ..CombinerOptions::default()
-                                    },
-                                    has_self_descending_reference,
-                                ))
-                            }
-                            Some(existing_type) => (*existing_type).clone(),
-                            None => (**byref_type).clone(),
-                        };
-
-                        continue_context.locals.insert(variable_id, Rc::new(combined));
-                    }
                 } else {
                     // A variable the body defines changes its certainty at the loop start, which PHPStan's
                     // next pass sees even where no issue was recorded (an `isset()` of it).
@@ -1087,7 +1067,7 @@ where
 
                     if !unseeded_variables.contains(&variable_id)
                         && (is_do || !condition_variables.contains(&variable_id))
-                        && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        && !variable_id.is_access_path()
                         && !continue_context.references_in_scope.contains_key(&variable_id)
                     {
                         let previous_type = previous_pass_types
@@ -1119,7 +1099,7 @@ where
                         previous_pass_types.insert(variable_id, current_type);
                     }
 
-                    if !is_do || variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                    if !is_do || variable_id.is_access_path() {
                         variables_to_remove.push(variable_id);
                     }
                 }
@@ -1293,8 +1273,7 @@ where
                     }
 
                     continue_context.locals.retain(|variable_id, _| {
-                        original_parent_context.locals.contains_key(variable_id)
-                            || !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        original_parent_context.locals.contains_key(variable_id) || !variable_id.is_access_path()
                     });
                 }
 
@@ -1433,30 +1412,12 @@ where
 
     let can_overwrite_empty_array = always_enters_loop.get() && !does_sometimes_break && !does_sometimes_continue;
     if does_sometimes_break {
-        if let Some(mut inner_do_context_inner) = inner_do_context {
-            for (variable_id, possibly_redefined_variable_type) in &loop_scope.possibly_redefined_loop_parent_variables
-            {
-                if let Some(do_context_type) = inner_do_context_inner.locals.get_mut(variable_id) {
-                    *do_context_type = if do_context_type == possibly_redefined_variable_type {
-                        Rc::clone(possibly_redefined_variable_type)
-                    } else {
-                        Rc::new(combine_loop_types(
-                            possibly_redefined_variable_type,
-                            do_context_type,
-                            codebase,
-                            CombinerOptions {
-                                overwrite_empty_array: can_overwrite_empty_array,
-                                ..CombinerOptions::default()
-                            },
-                            preserve_array_shapes_for.contains(variable_id),
-                        ))
-                    };
-                }
-
+        if inner_do_context.is_some() {
+            // The `do`-`while` caller adds the break types once it has applied the negated condition
+            // to the end of the body, which the breaks never reach.
+            for variable_id in loop_scope.possibly_redefined_loop_parent_variables.keys() {
                 loop_parent_context.possibly_assigned_variable_ids.insert(*variable_id);
             }
-
-            inner_do_context = Some(inner_do_context_inner);
         } else {
             for (variable_id, variable_type) in &loop_scope.possibly_redefined_loop_parent_variables {
                 if let Some(loop_parent_context_type) = loop_parent_context.locals.get_mut(variable_id) {
@@ -1514,7 +1475,12 @@ where
         for (variable_id, variable_type) in loop_parent_context.locals.clone() {
             if let Some(continue_context_type) = continue_context.locals.get_mut(&variable_id) {
                 if continue_context_type.is_mixed() {
-                    let exit_type = if variable_type.has_mixed() {
+                    let exit_type = if variable_type.has_mixed()
+                        || !continue_context_type
+                            .types
+                            .iter()
+                            .all(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if mixed.is_vanilla()))
+                    {
                         Rc::new(combine_union_types(
                             &variable_type,
                             continue_context_type,
@@ -1649,8 +1615,7 @@ where
 
                 if let Some(reconciled_type) = continue_context.locals.get(&variable_id) {
                     if loop_parent_context.locals.contains_key(&variable_id)
-                        || (!reconciled_type.possibly_undefined()
-                            && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')))
+                        || (!reconciled_type.possibly_undefined() && !variable_id.is_access_path())
                     {
                         loop_parent_context.locals.insert(variable_id, Rc::clone(reconciled_type));
                     }
@@ -2396,6 +2361,7 @@ where
     loop_context.flags.set_inside_conditional(tested);
     loop_context.flags.set_inside_loop_expressions(true);
 
+    clean_expression(pre_condition, artifacts);
     pre_condition.analyze(context, loop_context, artifacts)?;
 
     loop_context.flags.set_inside_loop_expressions(false);
@@ -2466,7 +2432,7 @@ where
     }
 
     let mut new_referenced_variable_ids = loop_context.conditionally_referenced_variable_ids.clone();
-    loop_context.conditionally_referenced_variable_ids.extend(pre_referenced_variable_ids);
+    merge_older_ids(&mut loop_context.conditionally_referenced_variable_ids, pre_referenced_variable_ids);
 
     let always_assigned_before_loop_body_variables =
         BlockContext::get_new_or_updated_locals(loop_context, loop_parent_context);
@@ -2480,7 +2446,7 @@ where
                 .keys()
                 .filter(|variable_id| {
                     !loop_parent_context.locals.contains_key(*variable_id)
-                        && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        && !variable_id.is_access_path()
                         && short_circuited.always.contains(*variable_id)
                 })
                 .copied(),
@@ -3034,7 +3000,8 @@ fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion>
         && current_strings.iter().any(|literal| !previous_strings.contains(literal));
     if widen_strings {
         changed = true;
-        types.push(TAtomic::Scalar(TScalar::String(TString::general())));
+        let non_empty = current_strings.iter().all(|literal| !literal.is_empty());
+        types.push(TAtomic::Scalar(TScalar::String(TString::unspecified_literal(non_empty))));
     }
 
     let literal_floats = |union: &TUnion| -> Vec<TFloat> {

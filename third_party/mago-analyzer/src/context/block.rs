@@ -375,21 +375,42 @@ impl<'ctx> BlockContext<'ctx> {
     }
 
     pub fn update_references_possibly_from_confusing_scope(&mut self, confusing_scope_context: &BlockContext<'ctx>) {
-        let references = confusing_scope_context
-            .references_in_scope
-            .keys()
-            .chain(confusing_scope_context.references_to_external_scope.iter());
+        self.mark_references_possibly_from_confusing_scope(confusing_scope_context.get_reference_ids());
+    }
 
+    /// The references bound in this scope, and those that may come from a confusing one.
+    pub fn get_reference_ids(&self) -> (Vec<Word>, Vec<Word>) {
+        (
+            self.references_in_scope.keys().chain(self.references_to_external_scope.iter()).copied().collect(),
+            self.references_possibly_from_confusing_scope.iter().copied().collect(),
+        )
+    }
+
+    pub fn mark_references_possibly_from_confusing_scope(&mut self, (references, confusing): (Vec<Word>, Vec<Word>)) {
         for reference_id in references {
-            if !self.references_in_scope.contains_key(reference_id)
-                && !self.references_to_external_scope.contains(reference_id)
+            if !self.references_in_scope.contains_key(&reference_id)
+                && !self.references_to_external_scope.contains(&reference_id)
             {
-                self.references_possibly_from_confusing_scope.insert(*reference_id);
+                self.references_possibly_from_confusing_scope.insert(reference_id);
             }
         }
 
-        self.references_possibly_from_confusing_scope
-            .extend(confusing_scope_context.references_possibly_from_confusing_scope.iter().copied());
+        self.references_possibly_from_confusing_scope.extend(confusing);
+    }
+
+    /// Marks the references a branch leaves behind; a branch that always returns or throws leaves only those
+    /// bound before its body, unless a `catch` or `finally` may still run.
+    pub fn update_references_after_branch(
+        &mut self,
+        branch_context: &BlockContext<'ctx>,
+        references_before_body: (Vec<Word>, Vec<Word>),
+        branch_ends: bool,
+    ) {
+        if branch_ends && !self.flags.inside_try() && self.finally_scope.is_none() {
+            self.mark_references_possibly_from_confusing_scope(references_before_body);
+        } else {
+            self.update_references_possibly_from_confusing_scope(branch_context);
+        }
     }
 
     pub fn get_redefined_locals(
@@ -399,9 +420,11 @@ impl<'ctx> BlockContext<'ctx> {
         removed_vars: &mut WordSet,
     ) -> WordMap<Rc<TUnion>> {
         let mut redefined_vars = WordMap::default();
+        let mut matched = 0;
 
         for (var_id, this_type) in &self.locals {
             if let Some(new_type) = new_locals.get(var_id) {
+                matched += 1;
                 if new_type != this_type {
                     redefined_vars.insert(*var_id, Rc::clone(this_type));
                 }
@@ -410,9 +433,11 @@ impl<'ctx> BlockContext<'ctx> {
             }
         }
 
-        for var_id in new_locals.keys() {
-            if !self.locals.contains_key(var_id) {
-                removed_vars.insert(*var_id);
+        if matched < new_locals.len() {
+            for var_id in new_locals.keys() {
+                if !self.locals.contains_key(var_id) {
+                    removed_vars.insert(*var_id);
+                }
             }
         }
 
@@ -657,6 +682,10 @@ impl<'ctx> BlockContext<'ctx> {
         );
 
         self.locals.retain(|var_id, _| {
+            if !var_id.may_be_access_path() {
+                return *var_id != remove_var_id;
+            }
+
             !var_has_root(*var_id, remove_var_id)
                 && !uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
                 && !var_references_dynamic(*var_id, remove_var_id)
@@ -1035,8 +1064,7 @@ mod tests {
     use mago_codex::assertion::Assertion;
     use mago_codex::context::ScopeContext;
     use mago_codex::reference::ReferenceOrigin;
-    use mago_codex::ttype::get_mixed;
-    use mago_span::Span;
+        use mago_span::Span;
     use mago_word::WordSet;
     use mago_word::word;
 

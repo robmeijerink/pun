@@ -12,6 +12,8 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -436,7 +438,7 @@ where
 
         check_method_visibility_by_id(
             context,
-            block_context.scope.get_class_like_name(),
+            Some(block_context),
             &constructor_declraing_id,
             instantiation_span,
             None,
@@ -520,7 +522,21 @@ where
                 continue;
             }
             if matches!(variance, Variance::Invariant) {
+                let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();
+                if let Some(literal) = literal
+                    && !union_comparator::is_contained_by(
+                        context.codebase,
+                        &template_type,
+                        &template.constraint,
+                        false,
+                        false,
+                        false,
+                        &mut ComparisonResult::default(),
+                    )
+                {
+                    template_type = literal;
+                }
             }
 
             resolved_template_types.push(template_type);
@@ -859,15 +875,7 @@ where
 
             let found_type = get_most_specific_type_from_bounds(bounds, context.codebase);
             let mut inner_result = TemplateResult::default();
-            infer_parameter_templates_from_argument(
-                context,
-                extended_type,
-                &found_type,
-                &mut inner_result,
-                0,
-                span,
-                false,
-            );
+            infer_parameter_templates_from_argument(context, extended_type, &found_type, &mut inner_result, 0, span);
 
             if let Some(bounds) = inner_result.get_lower_bounds_for_class_like(template_name, metadata.name) {
                 return Some(get_most_specific_type_from_bounds(bounds, context.codebase));

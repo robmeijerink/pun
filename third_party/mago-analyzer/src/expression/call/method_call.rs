@@ -10,6 +10,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
@@ -264,13 +265,7 @@ pub fn analyze_implicit_method_call<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if !check_method_visibility_by_id(
-        context,
-        block_context.scope.get_class_like_name(),
-        &method_identifier,
-        span,
-        None,
-    ) {
+    if !check_method_visibility_by_id(context, Some(block_context), &method_identifier, span, None) {
         return Ok(get_never()); // Not visible, return never type.
     }
 
@@ -430,10 +425,8 @@ where
         && crate::context::non_nullability::may_short_circuit(object, artifacts))
     .then(|| block_context.clone());
 
-    let undocumented_template_result =
-        (!method_resolution.undocumented_methods.is_empty()).then(|| method_resolution.template_result.clone());
-
     let mut invocation_targets = vec![];
+    let mut template_results = vec![];
     for resolved_method in method_resolution.resolved_methods {
         let metadata = context
             .codebase
@@ -482,6 +475,7 @@ where
             method_context: Some(method_target_context),
             span,
         });
+        template_results.push(resolved_method.template_result);
     }
 
     if !method_resolution.unresolved_methods.is_empty() {
@@ -494,6 +488,31 @@ where
             MethodInvocationKind::Instance,
             &mut invocation_targets,
         )?;
+    }
+
+    // `is_object()` on a `callable(...)` keeps the signature next to `has-method<'__invoke'>`.
+    if let ClassLikeMemberSelector::Identifier(method) = selector
+        && method.value.eq_ignore_ascii_case(b"__invoke")
+        && let Some(object_type) = artifacts.get_expression_type(object)
+    {
+        for atomic in object_type.types.iter() {
+            let TAtomic::Object(object @ TObject::HasMethod(_)) = atomic else {
+                continue;
+            };
+
+            for intersected in object.get_intersection_types().into_iter().flatten() {
+                if let TAtomic::Callable(callable) = intersected
+                    && let Some(signature) = callable.get_signature()
+                {
+                    invocation_targets.push(InvocationTarget::Callable {
+                        source: None,
+                        signature: signature.clone(),
+                        effective_signature: None,
+                        span,
+                    });
+                }
+            }
+        }
     }
 
     let has_resolved_methods = !invocation_targets.is_empty();
@@ -527,7 +546,7 @@ where
             block_context,
             &reflection_scope,
             artifacts,
-            method_resolution.template_result,
+            template_results,
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(argument_list),
             span,
@@ -548,7 +567,6 @@ where
             block_context,
             artifacts,
             method_resolution.undocumented_methods,
-            undocumented_template_result.as_ref().expect("undocumented calls have a template result"),
             argument_list,
             span,
             MethodInvocationKind::Instance,
@@ -726,7 +744,6 @@ pub(super) fn analyze_undocumented_method_return_type<'ctx, 'arena, A>(
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
     undocumented_methods: Vec<UndocumentedMethod>,
-    template_result: &TemplateResult,
     argument_list: &ArgumentList<'arena>,
     span: Span,
     invocation_kind: MethodInvocationKind,
@@ -789,7 +806,7 @@ where
             && context.plugin_registry.may_have_callable_signature_provider(&requested_identifier)
             && apply_callable_signature(context, artifacts, &requested_identifier, &mut invocation);
 
-        let mut invocation_template_result = template_result.clone();
+        let mut invocation_template_result = undocumented_method.magic_method.template_result.clone();
         let mut parameter_types = WordMap::default();
         if signature_handled && analyze_arguments {
             analyze_invocation_with_arguments(

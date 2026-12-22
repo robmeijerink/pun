@@ -21,6 +21,7 @@ use mago_word::word;
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
 use crate::assertion::assigned_expression_id;
+use crate::assertion::get_found_property_assertion;
 use crate::assertion::get_isset_array_id;
 use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
@@ -30,6 +31,7 @@ use crate::context::scope::var_has_root;
 use crate::reconciler::path_part_count;
 use crate::reconciler::resolve_literal_array_key;
 use crate::resolver::function::is_builtin_function_call;
+use crate::statement::r#loop::assignment_map_visitor::get_assigned_variable_ids;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
@@ -106,18 +108,28 @@ where
         )]);
     }
 
-    let formula = get_base_formula(
+    // A comparison with the opposite literal is a negation, which has its own clauses, as for `!empty($a?->b)`.
+    let negated;
+    let conditional = if is_identical == literal_is_true {
+        other_side
+    } else {
+        negated = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(other_side.span()),
+            operand: assertion_context.arena.alloc(other_side.clone()),
+        });
+
+        &negated
+    };
+
+    get_base_formula(
         conditional_object_id,
         creating_object_id,
-        other_side,
+        conditional,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
-    )?;
-
-    let should_negate = if is_identical { !literal_is_true } else { literal_is_true };
-    if should_negate { negate_formula(&formula, algebra_thresholds) } else { Some(formula) }
+    )
 }
 
 /// The argument count of a call to `preg_match()` (or `preg_match_all()` with `all`), by its written name as
@@ -407,7 +419,10 @@ where
     }
 
     if let Expression::Binary(binary) = expression {
+        let against_boolean_literal =
+            binary.lhs.is_true() || binary.lhs.is_false() || binary.rhs.is_true() || binary.rhs.is_false();
         let equality_operator = match binary.operator {
+            _ if against_boolean_literal => None,
             BinaryOperator::NotIdentical(span) => Some(BinaryOperator::Identical(span)),
             BinaryOperator::NotEqual(span) | BinaryOperator::AngledNotEqual(span) => Some(BinaryOperator::Equal(span)),
             _ => None,
@@ -480,8 +495,11 @@ where
             return Some(formula);
         }
 
-        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::Equal(_) =
-            binary.operator
+        if let BinaryOperator::Identical(_)
+        | BinaryOperator::NotIdentical(_)
+        | BinaryOperator::Equal(_)
+        | BinaryOperator::NotEqual(_)
+        | BinaryOperator::AngledNotEqual(_) = binary.operator
         {
             let check_boolean = |expr: &Expression| -> (bool, bool) {
                 if expr.is_true() {
@@ -681,6 +699,19 @@ where
                 assertion_context,
                 artifacts,
             );
+
+            if let Some((object_id, assertion)) =
+                get_found_property_assertion(empty.value, artifacts, assertion_context)
+            {
+                negated.push(Clause::new(
+                    AssertionMap::from_iter([(object_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+                    conditional_object_id,
+                    creating_object_id,
+                    None,
+                    None,
+                    None,
+                ));
+            }
         }
 
         return if negated.len() > usize::from(formula_size_threshold) { None } else { Some(negated) };
@@ -699,6 +730,38 @@ where
             algebra_thresholds,
             formula_size_threshold,
         );
+    }
+
+    // `$a ? $b : $c` is `($a && $b) || (!$a && $c)`, unless it assigns a variable the other operands test.
+    // Pun: an arm that is always true keeps its own clause. PHPStan keeps `null` in the else branch of
+    // `$node === null ? true : $node instanceof Left`.
+    if let Expression::Conditional(conditional_expr) = expression
+        && let Some(then) = conditional_expr.then
+        && get_assigned_variable_ids(expression).is_empty()
+    {
+        let negated_condition = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(conditional_expr.condition.span()),
+            operand: conditional_expr.condition,
+        });
+
+        let arm = |condition: &Expression, value: &Expression| {
+            handle_binary_and_operation(
+                conditional_object_id,
+                condition,
+                value,
+                assertion_context,
+                artifacts,
+                algebra_thresholds,
+                formula_size_threshold,
+            )
+        };
+
+        let when_true = arm(conditional_expr.condition, then)?;
+        let when_false = arm(&negated_condition, conditional_expr.r#else)?;
+
+        let clauses = disjoin_clauses(when_true, when_false, conditional_object_id, algebra_thresholds);
+
+        return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
     let mut formula = get_formula_from_assertions(
@@ -1085,13 +1148,21 @@ fn collect_conditional_assertions_inner(
             formula_size_threshold,
         ),
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
-            collect_conditional_assertions_inner(
+            let mut assertions = collect_conditional_assertions_inner(
                 assignment.rhs,
                 when_true,
                 artifacts,
                 include_non_equality,
                 formula_size_threshold,
-            )
+            );
+
+            // The right side speaks of the old value of what the assignment overwrites.
+            if let Expression::Variable(Variable::Direct(target)) = unwrap_expression(assignment.lhs) {
+                let target = word(target.name);
+                assertions.retain(|variable, _| !var_has_root(*variable, target));
+            }
+
+            assertions
         }
         Expression::Binary(binary)
             if matches!(

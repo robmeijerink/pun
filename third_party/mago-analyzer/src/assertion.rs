@@ -46,6 +46,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
@@ -340,6 +341,8 @@ where
                         }
                     }
                 }
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
+
                 return assertions;
             }
             BinaryOperator::NotEqual(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::AngledNotEqual(_) => {
@@ -361,6 +364,14 @@ where
                     }
                 }
             }
+            BinaryOperator::GreaterThan(_)
+            | BinaryOperator::GreaterThanOrEqual(_)
+            | BinaryOperator::LessThan(_)
+            | BinaryOperator::LessThanOrEqual(_)
+                if let Some(null_position) = has_null_variable(binary.lhs, binary.rhs, artifacts) =>
+            {
+                return scrape_null_order_assertions(binary, artifacts, assertion_context, null_position);
+            }
             BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_) => {
                 let mut assertions = scrape_greater_than_assertions(
                     binary.lhs,
@@ -370,6 +381,7 @@ where
                     assertion_context,
                 );
                 add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
 
                 return assertions;
             }
@@ -382,6 +394,7 @@ where
                     assertion_context,
                 );
                 add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
 
                 return assertions;
             }
@@ -414,6 +427,66 @@ where
         Some(lhs_id) if crate::context::scope::var_has_root(rhs_id, lhs_id) => None,
         _ => Some(rhs_id),
     }
+}
+
+/// PHP compares a value with `null` through `""` or `false`, so `$x > null` holds where `$x != null`
+/// does and `$x <= null` where `$x == null` does, while `>=` always holds and `<` never does.
+fn scrape_null_order_assertions<A>(
+    binary: &Binary,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    null_position: OtherValuePosition,
+) -> Vec<WordMap<AssertionSet>>
+where
+    A: Arena,
+{
+    let greater = matches!(binary.operator, BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_))
+        == matches!(null_position, OtherValuePosition::Right);
+    let or_equal =
+        matches!(binary.operator, BinaryOperator::GreaterThanOrEqual(_) | BinaryOperator::LessThanOrEqual(_));
+
+    match (greater, or_equal) {
+        (true, false) => {
+            get_null_inequality_assertions(binary.lhs, false, binary.rhs, artifacts, assertion_context, null_position)
+        }
+        (false, true) => {
+            get_null_equality_assertions(binary.lhs, false, binary.rhs, artifacts, assertion_context, null_position)
+        }
+        _ => vec![],
+    }
+}
+
+/// `isset($object->name)` finds a property its class does not declare, as `property_exists()` does.
+pub(crate) fn get_found_property_assertion<A>(
+    value: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<(Word, Assertion)>
+where
+    A: Arena,
+{
+    let Expression::Access(Access::Property(access)) = unwrap_expression(value) else {
+        return None;
+    };
+
+    let ClassLikeMemberSelector::Identifier(name) = &access.property else {
+        return None;
+    };
+
+    let property_id = concat_word!("$", name.value);
+    let object_type = artifacts.get_expression_type(access.object)?;
+    let declares_nowhere = object_type.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Object(TObject::Named(named))
+            if !assertion_context.codebase.property_exists(named.name.as_bytes(), property_id.as_bytes()))
+    });
+
+    if !declares_nowhere {
+        return None;
+    }
+
+    let object_id = assertion_context.get_expression_id(access.object)?;
+
+    Some((object_id, Assertion::IsType(TAtomic::Object(TObject::new_has_property(word(name.value))))))
 }
 
 /// A destructuring that is truthy had an array for its source: a variable whose item every array
@@ -626,6 +699,16 @@ where
         return if_types;
     }
 
+    // An array `in_array()` finds a value in is not empty; not finding one says nothing about its size.
+    if ((should_check_against_unresolved && function_name.as_bytes() == b"in_array")
+        || resolved_function_name.as_bytes() == b"in_array")
+        && let (Some(needle), Some(haystack)) = (argument(0), argument(1))
+        && let Some(haystack_id) = assertion_context.get_expression_id(haystack)
+        && in_array_proves_non_empty(needle, haystack, argument(2), artifacts, assertion_context.codebase)
+    {
+        if_types.insert(haystack_id, vec![vec![Assertion::NonEmptyCountable(false)]]);
+    }
+
     let (argument_variable_id_position, function_assertions) = {
         let ctype_assertion = |asserted: TString| {
             let asserted = TAtomic::Scalar(TScalar::String(asserted));
@@ -733,7 +816,7 @@ where
                     let assertion = if resolved.fqcn.is_some()
                         && (resolved.is_from_literal_class_string() || (resolved.is_final && !names_template))
                     {
-                        Assertion::IsType
+                        if is_subclass_of_call { Assertion::IsStrictSubclassOf } else { Assertion::IsType }
                     } else {
                         Assertion::IsIdentical
                     };
@@ -861,6 +944,50 @@ where
         needle_id.as_bytes(),
         if strict { b", strict)" as &[u8] } else { b")" }
     ))
+}
+
+/// Pun: as PHPStan's `InArrayFunctionTypeSpecifyingExtension`, a true `in_array()` makes its haystack non-empty
+/// when the comparison is strict, or as good as strict (both sides ints, floats, strings or bools), or when the
+/// items' type covers the needle: a loose `in_array($string, $ints)` says nothing.
+fn in_array_proves_non_empty(
+    needle: &Expression,
+    haystack: &Expression,
+    strict: Option<&Expression>,
+    artifacts: &AnalysisArtifacts,
+    codebase: &CodebaseMetadata,
+) -> bool {
+    let is_strict = strict.and_then(|strict| artifacts.get_expression_type(strict)).is_some_and(TUnion::is_true);
+    let Some(needle_type) = artifacts.get_expression_type(needle) else {
+        return false;
+    };
+
+    artifacts.get_expression_type(haystack).is_some_and(|haystack_type| {
+        haystack_type.types.iter().all(|atomic| {
+            let TAtomic::Array(array) = atomic else {
+                return false;
+            };
+
+            let value_type = get_array_value_parameter(array, codebase);
+            let both = |is_kind: fn(&TAtomic) -> bool| {
+                needle_type.types.iter().chain(value_type.types.iter()).all(is_kind)
+            };
+
+            is_strict
+                || both(TAtomic::is_int)
+                || both(TAtomic::is_float)
+                || both(TAtomic::is_any_string)
+                || both(TAtomic::is_bool)
+                || union_comparator::is_contained_by(
+                    codebase,
+                    needle_type,
+                    &value_type,
+                    false,
+                    false,
+                    false,
+                    &mut ComparisonResult::new(),
+                )
+        })
+    })
 }
 
 fn get_in_array_assertions(haystack: &TUnion, codebase: &CodebaseMetadata) -> Option<Vec<Assertion>> {
@@ -1609,9 +1736,10 @@ where
 fn is_bare_class_constant_access<'arena>(expression: &'arena Expression<'arena>) -> Option<&'arena Expression<'arena>> {
     if let Expression::Access(Access::ClassConstant(ClassConstantAccess {
         class,
-        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value: b"class", .. }),
+        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value, .. }),
         ..
     })) = unwrap_expression(expression)
+        && value.eq_ignore_ascii_case(b"class")
     {
         match &**class {
             Expression::Identifier(_) => Some(class),
@@ -1628,9 +1756,10 @@ fn is_bare_class_constant_access<'arena>(expression: &'arena Expression<'arena>)
 fn is_class_constant_access<'arena>(expr: &'arena Expression<'arena>) -> Option<&'arena Expression<'arena>> {
     if let Expression::Access(Access::ClassConstant(ClassConstantAccess {
         class,
-        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value: b"class", .. }),
+        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value, .. }),
         ..
     })) = unwrap_expression(expr)
+        && value.eq_ignore_ascii_case(b"class")
     {
         Some(class)
     } else {
@@ -2069,6 +2198,60 @@ fn add_not_nan_assertions<A>(
                 and_clauses.push(vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))]);
             }
         }
+    }
+}
+
+/// `count($a)` equal to, or at least, a variable known to be positive makes `$a` non-empty.
+/// Literal bounds are handled where the count comparison is resolved.
+fn add_count_bound_assertions<A>(
+    binary: &Binary,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    assertions: &mut Vec<WordMap<AssertionSet>>,
+) where
+    A: Arena,
+{
+    let (count, bound, count_on_left) = if is_count_or_size_of_call(binary.lhs, artifacts, assertion_context) {
+        (binary.lhs, binary.rhs, true)
+    } else if is_count_or_size_of_call(binary.rhs, artifacts, assertion_context) {
+        (binary.rhs, binary.lhs, false)
+    } else {
+        return;
+    };
+
+    if get_expression_integer_value(artifacts, bound).and_then(|integer| integer.get_literal_value()).is_some() {
+        return;
+    }
+
+    let Some(minimum) = artifacts
+        .get_expression_type(bound)
+        .filter(|bound_type| !bound_type.types.is_empty() && bound_type.types.iter().all(TAtomic::is_int))
+        .and_then(TUnion::get_minimum_int_value)
+    else {
+        return;
+    };
+
+    let required_minimum = match (&binary.operator, count_on_left) {
+        (BinaryOperator::Equal(_) | BinaryOperator::Identical(_), _) => 1,
+        (BinaryOperator::GreaterThan(_), true) | (BinaryOperator::LessThan(_), false) => 0,
+        (BinaryOperator::GreaterThanOrEqual(_), true) | (BinaryOperator::LessThanOrEqual(_), false) => 1,
+        _ => return,
+    };
+
+    if minimum < required_minimum {
+        return;
+    }
+
+    let Some(array_variable_id) = get_first_argument_expression_id(assertion_context, count) else {
+        return;
+    };
+
+    if assertions.is_empty() {
+        assertions.push(WordMap::default());
+    }
+
+    for if_types in assertions {
+        if_types.entry(array_variable_id).or_default().push(vec![Assertion::NonEmptyCountable(false)]);
     }
 }
 
@@ -3089,6 +3272,19 @@ where
     None
 }
 
+/// PHP compares an object with a string through `__toString()`, which a class that is not final may
+/// gain in a subclass, so such an object may be loosely equal to a string.
+fn may_equal_string_loosely(codebase: &CodebaseMetadata, atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Object(TObject::Any) => true,
+        TAtomic::Object(TObject::Named(named)) => codebase.get_class_like(named.name.as_bytes()).is_none_or(|class| {
+            !class.kind.is_enum()
+                && (!class.flags.is_final() || codebase.method_exists(named.name.as_bytes(), b"__toString"))
+        }),
+        _ => false,
+    }
+}
+
 fn get_false_equality_assertions<A>(
     left: &Expression,
     is_identity: bool,
@@ -3203,6 +3399,18 @@ where
         && (other_value_type.types.iter().any(TAtomic::is_array)
             || var_type.is_some_and(|var_type| var_type.types.iter().any(TAtomic::is_array)));
     if loosely_compares_arrays {
+        return vec![];
+    }
+
+    let codebase = assertion_context.codebase;
+    let has_string = |union: &TUnion| union.types.iter().any(|atomic| atomic.is_string() || atomic.is_mixed());
+    let has_stringable_object =
+        |union: &TUnion| union.types.iter().any(|atomic| may_equal_string_loosely(codebase, atomic));
+    if !is_identity
+        && let Some(var_type) = var_type
+        && ((has_string(var_type) && has_stringable_object(other_value_type))
+            || (has_stringable_object(var_type) && has_string(other_value_type)))
+    {
         return vec![];
     }
 

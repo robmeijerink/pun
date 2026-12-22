@@ -1374,9 +1374,16 @@ impl BuiltinFunctions {
                         (get_non_negative_int(), false)
                     }
                 }
-                TAtomic::Array(array) => {
-                    (get_array_parameters(array, codebase).0, array.is_empty())
-                }
+                // Only the constant `array{}` counts as empty. `array<never, string>` does not: its key is `never`.
+                TAtomic::Array(TArray::Keyed(array)) => (
+                    get_array_parameters(&TArray::Keyed(array.clone()), codebase).0,
+                    array.parameters.is_none()
+                        && !array.non_empty
+                        && array
+                            .known_items
+                            .as_ref()
+                            .is_none_or(|items| items.is_empty()),
+                ),
                 TAtomic::Mixed(_) => (get_int_or_string(), false),
                 _ => get_iterable_parameters(atomic, codebase)
                     .map_or_else(|| (get_never(), true), |(keys, _)| (keys, false)),

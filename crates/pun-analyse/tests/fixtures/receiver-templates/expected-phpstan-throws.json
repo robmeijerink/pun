@@ -1,0 +1,20 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 1
+  },
+  "files": {
+    "other-file/SameFile.php": {
+      "errors": 1,
+      "messages": [
+        {
+          "message": "Method ReceiverTemplates\\SameHandler@anonymous/SameFile.php:15::report() has Exception in PHPDoc @throws tag but it's not thrown.",
+          "line": 18,
+          "ignorable": true,
+          "identifier": "throws.unusedType"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

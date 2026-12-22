@@ -10,8 +10,11 @@ use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::KnownItems;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_int;
@@ -27,6 +30,7 @@ use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
+use crate::utils::template::with_template_bounds;
 
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_merge", "array_merge", "Returns merged array with combined types");
@@ -76,7 +80,8 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
         for (argument_index, invocation_argument) in arguments.iter().enumerate() {
             let argument_expr = invocation_argument.value()?;
-            let argument_type = context.get_expression_type(argument_expr)?;
+            let bound_type = with_template_bounds(context.get_expression_type(argument_expr)?);
+            let argument_type = &*bound_type;
             let merged_members = (!argument_type.is_single() && !invocation_argument.is_unpacked())
                 .then(|| merge_spread_members(argument_type, codebase, CombinerOptions::default()))
                 .flatten();
@@ -84,6 +89,10 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
             if !argument_type.is_single() {
                 return None;
+            }
+
+            if argument_type.is_never() {
+                continue;
             }
 
             let argument_type = if invocation_argument.is_unpacked() {
@@ -132,7 +141,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
             if let TAtomic::Array(array) = iterable {
                 match array {
                     TArray::Keyed(keyed) => {
-                        let is_empty_array = keyed.known_items.is_none() && keyed.parameters.is_none();
+                        let is_empty_array = iterable.is_empty_array();
 
                         if !is_empty_array {
                             all_arguments_are_lists = false;
@@ -206,6 +215,26 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                         *earlier_optional,
                                         combine_union_types(earlier, value, codebase, CombinerOptions::default()),
                                     ),
+                                    None if *optional
+                                        && let ArrayKey::String(string_key) = key
+                                        && merged_key_type.as_ref().is_some_and(|key_type| {
+                                            can_expression_types_be_identical(
+                                                codebase,
+                                                &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                                    TString::known_literal(*string_key),
+                                                ))),
+                                                key_type,
+                                                false,
+                                                false,
+                                            )
+                                        }) =>
+                                    {
+                                        let earlier = merged_value_type.as_ref().unwrap_or(value);
+                                        (
+                                            true,
+                                            combine_union_types(earlier, value, codebase, CombinerOptions::default()),
+                                        )
+                                    }
                                     _ => (*optional, value.clone()),
                                 };
 

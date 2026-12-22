@@ -14,6 +14,7 @@ use mago_codex::ttype::atomic::array::keyed::KnownItems;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
+use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combine_union_types;
@@ -165,7 +166,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                     }
 
                     let TAtomic::Array(array) = atomic else {
-                        atomics.push(atomic);
+                        atomics.push(match atomic {
+                            TAtomic::Mixed(mixed) if mixed.is_truthy() => {
+                                TAtomic::Mixed(mixed.with_truthiness(TMixedTruthiness::Undetermined))
+                            }
+                            atomic => atomic,
+                        });
 
                         continue;
                     };

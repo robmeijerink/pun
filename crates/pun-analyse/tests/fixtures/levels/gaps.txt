@@ -389,7 +389,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testLowercaseString
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testUppercaseString
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testHashing
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug3803
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11019
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug10884
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11609
@@ -414,7 +413,6 @@
 3 Methods/ReturnTypeRuleTest::testBug13325
 # PHPStan 2.3's scope: a PHPDoc-certain condition's tip, an empty array after a loop that empties it, a `for` loop
 # that runs once, nullsafe short-circuits that terminate
-4 Arrays/DeadForeachRuleTest::testBug15147
 4 Comparison/BooleanOrConstantConditionRuleTest::testBug15169TreatPhpDocTypesAsCertain
 4 Comparison/IfConstantConditionRuleTest::testDeferredErrorsAreNotCollapsedAcrossFiles
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug14248
@@ -508,7 +506,6 @@
 3 Properties/TypesAssignedToPropertiesRuleTest::testBug8441
 3 Properties/TypesAssignedToPropertiesRuleTest::testBug9096
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug14705Php8
-4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug15147
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug15250TreatPhpDocTypesAsCertain
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug15328
 4 Comparison/ImpossibleCheckTypeMethodCallRuleTest::testBug15328

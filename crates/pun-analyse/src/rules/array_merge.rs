@@ -1,17 +1,18 @@
 //! PHPStan's `ArrayMergeFunctionDynamicReturnTypeExtension` when an array that is not constant is merged: merging
 //! arrays whose keys are all integers renumbers them, so the result is a list, non-empty when an array that is always
 //! merged is non-empty. A constant array merged with one (`array_merge($list, ['x'])`) adds its values. Only constant
-//! arrays, and string keys, keep the stub's return type.
+//! arrays, and string keys, keep the stub's return type. An array of unknown keys gives `array<mixed>`.
 
 use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
 use mago_analyzer::plugin::provider::{Provider, ProviderMeta};
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::union::TUnion;
-use mago_codex::ttype::{combine_union_types, get_array_parameters};
+use mago_codex::ttype::{combine_union_types, get_array_parameters, get_arraykey};
 use std::sync::Arc;
 
 static META: ProviderMeta = ProviderMeta::new(
@@ -103,23 +104,33 @@ impl FunctionReturnTypeProvider for ArrayMerge {
             return None;
         }
         let (mut values, mut non_empty) = (None, false);
+        // An `is_array()` check leaves `mixed` keys, which the stub's `K of array-key` does not take
+        let mut mixed_key = false;
+        let mut int_keys = true;
         for (ty, always) in &merged {
             for array in arrays(ty, true)? {
                 let (key, value) = get_array_parameters(array, codebase);
-                if !key
+                mixed_key |= key.is_mixed();
+                values = Some(combine(values, &value));
+                int_keys &= key
                     .types
                     .iter()
-                    .all(|k| matches!(k, TAtomic::Scalar(s) if s.is_int()))
-                {
-                    return None;
-                }
-                values = Some(combine(values, &value));
+                    .all(|k| matches!(k, TAtomic::Scalar(s) if s.is_int()));
             }
             non_empty |= *always
                 && ty
                     .types
                     .iter()
                     .all(|a| matches!(a, TAtomic::Array(array) if array.is_non_empty()));
+        }
+        if mixed_key {
+            let mut array =
+                TKeyedArray::new_with_parameters(Arc::new(get_arraykey()), Arc::new(values?));
+            array.non_empty = non_empty;
+            return Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(array))));
+        }
+        if !int_keys {
+            return None;
         }
         let mut list = TList::new(Arc::new(values?));
         list.non_empty = non_empty;

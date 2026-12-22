@@ -153,7 +153,7 @@ fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
     block_context: &mut BlockContext<'ctx>,
     reflection_scope: &BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
-    template_result: TemplateResult,
+    template_results: Vec<TemplateResult>,
     mut invocation_targets: Vec<InvocationTarget<'ctx>>,
     invocation_arguments: InvocationArgumentsSource<'ast, 'arena>,
     call_span: Span,
@@ -232,11 +232,19 @@ where
             *target = invocation.target;
         }
     }
+    // The one physical argument walk binds the templates of every member; each target below keeps its own.
+    let mut walk_templates = TemplateResult::default();
+    for template_result in &template_results {
+        walk_templates.lower_bounds.extend(template_result.lower_bounds.clone());
+        for (name, templates) in &template_result.template_types {
+            walk_templates.template_types.entry(*name).or_default().extend(templates.iter().cloned());
+        }
+    }
     let mut evaluated_arguments = EvaluatedArguments::for_targets(
         context,
         invocation_arguments.argument_count(),
         invocation_targets.clone(),
-        template_result.clone(),
+        walk_templates,
         has_walk_reflection,
     );
     evaluated_arguments.evaluate(
@@ -248,7 +256,9 @@ where
         class_related_argument_variables.as_ref(),
     )?;
     let mut completed_invocations = Vec::with_capacity(invocation_targets.len());
+    let mut template_results = template_results.into_iter();
     for target in invocation_targets {
+        let mut template_result = template_results.next().unwrap_or_default();
         if let InvocationTarget::FunctionLike { metadata, .. } = &target {
             let name = metadata.name;
             match true {
@@ -308,7 +318,6 @@ where
 
         let mut invocation: Invocation<'ctx, 'ast, 'arena> = Invocation::new(target, invocation_arguments, call_span);
         let mut argument_types = WordMap::default();
-        let mut template_result = template_result.clone();
         let mut return_templates = template_result.clone();
 
         analyze_invocation_with_arguments(

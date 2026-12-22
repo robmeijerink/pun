@@ -127,7 +127,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             block_context,
             &reflection_scope,
             artifacts,
-            template_result,
+            vec![template_result; invocation_targets.len()],
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(&self.argument_list),
             self.span(),
@@ -222,10 +222,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             }
         }
 
-        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"array_search")) {
-            drop_false_after_in_array(context, block_context, artifacts, self);
-        }
-
         if context.plugin_registry.has_function_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts)
                 .with_resolved_function(resolved_function);
@@ -248,35 +244,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         }
 
         Ok(())
-    }
-}
-
-/// `array_search()` finds the needle when `in_array()` with the same arguments is known to be true; a strict
-/// `in_array()` also covers a loose search.
-fn drop_false_after_in_array<'ctx, 'arena, A>(
-    context: &Context<'ctx, 'arena, A>,
-    block_context: &BlockContext<'ctx>,
-    artifacts: &mut AnalysisArtifacts,
-    call: &FunctionCall<'arena>,
-) where
-    A: Arena,
-{
-    let assertion_context = context.get_assertion_context_from_block(block_context);
-    let found = get_in_array_fact_id(assertion_context, artifacts, call, None)
-        .into_iter()
-        .chain(get_in_array_fact_id(assertion_context, artifacts, call, Some(true)))
-        .any(|fact_id| block_context.locals.get(&fact_id).is_some_and(|fact| fact.is_true()));
-
-    if !found {
-        return;
-    }
-
-    if let Some(result) = artifacts.get_expression_type(call)
-        && result.types.iter().any(TAtomic::is_false)
-    {
-        let found_type =
-            result.clone_with_types(result.types.iter().filter(|atomic| !atomic.is_false()).cloned().collect());
-        artifacts.set_expression_type(call, found_type);
     }
 }
 

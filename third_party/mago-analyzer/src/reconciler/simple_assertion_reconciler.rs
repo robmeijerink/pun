@@ -1993,7 +1993,8 @@ where
 
     if let Some(key) = key
         && let Some(span) = span
-        && ((!did_remove_type && !assertion.has_equality()) || acceptable_types.is_empty())
+        && ((!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
+            || acceptable_types.is_empty())
     {
         let old_var_type_atom = existing_var_type.get_id();
 
@@ -2861,7 +2862,13 @@ where
                 }
             }
             TAtomic::Scalar(TScalar::Generic | TScalar::ArrayKey) if matches!(key_name, ArrayKey::Integer(_)) => {
+                // Pun: PHPStan's `string&hasOffset(0)` is not a `non-empty-string`.
                 acceptable_types.push(TAtomic::Scalar(TScalar::string()));
+            }
+            // Only the string and array forms of a callable have offsets.
+            TAtomic::Callable(callable) if !callable.is_closure() && matches!(key_name, ArrayKey::Integer(0 | 1)) => {
+                acceptable_types.push(get_callable_string().get_single_owned());
+                acceptable_types.push(get_callable_array_shape(callable));
             }
             TAtomic::Scalar(TScalar::Numeric) if matches!(key_name, ArrayKey::Integer(_)) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::numeric_string()));

@@ -8,6 +8,8 @@ use std::process::Command;
 use std::sync::LazyLock;
 
 pub const COMPOSER: &str = "2.11.2";
+/// `Composer::RELEASE_DATE` of that version, which `--version` prints.
+pub const COMPOSER_RELEASE_DATE: &str = "2026-11-10 10:09:37";
 pub const PLUGIN_API: &str = "2.11.0";
 pub const RUNTIME_API: &str = "2.2.2";
 

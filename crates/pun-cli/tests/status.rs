@@ -351,3 +351,136 @@ fn status_matches_composer() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
+
+/// Where Composer 2.11.2's `status` stops on an installed package it can't ask about (expected messages from the
+/// pinned composer.phar, which exits 1 where Pun exits 2): a `dist` without a `type` stops it as it opens the local
+/// repository, before `pre-status-cmd`; a package without an installation source, or whose source names no
+/// downloader of its kind, after `pre-status-cmd`, and `post-status-cmd` doesn't run.
+#[test]
+fn stops_where_composer_finds_no_downloader() {
+    let package = |extra: Value| {
+        let mut p = json!({"name": "acme/a", "version": "1.0.0", "version_normalized": "1.0.0.0",
+            "type": "library", "install-path": "../acme/a"});
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        p
+    };
+    let no_source = "Package acme/a-1.0.0.0 does not have an installation source set";
+    let cases: [(&str, Value, &str, bool); 7] = [
+        (
+            "no-installation-source",
+            package(json!({})),
+            no_source,
+            true,
+        ),
+        (
+            "uppercase-installation-source",
+            package(
+                json!({"installation-source": "DIST", "dist": {"type": "zip", "url": "https://x/a.zip"}}),
+            ),
+            no_source,
+            true,
+        ),
+        (
+            "dist-missing",
+            package(json!({"installation-source": "dist"})),
+            "Composer\\Downloader\\DownloadManager::getDownloader(): Argument #1 ($type) must be of type string, null given",
+            true,
+        ),
+        (
+            "unknown-dist-type",
+            package(
+                json!({"installation-source": "dist", "dist": {"type": "foo", "url": "https://x/a"}}),
+            ),
+            "Unknown downloader type: foo. Available types: git, svn, fossil, hg, perforce, zip, rar, tar, gzip, xz, phar, file, path.",
+            true,
+        ),
+        (
+            "dist-of-a-source-type",
+            package(
+                json!({"installation-source": "dist", "dist": {"type": "git", "url": "https://x/a.git"}}),
+            ),
+            "Downloader \"Composer\\Downloader\\GitDownloader\" is a source type downloader and can not be used to download dist for package acme/a-1.0.0.0",
+            true,
+        ),
+        (
+            "source-of-a-dist-type",
+            package(
+                json!({"installation-source": "source", "source": {"type": "zip", "url": "https://x/a.zip", "reference": "r"}}),
+            ),
+            "Downloader \"Composer\\Downloader\\ZipDownloader\" is a dist type downloader and can not be used to download source for package acme/a-1.0.0.0",
+            true,
+        ),
+        (
+            "dist-without-type",
+            package(
+                json!({"installation-source": "dist", "dist": {"url": "https://x/a.zip", "reference": "r"}}),
+            ),
+            "Package acme/a's dist key should be specified as {\"type\": ..., \"url\": ..., \"reference\": ..., \"shasum\": ...},\n{\"url\":\"https:\\/\\/x\\/a.zip\",\"reference\":\"r\"} given.",
+            false,
+        ),
+    ];
+    for (name, installed, message, pre) in cases {
+        let (code, stderr, scripts) = status_of(name, &installed);
+        assert_eq!(code, Some(2), "{name}: {stderr}");
+        assert!(stderr.contains(message), "{name}: {stderr}");
+        assert_eq!(scripts, (pre, false), "{name}");
+    }
+}
+
+/// What Composer 2.11.2's `status` passes over (checked against the pinned composer.phar): a metapackage, aliased or
+/// not, has no installation source to ask about, and a package whose directory is gone was dropped from the local
+/// repository first. Both scripts run, and nothing changed.
+#[test]
+fn passes_over_what_composer_has_nothing_to_ask() {
+    let base = json!({"name": "acme/a", "version": "1.0.0", "version_normalized": "1.0.0.0",
+        "type": "metapackage", "install-path": "../acme/a"});
+    let aliased = json!({"name": "acme/a", "version": "dev-main", "version_normalized": "dev-main",
+        "type": "metapackage", "extra": {"branch-alias": {"dev-main": "1.x-dev"}}, "install-path": "../acme/a"});
+    let gone = json!({"name": "acme/gone", "version": "1.0.0", "version_normalized": "1.0.0.0",
+        "type": "library", "install-path": "../acme/gone"});
+    for (name, installed) in [
+        ("metapackage", base),
+        ("aliased-metapackage", aliased),
+        ("directory-gone", gone),
+    ] {
+        let (code, stderr, scripts) = status_of(name, &installed);
+        assert_eq!((code, scripts), (Some(0), (true, true)), "{name}: {stderr}");
+    }
+}
+
+/// `pun composer status` in a project whose installed.json holds `installed`, with vendor/acme/a in place and
+/// `pre-status-cmd` and `post-status-cmd` scripts that each write a file: the exit code, stderr, and which scripts ran.
+fn status_of(name: &str, installed: &Value) -> (Option<i32>, String, (bool, bool)) {
+    let dir = scratch("status-downloader", name);
+    std::fs::create_dir_all(dir.join("vendor/composer")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor/acme/a")).unwrap();
+    std::fs::write(
+        dir.join("composer.json"),
+        json!({"name": "x/y", "version": "1.0.0", "scripts": {
+            "pre-status-cmd": "echo PRE > pre.txt", "post-status-cmd": "echo POST > post.txt"}})
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("vendor/composer/installed.json"),
+        json!({"packages": [installed], "dev": true, "dev-package-names": []}).to_string(),
+    )
+    .unwrap();
+    let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+        .args(["composer", "status"])
+        .current_dir(&dir)
+        .env("PUN_AGENT", "0")
+        .env("HOME", &dir)
+        .env("COMPOSER_HOME", dir.join(".home"))
+        .output()
+        .unwrap();
+    let ran = (dir.join("pre.txt").exists(), dir.join("post.txt").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        ran,
+    )
+}

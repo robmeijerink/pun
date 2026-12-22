@@ -24,12 +24,15 @@ pub(crate) struct StatusArgs {
 #[expect(clippy::too_many_lines, reason = "one report, section by section")]
 pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;
+    // Composer opens the local repository first (`requireComposer`), and drops the packages whose directory is gone.
+    let local = crate::composer::local_repository(&project, a.no_plugins)?;
     let events = InstallArgs {
         no_plugins: a.no_plugins,
         no_scripts: a.no_scripts,
         ..InstallArgs::default()
     };
     crate::composer::finish(project.dispatch(&events, "pre-status-cmd"), false)?;
+    pun_packages::status::downloaders(local.packages())?;
     let vendor =
         pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
     let vendor = Path::new(&vendor);

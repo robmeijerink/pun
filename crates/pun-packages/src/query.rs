@@ -181,6 +181,7 @@ impl<'a> Repo<'a> {
 
     /// Adds a package and its branch alias, as Composer's `ArrayLoader` loads it.
     fn push(&mut self, data: Cow<'a, Map<String, Value>>, origin: Origin) -> Result<()> {
+        source_and_dist(&data)?;
         let at = self.raw.len();
         let loaded = load_with(&data, Arc::from(""), origin, &mut self.arena)?;
         self.raw.push(data);
@@ -728,4 +729,124 @@ fn named<'a, 'r>(
     name: &'a str,
 ) -> impl Iterator<Item = &'r Package> + 'a {
     packages.iter().copied().filter(move |p| p.name == name)
+}
+
+/// `ArrayLoader::configureObject`'s checks, made as Composer loads a package (after its name and version, which
+/// `load_with` asks for): a `source` needs a `type`, a `url` and a `reference`, a `dist` a `type` and a `url`, none of
+/// them null.
+fn source_and_dist(data: &Map<String, Value>) -> Result<()> {
+    let (Some(name), Some(_)) = (
+        data.get("name").and_then(Value::as_str),
+        data.get("version"),
+    ) else {
+        return Ok(());
+    };
+    let checks: [(&str, &[&str], &str); 2] = [
+        (
+            "source",
+            &["type", "url", "reference"],
+            r#"{"type": ..., "url": ..., "reference": ...}"#,
+        ),
+        (
+            "dist",
+            &["type", "url"],
+            r#"{"type": ..., "url": ..., "reference": ..., "shasum": ...}"#,
+        ),
+    ];
+    for (key, needed, shape) in checks {
+        let Some(value) = data.get(key).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        if !needed
+            .iter()
+            .all(|k| value.get(k).is_some_and(|v| !v.is_null()))
+        {
+            bail!(
+                "Package {name}'s {key} key should be specified as {shape},\n{} given.",
+                crate::php::json_compact(value)
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Composer 2.11.2's `ArrayLoader` on a package's `source` and `dist` (expected messages from the pinned
+    /// composer.phar): each needs its keys set and not null, `source` checked first, the value shown as PHP's
+    /// `json_encode` prints the decoded array; a null `source` or a `dist` without a `reference` is fine.
+    #[test]
+    fn checks_source_and_dist_as_composer() {
+        let load = |extra: Value| {
+            let mut data = json!({"name": "Acme/A", "version": "1.0.0"});
+            data.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            Repo::of(vec![data.as_object().unwrap().clone()], Origin::Locked)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        };
+        let source = r#"Package Acme/A's source key should be specified as {"type": ..., "url": ..., "reference": ...},"#;
+        let dist = r#"Package Acme/A's dist key should be specified as {"type": ..., "url": ..., "reference": ..., "shasum": ...},"#;
+        for (extra, want) in [
+            (
+                json!({"source": {"url": "https://x/a.git", "reference": "r"}}),
+                Err(format!(
+                    "{source}\n{{\"url\":\"https:\\/\\/x\\/a.git\",\"reference\":\"r\"}} given."
+                )),
+            ),
+            (
+                json!({"source": {"type": "git", "url": "https://x/a.git", "reference": null}}),
+                Err(format!(
+                    "{source}\n{{\"type\":\"git\",\"url\":\"https:\\/\\/x\\/a.git\",\"reference\":null}} given."
+                )),
+            ),
+            (
+                json!({"source": "git"}),
+                Err(format!("{source}\n\"git\" given.")),
+            ),
+            (json!({"source": null}), Ok(())),
+            (
+                json!({"dist": {"url": "https://x/a.zip", "reference": "r"}}),
+                Err(format!(
+                    "{dist}\n{{\"url\":\"https:\\/\\/x\\/a.zip\",\"reference\":\"r\"}} given."
+                )),
+            ),
+            (json!({"dist": {}}), Err(format!("{dist}\n[] given."))),
+            (
+                json!({"dist": {"type": "zip"}}),
+                Err(format!("{dist}\n{{\"type\":\"zip\"}} given.")),
+            ),
+            (
+                json!({"dist": {"type": "zip", "url": "https://x/a.zip"}}),
+                Ok(()),
+            ),
+            (
+                json!({"source": {"url": "u"}, "dist": {"url": "u"}}),
+                Err(format!("{source}\n{{\"url\":\"u\"}} given.")),
+            ),
+        ] {
+            assert_eq!(load(extra.clone()), want, "{extra}");
+        }
+        // The name and the version are asked for first.
+        let without = |data: Value| {
+            Repo::of(vec![data.as_object().unwrap().clone()], Origin::Locked)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        };
+        assert_eq!(
+            without(json!({"name": "Acme/A", "dist": {"url": "u"}})),
+            Err("Package Acme/A has no version defined.".into())
+        );
+        assert_eq!(
+            without(json!({"version": "1.0.0", "dist": {"url": "u"}})),
+            Err(
+                r#"Unknown package has no name defined ({"version":"1.0.0","dist":{"url":"u"}})."#
+                    .into()
+            )
+        );
+    }
 }

@@ -4,9 +4,10 @@
 //! source directory. A package installed from a git source is asked through git: its uncommitted changes, its commits
 //! on no remote, and a HEAD that moved from the locked reference (`GitDownloader` and `VersionGuesser`).
 
-use crate::error::{Context, Result};
+use crate::error::{Context, Result, bail};
 use crate::fetch::{Fetcher, unpack};
 use crate::lock::LockedPackage;
+use crate::query::View;
 use crate::store::Store;
 use rayon::prelude::*;
 use serde_json::Value;
@@ -171,6 +172,70 @@ pub fn status(vendor: &Path, installed: &[LockedPackage], sources: &Sources) -> 
         }
     }
     status
+}
+
+/// Composer's downloaders by type, in the order `Factory::createDownloadManager` sets them: the class, and whether it
+/// installs a `source` or a `dist`.
+const DOWNLOADERS: [(&str, &str, &str); 13] = [
+    ("git", "GitDownloader", "source"),
+    ("svn", "SvnDownloader", "source"),
+    ("fossil", "FossilDownloader", "source"),
+    ("hg", "HgDownloader", "source"),
+    ("perforce", "PerforceDownloader", "source"),
+    ("zip", "ZipDownloader", "dist"),
+    ("rar", "RarDownloader", "dist"),
+    ("tar", "TarDownloader", "dist"),
+    ("gzip", "GzipDownloader", "dist"),
+    ("xz", "XzDownloader", "dist"),
+    ("phar", "PharDownloader", "dist"),
+    ("file", "FileDownloader", "dist"),
+    ("path", "PathDownloader", "dist"),
+];
+
+/// `DownloadManager::getDownloaderForPackage`, which `StatusCommand` asks for each package of the local repository
+/// (`getCanonicalPackages`: each name once, an alias as its package) before it looks at the files: Composer stops at
+/// the first whose installation source names no downloader of that kind. A metapackage has none to ask for.
+pub fn downloaders<'a>(packages: impl IntoIterator<Item = View<'a>>) -> Result<()> {
+    let mut seen: Vec<&str> = vec![];
+    for view in packages {
+        let package = view.package;
+        if package.alias_of.is_some() || seen.contains(&package.name.as_str()) {
+            continue;
+        }
+        seen.push(&package.name);
+        if package.kind == "metapackage" {
+            continue;
+        }
+        // A package as PHP prints it: `getUniqueName`.
+        let unique = format!("{}-{}", package.name, package.version);
+        let Some(source @ ("dist" | "source")) =
+            (view.data.get("installation-source")).and_then(Value::as_str)
+        else {
+            bail!("Package {unique} does not have an installation source set");
+        };
+        let Some(kind) = (view.data.get(source))
+            .and_then(|d| d.get("type"))
+            .and_then(Value::as_str)
+        else {
+            bail!(
+                "Composer\\Downloader\\DownloadManager::getDownloader(): Argument #1 ($type) must be of type string, null given"
+            );
+        };
+        let kind = kind.to_ascii_lowercase();
+        let Some((_, class, installs)) = DOWNLOADERS.iter().find(|d| d.0 == kind) else {
+            let types: Vec<&str> = DOWNLOADERS.iter().map(|d| d.0).collect();
+            bail!(
+                "Unknown downloader type: {kind}. Available types: {}.",
+                types.join(", ")
+            );
+        };
+        if *installs != source {
+            bail!(
+                "Downloader \"Composer\\Downloader\\{class}\" is a {installs} type downloader and can not be used to download {source} for package {unique}"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// `path` with its `..` and `.` folded away, as Composer's `getInstallPath` names it.

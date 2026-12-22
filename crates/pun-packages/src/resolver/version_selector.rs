@@ -70,15 +70,16 @@ pub fn platform_constraints(platform: &[Map<String, Value>]) -> Platform {
 /// What `findBestCandidate` picks from `candidates`: the newest whose platform requirements (those `ignore` doesn't
 /// leave out) the platform meets, without platform checks when `ignore` leaves out all of them; the package an alias
 /// stands for, as `create-project` installs that. With it, Composer's warning for each newer version passed over, in
-/// order.
+/// order, and whether Composer shows it without `-v`: only the first for a package and a requirement.
 pub fn best_candidate(
     candidates: &Candidates,
     platform: &Platform,
     ignore: &IgnorePlatform,
-) -> (Option<usize>, Vec<String>) {
+) -> (Option<usize>, Vec<(String, bool)>) {
     let arena = &candidates.arena;
     let mut warnings = vec![];
     let mut seen = vec![];
+    let mut warned: Vec<(&str, &str)> = vec![];
     let mut chosen = None;
     for &i in &candidates.found {
         if *ignore == IgnorePlatform::All {
@@ -102,10 +103,13 @@ pub fn best_candidate(
                 "'s latest version"
             };
             seen.push(package.name.clone());
-            warnings.push(format!(
+            let first = !warned.contains(&(&package.name, &link.target));
+            warned.push((&package.name, &link.target));
+            let warning = format!(
                 "Cannot use {}{latest} {} as it requires {} {} which {reason}.",
                 package.pretty_name, package.pretty_version, link.target, link.pretty
-            ));
+            );
+            warnings.push((warning, first));
             skip = true;
         }
         if !skip {
@@ -168,12 +172,14 @@ mod tests {
     }
 
     /// Composer 2.11.2's platform check: a version whose `php` requirement the platform's PHP doesn't meet, or which
-    /// requires an extension the platform lacks, is passed over with a warning, the first one "latest version"; an
-    /// ignored requirement doesn't count, and with every requirement ignored the newest version is taken unchecked.
+    /// requires an extension the platform lacks, is passed over with a warning, the first one "latest version", shown
+    /// without `-v` only the first time for that package and requirement; an ignored requirement doesn't count, and
+    /// with every requirement ignored the newest version is taken unchecked.
     #[test]
     fn passes_over_versions_the_platform_cannot_install() {
         let mut repos = vec![repo(&json!([
             {"name": "Acme/App", "version": "3.0.0", "require": {"php": ">=9.0"}},
+            {"name": "Acme/App", "version": "2.5.0", "require": {"php": ">=9.0"}},
             {"name": "Acme/App", "version": "2.0.0", "require": {"ext-missing": "*", "php": ">=8.0"}},
             {"name": "Acme/App", "version": "1.0.0", "require": {"php": ">=8.0"}},
         ]))];
@@ -194,8 +200,9 @@ mod tests {
             (
                 Some("1.0.0".into()),
                 vec![
-                    "Cannot use Acme/App's latest version 3.0.0 as it requires php >=9.0 which is not satisfied by your platform.".to_string(),
-                    "Cannot use Acme/App 2.0.0 as it requires ext-missing * which is missing from your platform.".to_string(),
+                    ("Cannot use Acme/App's latest version 3.0.0 as it requires php >=9.0 which is not satisfied by your platform.".to_string(), true),
+                    ("Cannot use Acme/App 2.5.0 as it requires php >=9.0 which is not satisfied by your platform.".to_string(), false),
+                    ("Cannot use Acme/App 2.0.0 as it requires ext-missing * which is missing from your platform.".to_string(), true),
                 ]
             )
         );

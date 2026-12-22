@@ -171,13 +171,13 @@ fn exec_asks_which_binary_in_a_terminal() {
     assert!(out.trim_end().ends_with("ran second"), "{out:?}");
 }
 
-/// Composer's `--help`, `--version` and `--profile` after the binary print its help, its version or its timings;
-/// Pun doesn't take them there and says so (a run error).
+/// Composer's `--help` and `--profile` after the binary print its help or its timings; Pun doesn't take them there
+/// and says so (a run error).
 #[test]
 fn exec_refuses_composer_options_it_does_not_take() {
     let dir = scratch("exec", "refuses");
     std::fs::write(dir.join("composer.json"), r#"{"name":"acme/app"}"#).unwrap();
-    for option in ["--help", "-h", "-V", "--version", "--profile"] {
+    for option in ["--help", "-h", "--profile"] {
         let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
             .args(["composer", "exec", "tool", option])
             .current_dir(&dir)
@@ -188,7 +188,6 @@ fn exec_refuses_composer_options_it_does_not_take() {
         assert_eq!(out.status.code(), Some(2), "{option}: {stderr}");
         let name = match option {
             "-h" => "help",
-            "-V" => "version",
             o => o.trim_start_matches('-'),
         };
         assert!(

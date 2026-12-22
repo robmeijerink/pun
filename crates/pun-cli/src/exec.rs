@@ -132,12 +132,12 @@ impl Line {
             "no-cache" => self.no_cache = true,
             "ansi" => self.ansi = Some(true),
             "no-ansi" => self.ansi = Some(self.ansi.unwrap_or(false)),
-            "help" | "version" | "profile" => {
+            "help" | "profile" => {
                 bail!(
                     "`pun composer exec` doesn't take --{name}; put it before `exec`, or after `--` for the binary"
                 )
             }
-            // `--no-plugins` and `--no-scripts` change nothing here.
+            // `--no-plugins` and `--no-scripts` change nothing here, nor does a `V` among other shortcuts (`-nV`).
             _ => {}
         }
         Ok(())

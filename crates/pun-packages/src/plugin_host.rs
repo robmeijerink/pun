@@ -59,7 +59,7 @@ impl Host {
         let nanos = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
             .map_or(0, |d| d.as_nanos());
         let token = format!("\u{1e}pun-plugin-host-{}-{nanos}:", std::process::id());
-        let child = Command::new(php)
+        let child = crate::env::apply(&mut Command::new(php))
             .arg(&helper.path)
             .arg(&phar)
             .arg(if late { "late" } else { "init" })

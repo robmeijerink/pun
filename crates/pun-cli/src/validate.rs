@@ -54,8 +54,7 @@ pub(crate) fn run(a: &ValidateArgs, globals: &crate::composer::Globals) -> Resul
     // `Factory::getComposerFile`.
     let file = (a.file.clone())
         .or_else(|| {
-            std::env::var("COMPOSER")
-                .ok()
+            pun_packages::env::var("COMPOSER")
                 .map(|f| f.trim().to_string())
                 .filter(|f| !f.is_empty())
         })

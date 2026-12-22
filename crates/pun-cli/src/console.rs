@@ -70,7 +70,7 @@ pub(crate) fn decorated(fd: i32, color: ColorChoice) -> bool {
     } else {
         std::io::stderr().is_terminal()
     };
-    has_color_support(tty, &|k| std::env::var(k).ok())
+    has_color_support(tty, &|k| pun_packages::env::var(k))
 }
 
 fn has_color_support(tty: bool, env: &dyn Fn(&str) -> Option<String>) -> bool {
@@ -110,7 +110,7 @@ pub(crate) fn width() -> usize {
     if let Ok(c) = std::env::var("COLUMNS") {
         return php_int(c.trim());
     }
-    let stty = std::process::Command::new("stty")
+    let stty = pun_packages::env::apply(&mut std::process::Command::new("stty"))
         .arg("-a")
         .stdin(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::null())

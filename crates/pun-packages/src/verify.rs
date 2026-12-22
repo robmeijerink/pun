@@ -73,7 +73,7 @@ fn root_package(manifest: &Map<String, Value>, arena: &mut Vec<Package>) -> Resu
     let mut root = manifest.clone();
     root.entry("name").or_insert_with(|| "__root__".into());
     // `RootPackageLoader::load`: composer.json's version, else `COMPOSER_ROOT_VERSION`.
-    let env_version = crate::installed::root_version(&|k| std::env::var(k).ok());
+    let env_version = crate::installed::root_version(&|k| crate::env::var(k));
     root.entry("version").or_insert_with(|| {
         env_version
             .unwrap_or_else(|| "1.0.0+no-version-set".into())

@@ -203,7 +203,7 @@ impl ResolveArgs {
     /// `--minimal-changes` and `--with-all-dependencies` of these, so the others don't apply to it. The install
     /// options' variables apply too ([`InstallArgs::apply_env`]).
     pub(crate) fn apply_env(&mut self, install: &mut InstallArgs, remove: bool) {
-        let env = |k: &str| std::env::var(k).ok();
+        let env = |k: &str| pun_packages::env::var(k);
         install.apply_env(&env);
         let on = |k: &str| pun_packages::php::truthy(env(k).as_deref());
         self.minimal_changes |= on("COMPOSER_MINIMAL_CHANGES");

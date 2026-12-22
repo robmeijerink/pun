@@ -165,7 +165,7 @@ pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
         None => std::env::current_dir()?,
     };
     // `Factory::createComposer`: the file `COMPOSER` names, else composer.json.
-    let file = pun_packages::paths::composer_file(&|k| std::env::var(k).ok());
+    let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
     if !here.join(&file).exists() {
         let message = if file == "composer.json" || file == "./composer.json" {
             format!(
@@ -235,7 +235,7 @@ pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
         &dirs.bin,
         &project.manifest,
         true,
-        &|k| std::env::var(k).ok(),
+        &|k| pun_packages::env::var(k),
     );
     runner.quiet = line.quiet || crate::composer::quiet();
     runner.verbose = line.verbose || crate::composer::verbose();

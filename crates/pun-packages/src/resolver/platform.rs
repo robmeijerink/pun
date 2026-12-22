@@ -200,7 +200,7 @@ pub fn detect(
 
 /// What `php` reports about itself, as JSON.
 pub fn probe(php: &str) -> Result<Value> {
-    let output = Command::new(php)
+    let output = crate::env::apply(&mut Command::new(php))
         .args(["-d", "display_errors=stderr", "-r", PROBE])
         .output()
         .with_context(|| format!("can't run {php} to read the platform"))?;

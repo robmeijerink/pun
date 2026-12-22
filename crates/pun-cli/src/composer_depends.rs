@@ -89,7 +89,7 @@ fn run(
     let inverted = version.is_some();
     let text_constraint = version.unwrap_or("*");
     let project = project(globals.working_dir.as_ref(), false)?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root, _) = root_package(&project.manifest, &root)?;
 
@@ -263,7 +263,7 @@ fn overrides_has(overrides: Option<&Value>, name: &str) -> bool {
 fn remote(project: &Project, name: &str, constraint: &Constraint) -> Result<Option<Package>> {
     let fetcher = fetcher(&project.root, &project.manifest);
     let global = crate::update::global_config()?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let mut repos = repos::open_keeping(
         &project.root,
         &project.manifest,

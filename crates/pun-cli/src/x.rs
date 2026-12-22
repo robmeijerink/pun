@@ -148,7 +148,7 @@ impl Project {
     /// The nearest folder with a composer.json, from the current one up, or its workspace's root. A project that
     /// can't be read has no commands to offer, so the run goes on without it.
     fn find() -> Option<Project> {
-        let file = pun_packages::paths::composer_file(&|k| std::env::var(k).ok());
+        let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
         let here = std::env::current_dir().ok()?;
         let dir = here.ancestors().find(|d| d.join(&file).is_file())?;
         let root =

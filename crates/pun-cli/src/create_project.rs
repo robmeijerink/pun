@@ -139,7 +139,7 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
     }
     let install = install_args(a);
     let cwd = std::env::current_dir()?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let mut given = a.directory.clone();
     // `execute`: with --ask, in a terminal, the answer is the directory (an empty one leaves the default).
     if a.ask
@@ -188,7 +188,7 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
 /// The new project's install options, with the variables `BaseCommand::initialize` reads for create-project's own
 /// options: `COMPOSER_NO_DEV`, `COMPOSER_NO_AUDIT`, the blocking ones and the platform ones.
 fn install_args(a: &CreateProjectArgs) -> InstallArgs {
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let on = |k: &str| pun_packages::php::truthy(env(k).as_deref());
     let mut install = InstallArgs {
         no_dev: a.no_dev,
@@ -266,7 +266,7 @@ fn install_root_package(
         lookup.insert("repositories".into(), Value::Array(list));
         None
     };
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let mut repositories = repos::open(cwd, &lookup, global_repositories, &downloads, &env)?;
     let detected = platform::detect(
         &crate::install::php_binary(),
@@ -382,14 +382,10 @@ fn install_dependencies(
 ) -> Result<Exit> {
     if let Some(version) = pretty_version {
         std::env::set_current_dir(root)?;
-        // SAFETY: Pun's own threads have finished by now (the lookup's downloads are done and nothing else runs in
-        // the background), so no other thread reads the environment while it changes.
-        unsafe {
-            if root.join("composer.json").exists() {
-                std::env::remove_var("COMPOSER");
-            }
-            std::env::set_var("COMPOSER_ROOT_VERSION", version);
+        if root.join("composer.json").exists() {
+            pun_packages::env::set("COMPOSER", None);
         }
+        pun_packages::env::set("COMPOSER_ROOT_VERSION", Some(version.to_string()));
     }
     install.working_dir = Some(root.to_path_buf());
     let mut project = project(Some(&root.to_path_buf()), true)?;
@@ -452,7 +448,7 @@ fn edit_link(file: &Path, kind: &str, name: &str, constraint: &str) -> Result<()
 fn rewrite_self_version(root: &Path) -> Result<()> {
     let file = root.join("composer.json");
     let manifest: Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let version = match manifest.get("version").and_then(Value::as_str) {
         Some(v) => v.to_string(),
         None => pun_packages::installed::root(&manifest, root, &env).pretty_version,
@@ -510,7 +506,7 @@ fn add_repositories(a: &CreateProjectArgs, file: &Path) -> Result<()> {
 /// The keys of `Config::getRepositories` after `Config::merge` of each `repositories` in turn (the global config's,
 /// then the project's), over the defaults.
 fn repository_keys(sources: &[Option<&Value>]) -> Vec<String> {
-    let env: pun_packages::composer_config::Env = std::rc::Rc::new(|k| std::env::var(k).ok());
+    let env: pun_packages::composer_config::Env = std::rc::Rc::new(pun_packages::env::var);
     let mut config = pun_packages::composer_config::Config::new(None, env);
     for repositories in sources.iter().flatten() {
         let data = Php::assoc(&serde_json::json!({ "repositories": repositories }));

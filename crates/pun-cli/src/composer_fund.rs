@@ -41,7 +41,7 @@ pub(crate) fn run(a: &FundArgs, globals: &Globals) -> Result<Exit> {
     if !wanted.is_empty() {
         let fetcher = fetcher(&project.root, &project.manifest);
         let global = crate::update::global_config()?;
-        let env = |k: &str| std::env::var(k).ok();
+        let env = |k: &str| pun_packages::env::var(k);
         let mut repos = repos::open(
             &project.root,
             &project.manifest,

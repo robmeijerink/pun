@@ -117,7 +117,7 @@ fn config_path(base: &str, value: &str, vendor: &str) -> String {
 /// `Config::get` reads them (an empty variable is taken as unset, not as the project's root).
 pub fn dirs(base: &str, manifest: &Map<String, Value>) -> Dirs {
     let config = manifest.get("config").and_then(Value::as_object);
-    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let env = |k: &str| crate::env::var(k).filter(|v| !v.is_empty());
     let (vendor_env, bin_env) = (env("COMPOSER_VENDOR_DIR"), env("COMPOSER_BIN_DIR"));
     let get = |k: &str| config.and_then(|c| config_str(c, k));
     let vendor = vendor_env.as_deref().or(get("vendor-dir"));
@@ -1000,7 +1000,7 @@ fn verify_once(
             probe,
             (o.no_dev, format!("{:?}", o.ignore_platform)),
             // The root's version, which the check takes from `COMPOSER_ROOT_VERSION` without composer.json's.
-            std::env::var("COMPOSER_ROOT_VERSION").ok(),
+            crate::env::var("COMPOSER_ROOT_VERSION"),
         );
         let text = serde_json::to_vec(&inputs).expect("JSON values serialize");
         cache.join("verified").join("v1").join(sha1(&text))

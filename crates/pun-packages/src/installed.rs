@@ -154,7 +154,7 @@ pub(crate) fn git_version(manifest: &Map<String, Value>, dir: &Path) -> Option<G
     });
     static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ *.+/HEAD ").unwrap());
     let git = |args: &[&str]| -> Option<String> {
-        let out = Command::new("git")
+        let out = crate::env::apply(&mut Command::new("git"))
             .args(args)
             .current_dir(dir)
             .env_remove("GIT_DIR")

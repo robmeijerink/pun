@@ -132,7 +132,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 pub fn composer_dirs() -> Option<(PathBuf, PathBuf)> {
-    composer_dirs_in(&|k| std::env::var(k).ok())
+    composer_dirs_in(&|k| crate::env::var(k))
 }
 
 /// [`composer_dirs`] with the variables `env` gives. Whether XDG applies still comes from the process's own

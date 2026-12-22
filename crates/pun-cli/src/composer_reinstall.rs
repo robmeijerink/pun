@@ -138,8 +138,7 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         no_plugins: a.no_plugins,
         ..InstallArgs::default()
     };
-    // SAFETY: no other thread reads the environment yet.
-    unsafe { std::env::set_var("COMPOSER_DEV_MODE", if dev_mode { "1" } else { "0" }) };
+    pun_packages::env::set("COMPOSER_DEV_MODE", Some(u8::from(dev_mode).to_string()));
     crate::composer::finish(project.dispatch(&events, "pre-install-cmd"), false)?;
     let fetcher = fetcher(&project.root, &project.manifest);
     let env = events.env(false);

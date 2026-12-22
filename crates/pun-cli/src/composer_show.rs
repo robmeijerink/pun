@@ -291,7 +291,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     }
 
     let project = project(globals.working_dir.as_ref(), false)?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root, root_data) = root_package(&project.manifest, &root)?;
     let vendor = PathBuf::from(
@@ -764,7 +764,7 @@ fn latests(
 
     let fetcher = fetcher(&cx.project.root, &cx.project.manifest);
     let global = crate::update::global_config()?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let mut repos = repos::open_keeping(
         &cx.project.root,
         &cx.project.manifest,

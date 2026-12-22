@@ -52,7 +52,7 @@ struct Line<'r> {
 )]
 pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> {
     let project = project_without_lock(globals.working_dir.as_ref())?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root_package, root_data) = root_package(&project.manifest, &root)?;
     let non_dev = if a.no_dev { "non-dev " } else { "" };

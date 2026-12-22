@@ -49,7 +49,7 @@ type Suggestion<'r> = (&'r str, &'r str, &'r str);
 )]
 pub(crate) fn run(a: &SuggestsArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root_package, root_data) = root_package(&project.manifest, &root)?;
     let root_view = View {

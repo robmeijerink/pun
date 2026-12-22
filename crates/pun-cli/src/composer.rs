@@ -113,8 +113,7 @@ impl Common {
     pub(crate) fn apply(&self) {
         use std::sync::atomic::Ordering::Relaxed;
         // Symfony's `Application::configureIO`.
-        let mut verbosity: i32 = std::env::var("SHELL_VERBOSITY")
-            .ok()
+        let mut verbosity: i32 = pun_packages::env::var("SHELL_VERBOSITY")
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(0);
         if self.quiet {
@@ -134,12 +133,9 @@ impl Common {
         } else if self.no_ansi {
             *COLOR.lock().expect("the colour") = ColorChoice::Never;
         }
-        // SAFETY: this runs before Pun starts any thread that reads the environment.
-        unsafe {
-            std::env::set_var("SHELL_VERBOSITY", verbosity.to_string());
-            if self.no_cache {
-                std::env::set_var("COMPOSER_CACHE_DIR", "/dev/null");
-            }
+        pun_packages::env::set("SHELL_VERBOSITY", Some(verbosity.to_string()));
+        if self.no_cache {
+            pun_packages::env::set("COMPOSER_CACHE_DIR", Some("/dev/null".into()));
         }
         if self.no_cache {
             NO_CACHE.store(true, Relaxed);
@@ -685,7 +681,7 @@ fn run_script(project: &Project, r: &RunArgs, echo: bool) -> Result<Exit> {
         true,
         !r.no_plugins,
         composer_cache().as_deref(),
-        &|k| std::env::var(k).ok(),
+        &|k| pun_packages::env::var(k),
     );
     events.echo(echo);
     events.verbosity(quiet(), verbose());

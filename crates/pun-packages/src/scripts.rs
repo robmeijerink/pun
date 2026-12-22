@@ -298,6 +298,7 @@ impl Runner {
 
     fn command(&self, program: &str) -> Command {
         let mut c = Command::new(program);
+        crate::env::apply(&mut c);
         c.current_dir(&self.base);
         let path = &self.path;
         if Path::new(&self.bin_dir).is_dir() && !path.split(':').any(|p| p == self.bin_dir) {

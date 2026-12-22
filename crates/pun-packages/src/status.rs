@@ -276,7 +276,7 @@ fn dist_changes(
 
 /// Runs git in `dir` as Composer does (`GitUtil::cleanEnv`); its trimmed output when it succeeds.
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = crate::env::apply(&mut Command::new("git"))
         .args(args)
         .current_dir(dir)
         .env("LC_ALL", "C")

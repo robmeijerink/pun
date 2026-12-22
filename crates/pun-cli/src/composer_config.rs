@@ -59,7 +59,7 @@ pub(crate) struct ConfigArgs {
 
 /// `Factory::getDataDir`: `COMPOSER_HOME`, else the home dir, or XDG's data dir where Composer uses XDG.
 fn data_dir(home: &Path) -> String {
-    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let env = |k: &str| pun_packages::env::var(k).filter(|v| !v.is_empty());
     if let Some(composer_home) = env("COMPOSER_HOME") {
         return composer_home;
     }
@@ -104,7 +104,7 @@ pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> 
     let outcome = run(
         &here,
         &dirs,
-        &(Rc::new(|k: &str| std::env::var(k).ok()) as pun_packages::composer_config::Env),
+        &(Rc::new(|k: &str| pun_packages::env::var(k)) as pun_packages::composer_config::Env),
         options,
         a.setting_key.as_deref(),
         &a.setting_value,

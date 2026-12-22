@@ -55,7 +55,7 @@ pub(crate) struct AuditArgs {
 
 /// The project's merged config (defaults, the global config.json, composer.json): its `audit` and `policy`.
 pub(crate) fn audit_policy(project: &Project) -> Result<Policy> {
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     let mut config = Config::new(
         Some(project.root.to_string_lossy().into_owned()),
         Rc::new(env),

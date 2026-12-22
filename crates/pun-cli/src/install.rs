@@ -139,7 +139,7 @@ impl InstallArgs {
         move |k: &str| match k {
             "COMPOSER_NO_BLOCKING" if no_blocking => Some("1".into()),
             "COMPOSER_POLICY_COOLDOWN_BLOCK" if no_cooldown => Some("0".into()),
-            _ => std::env::var(k).ok(),
+            _ => pun_packages::env::var(k),
         }
     }
 
@@ -209,7 +209,7 @@ impl Project {
                 !a.no_scripts,
                 !a.no_plugins,
                 crate::composer::composer_cache().as_deref(),
-                &|k| std::env::var(k).ok(),
+                &|k| pun_packages::env::var(k),
             )
         });
         let result = events.dispatch(event);
@@ -274,7 +274,7 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
     let root = workspace
         .as_ref()
         .map_or_else(|| here.clone(), |w| w.root.clone());
-    let env = |k: &str| std::env::var(k).ok();
+    let env = |k: &str| pun_packages::env::var(k);
     check_env(&env)?;
     protect_dirs(&env);
     let file = pun_packages::paths::composer_file(&env);
@@ -503,7 +503,7 @@ pub(crate) fn run(c: InstallCmd) -> Result<Exit> {
         error_on_audit: c.audit,
         ..c.install
     };
-    a.apply_env(&|k| std::env::var(k).ok());
+    a.apply_env(&|k| pun_packages::env::var(k));
     let mut project = project(a.working_dir.as_ref(), false)?;
     a.check_strict_psr(&project.manifest)?;
     if project.lock.is_none() {

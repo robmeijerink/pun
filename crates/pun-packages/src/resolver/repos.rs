@@ -386,7 +386,7 @@ pub fn path_packages(
 }
 
 fn head(dir: &Path) -> Option<String> {
-    let out = Command::new("git")
+    let out = crate::env::apply(&mut Command::new("git"))
         .args(["rev-parse", "HEAD"])
         .current_dir(dir)
         .env_remove("GIT_DIR")

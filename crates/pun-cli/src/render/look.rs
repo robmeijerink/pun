@@ -95,14 +95,14 @@ impl Look {
     /// The look for stdout under `--color=<choice>`.
     pub(crate) fn stdout(choice: ColorChoice) -> Look {
         Look::detect(choice, std::io::stdout().is_terminal(), &|k| {
-            std::env::var(k).ok()
+            pun_packages::env::var(k)
         })
     }
 
     /// The look for stderr (run errors) under `--color=<choice>`.
     pub(crate) fn stderr(choice: ColorChoice) -> Look {
         Look::detect(choice, std::io::stderr().is_terminal(), &|k| {
-            std::env::var(k).ok()
+            pun_packages::env::var(k)
         })
     }
 

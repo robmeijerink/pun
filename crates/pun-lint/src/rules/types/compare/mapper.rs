@@ -5,6 +5,7 @@ use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::union::TUnion;
@@ -566,7 +567,23 @@ pub(crate) fn expr_type(
     } else {
         facts.full_type(span)
     };
-    let t = t.map_or_else(mixed, from_mago);
+    instantiated(ancestors, expr, t.map_or_else(mixed, from_mago))
+}
+
+/// The expression's PHPDoc type and its native one with what [`from_mago`] leaves out ([`from_mago_exact`]).
+pub(crate) fn exact_expr_types(
+    facts: &Facts,
+    ancestors: &[Node<'_, '_>],
+    expr: &Expression<'_>,
+) -> [Type; 2] {
+    let span = expr.span();
+    let span = crate::problem::Span::new(span.start.offset as usize, span.end.offset as usize);
+    [facts.full_type(span), facts.native_type(span)]
+        .map(|t| instantiated(ancestors, expr, t.map_or_else(mixed, from_mago_exact)))
+}
+
+/// `t`, or for the `new` of a class the analyser typed as never, that class.
+fn instantiated(ancestors: &[Node<'_, '_>], expr: &Expression<'_>, t: Type) -> Type {
     if let (Type::Never(_), Expression::Instantiation(new)) = (&t, expr)
         && let Expression::Identifier(class) = new.class
     {
@@ -582,13 +599,31 @@ pub(crate) fn expr_type(
 }
 
 pub(crate) fn from_mago(t: &TUnion) -> Type {
+    convert(t, false)
+}
+
+/// [`from_mago`] that keeps a string known to be non-empty, truthy or numeric, an array known to be non-empty, the
+/// name of a `Foo::class` and the benevolence of `array-key`.
+pub(crate) fn from_mago_exact(t: &TUnion) -> Type {
+    convert(t, true)
+}
+
+fn convert(t: &TUnion, exact: bool) -> Type {
     if t.types.is_empty() {
         return Type::Never(NeverKind::Implicit);
     }
-    union(t.types.iter().map(from_atomic).collect())
+    union(t.types.iter().map(|a| from_atomic(a, exact)).collect())
 }
 
-fn from_atomic(a: &TAtomic) -> Type {
+fn from_atomic(a: &TAtomic, exact: bool) -> Type {
+    let from_mago = |t: &TUnion| convert(t, exact);
+    let non_empty = |t: Type, non_empty: bool| {
+        if exact && non_empty {
+            intersect(vec![t, Type::Accessory(Accessory::NonEmptyArray)])
+        } else {
+            t
+        }
+    };
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     match a {
         TAtomic::Null => Type::Null,
@@ -608,9 +643,27 @@ fn from_atomic(a: &TAtomic) -> Type {
             TScalar::Float(_) => Type::Float,
             TScalar::String(s) => match s.get_known_literal_value() {
                 Some(v) => Type::ConstString(v.to_vec()),
-                None => Type::String,
+                None => {
+                    let accessory = if s.is_numeric {
+                        Some(Accessory::NumericString)
+                    } else if s.is_truthy {
+                        Some(Accessory::NonFalsyString)
+                    } else if s.is_non_empty {
+                        Some(Accessory::NonEmptyString)
+                    } else {
+                        None
+                    };
+                    match accessory.filter(|_| exact) {
+                        Some(a) => intersect(vec![Type::String, Type::Accessory(a)]),
+                        None => Type::String,
+                    }
+                }
             },
+            TScalar::ClassLikeString(TClassLikeString::Literal { value }) if exact => {
+                Type::ConstString(value.as_bytes().to_vec())
+            }
             TScalar::ClassLikeString(_) => Type::ClassString(None),
+            TScalar::ArrayKey if exact => Type::Benevolent(vec![Type::Int, Type::String]),
             TScalar::ArrayKey => Type::Union(vec![Type::Int, Type::String]),
             TScalar::Numeric => Type::Union(vec![
                 Type::Int,
@@ -630,7 +683,7 @@ fn from_atomic(a: &TAtomic) -> Type {
                 }
                 builder.get()
             }
-            None => Type::list(from_mago(&l.element_type)),
+            None => non_empty(Type::list(from_mago(&l.element_type)), l.non_empty),
         },
         TAtomic::Array(TArray::Keyed(k)) => match (&k.known_items, &k.parameters) {
             (Some(items), None) => {
@@ -645,7 +698,9 @@ fn from_atomic(a: &TAtomic) -> Type {
                 }
                 builder.get()
             }
-            (_, Some((key, value))) => Type::array(from_mago(key), from_mago(value)),
+            (_, Some((key, value))) => {
+                non_empty(Type::array(from_mago(key), from_mago(value)), k.non_empty)
+            }
             (None, None) => Type::ConstArray(Box::new(ConstArray::empty())),
         },
         TAtomic::Iterable(i) => Type::Iterable(
@@ -670,7 +725,7 @@ fn from_atomic(a: &TAtomic) -> Type {
             };
             intersect(
                 std::iter::once(object)
-                    .chain(intersections.iter().map(from_atomic))
+                    .chain(intersections.iter().map(|a| from_atomic(a, exact)))
                     .collect(),
             )
         }

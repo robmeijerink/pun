@@ -2,8 +2,11 @@
 //! `lint/statements/add-safe-strict-types` (`SafeDeclareStrictTypesRector`), copied verbatim from rector-src 2.9.2
 //! (`.oracle/rector`, rules-tests/...) into tests/rector/<Rector class>/Fixture. Oracle/ holds extra inputs with what
 //! Rector 2.8.4 (`.oracle/rector-ecosystem`, the rule alone, `phpVersion(80500)`, 80400 for the strict types rule)
-//! wrote for them. Each must pass as `format(pun lint --fix) == format(expected)` with the laravel preset, and the text edits
-//! must give the expected bytes before format too.
+//! wrote for them; the `template_*`, `nested_*`, `anonymous_class_*`, `builtin_template`, `attribute_template`,
+//! `class_string_without_template` and `phpdoc_narrower_without_template` ones come from Rector 2.9.2
+//! (`.oracle/rector-bin`, the rule alone, `phpVersion(80400)`). Each must pass as
+//! `format(pun lint --fix) == format(expected)` with the laravel preset, and the text edits must give the expected bytes
+//! before format too.
 
 use crate::common::run_class_at;
 use pun_lint::rules::{AddSafeStrictTypes, NoNullArrayKey};

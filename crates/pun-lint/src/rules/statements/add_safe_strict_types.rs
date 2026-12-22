@@ -5,8 +5,6 @@ use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
-use mago_codex::ttype::atomic::scalar::TScalar;
-use mago_codex::ttype::union::TUnion;
 use mago_syntax::cst::{
     Access, Argument, ArgumentList, AssignmentOperator, ClassLikeMemberSelector, Expression,
     FunctionCall, FunctionLikeReturnTypeHint, MethodBody, MethodCall, Node, NodeKind,
@@ -14,7 +12,8 @@ use mago_syntax::cst::{
 };
 use pun_phpstan::resolve::resolve_str;
 use pun_phpstan::types::{
-    Accessory, NeverKind, StrictMixed, Type, accepts_with, decide_type, intersect, mixed,
+    Accessory, NeverKind, Template, TemplateMap, Type, accepts, decide_type, infer_template_types,
+    intersect, mixed, resolve_template_types, union,
 };
 
 use crate::rules::laravel::object_type::mixin_method;
@@ -24,7 +23,9 @@ use crate::rules::phpunit::require_strict_types_in_tests::{
 use crate::rules::support::names::resolve_function;
 use crate::rules::support::statement_edits::contains_html;
 use crate::rules::types::compare::classes::with_classes;
-use crate::rules::types::compare::mapper::{TypeScope, expr_type, from_mago};
+use crate::rules::types::compare::mapper::{
+    TypeScope, exact_expr_types, from_mago, from_mago_exact,
+};
 use crate::rules::types::compare::{Object, RType};
 use crate::rules::types::facts::{Facts, facts, is_builtin_class, is_builtin_function};
 use crate::rules::types::names::resolve_class_name;
@@ -129,7 +130,7 @@ fn is_node_safe(facts: &Facts, node: Node<'_, '_>, ancestors: &[Node<'_, '_>]) -
             argument_list,
         }) => at
             .function_parameters(id)
-            .is_some_and(|p| at.are_args_safe(&args(argument_list), &p)),
+            .is_some_and(|p| at.is_call_safe(&args(argument_list), p)),
         Node::MethodCall(MethodCall {
             object,
             method: ClassLikeMemberSelector::Identifier(name),
@@ -137,7 +138,7 @@ fn is_node_safe(facts: &Facts, node: Node<'_, '_>, ancestors: &[Node<'_, '_>]) -
             ..
         }) => (at.single_class(object))
             .and_then(|class| at.method_parameters(&class, name.value))
-            .is_some_and(|p| at.are_args_safe(&args(argument_list), &p)),
+            .is_some_and(|p| at.is_call_safe(&args(argument_list), p)),
         Node::StaticMethodCall(StaticMethodCall {
             class,
             method: ClassLikeMemberSelector::Identifier(name),
@@ -145,12 +146,12 @@ fn is_node_safe(facts: &Facts, node: Node<'_, '_>, ancestors: &[Node<'_, '_>]) -
             ..
         }) => (at.class_of_reference(class))
             .and_then(|class| at.method_parameters(&class, name.value))
-            .is_some_and(|p| at.are_args_safe(&args(argument_list), &p)),
+            .is_some_and(|p| at.is_call_safe(&args(argument_list), p)),
         Node::Instantiation(new) => {
             let arguments = new.argument_list.as_ref().map_or_else(Vec::new, args);
             (at.class_of_reference(new.class))
                 .and_then(|class| at.method_parameters(&class, b"__construct"))
-                .is_some_and(|p| at.are_args_safe(&arguments, &p))
+                .is_some_and(|p| at.is_call_safe(&arguments, p))
         }
         Node::AnonymousClass(class) => {
             let name = facts.anonymous_class_name(mago_span::HasSpan::span(class));
@@ -159,7 +160,7 @@ fn is_node_safe(facts: &Facts, node: Node<'_, '_>, ancestors: &[Node<'_, '_>]) -
                 .as_ref()
                 .map_or(Some(Vec::new()), partial_args);
             match (arguments, at.method_parameters(&name, b"__construct")) {
-                (Some(arguments), Some(p)) => at.are_args_safe(&arguments, &p),
+                (Some(arguments), Some(p)) => at.is_call_safe(&arguments, p),
                 _ => false,
             }
         }
@@ -239,6 +240,16 @@ struct Param {
     name: Vec<u8>,
     r#type: Type,
     variadic: bool,
+    default: Option<Type>,
+}
+
+/// The index of the parameter that takes the argument.
+fn parameter_of(parameters: &[Param], position: usize, arg: &Arg<'_>) -> Option<usize> {
+    match arg.name {
+        Some(name) => parameters.iter().position(|p| p.name == name),
+        None if position < parameters.len() => Some(position),
+        None => (parameters.last()?.variadic).then(|| parameters.len() - 1),
+    }
 }
 
 enum Returns<'a> {
@@ -252,25 +263,87 @@ struct At<'a, 'ast, 'arena> {
 }
 
 impl At<'_, '_, '_> {
+    /// `isCallLikeSafe()`: the arguments against the parameters of the variant PHPStan selects for them.
+    fn is_call_safe(&self, args: &[Arg<'_>], parameters: Vec<Param>) -> bool {
+        self.are_args_safe(args, &self.selected(args, parameters))
+    }
+
+    /// `ParametersAcceptorSelector::selectFromArgs()` for one variant: `GenericParametersAcceptorResolver::resolve()`
+    /// infers the templates from the arguments' PHPDoc types.
+    fn selected(&self, args: &[Arg<'_>], mut parameters: Vec<Param>) -> Vec<Param> {
+        let mut templates = Vec::new();
+        for parameter in &parameters {
+            collect_templates(&parameter.r#type, &mut templates);
+        }
+        if templates.is_empty() {
+            return parameters;
+        }
+        let mut passed: Vec<Vec<Type>> = parameters.iter().map(|_| Vec::new()).collect();
+        for (position, arg) in args.iter().enumerate() {
+            if let Some(index) = parameter_of(&parameters, position, arg) {
+                let [documented, _] = exact_expr_types(self.facts, self.ancestors, arg.value);
+                passed[index].push(documented);
+            }
+        }
+        let map = (parameters.iter().zip(passed))
+            .filter_map(|(parameter, passed)| {
+                let received = match passed.is_empty() {
+                    true => parameter.default.clone()?,
+                    false => union(passed),
+                };
+                Some(infer_template_types(&parameter.r#type, &received))
+            })
+            .fold(TemplateMap::default(), TemplateMap::union)
+            .with_errors(&templates.iter().collect::<Vec<_>>());
+        for parameter in &mut parameters {
+            parameter.r#type = resolve_template_types(&parameter.r#type, &map);
+        }
+        parameters
+    }
+
     fn are_args_safe(&self, args: &[Arg<'_>], parameters: &[Param]) -> bool {
         args.iter().enumerate().all(|(position, arg)| {
-            if arg.unpack {
-                return false;
-            }
-            let parameter = match arg.name {
-                Some(name) => parameters.iter().find(|p| p.name == name),
-                None => parameters
-                    .get(position)
-                    .or_else(|| parameters.last().filter(|p| p.variadic)),
-            };
-            let Some(parameter) = parameter else {
-                return false;
-            };
-            is_type_safe_for_strict_mode(
-                &parameter.r#type,
-                &expr_type(self.facts, self.ancestors, arg.value, true),
-            )
+            !arg.unpack
+                && parameter_of(parameters, position, arg).is_some_and(|index| {
+                    is_type_safe_for_strict_mode(
+                        &parameters[index].r#type,
+                        &self.native_type(arg.value),
+                    )
+                })
         })
+    }
+
+    /// `NodeTypeResolver::getNativeType()`: an anonymous class is only an object, and `NodeTypeCorrector` drops what a
+    /// type declaration cannot say.
+    fn native_type(&self, expr: &Expression<'_>) -> Type {
+        let [_, native] = exact_expr_types(self.facts, self.ancestors, expr);
+        match native {
+            Type::Union(types) => Type::Union(types.into_iter().map(without_anonymous).collect()),
+            native @ Type::Benevolent(_) => native,
+            Type::Intersection(types) if types.contains(&Type::String) => Type::String,
+            Type::Intersection(types)
+                if types.contains(&Type::Accessory(Accessory::NonEmptyArray)) =>
+            {
+                Type::array(mixed(), mixed())
+            }
+            Type::Intersection(mut types) => {
+                types.retain(|t| *t != Type::Accessory(Accessory::List));
+                intersect(types)
+            }
+            native => self.with_class_strings(&without_anonymous(native)),
+        }
+    }
+
+    /// `GenericClassStringTypeCorrector::correct()`: a constant string that names a class is its `class-string`.
+    fn with_class_strings(&self, t: &Type) -> Type {
+        if let Type::ConstString(value) = t
+            && (self.facts.documented().get_class_like(value))
+                .is_some_and(|class| class.original_name.as_bytes() == value.as_slice())
+        {
+            let class = String::from_utf8_lossy(value).into_owned();
+            return Type::ClassString(Some(Box::new(Type::Object(class, vec![], false))));
+        }
+        t.traverse(&|inner| self.with_class_strings(inner))
     }
 
     fn are_returns_safe(
@@ -302,12 +375,9 @@ impl At<'_, '_, '_> {
                 if yields { vec![] } else { vec![e] }
             }
         };
-        values.into_iter().all(|value| {
-            is_type_safe_for_strict_mode(
-                &declared,
-                &expr_type(self.facts, self.ancestors, value, true),
-            )
-        })
+        values
+            .into_iter()
+            .all(|value| is_type_safe_for_strict_mode(&declared, &self.native_type(value)))
     }
 
     fn is_property_assign_safe(&self, var: &Expression<'_>, value: &Expression<'_>) -> bool {
@@ -337,10 +407,7 @@ impl At<'_, '_, '_> {
             .type_declaration_metadata
             .as_ref()
             .map_or_else(mixed, |t| from_mago(&t.type_union));
-        is_type_safe_for_strict_mode(
-            &declared,
-            &expr_type(self.facts, self.ancestors, value, true),
-        )
+        is_type_safe_for_strict_mode(&declared, &self.native_type(value))
     }
 
     fn single_class(&self, expr: &Expression<'_>) -> Option<String> {
@@ -440,6 +507,7 @@ fn builtin_parameters(function: &pun_phpstan::symbols::Function) -> Option<Vec<P
                 name: p.name.trim_start_matches('$').as_bytes().to_vec(),
                 r#type: resolve_str(&p.ty, None),
                 variadic: p.variadic,
+                default: p.default.as_deref().map(|d| resolve_str(d, None)),
             })
             .collect(),
     )
@@ -455,7 +523,7 @@ fn user_parameters(
                 .and_then(|d| d.parameters.iter().find(|q| q.name == p.name))
                 .and_then(FunctionLikeParameterMetadata::get_type_metadata)
                 .filter(|t| t.from_docblock)
-                .map(|t| doc_type(&t.type_union));
+                .map(|t| from_mago_exact(&t.type_union));
             let declared = p
                 .type_declaration_metadata
                 .as_ref()
@@ -464,35 +532,30 @@ fn user_parameters(
                 name: p.name.0.as_bytes()[1..].to_vec(),
                 r#type: decide_type(declared, doc),
                 variadic: p.flags.is_variadic(),
+                default: (p.default_type.as_ref()).map(|t| from_mago_exact(&t.type_union)),
             }
         })
         .collect()
 }
 
-fn doc_type(t: &TUnion) -> Type {
-    let members: Vec<Type> = (t.types.iter())
-        .map(|a| match a {
-            TAtomic::Scalar(TScalar::String(s)) if s.literal.is_none() => {
-                let accessory = if s.is_numeric {
-                    Some(Accessory::NumericString)
-                } else if s.is_truthy {
-                    Some(Accessory::NonFalsyString)
-                } else if s.is_non_empty {
-                    Some(Accessory::NonEmptyString)
-                } else {
-                    None
-                };
-                accessory.map_or(Type::String, |accessory| {
-                    intersect(vec![Type::String, Type::Accessory(accessory)])
-                })
-            }
-            a => from_mago(&TUnion::from_atomic(a.clone())),
-        })
-        .collect();
-    match members.len() {
-        1 => members.into_iter().next().expect("one member"),
-        _ => pun_phpstan::types::union(members),
+fn without_anonymous(t: Type) -> Type {
+    match t {
+        Type::Object(class, ..) if class.starts_with("{anonymous-class:") => {
+            Type::ObjectWithoutClass
+        }
+        t => t,
     }
+}
+
+fn collect_templates(t: &Type, templates: &mut Vec<Template>) {
+    if let Type::Template(template) = t {
+        templates.push((**template).clone());
+    }
+    let nested = std::cell::RefCell::new(templates);
+    t.traverse(&|inner| {
+        collect_templates(inner, &mut nested.borrow_mut());
+        inner.clone()
+    });
 }
 
 fn declared_type(t: &RType) -> Type {
@@ -506,14 +569,9 @@ fn declared_type(t: &RType) -> Type {
 }
 
 fn is_type_safe_for_strict_mode(declared: &Type, value: &Type) -> bool {
-    accepts_with(
-        declared,
-        value,
-        true,
-        StrictMixed {
-            explicit: true,
-            implicit: true,
-        },
-    )
-    .yes()
+    let strict = value
+        .mixed_explicitness()
+        .is_some()
+        .then_some(Type::StrictMixed);
+    accepts(declared, strict.as_ref().unwrap_or(value), true).yes()
 }

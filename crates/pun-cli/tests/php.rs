@@ -231,7 +231,7 @@ fn while_serving<T>(mut server: Command, address: &str, check: impl FnOnce() -> 
     let stopped = Command::new("kill").arg(server.id().to_string()).status();
     assert!(stopped.unwrap().success());
     server.wait().unwrap();
-    // Pun became the server, so nothing is left running; PHP's workers stop a moment after it.
+    // Nothing is left running; PHP's workers stop a moment after the server.
     let stopped = (0..100).any(|_| {
         std::thread::sleep(Duration::from_millis(50));
         std::net::TcpStream::connect(address).is_err()

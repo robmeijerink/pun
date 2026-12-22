@@ -128,9 +128,33 @@ pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
                 .args(["-S", &format!("{host}:{port}"), "-t"])
                 .arg(&folder)
                 .arg(router);
-            crate::x::replace(command)
+            serve_with_php(command)
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn serve_with_php(command: Command) -> Result<Exit> {
+    crate::x::replace(command)
+}
+
+/// PHP's workers stop with the server on Linux. On macOS they keep running and hold the port, so Pun waits for the
+/// server and stops them all.
+#[cfg(target_os = "macos")]
+fn serve_with_php(mut command: Command) -> Result<Exit> {
+    let mut server = (command.spawn())
+        .with_context(|| format!("can't run {}", command.get_program().display()))?;
+    let pid = server.id().to_string();
+    ctrlc::set_handler(move || {
+        // The workers are found by their parent, so they go first.
+        let _ = Command::new("pkill").args(["-TERM", "-P", &pid]).status();
+        let _ = Command::new("kill").arg(&pid).status();
+    })?;
+    Ok(if server.wait()?.success() {
+        Exit::Success
+    } else {
+        Exit::Failure
+    })
 }
 
 fn folder(given: Option<&Path>) -> Result<PathBuf> {

@@ -51,6 +51,8 @@ bitflags = "2"
 # pun-cli: the result cache's hashes
 blake3 = "1"
 clap = { version = "4", features = ["derive"] }
+# pun-cli on macOS: `pun serve` stops the workers of PHP's server.
+ctrlc = { version = "3.5", features = ["termination"] }
 # `pun migrate`'s checklist; no editor/password/fuzzy features.
 dialoguer = { version = "0.12", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

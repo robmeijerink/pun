@@ -9,8 +9,10 @@
 //! else `PHPUnit\Framework\TestCase`. The methods of the traits bound next to it are its own
 //! (`PestTestCaseWithTraitsType`).
 //!
+//! `test()` without arguments is that test case too, in a file bound to a class (`TestFunctionReturnTypeExtension`).
+//!
 //! It also ports `TestCaseDynamicPropertyTypeExtension` with `PestHookPropertyReader`: `$this->name` read in a test is
-//! the union of the types assigned to it in the file's `beforeEach()` closures, when it has no type of its own.
+//! the union of the types assigned to it in the file's `beforeEach()` closures, when the class doesn't declare it.
 //! `beforeEach()` is analysed before the tests that follow it, so a test reads what its hooks assigned.
 //!
 //! Not ported: a `beforeEach()` that comes after the tests that read its properties, or in `tests/Pest.php`, and the
@@ -45,7 +47,7 @@ use mago_syntax::cst::{
     ClassLikeMemberSelector, Expression, Literal, MagicConstant, Program, Statement, Variable,
 };
 use mago_syntax::parser::parse_file;
-use mago_word::{Word, word};
+use mago_word::word;
 use pun_phpstan::types::Type;
 use pun_phpstan::{Array, Value};
 
@@ -106,6 +108,8 @@ type Bindings = Vec<Chain>;
 #[derive(Clone, Debug)]
 pub(crate) struct TestCase {
     pub(crate) class: String,
+    /// Whether a binding names the class: `PestTestCaseType::resolveIfClassBound()`.
+    pub(crate) class_bound: bool,
     /// The traits bound to it, whose methods Pest gives the generated class.
     pub(crate) traits: Vec<String>,
 }
@@ -296,6 +300,7 @@ fn test_case(
         class: class
             .map_or(DEFAULT_TEST_CASE, |class| class.as_str())
             .to_string(),
+        class_bound: class.is_some(),
         traits: traits.into_iter().cloned().collect(),
     }
 }
@@ -361,7 +366,12 @@ impl FileTestCase {
     }
 }
 
-/// `$this` in the test and hook closures of a file: `TestClosureThisTypeExtension`.
+fn object_type(class: &str) -> TUnion {
+    let object = TNamedObject::new(word(class.as_bytes()));
+    wrap_atomic(TAtomic::Object(TObject::Named(object)))
+}
+
+/// `$this` in the test and hook closures of a file (`TestClosureThisTypeExtension`), and what `test()` returns.
 struct ClosureThis(Arc<FileTestCase>);
 
 impl Provider for ClosureThis {
@@ -388,10 +398,17 @@ impl FunctionReturnTypeProvider for ClosureThis {
 
     fn get_return_type(
         &self,
-        _: &ProviderContext<'_, '_, '_>,
-        _: &InvocationInfo<'_, '_, '_>,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
-        None
+        let name = invocation.function_name();
+        if !invocation.has_no_arguments() || !name.eq_ignore_ascii_case("test") {
+            return None;
+        }
+        let test_case = self.0.get(context).filter(|case| case.class_bound)?;
+        let this = context.get_variable_type(b"$this");
+        let this = this.filter(|this| test_case_object(this, context.codebase()).is_some());
+        Some(this.map_or_else(|| object_type(&test_case.class), |this| (**this).clone()))
     }
 
     fn get_parameter_closure_this_type(
@@ -403,25 +420,8 @@ impl FunctionReturnTypeProvider for ClosureThis {
         if parameter.strip_prefix(b"$").unwrap_or(parameter) != b"closure" {
             return None;
         }
-        let name: Word = word(self.0.get(context)?.class.as_bytes());
-        Some(wrap_atomic(TAtomic::Object(TObject::Named(
-            TNamedObject::new(name),
-        ))))
+        Some(object_type(&self.0.get(context)?.class))
     }
-}
-
-/// `name`, when `object` and `member` are those of `$this->name`.
-fn member_of_this<'a>(
-    object: &Expression<'_>,
-    member: &'a ClassLikeMemberSelector<'_>,
-) -> Option<&'a [u8]> {
-    let Expression::Variable(Variable::Direct(variable)) = object else {
-        return None;
-    };
-    let ClassLikeMemberSelector::Identifier(name) = member else {
-        return None;
-    };
-    (variable.name == b"$this").then_some(name.value)
 }
 
 /// The property `$this->name` names, when the expression is one.
@@ -429,20 +429,21 @@ fn this_property<'a>(expression: &'a Expression<'_>) -> Option<&'a [u8]> {
     let Expression::Access(Access::Property(access)) = expression else {
         return None;
     };
-    member_of_this(access.object, &access.property)
-}
-
-/// The class of a `$this` typed as a PHPUnit test case.
-fn test_case_object<'c>(
-    this: &Expression<'_>,
-    context: &'c HookContext<'_, '_>,
-) -> Option<&'c TNamedObject> {
-    let TAtomic::Object(TObject::Named(object)) =
-        context.get_expression_type(this)?.types.first()?
-    else {
+    let Expression::Variable(Variable::Direct(variable)) = access.object else {
         return None;
     };
-    (context.codebase())
+    let ClassLikeMemberSelector::Identifier(name) = &access.property else {
+        return None;
+    };
+    (variable.name == b"$this").then_some(name.value)
+}
+
+/// The object `ty` is, when its class is a PHPUnit test case.
+fn test_case_object<'t>(ty: &'t TUnion, codebase: &CodebaseMetadata) -> Option<&'t TNamedObject> {
+    let [TAtomic::Object(TObject::Named(object))] = ty.types.as_ref() else {
+        return None;
+    };
+    codebase
         .is_instance_of(object.name.as_bytes(), DEFAULT_TEST_CASE.as_bytes())
         .then_some(object)
 }
@@ -480,24 +481,24 @@ impl TestCaseMembers {
     fn property_type(
         &self,
         name: &[u8],
-        this: &Expression<'_>,
-        context: &HookContext<'_, '_>,
+        object: &TNamedObject,
+        codebase: &CodebaseMetadata,
     ) -> Option<TUnion> {
-        let assigned = (self.assigned.lock().expect("not poisoned"))
-            .get(name)
-            .cloned();
-        assigned.or_else(|| test_case_object(this, context).map(|_| get_mixed()))
+        let variable = [b"$", name].concat();
+        if codebase.property_exists(object.name.as_bytes(), &variable) {
+            return None;
+        }
+        let assigned = self.assigned.lock().expect("not poisoned");
+        Some(assigned.get(name).cloned().unwrap_or_else(get_mixed))
     }
 
     fn method_type(
         &self,
         name: &[u8],
-        this: &Expression<'_>,
-        context: &HookContext<'_, '_>,
+        object: &TNamedObject,
+        codebase: &CodebaseMetadata,
     ) -> Option<TUnion> {
-        let codebase = context.codebase();
-        let object = test_case_object(this, context)?;
-        // `ClosureThis` found the test case when it typed the closure's `$this`.
+        // `ClosureThis` found the test case when it typed the object.
         let test_case = self.test_case.found.get()?.as_ref()?;
         let bound = test_case.trait_with_method(codebase, object.name.as_bytes(), name)?;
         let method = codebase.get_declaring_method(bound.as_bytes(), name)?;
@@ -523,7 +524,7 @@ impl Provider for TestCaseMembers {
         static META: ProviderMeta = ProviderMeta::new(
             "pest-test-case-members",
             "Pest test case members",
-            "Types $this->name and $this->method() in a Pest test when the test case's class does not declare them",
+            "Types the properties and methods of a Pest test case that its class does not declare",
         );
         &META
     }
@@ -564,14 +565,21 @@ impl ExpressionHook for TestCaseMembers {
         if (context.get_expression_type(expr)).is_some_and(|ty| !ty.is_mixed()) {
             return Ok(());
         }
-        let ty = match expr {
-            Expression::Access(Access::Property(access)) => {
-                member_of_this(access.object, &access.property)
-                    .and_then(|name| self.property_type(name, access.object, context))
-            }
-            Expression::Call(Call::Method(call)) => member_of_this(call.object, &call.method)
-                .and_then(|name| self.method_type(name, call.object, context)),
-            _ => None,
+        let (receiver, member) = match expr {
+            Expression::Access(Access::Property(access)) => (access.object, &access.property),
+            Expression::Call(Call::Method(call)) => (call.object, &call.method),
+            _ => return Ok(()),
+        };
+        let codebase = context.codebase();
+        let object = (context.get_expression_type(receiver))
+            .and_then(|receiver| test_case_object(receiver, codebase));
+        let (Some(object), ClassLikeMemberSelector::Identifier(name)) = (object, member) else {
+            return Ok(());
+        };
+        let ty = if matches!(expr, Expression::Call(_)) {
+            self.method_type(name.value, object, codebase)
+        } else {
+            self.property_type(name.value, object, codebase)
         };
         if let Some(ty) = ty {
             context.set_expression_type(expr, ty);

@@ -51,6 +51,20 @@ impl<'arena> Checker<'_, 'arena> {
         }
     }
 
+    /// Whether `expression` is `test()` without arguments in a file bound to a test case, whose protected methods it
+    /// reaches: pest-plugin-phpstan's `TestCaseMemberVisibilityIgnoreExtension` with `PestTestFunction::isBareCall()`.
+    pub(super) fn is_current_test_case(&self, expression: &Expression<'arena>) -> bool {
+        let Expression::Call(Call::Function(call)) = unparen(expression) else {
+            return false;
+        };
+        let Expression::Identifier(id) = call.function else {
+            return false;
+        };
+        (self.pest_test_case.as_ref()).is_some_and(|case| case.class_bound)
+            && call.argument_list.arguments.is_empty()
+            && super::function_checks::function_name(self.names, self.codebase, id) == "test"
+    }
+
     pub(super) fn bind_method_arguments(
         &mut self,
         receiver: &Expression<'arena>,

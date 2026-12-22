@@ -778,8 +778,9 @@ fn check_single_method<'arena>(
     };
     let declaring = &method.display;
     let visibility = method.visibility();
-    let forwarded =
-        (c.class_reflection_extensions()).any(|e| e.calls_inaccessible_method(c, &t, &method.name));
+    let forwarded = (c.class_reflection_extensions())
+        .any(|e| e.calls_inaccessible_method(c, &t, &method.name))
+        || visibility.is_protected() && c.is_current_test_case(object);
     if !forwarded
         && !calls::can_call(
             c,

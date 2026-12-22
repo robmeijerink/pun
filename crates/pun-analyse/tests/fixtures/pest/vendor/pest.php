@@ -28,6 +28,12 @@ namespace Pest\PendingCalls {
     }
 }
 
+namespace Pest\Support {
+    final class HigherOrderTapProxy
+    {
+    }
+}
+
 namespace Pest {
     use Closure;
 
@@ -60,6 +66,7 @@ namespace {
     use Pest\PendingCalls\BeforeEachCall;
     use Pest\PendingCalls\TestCall;
     use Pest\PendingCalls\UsesCall;
+    use Pest\Support\HigherOrderTapProxy;
 
     function pest(): Configuration
     {
@@ -76,8 +83,10 @@ namespace {
 
     /**
      * @param-closure-this TestCall  $closure
+     *
+     * @return ($description is string ? TestCall : HigherOrderTapProxy|TestCall)
      */
-    function test(?string $description = null, ?Closure $closure = null): TestCall
+    function test(?string $description = null, ?Closure $closure = null): HigherOrderTapProxy|TestCall
     {
         return new TestCall();
     }

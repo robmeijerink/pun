@@ -1,5 +1,5 @@
-//! pestphp/pest-plugin-phpstan's `TestClosureThisTypeExtension`, `TestCaseDynamicPropertyTypeExtension` and
-//! `ProtectedMethodCallIgnoreExtension`, with `universalObjectCratesClasses: [PHPUnit\Framework\TestCase]`.
+//! pestphp/pest-plugin-phpstan's `TestClosureThisTypeExtension`, `TestFunctionReturnTypeExtension`,
+//! `TestCaseDynamicPropertyTypeExtension` and `TestCaseMemberVisibilityIgnoreExtension`, with `universalObjectCratesClasses: [PHPUnit\Framework\TestCase]`.
 //! tests/fixtures/pest binds `Tests\TestCase` to `tests/Feature` in tests/Pest.php, and the narrower
 //! `Tests\NarrowTestCase` to a directory in it; tests/Unit has a test bound in its own file, with a trait, and an
 //! unbound one. tests/fixtures/pest-everywhere binds a class and a trait to every file, without `->in()`.

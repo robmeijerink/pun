@@ -6,13 +6,21 @@
     {"file": "tests/Feature/BoundTest.php", "line": 13, "identifier": "phpstan.dumpType", "message": "Dumped type: string"},
     {"file": "tests/Feature/BoundTest.php", "line": 14, "identifier": "phpstan.dumpType", "message": "Dumped type: string"},
     {"file": "tests/Feature/BoundTest.php", "line": 15, "identifier": "phpstan.dumpType", "message": "Dumped type: mixed"},
+    {"file": "tests/Feature/HelperTest.php", "line": 5, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\TestCase"},
+    {"file": "tests/Feature/HelperTest.php", "line": 6, "identifier": "phpstan.dumpType", "message": "Dumped type: mixed"},
+    {"file": "tests/Feature/HelperTest.php", "line": 12, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\TestCase"},
+    {"file": "tests/Feature/HelperTest.php", "line": 13, "identifier": "phpstan.dumpType", "message": "Dumped type: Pest\\PendingCalls\\TestCall"},
+    {"file": "tests/Feature/HelperTest.php", "line": 14, "identifier": "method.notFound", "message": "Call to an undefined method Tests\\TestCase::missing()."},
     {"file": "tests/Feature/Narrow/NarrowTest.php", "line": 4, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\NarrowTestCase"},
     {"file": "tests/Unit/OwnTest.php", "line": 9, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\TestCase"},
     {"file": "tests/Unit/OwnTest.php", "line": 10, "identifier": "phpstan.dumpType", "message": "Dumped type: string"},
     {"file": "tests/Unit/OwnTest.php", "line": 11, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\Box"},
     {"file": "tests/Unit/OwnTest.php", "line": 12, "identifier": "phpstan.dumpType", "message": "Dumped type: int"},
     {"file": "tests/Unit/OwnTest.php", "line": 13, "identifier": "method.notFound", "message": "Call to an undefined method Tests\\TestCase::missing()."},
+    {"file": "tests/Unit/OwnTest.php", "line": 14, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\Box"},
+    {"file": "tests/Unit/OwnTest.php", "line": 15, "identifier": "phpstan.dumpType", "message": "Dumped type: int"},
     {"file": "tests/Unit/UnboundTest.php", "line": 4, "identifier": "phpstan.dumpType", "message": "Dumped type: PHPUnit\\Framework\\TestCase"},
-    {"file": "tests/Unit/UnboundTest.php", "line": 5, "identifier": "method.notFound", "message": "Call to an undefined method PHPUnit\\Framework\\TestCase::brand()."}
+    {"file": "tests/Unit/UnboundTest.php", "line": 5, "identifier": "method.notFound", "message": "Call to an undefined method PHPUnit\\Framework\\TestCase::brand()."},
+    {"file": "tests/Unit/UnboundTest.php", "line": 6, "identifier": "phpstan.dumpType", "message": "Dumped type: Pest\\PendingCalls\\TestCall|Pest\\Support\\HigherOrderTapProxy"}
   ]
 }

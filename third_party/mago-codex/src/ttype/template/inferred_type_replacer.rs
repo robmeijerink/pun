@@ -284,8 +284,12 @@ fn replace_template_parameter(
         get_root_template_type(inferred_lower_bounds, parameter_name, defining_entity, HashSet::default(), codebase);
 
     if let Some(traversed_type) = traversed_type {
+        // Pun: a class's `mixed` argument (`Items<mixed>`) stays `mixed`, as TemplateTypeHelper::resolveTemplateTypes()
+        // falls back to the bound only for an ErrorType
+        let keeps_mixed = matches!(defining_entity, GenericParent::ClassLike(_)) && !constraint.is_array_key();
         let mut template_type_inner = if !constraint.is_mixed()
-            && (traversed_type.is_mixed() || (polarity == Variance::Contravariant && traversed_type.is_placeholder()))
+            && ((traversed_type.is_mixed() && !keeps_mixed)
+                || (polarity == Variance::Contravariant && traversed_type.is_placeholder()))
         {
             if constraint.is_array_key() {
                 wrap_atomic(TAtomic::Scalar(TScalar::ArrayKey))

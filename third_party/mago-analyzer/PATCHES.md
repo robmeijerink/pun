@@ -5816,3 +5816,11 @@ asks the properties extensions, the mixin one included, under that condition onl
 `$total` on a class without `__get()` is `ErrorType` and `property.notFound`, where Mago gave it the mixin's type with a
 "might not exist" warning (shipfastlabs/pun#371). `crates/pun-analyse/tests/extended_mixins.rs` covers it against
 PHPStan 2.3.5.
+
+## A receiver keeps its template arguments for an inherited method
+
+`resolver/class_template_type_collector.rs` `collect()`: for a method an ancestor declares, the receiver's templates are
+bound to the receiver's own arguments, where Mago bound them to `mixed` and the template replacer turned that into the
+bound. `$this->map(fn ($item) => $item)` in `Sub<T> extends Base<T>` types `$item` as `T`, as PHPStan does, and not as
+`T`'s bound. mago-codex's "A class's `mixed` template argument stays `mixed`" needs it.
+`crates/pun-analyse/tests/fixtures/coverage/mixed-template-argument` covers it against PHPStan 2.3.5.

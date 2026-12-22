@@ -35,7 +35,9 @@ pub(crate) fn collect(
     }
     let object_type = specialized.as_ref();
 
-    if let Some(TObject::Named(TNamedObject { type_parameters: Some(parameters), .. })) = &object_type {
+    if let Some(TObject::Named(TNamedObject { name: object_name, type_parameters: Some(parameters), .. })) = &object_type {
+        // Pun: the arguments are the class's own, also for a method an ancestor declares
+        let is_own_object = ascii_lowercase_word(object_name.as_bytes()) == class_metadata.name;
         if class_metadata.name == static_class_metadata.name && !static_class_metadata.template_types.is_empty() {
             for (i, (template_type_name, _)) in class_metadata.template_types.iter().enumerate() {
                 if let Some(type_parameter) = parameters.get(i) {
@@ -47,7 +49,7 @@ pub(crate) fn collect(
             }
         }
 
-        for (template_name, _) in &class_metadata.template_types {
+        for (index, (template_name, _)) in class_metadata.template_types.iter().enumerate() {
             if class_template_parameters.contains_key(template_name) {
                 continue;
             }
@@ -71,7 +73,9 @@ pub(crate) fn collect(
                 .entry(*template_name)
                 .or_default()
                 .entry(GenericParent::ClassLike(class_metadata.name))
-                .or_insert(get_mixed());
+                .or_insert_with(|| {
+                    parameters.get(index).filter(|_| is_own_object).cloned().unwrap_or_else(get_mixed)
+                });
         }
     }
 

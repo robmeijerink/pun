@@ -1785,3 +1785,12 @@ not final); and a trait's `static::class` is not re-read for each class that use
 that PHP's `ReflectionClass::getTraits()` keeps and PHPStan's property tag lookup and hierarchy distances follow.
 `mago-analyzer`'s `resolver/property.rs` uses it (see that crate's PATCHES.md, "A `@property` tag over a real
 property"); `crates/pun-analyse/tests/property_annotation_over_real.rs` covers it against PHPStan 2.3.5.
+
+## A class's `mixed` template argument stays `mixed`
+
+`ttype/template/inferred_type_replacer.rs`: `replace_template_parameter()` no longer reads a bounded class template
+given `mixed` as its bound, so `first()` on `Items<mixed>` with `@template T of Model` is `mixed`, not `Model|null`.
+PHPStan's `TemplateTypeHelper::resolveTemplateTypes()` falls back to the bound only for an `ErrorType`. A class
+without arguments still reads its bound, as does a function's template inferred from `mixed`, and a template bounded
+by `array-key` stays `array-key`.
+`crates/pun-analyse/tests/fixtures/coverage/mixed-template-argument` covers these cases against PHPStan 2.3.5.

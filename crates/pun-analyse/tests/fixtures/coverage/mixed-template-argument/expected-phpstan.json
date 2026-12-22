@@ -1,0 +1,145 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "items.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<T of MixedTemplateArgument\\Model (class MixedTemplateArgument\\SortedItems, argument)>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<bool>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<MixedTemplateArgument\\User>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 68,
+   "identifier": "generics.notSubtype",
+   "message": "Type mixed in generic type MixedTemplateArgument\\Items<mixed> in PHPDoc tag @param for parameter $items is not subtype of template type T of MixedTemplateArgument\\Model of class MixedTemplateArgument\\Items.",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<mixed>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<mixed>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 82,
+   "identifier": "generics.notSubtype",
+   "message": "Type mixed in generic type MixedTemplateArgument\\SortedItems<mixed> in PHPDoc tag @param for parameter $items is not subtype of template type T of MixedTemplateArgument\\Model of class MixedTemplateArgument\\SortedItems.",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<mixed>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<mixed>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 92,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MixedTemplateArgument\\Model|null",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 95,
+   "identifier": "missingType.generics",
+   "message": "Function MixedTemplateArgument\\noArgument() has parameter $items with generic class MixedTemplateArgument\\Items but does not specify its types: T",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 97,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MixedTemplateArgument\\Model|null",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 98,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<MixedTemplateArgument\\Model>",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MixedTemplateArgument\\Model",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 116,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MixedTemplateArgument\\Model",
+   "tip": null
+  },
+  {
+   "file": "items.php",
+   "line": 116,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type T in call to function MixedTemplateArgument\\same",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  }
+ ]
+}

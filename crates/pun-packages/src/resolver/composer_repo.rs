@@ -150,7 +150,7 @@ impl Parsed {
                     _ => normalize(&pretty).map_err(|e| format!("{e:#}")),
                 };
                 let alias = if pretty.starts_with("dev-") || pretty.ends_with("-dev") {
-                    (materialize(&raw.pairs(), &["version", "extra"]))
+                    (materialize(&raw.pairs(), &["version", "extra", "default-branch"]))
                         .map(|m| branch_alias(&m).map(|a| a.0))
                         .map_err(|e| format!("{e:#}"))
                 } else {
@@ -852,6 +852,7 @@ const LOADED_FIELDS: &[&str] = &[
     "provide",
     "replace",
     "extra",
+    "default-branch",
 ];
 
 /// The `fields` of a raw version, parsed, in the version's order.
@@ -1930,6 +1931,49 @@ mod tests {
         parsed.save(&dir, &path, broken);
         assert_eq!(Parsed::load(&dir, &path, broken), Some(parsed));
         assert_eq!(Parsed::load(&dir, &path, b"{}"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A default branch without a branch alias gets the alias `9999999-dev`, as Composer's `ArrayLoader` gives it,
+    /// which makes it the newest version at dev stability: `create-project --stability=dev` takes that branch, not
+    /// the newest tag (expected versions from Composer 2.11.2's create-project on the same metadata).
+    #[test]
+    fn a_default_branch_is_the_newest_version() {
+        use crate::resolver::version_selector::{Platform, best_candidate, find_packages};
+        use crate::version::IgnorePlatform;
+        let (base, _, _) = serve(&[
+            (
+                "/packages.json",
+                r#"{"metadata-url": "/p2/%package%.json"}"#,
+            ),
+            (
+                "/p2/acme/app.json",
+                r#"{"packages": {"acme/app": [{"name": "acme/app", "version": "1.0.1", "version_normalized": "1.0.1.0"}]}}"#,
+            ),
+            (
+                "/p2/acme/app~dev.json",
+                r#"{"packages": {"acme/app": [{"name": "acme/app", "version": "dev-main", "version_normalized": "dev-main", "default-branch": true}, {"name": "acme/app", "version": "dev-feature", "version_normalized": "dev-feature"}]}}"#,
+            ),
+        ]);
+        let dir = scratch("default-branch");
+        let fetcher = Fetcher::new(Some(dir.clone()), crate::fetch::Auth::default(), false);
+        let picked = |stability: &str| {
+            let mut repos: Vec<Box<dyn Repository + '_>> =
+                vec![Box::new(ComposerRepository::open(&fetcher, &base))];
+            let candidates = find_packages(&mut repos, "acme/app", None, stability).unwrap();
+            let newest = &candidates.arena[candidates.found[0]];
+            let (chosen, _) = best_candidate(
+                &candidates,
+                &Platform::default(),
+                &IgnorePlatform::default(),
+            );
+            (
+                newest.version.clone(),
+                candidates.arena[chosen.unwrap()].pretty_version.clone(),
+            )
+        };
+        assert_eq!(picked("dev"), ("9999999-dev".into(), "dev-main".into()));
+        assert_eq!(picked("stable"), ("1.0.1.0".into(), "1.0.1".into()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

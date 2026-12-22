@@ -132,7 +132,8 @@ pub fn load(
 }
 
 /// `load` for a package whose JSON `text` is at hand: `data` then needs only the fields read here (the name, the
-/// versions, `type`, `abandoned`, the links and `extra`), and the rest stays text until `Package::data` asks.
+/// versions, `type`, `abandoned`, the links, `extra` and `default-branch`), and the rest stays text until
+/// `Package::data` asks.
 pub fn load_with(
     data: &Map<String, Value>,
     text: Arc<str>,

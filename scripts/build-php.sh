@@ -47,7 +47,8 @@ fi
 tar xzf spc.tar.gz
 
 if [[ $spc == linux-* ]]; then
-    export SPC_TARGET=native-native-gnu.2.17
+    # Not `native`, which builds for this machine's processor and stops with an illegal instruction on an older one.
+    export SPC_TARGET=$(uname -m)-linux-gnu.2.17
     # SQLite's configure would take these headers, which don't fit the glibc 2.17 ones.
     if [[ -e /usr/include/readline/readline.h ]]; then
         echo "remove the system's readline headers first: sudo apt-get remove libreadline-dev" >&2

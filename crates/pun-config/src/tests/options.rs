@@ -351,7 +351,7 @@ fn pun_toml_errors() {
         (
             "imports/ordered",
             "\"alphabetical\"",
-            "`imports/ordered` must be true, false or a table of options",
+            "`imports/ordered` must be \"on\", \"off\" or a table of options",
         ),
         (
             "imports/blank-lines-before-namespace",
@@ -401,22 +401,22 @@ fn pun_toml_errors() {
         (
             "arrays/indentation",
             "{ x = 1 }",
-            "`arrays/indentation` has no options: it is true or false, without a table",
+            "`arrays/indentation` has no options: it is \"on\" or \"off\", without a table",
         ),
         (
             "arrays/indentation",
             "{}",
-            "`arrays/indentation` has no options: it is true or false",
+            "`arrays/indentation` has no options: it is \"on\" or \"off\"",
         ),
         (
             "arrays/indentation",
             "\"x\"",
-            "`arrays/indentation` must be true or false",
+            "`arrays/indentation` must be \"on\" or \"off\"",
         ),
         (
             "strings/single-quote",
             "\"x\"",
-            "`strings/single-quote` must be true, false or a table of options",
+            "`strings/single-quote` must be \"on\", \"off\" or a table of options",
         ),
     ];
     for (rule, value, msg) in cases {

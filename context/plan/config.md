@@ -27,19 +27,18 @@ preset = "laravel"                    # laravel | psr12 | empty
 exclude = ["app/Generated/**"]        # added to [files] exclude, for format only
 not-path = ["app/Legacy.php"]         # Pint's notPath
 not-name = ["*.inc"]                  # Pint's notName
+blade = "native"                      # prettier | native; left out, Blade files are not formatted
 
 [format.rules]                        # only what differs from the preset
 "imports/ordered" = { sort = "alphabetical" }
-"arrays/syntax" = false
+"arrays/syntax" = "off"
 
 [lint]
 preset = "recommended"                # see §5
 
-[lint.groups]                         # a level for a whole group
-style = "warn"
-laravel-13 = "error"                  # turn an upgrade on
-
 [lint.rules]                          # a rule's own line wins over its group
+style = "warn"                        # a level for a whole group
+laravel-13 = "error"                  # turn an upgrade on
 "laravel/no-debug-calls" = "error"
 "style/prefer-early-return" = { level = "warn", fix = "off" }
 "types/no-loose-comparison" = "off"
@@ -94,7 +93,7 @@ each command adds its own `exclude` on top. Pun never checks `vendor/`, but anal
   and `[analyse] preset` to that name, and of `[format] preset` to `laravel` when the Laravel extension is on, or to
   `psr12` otherwise. Each command's own key wins.
 - Laravel, Pest and PHPUnit turn on only through `[extensions]`. Their versions in composer.lock gate the version
-  groups. To switch off an ecosystem's rules, turn off its group (`[lint.groups] laravel = "off"`, and the same in
+  groups. To switch off an ecosystem's rules, turn off its group (`laravel = "off"` in `[lint.rules]` and in
   `[analyse.rules]`).
 
 ## 7. `pun list-files` (Pushpak, after Mago's `list-files`)
@@ -123,6 +122,11 @@ or off; ecosystems on only through `[extensions]`; the PHP version from composer
 `[files]` with a per-command `exclude`, and the `[analyse] preset` key.
 
 The assistant made these calls where the plan is silent.
+
+**Older spellings (Pushpak, 0.5.0).** Pun still reads `true` and `false` in `[format.rules]`, `[lint.groups]`, and
+`"laravel/blade" = true`. `pun migrate --update` (migrate/update.rs) rewrites them and merged rule IDs, keeps comments,
+and refuses to write when the resolved config would differ. A later release can then stop reading them. `[format]
+blade` turns Blade on by itself, and an explicit `"laravel/blade" = "off"` still wins.
 
 **Values and precedence.**
 - A lint rule is `"error"`, `"warn"`, `"off"`, or a table with `level` (default `error`), `fix = "off"` and options.
@@ -193,7 +197,7 @@ The assistant made these calls where the plan is silent.
   `"off"`), `[format]` (preset, exclude, not-path, rules), `[lint]` (sets, exclude, rules, `[[lint.overrides]]`) and
   `[analyse]` (preset, paths, exclude, baseline, rules).
 - It keys rules as `<group>/<name>`, as `pun migrate` writes them. A rule with no Pun ID keeps its upstream name. It
-  expands groups and sets into rules, so it does not print `[lint.groups]`. Each `exclude` is the full list Pun
+  expands groups and sets into rules, so it prints no group. Each `exclude` is the full list Pun
   applies.
 - Two keys exist only in the resolved output: `ecosystems` (lint and analyse) and `[analyse] switches`. The TOML
   starts with `# Resolved from <files>.`, and has no such line when Pun read no file. Agent mode keeps its summary

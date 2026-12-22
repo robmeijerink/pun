@@ -109,9 +109,10 @@ pub(crate) fn to_fixer(rule: &str, id: &str, v: toml::Value) -> Result<Value> {
     let opts = rule_options(id);
     let table = match v {
         toml::Value::Boolean(b) => return Ok(Value::Bool(b)),
+        toml::Value::String(s) if s == "on" || s == "off" => return Ok(Value::Bool(s == "on")),
         toml::Value::Table(t) if opts.is_empty() => {
             bail!(
-                "`{rule}` has no options: it is true or false{}",
+                "`{rule}` has no options: it is \"on\" or \"off\"{}",
                 if t.is_empty() {
                     ""
                 } else {
@@ -125,8 +126,8 @@ pub(crate) fn to_fixer(rule: &str, id: &str, v: toml::Value) -> Result<Value> {
                 toml::Table::from_iter([(o.name.clone(), v)])
             } else {
                 let one = match opts {
-                    [] => "true or false".to_string(),
-                    _ => "true, false or a table of options".to_string(),
+                    [] => "\"on\" or \"off\"".to_string(),
+                    _ => "\"on\", \"off\" or a table of options".to_string(),
                 };
                 bail!("`{rule}` must be {one}");
             }

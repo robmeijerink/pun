@@ -227,8 +227,11 @@ def rule_page(data: dict, rid: str, rule: dict, sources: list[dict], urls: dict,
         else:
             body += code(example["code"]) + "\nPun reports:\n\n" + code(example["message"], "text")
     if rule.get("ported"):
-        value = {"format": "true", "lint": '"error"', "analyse": '"on"'}[command]
-        body += "\n\n## Configuration\n\n" + code(f'[{command}.rules]\n"{group}/{name}" = {value}', "toml title=\"pun.toml\"")
+        value = "error" if command == "lint" else "on"
+        config = f'[{command}.rules]\n"{group}/{name}" = "{value}"'
+        if rid == "format/laravel/blade":
+            config = '[format]\nblade = "prettier" # or "native"'
+        body += "\n\n## Configuration\n\n" + code(config, "toml title=\"pun.toml\"")
         file_only = command == "format" or any(s["tool"] in ("php-cs-fixer", "pint") for s in sources)
         override = "an [override](/docs/configuration/pun-toml#lint)" if command == "lint" else ""
         if not rule.get("ignorable", True):

@@ -24,6 +24,7 @@ and then `pun check --fix` gives the same files as the old tools.
 - Migrate does not support mago.toml yet, and the picker lists it as "not supported yet". When the project has no
   config at all, migrate offers a starter pun.toml.
 - A second run of migrate gives the same result as the first.
+- `--update` reads no other tool's config. It rewrites an existing pun.toml in the newest spelling (config.md Decisions).
 - For pint.json and .php-cs-fixer.php, migrate writes the preset, then the rules that differ from it, with TOML option
   names. It expands `per` into explicit rules. A `symfony` preset stops migrate with an error. Risky and code-deleting
   rules go to `[lint.rules]` at `error`. Migrate names custom fixer classes as unsupported. `setIndent("\t")` and
@@ -35,7 +36,7 @@ and then `pun check --fix` gives the same files as the old tools.
 - "Can run" means that Pun has a native fixer for the rule (`pun_fixers::all`). config.md Decisions ("Errors") applies
   the same test at run time. Migrate names a rule without a native fixer and leaves it out. That covers a rule with no
   Pun ID, a deprecated rule, a rule not ported yet, and a rule with an option that TOML can't hold. Migrate writes a
-  preset rule that Pun can't run as `false`, so the migrated pun.toml always runs, and migrate exits 0.
+  preset rule that Pun can't run as `"off"`, so the migrated pun.toml always runs, and migrate exits 0.
 - Migrate moves pint.json's paths, exclude, notPath and notName to `[format]` (`not-name`). It reads a
   `.php-cs-fixer.php` Finder in the same `php -r` run. `in()` folders become `[files] paths`, relative, with the root
   left out. `exclude()` without the default `vendor`, `notPath()` and `notName()` become `[format]` keys. Migrate names

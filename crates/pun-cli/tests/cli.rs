@@ -776,7 +776,7 @@ fn pun_only_behaviour() {
     assert_eq!(code, Some(0));
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["format"]["preset"], "empty");
-    assert_eq!(v["format"]["rules"]["arrays/syntax"], true);
+    assert_eq!(v["format"]["rules"]["arrays/syntax"], "on");
     let (out, _, _) = pun(&dir, &["config", "--preset=psr12", "--config=pun.toml"]);
     let t: toml::Value = toml::from_str(&out).unwrap();
     assert_eq!(t["format"]["preset"].as_str(), Some("psr12"));
@@ -1045,7 +1045,7 @@ fn migrates_php_cs_fixer_config() {
     let toml = std::fs::read_to_string(dir.join("pun.toml")).unwrap();
     assert!(
         toml.starts_with("# Written by `pun migrate` from .php-cs-fixer.php.\n[files]\npaths = [\"app\"]\n\n[format]\npreset = \"empty\"\n\n[format.rules]\n")
-            && toml.contains("\n\"strings/single-quote\" = true\n"),
+            && toml.contains("\n\"strings/single-quote\" = \"on\"\n"),
         "{toml}"
     );
     reset(&dir, &tree);
@@ -1076,7 +1076,7 @@ fn migrates_php_cs_fixer_config() {
     );
     assert_eq!(
         std::fs::read_to_string(dir.join("pun.toml")).unwrap(),
-        "# Written by `pun migrate` from .php-cs-fixer.php.\n[files]\nexclude = [\"legacy\"]\n\n[format]\npreset = \"empty\"\nnot-name = [\"*.inc\"]\n\n[format.rules]\n\"strings/single-quote\" = true\n\n[lint.rules]\n\"style/no-alias-function\" = \"error\"\n\n[[lint.overrides]]\nfiles = [\"**/*.inc\"]\n\n[lint.overrides.rules]\n\"style/no-alias-function\" = \"off\"\n"
+        "# Written by `pun migrate` from .php-cs-fixer.php.\n[files]\nexclude = [\"legacy\"]\n\n[format]\npreset = \"empty\"\nnot-name = [\"*.inc\"]\n\n[format.rules]\n\"strings/single-quote\" = \"on\"\n\n[lint.rules]\n\"style/no-alias-function\" = \"error\"\n\n[[lint.overrides]]\nfiles = [\"**/*.inc\"]\n\n[lint.overrides.rules]\n\"style/no-alias-function\" = \"off\"\n"
     );
     pun(&dir, &["format"]);
     let a = || std::fs::read_to_string(dir.join("app/A.php")).unwrap();
@@ -1240,7 +1240,7 @@ not-path = ["app/Legacy.php"]
 not-name = []
 
 [format.rules]
-"arrays/syntax" = true
+"arrays/syntax" = "on"
 "operators/concat-spacing" = "one"
 
 [lint]

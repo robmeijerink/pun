@@ -33,7 +33,7 @@ fn counts(out: &str) -> String {
 }
 
 const PINT: &str = r#"{"preset":"empty","rules":{"array_syntax":true,"final_class":true}}"#;
-const TOML: &str = "# Written by `pun migrate` from pint.json.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = true\n\n[lint.rules]\n\"style/require-final-class\" = \"error\"\n";
+const TOML: &str = "# Written by `pun migrate` from pint.json.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = \"on\"\n\n[lint.rules]\n\"style/require-final-class\" = \"error\"\n";
 const MOVED: &str = " ok pint.json  -> [format] preset empty, 1 rule changed, 1 rule -> [lint]\n";
 const PR: &str = "   Want them? Send a PR to https://github.com/shipfastlabs/pun\n\n";
 const IGNORED: &str = "<?php\n\n// @php-cs-fixer-ignore array_syntax,final_class\n$a = array(1);\n$s = '// @php-cs-fixer-ignore array_syntax';\n";
@@ -105,7 +105,7 @@ fn writes_pun_toml_and_rewrites_ignores() {
     assert_eq!(
         (err.as_str(), code),
         (
-            "x pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference)\n",
+            "x pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference). `pun migrate --update` updates the pun.toml you have\n",
             Some(2)
         )
     );
@@ -163,7 +163,7 @@ fn stays_inside_the_project() {
     assert_eq!(
         (err.as_str(), code),
         (
-            "x pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference)\n",
+            "x pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference). `pun migrate --update` updates the pun.toml you have\n",
             Some(2)
         )
     );
@@ -190,7 +190,7 @@ fn skips_unsupported_rules() {
     );
     assert_eq!(
         read(&d, "pun.toml"),
-        "# Written by `pun migrate` from pint.json.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = true\n"
+        "# Written by `pun migrate` from pint.json.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = \"on\"\n"
     );
     let d = project("broken", &[("pint.json", "{")]);
     let (_, err, code) = pun(&d, &["migrate"]);
@@ -239,7 +239,10 @@ fn config_and_preset_flags() {
         ),
         "{out}"
     );
-    assert!(out.contains("+\"strings/single-quote\" = true\n"), "{out}");
+    assert!(
+        out.contains("+\"strings/single-quote\" = \"on\"\n"),
+        "{out}"
+    );
     let (out, _, code) = pun(&d, &["migrate", "--dry-run", "--preset=per"]);
     assert_eq!(code, Some(0));
     assert!(!out.contains("Want them?"), "{out}");
@@ -1600,4 +1603,37 @@ fn phpstan_type_coverage_parameters_become_rule_options() {
     ] {
         assert!(toml.contains(line), "{line}{toml}");
     }
+}
+
+/// `--update` rewrites the pun.toml a project has, and leaves its other configs and settings alone.
+#[test]
+fn update_rewrites_pun_toml_in_place() {
+    let old = "# Ours.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = true # short\n\n[lint.groups]\nstyle = \"warn\"\n";
+    let new = "# Ours.\n[format]\npreset = \"empty\"\n\n[format.rules]\n\"arrays/syntax\" = \"on\" # short\n\n[lint.rules]\nstyle = \"warn\"\n";
+    let d = project("update", &[("pint.json", PINT), ("pun.toml", old)]);
+    let before = pun(&d, &["config"]);
+    let (out, err, code) = pun(&d, &["migrate", "--update", "--dry-run"]);
+    assert_eq!((err.as_str(), code), ("", Some(0)));
+    assert!(out.contains("-[lint.groups]\n+[lint.rules]\n"), "{out}");
+    assert!(
+        out.ends_with(" - Dry run: would update pun.toml\n"),
+        "{out}"
+    );
+    assert_eq!(read(&d, "pun.toml"), old);
+
+    let (out, err, code) = pun(&d, &["migrate", "--update"]);
+    assert_eq!((err.as_str(), code), ("", Some(0)));
+    assert!(out.ends_with(" ok Updated pun.toml\n"), "{out}");
+    assert_eq!(read(&d, "pun.toml"), new);
+    assert_eq!(pun(&d, &["config"]), before);
+
+    let (out, _, code) = pun(&d, &["migrate", "--update"]);
+    assert_eq!(
+        (out.as_str(), code),
+        (" ok pun.toml is already up to date\n", Some(0))
+    );
+    std::fs::remove_file(d.join("pun.toml")).unwrap();
+    let (_, err, code) = pun(&d, &["migrate", "--update"]);
+    assert!(err.contains("No pun.toml found"), "{err}");
+    assert_eq!(code, Some(2));
 }

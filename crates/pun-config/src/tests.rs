@@ -1022,7 +1022,7 @@ fn show() {
         v["format"],
         json!({
             "preset": "empty", "exclude": ["build", "gen"], "not-path": [], "not-name": [],
-            "rules": {"operators/concat-spacing": "one", "strings/single-quote": true},
+            "rules": {"operators/concat-spacing": "one", "strings/single-quote": "on"},
         })
     );
     assert_eq!(
@@ -1379,7 +1379,7 @@ fn pun_toml_errors() {
         ),
         (
             "[format.rules]\n\"strings/single-quote\" = \"yes\"\n",
-            "`strings/single-quote` must be true, false or a table of options",
+            "`strings/single-quote` must be \"on\", \"off\" or a table of options",
         ),
         (
             "[format.rules]\nnope = true\n",
@@ -1565,11 +1565,11 @@ exclude = ["a"]
 [format]
 preset = "laravel"
 not-path = ["y"]
+blade = "prettier"
 
 [format.rules]
 "operators/concat-spacing" = "one"
-"laravel/blade" = true
-"arrays/syntax" = false
+"arrays/syntax" = "off"
 
 [lint.rules]
 "refactor/rename-phpdoc-tag" = "error"
@@ -1934,7 +1934,7 @@ files = ["*tests/Support/TestCase.php*", '*a\[1\]\*.php*', "**/*Controller.php",
         );
         assert!(
             m.toml
-                .contains("\n[format.rules]\n\"strings/single-quote\" = false\n"),
+                .contains("\n[format.rules]\n\"strings/single-quote\" = \"off\"\n"),
             "{}",
             m.toml
         );
@@ -2015,8 +2015,8 @@ files = ["*tests/Support/TestCase.php*", '*a\[1\]\*.php*', "**/*Controller.php",
                 "\"statements/braces-position\" = { allow-single-line-anonymous-functions = false, allow-single-line-empty-anonymous-classes = true, functions-opening-brace = \"same-line\" }",
                 "\"operators/new-parentheses\" = { anonymous-class = true, named-class = false }",
                 "\"arrays/no-trailing-comma-single-line\" = [\"array\"]",
-                "\"imports/blank-lines-before-namespace\" = true",
-                "\"types/compact-nullable\" = true",
+                "\"imports/blank-lines-before-namespace\" = \"on\"",
+                "\"types/compact-nullable\" = \"on\"",
             ],
         );
         let m = migrate(json!({
@@ -2033,7 +2033,7 @@ files = ["*tests/Support/TestCase.php*", '*a\[1\]\*.php*', "**/*Controller.php",
         has(
             &m,
             &[
-                "\"arrays/no-trailing-comma-single-line\" = true",
+                "\"arrays/no-trailing-comma-single-line\" = \"on\"",
                 "\"imports/blank-lines-before-namespace\" = { min-line-breaks = 0, max-line-breaks = 1 }",
             ],
         );
@@ -2201,7 +2201,7 @@ files = ["*tests/Support/TestCase.php*", '*a\[1\]\*.php*', "**/*Controller.php",
         .unwrap();
         assert_eq!(
             m.toml,
-            "[files]\npaths = [\"src\"]\nexclude = [\"x\", \"b\"]\n\n[format]\npreset = \"empty\"\nnot-name = [\"n\", \"m\"]\n\n[format.rules]\n\"strings/single-quote\" = true\n\"operators/concat-spacing\" = \"one\"\n"
+            "[files]\npaths = [\"src\"]\nexclude = [\"x\", \"b\"]\n\n[format]\npreset = \"empty\"\nnot-name = [\"n\", \"m\"]\n\n[format.rules]\n\"strings/single-quote\" = \"on\"\n\"operators/concat-spacing\" = \"one\"\n"
         );
         assert!(m.unsupported.is_empty());
     }
@@ -2210,6 +2210,7 @@ files = ["*tests/Support/TestCase.php*", '*a\[1\]\*.php*', "**/*Controller.php",
 mod options;
 mod phpstan;
 mod rector;
+mod update;
 
 #[test]
 fn natural_language_join_matches_upstream() {

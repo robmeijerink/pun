@@ -34,7 +34,7 @@ read no expression types from analyse yet (Build 8).
 
 ## 3. The config
 
-The schema is in config.md §3 and §5. `[lint] preset`, `sets`, `[lint.groups]` and `[lint.rules]` take `"off"`,
+The schema is in config.md §3 and §5. `[lint] preset`, `sets` and `[lint.rules]` (rules and groups) take `"off"`,
 `"warn"` or `"error"`. Options go in a table with `level`, and `fix = "off"` makes a rule report-only.
 `[[lint.overrides]]` work per path. Only `error` fails a run. `--deny-warnings`, `--max-warnings <n>` and `-A`, `-W`
 and `-D` adjust a single run. A PHP-CS-Fixer or Rector name in `[lint.rules]` is an error that names the Pun ID.
@@ -146,9 +146,9 @@ Pushpak:
 - **Only `error` fails, and `warn` never does.** Enabled rules are `error` unless set to `warn`. `pun migrate` sets
   every rule to `error`.
 - Severity follows oxlint. A rule takes `"off"`, `"warn"` or `"error"`, and options go in a table with `level`
-  (`"imports/ordered" = { level = "warn", sort = "alphabetical" }`). `[lint.groups] style = "warn"` sets a group, and a
-  rule's own line wins. A run takes `--deny-warnings`, `--max-warnings <n>`, and `-A`, `-W` or `-D <rule or group>`.
-  `[[lint.overrides]]` take `files = ["tests/**"]`.
+  (`"imports/ordered" = { level = "warn", sort = "alphabetical" }`). `style = "warn"` in `[lint.rules]` sets a group,
+  and a rule's own line wins. A run takes `--deny-warnings`, `--max-warnings <n>`, and `-A`, `-W` or
+  `-D <rule or group>`. `[[lint.overrides]]` take `files = ["tests/**"]`.
 - **Every lint rule for 1.0 is native before 1.0.** That is every non-deprecated rule of Rector, rector-laravel,
   rector-phpunit and the Pest plugin, upgrade sets below the floor included, minus the exclusions in §4.
 - Mago's rules are normal lint rules, and there is no `pun lint --mago`.

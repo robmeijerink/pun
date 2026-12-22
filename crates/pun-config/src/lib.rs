@@ -363,15 +363,18 @@ fn parse(
         let v = options::to_fixer(&name, &id, v).map_err(|e| anyhow::anyhow!("{at}: {e}"))?;
         rules.insert(fixer.into(), v);
     }
+    // `blade` turns Blade on; the rule's own line still wins.
+    if f.blade.is_some() {
+        rules.entry("Pint/laravel_blade").or_insert(true.into());
+    }
     rules.retain(|name, _| !rule_of(name).is_some_and(|id| id.starts_with("lint/")));
     let mut rules = enabled(rules);
     rules.retain(|r| php_allows(r, php));
-    let blade = rules.iter().any(|r| r.name == "Pint/laravel_blade");
-    if native_blade {
-        for r in rules.iter_mut().filter(|r| r.name == "Pint/laravel_blade") {
-            r.options = serde_json::json!({ "engine": "native" });
-        }
+    let mut blade = (rules.iter_mut()).find(|r| r.name == "Pint/laravel_blade");
+    if native_blade && let Some(r) = &mut blade {
+        r.options = serde_json::json!({ "engine": "native" });
     }
+    let blade = blade.is_some();
 
     Ok(Config {
         root: root.to_path_buf(),
@@ -600,7 +603,12 @@ impl Config {
         let format: Map<String, Value> = (self.rules.iter())
             .map(|r| {
                 let full = rule_of(&r.name).unwrap_or(&r.name);
-                let v = options::to_pun(&r.name, full, &r.options).unwrap();
+                // Blade's engine is `[format] blade`, not an option of the rule.
+                let v = if r.options.is_null() || r.name == "Pint/laravel_blade" {
+                    Value::from("on")
+                } else {
+                    options::to_pun(&r.name, full, &r.options).unwrap()
+                };
                 (rule_of(&r.name).map_or(r.name.clone(), short), v)
             })
             .collect();
@@ -637,6 +645,15 @@ impl Config {
                 .collect(),
             format: ShownFormat {
                 preset: &self.preset,
+                blade: (self.rules.iter())
+                    .find(|r| r.name == "Pint/laravel_blade")
+                    .map(|r| {
+                        if r.options.is_null() {
+                            "prettier"
+                        } else {
+                            "native"
+                        }
+                    }),
                 exclude: &f.exclude,
                 not_path: &f.not_path,
                 not_name: &f.not_name,
@@ -689,6 +706,8 @@ struct ShownPhp {
 #[serde(rename_all = "kebab-case")]
 struct ShownFormat<'a> {
     preset: &'a FormatPreset,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blade: Option<&'static str>,
     exclude: &'a [String],
     not_path: &'a [String],
     not_name: &'a [String],

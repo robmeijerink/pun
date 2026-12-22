@@ -32,11 +32,12 @@ File discovery follows Pint's finder (`finder.rs` in pun-cli), and files run in 
 Pun runs no upstream PHP (config.md Decisions). An unported rule in pun.toml is a config error. `pun migrate` names the
 rule, skips it and asks for a PR.
 
-**Blade (default).** With `laravel/blade` on, Prettier and prettier-plugin-blade format `.blade.php` files in Node, or
-in Bun when the project has a Bun lock file, as Pint 1.32 does. A few threads format templates, largest first. Each of
-these threads has one long-lived worker, with one worker per 32 templates and at most `--max-processes`. The other
-threads format PHP. The worker that the dependency probe starts becomes the first formatting worker. Pun stops an
-unused probe worker on early exits, on non-Blade stdin and on selections with only PHP files.
+**Blade with Prettier.** With `[format] blade = "prettier"`, Prettier and prettier-plugin-blade format `.blade.php`
+files in Node, or in Bun when the project has a Bun lock file, as Pint 1.32 does. A few threads format templates,
+largest first. Each of these threads has one long-lived worker, with one worker per 32 templates and at most
+`--max-processes`. The other threads format PHP. The worker that the dependency probe starts becomes the first
+formatting worker. Pun stops an unused probe worker on early exits, on non-Blade stdin and on selections with only PHP
+files.
 
 **Native Blade (opt-in).** `[format] blade = "native"` uses crates/pun-blade, a Rust port of prettier-plugin-blade 3.3
 and the parts of Prettier 3.10 it uses: the doc printer, the HTML printer and embeds. Pint's passes before and after

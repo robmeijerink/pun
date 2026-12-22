@@ -19,8 +19,8 @@ Formats Blade templates as Pint 1.30 does, with Prettier + prettier-plugin-blade
 ## Configuration
 
 ```toml title="pun.toml"
-[format.rules]
-"laravel/blade" = true
+[format]
+blade = "prettier" # or "native"
 ```
 
 To skip it in some files, add a [`@pun-ignore-file`](/docs/configuration/ignore-comments) comment.

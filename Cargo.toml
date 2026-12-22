@@ -98,6 +98,8 @@ sha2 = "0.11"
 similar = "3"
 tar = { version = "0.4.46", default-features = false }
 toml = { version = "1", features = ["preserve_order"] }
+# `pun migrate --update`: edits pun.toml and keeps its comments.
+toml_edit = "0.25"
 # `pun install`: Packagist metadata and dist downloads over HTTPS (rustls with the Mozilla roots, gzip).
 ureq = "3.5.2"
 walkdir = "2"

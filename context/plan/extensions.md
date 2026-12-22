@@ -69,9 +69,9 @@ pest = "on"
 - When an extension is on, the rules of its groups run if `[lint] preset` or `[lint] sets` holds them. Its rules in no
   set, such as upgrade groups and opinionated codemods, stay opt-in by name or group. Analyse rules follow the analyse
   preset.
-- Format rules don't depend on extensions. `format/laravel/blade` is a `[format.rules]` entry, and migrate writes it
-  only when pint.json turns it on.
-- The group switches in `[lint.groups]` and `[analyse.rules]` keep working. `pun config` prints the resolved table.
+- Format rules don't depend on extensions. Blade is `[format] blade`, and migrate writes it only when pint.json turns
+  `laravel/blade` on.
+- The group switches in `[lint.rules]` and `[analyse.rules]` keep working. `pun config` prints the resolved table.
 
 ### Rule IDs
 

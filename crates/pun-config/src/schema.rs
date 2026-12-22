@@ -762,22 +762,33 @@ pub(crate) fn lint(
     check_sets(path, &t.sets)?;
     let preset = lint_preset(path, t.preset.as_deref())?;
     let mut groups = BTreeMap::new();
-    for (g, v) in t.groups {
-        if !groups_contains(&g) {
-            bail!(
-                "{}: [lint.groups]: `{g}` is not a group (see [meta.groups] in crates/pun-config/rules/mapping.toml)",
-                path.display()
-            );
-        }
+    if let Some(g) = t.groups.keys().find(|g| !groups_contains(g)) {
+        bail!(
+            "{}: [lint.groups]: `{g}` is not a group (see [meta.groups] in crates/pun-config/rules/mapping.toml)",
+            path.display()
+        );
+    }
+    // `[lint.groups]` is the older place for a group's level.
+    let (grouped, single): (Vec<_>, Vec<_>) =
+        (t.rules.into_iter()).partition(|(name, _)| groups_contains(name));
+    let older = t.groups.into_iter().map(|g| ("lint.groups", g));
+    for (section, (g, v)) in older.chain(grouped.into_iter().map(|g| ("lint.rules", g))) {
         let toml::Value::String(s) = v else {
             bail!(
-                "{}: [lint.groups] `{g}` = {v}: expected \"error\", \"warn\" or \"off\"",
+                "{}: [{section}] `{g}` = {v}: expected \"error\", \"warn\" or \"off\"",
                 path.display()
             );
         };
-        groups.insert(g.clone(), level(path, &g, &s)?);
+        let level = level(path, &g, &s)?;
+        if groups.contains_key(&g) {
+            bail!(
+                "{}: the group `{g}` is in both [lint.groups] and [lint.rules]: keep the one in [lint.rules]",
+                path.display()
+            );
+        }
+        groups.insert(g, level);
     }
-    let named = (t.rules.into_iter())
+    let named = (single.into_iter())
         .map(|(name, v)| setting(path, &name, v))
         .collect::<Result<Vec<_>>>()?;
     let overrides = (t.overrides.into_iter())

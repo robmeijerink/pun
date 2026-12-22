@@ -489,7 +489,7 @@ fn migrate() {
     assert_eq!(
         agent(&d, &["migrate"]),
         (
-            "pun migrate: error: pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference)\n".into(),
+            "pun migrate: error: pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference). `pun migrate --update` updates the pun.toml you have\n".into(),
             Some(2)
         )
     );

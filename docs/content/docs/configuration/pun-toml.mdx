@@ -27,16 +27,14 @@ not-path = ["app/Legacy.php"]
 [format.rules]
 "imports/ordered" = { sort = "length", case-sensitive = true }
 "operators/concat-spacing" = "one"
-"arrays/syntax" = false
+"arrays/syntax" = "off"
 
 [lint]
 preset = "recommended"
 sets = ["rector/dead-code"]
 
-[lint.groups]
-style = "warn"
-
 [lint.rules]
+style = "warn"
 "style/require-final-class" = "error"
 "style/require-ordered-traits" = { level = "warn", fix = "off" }
 "types/no-loose-comparison" = "off"
@@ -87,22 +85,22 @@ Extensions add the rules and analysis for a framework or test tool. Each one is 
 | `"on"` | On for every command |
 | `"off"`, or left out | Off |
 
-An extension that is on lets its lint rules run: the ones your `[lint] preset` or `[lint] sets` hold. Its rules in no preset, such as `laravel/no-controller-middleware`, stay opt-in. Name them in `[lint.rules]` or `[lint.groups]`. To turn part of an extension off, set its group to `"off"` in `[lint.groups]` or `[analyse.rules]`, or set a single rule to `"off"`.
+An extension that is on lets its lint rules run: the ones your `[lint] preset` or `[lint] sets` hold. Its rules in no preset, such as `laravel/no-controller-middleware`, stay opt-in. Name them, or their group, in `[lint.rules]`. To turn part of an extension off, set its group or a single rule to `"off"` in `[lint.rules]` or `[analyse.rules]`.
 
 A rule that you name in `[lint.rules]` runs even when its extension is off. Upgrade groups such as `laravel-12` are the exception: they need the extension, and you must name them.
 
-Format rules don't depend on extensions. Blade formatting is `"laravel/blade" = true` in `[format.rules]`, which `pun migrate` writes only when `pint.json` turns it on. An unknown extension name is a config error. [`pun extension list`](/docs/commands/extension) shows which extensions are on, and why.
+Format rules don't depend on extensions. Blade formatting is [`[format] blade`](#format), which `pun migrate` writes only when `pint.json` turns it on. An unknown extension name is a config error. [`pun extension list`](/docs/commands/extension) shows which extensions are on, and why.
 
 ## [format]
 
 | Key | Meaning |
 | --- | --- |
 | `preset` | `laravel` (default), `psr12`, or `empty` |
-| `blade` | How `laravel/blade` formats Blade files: `prettier` (default) runs Prettier and prettier-plugin-blade in Node, as Pint does. `native` uses Pun's built-in formatter, which needs no Node and no `node_modules`. It gives the same output, except that it doesn't sort Tailwind classes |
+| `blade` | Turns Blade formatting on. Left out, Pun leaves Blade files alone. `prettier` runs Prettier and prettier-plugin-blade in Node, as Pint does. `native` uses Pun's built-in formatter, which needs no Node and no `node_modules`. It gives the same output, except that it doesn't sort Tailwind classes |
 | `exclude` | Added to `[files] exclude` for format only |
 | `not-path` | Paths to skip, as in Pint's `notPath`. PHP regular expressions work. An invalid regular expression is a run error |
 | `not-name` | File names to skip, as in Pint's `notName`, such as `["*.inc"]`. Globs and PHP regular expressions work |
-| `rules` | `true`, `false`, a table of options, or the value of the rule's only option |
+| `rules` | `"on"`, `"off"`, a table of options, or the value of the rule's only option |
 
 Format indents with four spaces and writes `\n` line endings. To change them, set the option of the rule that checks each one. Every format rule then uses it:
 
@@ -118,19 +116,18 @@ Risky and code-deleting fixers are [lint rules](/docs/commands/lint).
 
 | Key | Meaning |
 | --- | --- |
-| `preset` | [Lint preset](/docs/configuration/presets#lint-presets): `essential`, `recommended`, or `strict`. Each includes the ones before it. No default: without it, only `sets`, groups and rules run |
+| `preset` | [Lint preset](/docs/configuration/presets#lint-presets): `essential`, `recommended`, or `strict`. Each includes the ones before it. No default: without it, only `sets` and `rules` run |
 | `sets` | [Rector sets](/docs/configuration/presets#rector-sets) to turn on, each exactly as Rector defines it: `rector/dead-code`, `rector/php-sets`, `rector-laravel/laravel-code-quality`, and the [others](/docs/rules/sets) |
 | `exclude` | Added to `[files] exclude` for lint only |
-| `groups` | `"error"`, `"warn"`, or `"off"` for every rule in a group |
-| `rules` | `"error"`, `"warn"`, or `"off"` (not `true` or `false`), or a table with `level`, `fix = "off"`, and the rule's options. `level` defaults to `"error"` |
+| `rules` | `"error"`, `"warn"`, or `"off"` for a rule or a whole group. A rule also takes a table with `level`, `fix = "off"`, and the rule's options. `level` defaults to `"error"` |
 | `[[lint.overrides]]` | `files` (globs) and `rules`, which set rule levels for matching files |
 | `baseline` | The lint baseline file, written by `pun lint --generate-baseline`. A path outside the project is a config error |
 
 Later settings win, in this order:
 
 1. The preset and sets, at `"error"`.
-2. Groups.
-3. Rules.
+2. Groups in `rules`.
+3. Single rules in `rules`, whatever their order.
 4. Matching overrides, in the order they appear.
 5. `-A`, `-W`, and `-D` on the command line, in argument order.
 
@@ -238,6 +235,18 @@ Lint rules from Mago's linter use Mago's option names and defaults. For example:
 - A list of objects goes under `items`, with kebab-case properties: `"refactor/remove-function-argument" = { items = [{ function = "ldap_first_attribute", argument-position = 2 }] }`.
 
 An invalid name, such as `"1f"` as a function name, is a config error. `refactor/rename-class` also takes `import-names` (default off), `import-short-classes` (default on), and `remove-unused-imports` (default off).
+
+## Older spellings
+
+Pun 0.5 also reads the spellings of older versions, and they mean the same. A later version will stop reading them. [`pun migrate --update`](/docs/commands/migrate#update-an-existing-puntoml) rewrites them for you.
+
+| Older | Now |
+| --- | --- |
+| `true` and `false` in `[format.rules]` | `"on"` and `"off"` |
+| `[lint.groups]` | Groups go in `[lint.rules]`. A group in both is an error |
+| `"laravel/blade" = true` in `[format.rules]` | `[format] blade = "prettier"` or `"native"` |
+
+Before 0.5, `[format] blade` did nothing until `"laravel/blade" = true` was there too. Now it is enough by itself. To keep Blade off, remove `blade`.
 
 ## Without pun.toml
 

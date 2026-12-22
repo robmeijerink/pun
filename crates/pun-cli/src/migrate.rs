@@ -9,7 +9,14 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 #[derive(clap::Args, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one bool per command-line flag"
+)]
 pub(crate) struct MigrateArgs {
+    /// Rewrite an existing pun.toml in the newest spelling. Its settings and comments stay.
+    #[arg(long, conflicts_with_all = ["config", "preset", "from", "offer_preset"])]
+    update: bool,
     /// Print what would change, as a diff, and write nothing.
     #[arg(long)]
     dry_run: bool,
@@ -182,6 +189,9 @@ fn ask(detected: &[(Source, String)]) -> Result<Vec<Source>> {
 
 pub(crate) fn run(a: &MigrateArgs) -> Result<Exit> {
     let root = root()?;
+    if a.update {
+        return update(&root, a.dry_run);
+    }
     let pint = a.config.as_deref().unwrap_or(Path::new("pint.json"));
     let detected = detect(&root, pint);
     check_from(&a.from, &detected, pint)?;
@@ -238,18 +248,14 @@ pub(crate) fn run(a: &MigrateArgs) -> Result<Exit> {
         body.migration.toml
     );
     let path = root.join("pun.toml");
-    if crate::finder::leaves(&root, &path) {
-        bail!(
-            "pun.toml is a symlink that leads outside the project; migrate doesn't read or write through it. Remove it, then run `pun migrate` again."
-        );
-    }
+    check_link(&root, &path)?;
     // Not UTF-8 is still a pun.toml that differs, not one to overwrite.
     let old = std::fs::read(&path)
         .ok()
         .map(|old| String::from_utf8_lossy(&old).into_owned());
     if old.as_ref().is_some_and(|o| *o != toml) && !a.dry_run {
         bail!(
-            "pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference)"
+            "pun.toml exists and differs from what migrate writes; move it away first (`pun migrate --dry-run` shows the difference). `pun migrate --update` updates the pun.toml you have"
         );
     }
     let cfg = pun_config::from_toml(&root, &toml)?;
@@ -283,6 +289,44 @@ pub(crate) fn run(a: &MigrateArgs) -> Result<Exit> {
     let starter = from.is_none() && !no_format;
     report.summary(&cfg, starter, written, rewritten, &checked);
     Ok(Exit::Success)
+}
+
+/// `--update`: pun.toml itself, in the spelling Pun writes today.
+fn update(root: &Path, dry_run: bool) -> Result<Exit> {
+    let path = root.join("pun.toml");
+    check_link(root, &path)?;
+    if !path.exists() {
+        bail!(pun_config::NO_CONFIG);
+    }
+    let old =
+        std::fs::read_to_string(&path).with_context(|| format!("can't read {}", path.display()))?;
+    let new = migrate::update(root, &old)?;
+    let mut report = Report::new(!agent::enabled(), dry_run);
+    let edits: &[_] = &[(path, old.into_bytes(), new.toml.into_bytes())];
+    let edits = if new.changes.is_empty() { &[] } else { edits };
+    report.diffs = apply(root, edits, dry_run)?;
+    let (mark, last) = match (new.changes.is_empty(), dry_run) {
+        (true, false) => (Mark::Done, "pun.toml is already up to date"),
+        (true, true) => (Mark::Skip, "Dry run: pun.toml is already up to date"),
+        (false, true) => (Mark::Skip, "Dry run: would update pun.toml"),
+        (false, false) => (Mark::Done, "Updated pun.toml"),
+    };
+    for change in &new.changes {
+        report.line(mark, change, String::new());
+    }
+    let detail = [last.trim_start_matches("Dry run: ").to_string()];
+    report.findings.0 = new.changes;
+    report.finish(mark, last.into(), &detail, "");
+    Ok(Exit::Success)
+}
+
+fn check_link(root: &Path, path: &Path) -> Result<()> {
+    if crate::finder::leaves(root, path) {
+        bail!(
+            "pun.toml is a symlink that leads outside the project; migrate doesn't read or write through it. Remove it, then run `pun migrate` again."
+        );
+    }
+    Ok(())
 }
 
 /// A selected rector.php without `vendor/rector/rector`, or a phpstan.neon that includes from a missing `vendor/`,

@@ -1,7 +1,9 @@
 pub mod phpstan;
 pub(crate) mod rector;
+mod update;
 
 pub use rector::{Configured, ImportNames, Reconciled, Rector, RectorConfig, compose, from_rector};
+pub use update::{Update, update};
 
 use crate::{Rule, fixer_entries, preset_rules, rule_of, rule_set};
 use anyhow::{Context, Result, bail};
@@ -467,8 +469,14 @@ fn write(
         let name = &id[id.find('/').unwrap() + 1..];
         let v = match crate::options::to_pun(&r.name, id, &r.options)? {
             Value::Bool(true) if lint => Value::from("error"),
+            Value::Bool(on) => Value::from(if on { "on" } else { "off" }),
             v => v,
         };
+        if r.name == "Pint/laravel_blade" {
+            parts.format += "blade = \"prettier\"\n";
+            format_rules += 1;
+            continue;
+        }
         let Some(v) = toml_value(&v) else {
             unsupported.push(format!(
                 "{}: an option is null, which TOML can't hold",
@@ -505,7 +513,7 @@ fn write(
         if let Some(name) = rule_of(&b.name).and_then(|id| id.strip_prefix("format/"))
             && off
         {
-            writeln!(parts.format_rules, "\"{name}\" = false").unwrap();
+            writeln!(parts.format_rules, "\"{name}\" = \"off\"").unwrap();
             format_rules += 1;
         }
     }

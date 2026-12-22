@@ -16,6 +16,7 @@ use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
 use mago_codex::metadata::constant::ConstantMetadata;
 use mago_codex::metadata::flags::MetadataFlags;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::function_like::ReflectedSideEffects;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::populator::populate_codebase_parallel;
@@ -1141,7 +1142,12 @@ pub(crate) fn build(
         },
     );
     let (scanned, mut sources, mut used_aliases, mut api) = scanned?;
-    for chunk in scanned {
+    let polyfill = |function: &FunctionLikeMetadata| {
+        let path = (sources.scanned.get(&function.span.file_id)).and_then(|s| s.file.path.as_ref());
+        path.map(|p| (p.to_string_lossy().to_ascii_lowercase()).contains("polyfill"))
+    };
+    let mut replaced = HashSet::new();
+    for mut chunk in scanned {
         // BetterReflectionProvider::getFunction(): a package's function is located in its file before the stubs, and
         // NativeFunctionReflectionProvider gives way to it unless its path names a polyfill, so Laravel's `defer()`
         // is not Swoole's. getCustomFunction() still reads the PHPDoc of a name PHPStan's stub files declare, so the
@@ -1152,15 +1158,15 @@ pub(crate) fn build(
                 && !include_str!("../data/stub-phpdoc-functions.txt")
                     .lines()
                     .any(|name| name.as_bytes().eq_ignore_ascii_case(key.1.as_bytes()))
-                && (sources.scanned.get(&function.span.file_id))
-                    .and_then(|s| s.file.path.as_ref())
-                    .is_some_and(|p| {
-                        !(p.to_string_lossy().to_ascii_lowercase()).contains("polyfill")
-                    })
+                && polyfill(function) == Some(false)
             {
                 metadata.function_likes.remove(key);
+                replaced.insert(*key);
             }
         }
+        // A polyfill's declaration doesn't take the place of the package's function either.
+        (chunk.function_likes)
+            .retain(|key, function| !replaced.contains(key) || polyfill(function) != Some(true));
         metadata.extend(chunk);
     }
     if !used_aliases.is_empty() {

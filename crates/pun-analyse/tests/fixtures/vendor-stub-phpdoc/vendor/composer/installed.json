@@ -9,6 +9,16 @@
           "library/helpers.php"
         ]
       }
+    },
+    {
+      "name": "symfony/polyfill-php80",
+      "version": "1.33.0",
+      "install-path": "../symfony/polyfill-php80",
+      "autoload": {
+        "files": [
+          "bootstrap.php"
+        ]
+      }
     }
   ]
 }

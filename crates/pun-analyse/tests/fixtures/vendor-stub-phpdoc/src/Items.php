@@ -26,5 +26,7 @@ final class Items
         if (str_starts_with($name, 'a')) {
             \PHPStan\dumpType($name);
         }
+
+        echo str_contains(null, 'a') ? 'a' : 'b';
     }
 }

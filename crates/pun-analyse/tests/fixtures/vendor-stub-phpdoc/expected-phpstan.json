@@ -25,6 +25,11 @@
       "line": 27,
       "identifier": "phpstan.dumpType",
       "message": "Dumped type: non-falsy-string"
+    },
+    {
+      "line": 30,
+      "identifier": "argument.type",
+      "message": "Parameter #1 $haystack of function str_contains expects string, null given."
     }
   ]
 }

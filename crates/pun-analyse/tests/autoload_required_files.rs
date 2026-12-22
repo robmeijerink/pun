@@ -51,7 +51,8 @@ fn a_package_function_replaces_the_stub_unless_its_path_names_a_polyfill() {
 // A package's function named like one PHPStan's stub files declare keeps the stub's PHPDoc, so Mockery's
 // array_is_list() polyfill narrows `mixed` to a list, `mixed~list` when false, and only the array part of
 // `string|array<int>` (#361); str_starts_with(), which no stub file declares, narrows as before: PHPStan 2.3.5's
-// errors on src/Items.php at level 6 after `composer require --dev mockery/mockery`
+// errors on src/Items.php at level 6 after `composer require --dev mockery/mockery`. symfony/polyfill-php80's
+// `?string $haystack` doesn't replace Mockery's str_contains() either
 #[test]
 fn a_package_function_keeps_the_phpdoc_of_a_phpstan_stub() {
     let (got, want) = errors("vendor-stub-phpdoc", "src/Items.php");

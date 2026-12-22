@@ -465,3 +465,26 @@ fn matches_composer() {
         failed.len()
     );
 }
+
+/// A package without a description or a homepage, and a metapackage, which has no path: Composer 2.11.2 leaves the
+/// first two empty and prints `null` for the path.
+#[test]
+fn show_leaves_what_a_package_lacks_empty() {
+    let case = serde_json::json!({"name": "show-empty", "files": {
+        "composer.json": r#"{"name": "x/y", "version": "1.0.0", "require": {"acme/meta": "*"}}"#,
+        "vendor/composer/installed.json": r#"{"packages": [{"name": "acme/meta", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "metapackage", "install-path": null}], "dev": true, "dev-package-names": []}"#,
+    }});
+    let show = |args: &[&str]| run_in(&case, args, |_, _| {}).stdout;
+    assert_eq!(rows(&show(&["show"])), [["acme/meta", "1.0.0"]]);
+    assert_eq!(show(&["show", "--path"]), "acme/meta null\n");
+    let details = show(&["show", "acme/meta"]);
+    let value = |key: &str| {
+        details
+            .lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))
+            .map(str::trim)
+    };
+    assert_eq!(value("description"), Some(""), "{details}");
+    assert_eq!(value("homepage"), Some(""), "{details}");
+    assert_eq!(value("path"), Some("null"), "{details}");
+}

@@ -1174,8 +1174,9 @@ fn print_details(details: &Map<String, Value>) {
             Value::String(s) => {
                 let _ = writeln!(out, "{key}: {s}");
             }
+            // Composer prints `null` for a path only.
             Value::Null => {
-                let _ = writeln!(out, "{key}: null");
+                let _ = writeln!(out, "{key}: {}", if key == "path" { "null" } else { "" });
             }
             other => {
                 let _ = writeln!(out, "{key}: {other}");
@@ -1191,7 +1192,7 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
     let cell = |r: &Map<String, Value>, k: &str| -> String {
         match r.get(k) {
             Some(Value::String(s)) => s.clone(),
-            Some(Value::Null) => "null".into(),
+            Some(Value::Null) if k == "path" => "null".into(),
             _ => String::new(),
         }
     };

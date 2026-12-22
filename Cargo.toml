@@ -87,6 +87,8 @@ regex = "1"
 regex-automata = "0.4"
 # Safe system calls: the scripts' kill and waitid, the store's umask and copy-on-write clones, `-q`'s stream swap.
 rustix = { version = "1.1.6", features = ["fs", "process", "stdio"] }
+# pun-phpstan: thread-locals that hold a borrowed callback while a closure runs.
+scoped-tls-hkt = "0.1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
 sha1 = "0.11"

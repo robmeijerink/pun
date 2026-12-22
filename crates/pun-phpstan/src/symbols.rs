@@ -12,7 +12,7 @@ use std::marker::PhantomData;
 use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
-use crate::scoped::{Family, Scoped};
+use scoped_tls_hkt::scoped_thread_local;
 
 pub use pun_tokens::PhpVersion;
 
@@ -455,70 +455,45 @@ impl Deref for ClassRef {
     }
 }
 
-struct Provider;
-impl Family for Provider {
-    type Of<'a> = dyn Fn(&str) -> Option<Arc<Class>> + 'a;
-}
-
-thread_local! {
-    static PROVIDER: Scoped<Provider> = Scoped::new();
-}
+scoped_thread_local!(static PROVIDER: for<'a> &'a (dyn Fn(&str) -> Option<Arc<Class>> + 'a));
 
 pub fn with_classes<R>(provider: &dyn Fn(&str) -> Option<Arc<Class>>, f: impl FnOnce() -> R) -> R {
-    PROVIDER.with(|p| p.set(provider, f))
+    PROVIDER.set(provider, f)
 }
 
-struct Declared;
-impl Family for Declared {
-    type Of<'a> = dyn Fn(&str) -> bool + 'a;
-}
-
-thread_local! {
-    static DECLARED: Scoped<Declared> = Scoped::new();
-}
+scoped_thread_local!(static DECLARED: for<'a> &'a (dyn Fn(&str) -> bool + 'a));
 
 /// Runs `f` with `declared` telling whether the analysed code declares a class: PHPStan finds such a class in the
 /// analysed files before the stubs, so it shadows a built-in class of the same name that PHP lacks at runtime
 /// (com_dotnet's `VARIANT` on Linux).
 pub fn with_declared_classes<R>(declared: &dyn Fn(&str) -> bool, f: impl FnOnce() -> R) -> R {
-    DECLARED.with(|d| d.set(declared, f))
+    DECLARED.set(declared, f)
 }
 
 pub fn lookup(name: &str) -> Option<ClassRef> {
     let name = name.trim_start_matches('\\');
     if let Some(c) = class(name)
-        && !DECLARED
-            .with(|d| d.get(|declared| declared(name)))
-            .unwrap_or(false)
+        && !(DECLARED.is_set() && DECLARED.with(|declared| declared(name)))
     {
         return Some(ClassRef::Builtin(c));
     }
-    PROVIDER
-        .with(|p| p.get(|provider| provider(name)))
+    (PROVIDER.is_set())
+        .then(|| PROVIDER.with(|provider| provider(name)))
         .flatten()
         .map(ClassRef::User)
 }
 
-struct FunctionProvider;
-impl Family for FunctionProvider {
-    type Of<'a> = dyn Fn(&str) -> bool + 'a;
-}
-
-thread_local! {
-    static FUNCTIONS: Scoped<FunctionProvider> = Scoped::new();
-}
+scoped_thread_local!(static FUNCTIONS: for<'a> &'a (dyn Fn(&str) -> bool + 'a));
 
 pub fn with_functions<R>(provider: &dyn Fn(&str) -> bool, f: impl FnOnce() -> R) -> R {
-    FUNCTIONS.with(|p| p.set(provider, f))
+    FUNCTIONS.set(provider, f)
 }
 
 pub fn has_function(name: &str) -> bool {
     if function(name).is_some() {
         return true;
     }
-    FUNCTIONS
-        .with(|p| p.get(|provider| provider(name.trim_start_matches('\\'))))
-        .unwrap_or(false)
+    FUNCTIONS.is_set() && FUNCTIONS.with(|provider| provider(name.trim_start_matches('\\')))
 }
 
 pub fn function(name: &str) -> Option<&'static Function> {

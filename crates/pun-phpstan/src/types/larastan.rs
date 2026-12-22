@@ -1,5 +1,5 @@
 use super::{Accessory, StrictMixed, Tri, Type, accepts_with, is_super_type_of};
-use crate::scoped::{Family, Scoped};
+use scoped_tls_hkt::scoped_thread_local;
 
 pub enum StringQuery<'a> {
     Property(&'a Type, &'a str),
@@ -7,54 +7,43 @@ pub enum StringQuery<'a> {
     View(&'a str),
 }
 
-struct Answer;
-impl Family for Answer {
-    type Of<'a> = dyn Fn(StringQuery<'_>) -> Tri + 'a;
-}
-
-thread_local! {
-    static ANSWER: Scoped<Answer> = Scoped::new();
-}
+scoped_thread_local!(static ANSWER: for<'a> &'a (dyn Fn(StringQuery<'_>) -> Tri + 'a));
 
 pub fn with_larastan_strings<R>(
     answer: &dyn Fn(StringQuery<'_>) -> Tri,
     f: impl FnOnce() -> R,
 ) -> R {
-    ANSWER.with(|a| a.set(answer, f))
+    ANSWER.set(answer, f)
 }
 
-struct Late;
-impl Family for Late {
-    type Of<'a> = dyn Fn(&str, &[Type]) -> Option<Type> + 'a;
-}
-
-thread_local! {
-    static LATE: Scoped<Late> = Scoped::new();
-}
+scoped_thread_local!(static LATE: for<'a> &'a (dyn Fn(&str, &[Type]) -> Option<Type> + 'a));
 
 /// Runs `f` with Larastan's `builder-of` and `relation-of` resolved by `resolve` when a type test compares them.
 pub fn with_larastan_late_types<R>(
     resolve: &dyn Fn(&str, &[Type]) -> Option<Type>,
     f: impl FnOnce() -> R,
 ) -> R {
-    LATE.with(|l| l.set(resolve, f))
+    LATE.set(resolve, f)
 }
 
 /// LateResolvableTypeTrait: `accepts()` and `isSuperTypeOf()` ask the resolved type, `getResult()`, even while it
 /// holds a template, so `builder-of<TModel, 'rel'>` tests as the builder of `TModel`'s bound's relation.
 pub(super) fn resolve_late(t: &Type) -> Option<Type> {
     match t {
-        Type::Object(name, args, _) if name == "builder-of" || name == "relation-of" => LATE
-            .with(|l| l.get(|resolve| resolve(name, args)))
-            .flatten(),
+        Type::Object(name, args, _) if name == "builder-of" || name == "relation-of" => (LATE
+            .is_set())
+        .then(|| LATE.with(|resolve| resolve(name, args)))
+        .flatten(),
         _ => None,
     }
 }
 
 fn ask(query: StringQuery<'_>) -> Tri {
-    ANSWER
-        .with(|a| a.get(|answer| answer(query)))
-        .unwrap_or(Tri::Yes)
+    if ANSWER.is_set() {
+        ANSWER.with(|answer| answer(query))
+    } else {
+        Tri::Yes
+    }
 }
 
 fn model_property(t: &Type) -> Option<&Type> {

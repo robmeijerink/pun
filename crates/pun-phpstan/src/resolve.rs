@@ -4,12 +4,12 @@
 //! `*NEVER*` (PHPStan's own `__benevolent<…>` is handled the way PHPStan does).
 
 use crate::phpdoc::{self, ConstExpr, Node, ShapeKey};
-use crate::scoped::{Family, Scoped};
 use crate::symbols;
 use crate::types::{
     Accessory, Conditional, NeverKind, Param, ShapeBuilder, Signature, Subject, Template, Type,
     contains_template, intersect, is_super_type_of, mixed, to_benevolent, union,
 };
+use scoped_tls_hkt::scoped_thread_local;
 
 thread_local! {
     static GLOBAL_ALIASES: std::cell::RefCell<(Vec<(String, String)>, Vec<String>)> = Default::default();
@@ -23,25 +23,18 @@ pub fn with_type_aliases<R>(aliases: &[(String, String)], f: impl FnOnce() -> R)
     out
 }
 
-struct TypeNodes;
-impl Family for TypeNodes {
-    type Of<'a> = dyn Fn(&str, &[Type]) -> Option<Type> + 'a;
-}
-
-thread_local! {
-    static TYPE_NODES: Scoped<TypeNodes> = Scoped::new();
-}
+scoped_thread_local!(static TYPE_NODES: for<'a> &'a (dyn Fn(&str, &[Type]) -> Option<Type> + 'a));
 
 pub fn with_type_nodes<R>(
     extensions: &dyn Fn(&str, &[Type]) -> Option<Type>,
     f: impl FnOnce() -> R,
 ) -> R {
-    TYPE_NODES.with(|t| t.set(extensions, f))
+    TYPE_NODES.set(extensions, f)
 }
 
 pub(crate) fn type_node(name: &str, args: &[Type]) -> Option<Type> {
-    TYPE_NODES
-        .with(|t| t.get(|extensions| extensions(name, args)))
+    (TYPE_NODES.is_set())
+        .then(|| TYPE_NODES.with(|extensions| extensions(name, args)))
         .flatten()
 }
 

@@ -1,5 +1,5 @@
 use super::{Tri, Type};
-use crate::scoped::{Family, Scoped};
+use scoped_tls_hkt::scoped_thread_local;
 
 /// What PHPStan's reflection answers for an instance property of an object type, which `ObjectShapeType` compares.
 pub struct ObjectProperty {
@@ -20,14 +20,7 @@ pub struct FoundProperty {
     pub readable_type: Type,
 }
 
-struct Answer;
-impl Family for Answer {
-    type Of<'a> = dyn Fn(&Type, &str) -> ObjectProperty + 'a;
-}
-
-thread_local! {
-    static ANSWER: Scoped<Answer> = Scoped::new();
-}
+scoped_thread_local!(static ANSWER: for<'a> &'a (dyn Fn(&Type, &str) -> ObjectProperty + 'a));
 
 /// Runs `f` with an object type's properties answered by `answer`, which sees `@property` tags, native properties
 /// and the properties class reflection extensions add.
@@ -35,12 +28,14 @@ pub fn with_object_properties<R>(
     answer: &dyn Fn(&Type, &str) -> ObjectProperty,
     f: impl FnOnce() -> R,
 ) -> R {
-    ANSWER.with(|a| a.set(answer, f))
+    ANSWER.set(answer, f)
 }
 
 /// The property `name` of `t`, or `None` when no answer is installed.
 pub(super) fn object_property(t: &Type, name: &str) -> Option<ObjectProperty> {
-    ANSWER.with(|a| a.get(|answer| answer(t, name)))
+    ANSWER
+        .is_set()
+        .then(|| ANSWER.with(|answer| answer(t, name)))
 }
 
 /// ObjectShapeType's `accepts()` (with `compare` as `accepts`) and `isSuperTypeOf()` (with `is_super_type_of`) for a

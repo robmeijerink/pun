@@ -532,17 +532,22 @@ fn pick<'c, 'a>(
 fn exec(command: &Path, args: &[String]) -> Result<Exit> {
     let mut cmd = std::process::Command::new(command);
     cmd.args(args);
+    replace(cmd)
+}
+
+/// Replaces this process with `cmd`, which gets the terminal, the signals and the exit code.
+pub(crate) fn replace(mut cmd: std::process::Command) -> Result<Exit> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         let error = cmd.exec();
-        Err(error).with_context(|| format!("can't run {}", command.display()))
+        Err(error).with_context(|| format!("can't run {}", cmd.get_program().display()))
     }
     #[cfg(not(unix))]
     {
         let status = cmd
             .status()
-            .with_context(|| format!("can't run {}", command.display()))?;
+            .with_context(|| format!("can't run {}", cmd.get_program().display()))?;
         std::process::exit(
             status
                 .code()

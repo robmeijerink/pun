@@ -1,0 +1,46 @@
+---
+title: pun <file>
+description: Run a PHP file, or PHP's development server.
+---
+
+Run a PHP file with your PHP. Commands such as `artisan` start faster, because Pun keeps their compiled code.
+
+## Usage
+
+```bash
+pun [php options] <file> [args]
+pun -S <address>:<port> [-t <folder>]
+```
+
+```bash
+pun index.php
+pun artisan migrate
+pun bin/console list
+pun -d memory_limit=1G artisan queue:work
+pun -S localhost:8000 -t public
+```
+
+The arguments, input, output, signals and exit code are PHP's own. `-S`, `-d`, `-r` and PHP's other short options work as they do for `php`. Two belong to Pun: `-h` shows Pun's help and `-V` its version.
+
+## Which PHP runs
+
+The `php` on your `PATH`. Set `PHP_BINARY` to use another one.
+
+## Which files run
+
+Any `.php` file, and any file that starts with PHP code, such as `artisan` or a phar. Pun's own commands come first: for a file named `check`, run `pun ./check`.
+
+## The code cache
+
+PHP normally compiles every file again on each run. Pun has PHP's opcache keep the compiled code on disk, in `$PUN_CACHE_DIR/opcache`, and use it for the next run. PHP commands that your script starts, such as the test run of `pun artisan test`, use it too.
+
+- An edited file runs at once.
+- Installing or updating packages starts a new cache, and Pun deletes the old one.
+- Coverage reports and Xdebug work as they do with `php`.
+- `pun -S` and `pun artisan serve` serve pages with PHP's own settings.
+
+To run a file without the cache, turn it off for that run:
+
+```bash
+pun -d opcache.enable=0 artisan migrate
+```

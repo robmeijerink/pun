@@ -153,6 +153,7 @@ jobs:
           php-version: '8.5'
           coverage: none
       - run: cargo test --locked -p punphp-packages
+      - run: cargo test --locked -p punphp --test php
 
   fuzz:
     runs-on: ubuntu-latest

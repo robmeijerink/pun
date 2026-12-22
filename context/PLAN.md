@@ -23,7 +23,7 @@ One lead agent works on `main` and spawns subagents in worktrees for independent
 | Path | What it is | Edit when |
 | --- | --- | --- |
 | PLAN.md (this file) | It holds the decisions (§2), the build order and status (§3), and the open questions (§4). | Edit it when a decision, a step's status or the order changes. |
-| [plan/](plan/) | It holds one plan per part. Each plan has the design, a Build list that gives each item's "done when", and its Decisions. The plans are [commands](plan/commands.md), [config](plan/config.md), [rules](plan/rules.md), [output](plan/output.md), [format](plan/format.md), [lint](plan/lint.md), [analyse](plan/analyse.md), [migrate](plan/migrate.md), [init](plan/init.md), [docs](plan/docs.md), [packages](plan/packages.md), [extensions](plan/extensions.md) and [foundations](plan/foundations.md). Foundations covers CI, pun-harness, the release and later work. | Edit a plan when its part changes. |
+| [plan/](plan/) | It holds one plan per part. Each plan has the design, a Build list that gives each item's "done when", and its Decisions. The plans are [commands](plan/commands.md), [config](plan/config.md), [rules](plan/rules.md), [output](plan/output.md), [format](plan/format.md), [lint](plan/lint.md), [analyse](plan/analyse.md), [migrate](plan/migrate.md), [init](plan/init.md), [php](plan/php.md), [docs](plan/docs.md), [packages](plan/packages.md), [extensions](plan/extensions.md) and [foundations](plan/foundations.md). Foundations covers CI, pun-harness, the release and later work. | Edit a plan when its part changes. |
 | [reference/](reference/) | [oracle.md](reference/oracle.md) lists the pinned upstream tools and the exporters. [tokens.md](reference/tokens.md) describes the pun-tokens API. [mago-extras.md](reference/mago-extras.md) lists the rules taken from Mago. [analyse-behaviour.md](reference/analyse-behaviour.md) and [lint-behaviour.md](reference/lint-behaviour.md) hold implementation notes. | Edit a file when the thing it describes changes. |
 | [reports/](reports/) | `pun-harness` generates [scoreboard.md](reports/scoreboard.md), and `scripts/coverage.sh` generates [COVERAGE.md](reports/COVERAGE.md). | Regenerate a report when its input changes, and write its notes by hand. |
 
@@ -238,8 +238,9 @@ gives another date. Code cites some decisions by their date.
 - **Mago.** Pun takes the Mago crates from crates.io, pinned to `=1.68.0`, and bumps them together. mago-analyzer,
   mago-codex, mago-syntax and mago-phpdoc-syntax are vendored with patches in `third_party/`, each with its
   PATCHES.md.
-- **FrankenPHP** (for the later `pun run`). Pun first links libphp through a Rust SAPI and moves to FrankenPHP later
-  (assistant's call).
+- **Running PHP** (Pushpak, 2026-12-22, plan/php.md). Pun runs the real PHP engine and doesn't write its own.
+  `pun <file>` uses the machine's PHP with a cache of compiled code. `pun serve` uses FrankenPHP. Pun's own PHP build
+  comes next.
 
 ### Output (plan/output.md)
 
@@ -526,6 +527,7 @@ they come after Step 4.
 | Packages. Read Composer repositories in the v1 format (packages or `includes` inline, no `metadata-url`), which Composer reads and Pun refuses in `pun install`, `update` and `create-project`. `create-project --repository=<file>.json` with such a file is one case. | todo |
 | Packages. Check the root composer.json on load as Composer's `ValidatingArrayLoader` does: Composer exits 1 on, for example, `replace.Acme/Part is invalid, it should not contain uppercase characters`, where `pun install`, `update` and `create-project` accept the root. | todo |
 | Extensions (plan/extensions.md Migration). Step 5.4, node callbacks and `finish` in `AnalyseExtension`, is next. Then come step 6, the mapping fragments, together with step 7, the `crates/pun-ext-*` crates. | doing |
+| PHP. Publish Pun's own PHP builds as a release, then download one on a machine without PHP (plan/php.md §5, 1 and 2). | needs Pushpak |
 | Later. LSP, `pun run` and `pun test`, and native Blade as the default. | after 1.0 |
 | Later. Analyse 7, the typing of Pest's `expect()` chains and of PHPUnit (analyse.md §9). | after 1.0 |
 | Audit item 17 follow-up. Take identifiers as &'static str, with no format! in names.rs, and assert in tests/rules.rs that IDENTIFIERS lists every identifier a rule reports. | todo |

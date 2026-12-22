@@ -1,0 +1,44 @@
+---
+title: pun serve
+description: Start a web server for development.
+---
+
+Serve your project on your own machine with [FrankenPHP](https://frankenphp.dev). There is nothing to set up.
+
+## Usage
+
+```bash
+pun serve [folder] [options]
+```
+
+```bash
+pun serve                        # http://127.0.0.1:8000
+pun serve web --port 3000
+pun serve --host 0.0.0.0         # other machines can connect
+```
+
+Press `Ctrl+C` to stop. PHP's errors and `error_log()` messages show in the terminal.
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `[folder]` | The folder to serve. Without it, Pun takes the first of `public`, `web`, `webroot`, `pub` and the current folder that has an `index.php`. |
+| `-p`, `--port <port>` | The port. Without it, Pun takes 8000, or the next free port. |
+| `--host <address>` | The address to listen on (default `127.0.0.1`). |
+
+A request for a file gets that file. Every other request goes to `index.php`.
+
+## Which server runs
+
+1. **The `frankenphp` on your `PATH`**, when its PHP can run your project.
+2. **Pun's own copy.** Pun downloads FrankenPHP once (about 180 MB), checks its SHA-256, and keeps it in `$PUN_CACHE_DIR/frankenphp`. It has PHP 8.6 and the common extensions, databases included.
+3. **PHP's own server** with several workers, on the `php` you have. Pun uses it when your project or one of its packages needs another PHP version or an extension that FrankenPHP lacks, and on Macs with an Intel processor. Pun prints the reason.
+
+FrankenPHP has its own PHP, so your `php.ini` doesn't apply to it. To serve with the PHP you have, use PHP's own server:
+
+```bash
+pun -S localhost:8000 -t public
+```
+
+`pun serve` is for development. For production, see [FrankenPHP's documentation](https://frankenphp.dev/docs/production/).

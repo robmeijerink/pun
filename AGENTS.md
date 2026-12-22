@@ -60,6 +60,7 @@ Pun publishes no benchmark figures: the docs, README and homepage say it is fast
 - `pun-config` reads `pun.toml` and nothing else. `rules/mapping.toml` maps Pun rule IDs to upstream names, and `scripts/check-rule-mapping.py` checks it. `migrate/` converts `pint.json`, `.php-cs-fixer.php`, `rector.php` and `phpstan.neon`. The Pint presets in `crates/pun-config/presets/` are compiled into the crate.
 - Pun never runs PHP for a rule it lacks. A rule in `pun.toml` without a native port is a config error (exit 2) that names the rule. System PHP is only the test oracle, and `pun migrate` uses it to read a `.php-cs-fixer.php`.
 - `pun-cli`'s `finder` module finds the files a run covers, reproducing Pint's finder and its git path selection. `pun-lint`'s `problem` module is the problem and fix type that `pun-lint` reports and `pun-cli` renders; `pun-cli` converts analyse errors into it.
+- `pun <file>` runs PHP with a cache of compiled code (`pun-cli/src/php.rs`), and `pun serve` runs FrankenPHP (`serve.rs`). `scripts/build-php.sh` builds Pun's own PHP (`context/plan/php.md`).
 - `pun-cli` builds the `pun` binary. The crate holds Pint-identical reporters, the compact output for coding agents (`agent.rs`), `--watch`, and the interactive `migrate`.
 - `pun-phpstan` ports PHPStan's config, ignore, and type-string behavior. Its built-in symbols are in `data/symbols.json`. `pun-analyse` builds `pun analyse` on `pun-phpstan` and Mago's analyzer.
 - `pun-harness` is local tooling. It regenerates `context/reports/scoreboard.md`.

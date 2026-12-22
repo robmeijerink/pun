@@ -2095,6 +2095,7 @@ dependencies = [
  "libmimalloc-sys",
  "mago-database",
  "md-5",
+ "memchr",
  "mimalloc",
  "notify 9.0.0",
  "pcre2",

@@ -33,6 +33,7 @@ mod install;
 mod lint_plan;
 mod list_files;
 mod migrate;
+mod php;
 mod php_diff;
 mod pint_error;
 mod prettier;
@@ -42,6 +43,7 @@ mod run;
 #[cfg(feature = "pprof")]
 mod sampler;
 mod self_update;
+mod serve;
 mod update;
 mod validate;
 mod watch;
@@ -76,7 +78,8 @@ struct Cli {
 }
 
 /// `pun --help`'s commands, in groups.
-const GROUPS: [(&str, &[&str]); 3] = [
+const GROUPS: [(&str, &[&str]); 4] = [
+    ("PHP", &["serve"]),
     ("Code", &["format", "lint", "analyse", "check"]),
     (
         "Packages",
@@ -142,6 +145,13 @@ fn command() -> clap::Command {
     let mut list = String::new();
     for (group, names) in GROUPS {
         let _ = writeln!(list, "{header}{group}:{header:#}");
+        if group == "PHP" {
+            let _ = writeln!(
+                list,
+                "  {literal}{:width$}{literal:#}  Run a PHP file, as in `pun artisan migrate`",
+                "<file>"
+            );
+        }
         for name in names {
             let about = cmd
                 .find_subcommand(name)
@@ -182,6 +192,10 @@ enum Cmd {
     /// Also runs as `pun analyze`.
     #[command(visible_alias = "analyze")]
     Analyse(Box<analyse::AnalyseArgs>),
+    /// Start a web server for development
+    ///
+    /// Serves the project with FrankenPHP, which Pun downloads on the first run.
+    Serve(serve::ServeArgs),
     /// Create pun.toml from Pint, PHP CS Fixer, Rector or PHPStan
     ///
     /// Reads pint.json, .php-cs-fixer.php, rector.php and phpstan.neon, and rewrites
@@ -465,6 +479,16 @@ fn run() -> ExitCode {
     {
         args.insert(1, "x".into());
     }
+    let other = report::Failure {
+        pint: false,
+        machine: false,
+        github_format: false,
+        annotate: false,
+        color: render::ColorChoice::Auto,
+    };
+    if let Some(result) = php::dispatch(&args) {
+        return result.unwrap_or_else(|e| report::fail(e, &other)).into();
+    }
     composer_verb(&mut args);
     let matches = command().get_matches_from(args);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
@@ -480,13 +504,6 @@ fn run() -> ExitCode {
     agent::init(flag, name);
     let github_actions = std::env::var_os("GITHUB_ACTIONS").is_some_and(|v| v == "true");
     let mut cmd = cli.cmd;
-    let other = report::Failure {
-        pint: false,
-        machine: false,
-        github_format: false,
-        annotate: false,
-        color: render::ColorChoice::Auto,
-    };
     let (threads, failure) = match &mut cmd {
         Cmd::Format(a) => {
             a.github_actions = github_actions;
@@ -540,6 +557,7 @@ fn run() -> ExitCode {
         Cmd::Require(a) => update::require(a),
         Cmd::Remove(a) => update::remove(a),
         Cmd::X(a) => x::run(&a),
+        Cmd::Serve(a) => serve::run(&a),
         Cmd::Composer(a) => composer::run(a),
         Cmd::SelfUpdate(a) => self_update::run(&a),
         Cmd::ListFiles(a) => list_files::run(a),

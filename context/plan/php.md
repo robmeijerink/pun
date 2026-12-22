@@ -1,0 +1,44 @@
+# Plan: run PHP (`pun <file>`, `pun serve`, Pun's own PHP)
+
+Status: `pun <file>` and `pun serve` work. Pun's own PHP builds with scripts/build-php.sh and is not published (§5).
+
+## 1. The engine is PHP itself
+
+Pun runs the real PHP engine, so every extension, framework and package works. A Rust rewrite of PHP is not an option
+yet: the ones we tried on 2026-12-22 can't run a new Laravel app with its tests. Pun makes PHP faster around the engine:
+it caches compiled code, serves with more than one worker, and will ship a tuned build.
+
+## 2. `pun <file>` (crates/pun-cli/src/php.rs)
+
+- `pun index.php`, `pun artisan` and `pun -S` replace Pun's process with PHP. The arguments, input, signals and exit
+  code are PHP's own. Pun's commands come before a file of the same name.
+- The compiled code is kept with opcache's file cache in `$PUN_CACHE_DIR/opcache/<project>/<state>/`. The state is a
+  hash of `vendor/composer/installed.json`, or a phar's modification time and size, because opcache compares only the
+  time of a file and a phar's files keep one time in every build.
+- The optimiser stays off. With it, pcov reports other lines as covered, and a command starts no faster.
+- Child processes get the cache through `PHP_INI_SCAN_DIR`, except those of `artisan serve`, which serves faster on
+  PHP's own settings.
+
+## 3. `pun serve` (crates/pun-cli/src/serve.rs)
+
+- FrankenPHP serves: the one on the PATH, else a pinned release with its SHA-256 in the source. It carries one PHP
+  version, so a project whose `php` or `ext-*` requirements it can't meet gets PHP's own server with several workers.
+  So does an Intel Mac, which has no FrankenPHP build.
+- FrankenPHP is not used for commands. Its `php-cli` starts slower than PHP, and `artisan test` fails because
+  `PHP_BINARY` is FrankenPHP itself.
+
+## 4. Pun's own PHP (scripts/build-php.sh)
+
+StaticPHP compiles one `php` file per PHP version and system, with the extensions Laravel and Symfony projects use. The
+ready-made StaticPHP downloads are no use: some are packed with UPX and start slowly, and the others lack `pdo_pgsql`.
+
+## 5. Build
+
+1. Publish the builds. .github/workflows/php.yml builds them on request and keeps them as workflow artifacts.
+   Publishing them as a release needs Pushpak's go. Done when each archive has a checksum and an attestation.
+2. Use them. When a machine has no PHP, `pun <file>` and the package commands download the newest version that
+   composer.json allows. Done when a clean container with only Pun runs a new Laravel app and its tests.
+3. Profile-guided builds. Train the compiler on a Laravel request and a test run. Done when `scripts/bench.py` shows a
+   gain over the plain build.
+4. Worker mode in `pun serve` for Laravel Octane and Symfony's runtime, with a restart when a file changes.
+5. `pun run <script>` for composer.json's scripts, and `pun test`.

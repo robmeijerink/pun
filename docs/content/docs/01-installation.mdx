@@ -40,7 +40,7 @@ On its first run, `vendor/bin/pun` downloads the release binary for your platfor
 ## GitHub Actions
 
 ```yaml
-- uses: shipfastlabs/pun@v0.4.9
+- uses: shipfastlabs/pun@v0.5.0
   with:
     version: latest
 - run: pun check
@@ -56,13 +56,13 @@ docker run --rm -v "$PWD:/app" ghcr.io/shipfastlabs/pun pun format
 
 | Image | Contents |
 | --- | --- |
-| `ghcr.io/shipfastlabs/pun:latest`, `:0.4`, `:0.4.9` | Pun, git and the CA bundle on Alpine |
-| `ghcr.io/shipfastlabs/pun:php8.4`, `:0.4-php8.4`, `:0.4.9-php8.4` | The same on the official PHP CLI image, with bcmath, intl, pcntl, pdo_mysql, pdo_pgsql and zip. Also `php8.3` and `php8.5`. |
+| `ghcr.io/shipfastlabs/pun:latest`, `:0.5`, `:0.5.0` | Pun, git and the CA bundle on Alpine |
+| `ghcr.io/shipfastlabs/pun:php8.4`, `:0.5-php8.4`, `:0.5.0-php8.4` | The same on the official PHP CLI image, with bcmath, intl, pcntl, pdo_mysql, pdo_pgsql and zip. Also `php8.3` and `php8.5`. |
 
 Each image runs on amd64 and arm64. Use a PHP image when you run `pun install`, `pun update` or Composer scripts. To add Pun to your own image, copy the binary in:
 
 ```dockerfile
-COPY --from=ghcr.io/shipfastlabs/pun:0.4 /usr/local/bin/pun /usr/local/bin/pun
+COPY --from=ghcr.io/shipfastlabs/pun:0.5 /usr/local/bin/pun /usr/local/bin/pun
 ```
 
 ## Requirements

@@ -26,7 +26,7 @@ Without Composer in the job, install Pun with its action:
 
 ```yaml .github/workflows/style.yml
 - uses: actions/checkout@v4
-- uses: shipfastlabs/pun@v0.4.9
+- uses: shipfastlabs/pun@v0.5.0
 - run: pun check
 ```
 
@@ -36,7 +36,7 @@ Or run the whole job in a Pun image. Pick a PHP image when the job installs pack
 jobs:
   check:
     runs-on: ubuntu-latest
-    container: ghcr.io/shipfastlabs/pun:0.4-php8.4
+    container: ghcr.io/shipfastlabs/pun:0.5-php8.4
     steps:
       - uses: actions/checkout@v4
       - run: pun install

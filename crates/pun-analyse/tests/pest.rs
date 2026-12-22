@@ -5,7 +5,8 @@
 //! unbound one. tests/fixtures/pest-everywhere binds a class and a trait to every file, without `->in()`.
 //! expected-phpstan.json is PHPStan 2.3.5's output at level 9 with pest-plugin-phpstan 5.4.1's extension.neon, on the
 //! fixture's tests with the real pestphp/pest 5.3.4 and its PHPUnit; Pun reads their declarations from the trimmed
-//! pest/vendor/pest.php.
+//! pest/vendor/pest.php. tests/fixtures/pest-expectations is the same for `ExpectationMethodReturnTypeExtension` and
+//! `OppositeExpectationMethodReturnTypeExtension`, with and without the extension.
 
 use std::path::Path;
 
@@ -36,6 +37,7 @@ fn analyse(fixture: &str, paths: &[&str], extension: bool) -> Found {
             path("../pest/tests/TestCase.php"),
             path("../pest/tests/NarrowTestCase.php"),
             path("../pest/tests/MakesBoxes.php"),
+            path("../pest-expectations/vendor/pest.php"),
         ])),
     );
     if extension {
@@ -102,4 +104,20 @@ fn without_the_extension_this_is_pests_test_call() {
         ),
         "{got:#?}"
     );
+}
+
+#[test]
+fn an_assertion_returns_the_expectation_it_was_called_on() {
+    let want = expected(include_str!(
+        "fixtures/pest-expectations/expected-phpstan.json"
+    ));
+    assert_eq!(analyse("pest-expectations", &["tests"], true), want);
+}
+
+#[test]
+fn without_the_extension_an_assertion_returns_the_mixin_without_its_properties() {
+    let want = expected(include_str!(
+        "fixtures/pest-expectations/expected-phpstan-without-extension.json"
+    ));
+    assert_eq!(analyse("pest-expectations", &["tests"], false), want);
 }

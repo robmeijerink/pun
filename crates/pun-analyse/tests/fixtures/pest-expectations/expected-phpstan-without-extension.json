@@ -1,0 +1,31 @@
+{
+  "errors": [
+    {"file":"tests/ExpectationTest.php","line":11,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<mixed>::$not."},
+    {"file":"tests/ExpectationTest.php","line":12,"identifier":"phpstan.dumpType","message":"Dumped type: Pest\\Mixins\\Expectation<string|null>"},
+    {"file":"tests/ExpectationTest.php","line":13,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<string|null>::$not."},
+    {"file":"tests/ExpectationTest.php","line":14,"identifier":"phpstan.dumpType","message":"Dumped type: Pest\\Mixins\\Expectation<mixed>"},
+    {"file":"tests/ExpectationTest.php","line":15,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<string|null>::$not."},
+    {"file":"tests/ExpectationTest.php","line":15,"identifier":"phpstan.dumpType","message":"Dumped type: mixed"},
+    {"file":"tests/ExpectationTest.php","line":16,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<list<string>|null>::$each."},
+    {"file":"tests/ExpectationTest.php","line":16,"identifier":"phpstan.dumpType","message":"Dumped type: *ERROR*"},
+    {"file":"tests/ExpectationTest.php","line":17,"identifier":"method.notFound","message":"Call to an undefined method Pest\\Mixins\\Expectation<string|null>::missing()."},
+    {"file":"tests/ExpectationTest.php","line":18,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<string|null>::$missing."},
+    {"file":"tests/ExpectationTest.php","line":24,"identifier":"phpstan.dumpType","message":"Dumped type: Pest\\Mixins\\Expectation<string>"},
+    {"file":"tests/ExpectationTest.php","line":25,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<string>::$not."},
+    {"file":"tests/ExpectationTest.php","line":25,"identifier":"phpstan.dumpType","message":"Dumped type: *ERROR*"},
+    {"file":"tests/ExpectationTest.php","line":26,"identifier":"phpstan.dumpType","message":"Dumped type: Pest\\Expectation<int>"},
+    {"file":"tests/ExpectationTest.php","line":27,"identifier":"phpstan.dumpType","message":"Dumped type: Pest\\Mixins\\Expectation<mixed>"},
+    {"file":"tests/ExpectationTest.php","line":28,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Mixins\\Expectation<mixed>::$not."},
+    {"file":"tests/ExpectationTest.php","line":28,"identifier":"phpstan.dumpType","message":"Dumped type: *ERROR*"},
+    {"file":"tests/ExpectationTest.php","line":34,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Arch\\Contracts\\ArchExpectation::$not."},
+    {"file":"tests/ExpectationTest.php","line":34,"identifier":"phpstan.dumpType","message":"Dumped type: *ERROR*"},
+    {"file":"tests/ExpectationTest.php","line":35,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Arch\\Contracts\\ArchExpectation::$not."},
+    {"file":"tests/ExpectationTest.php","line":35,"identifier":"phpstan.dumpType","message":"Dumped type: mixed"},
+    {"file":"tests/ExpectationTest.php","line":36,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Arch\\Contracts\\ArchExpectation::$not."},
+    {"file":"tests/ExpectationTest.php","line":36,"identifier":"phpstan.dumpType","message":"Dumped type: *ERROR*"},
+    {"file":"tests/ExpectationTest.php","line":37,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Arch\\Contracts\\ArchExpectation::$not."},
+    {"file":"tests/ExpectationTest.php","line":37,"identifier":"phpstan.dumpType","message":"Dumped type: mixed"},
+    {"file":"tests/ExpectationTest.php","line":38,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Arch\\Contracts\\ArchExpectation::$missing."},
+    {"file":"tests/ExpectationTest.php","line":39,"identifier":"property.notFound","message":"Access to an undefined property Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<string>, int>::$missing."}
+  ]
+}

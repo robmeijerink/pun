@@ -15,8 +15,11 @@
 //! the union of the types assigned to it in the file's `beforeEach()` closures, when the class doesn't declare it.
 //! `beforeEach()` is analysed before the tests that follow it, so a test reads what its hooks assigned.
 //!
+//! `Expectations` ports the class of an assertion on `expect()` and of `->not`, and `has_expectation_property()` the
+//! properties an expectation has.
+//!
 //! Not ported: a `beforeEach()` that comes after the tests that read its properties, or in `tests/Pest.php`, and the
-//! plugin's rules and `expect()` types.
+//! plugin's rules, its other `expect()` types and the narrowing of the expectation's value.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -37,7 +40,9 @@ use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::{StaticClassType, TypeExpansionOptions, expand_union};
 use mago_codex::ttype::union::TUnion;
-use mago_codex::ttype::{combine_union_types, get_mixed, wrap_atomic};
+use mago_codex::ttype::{
+    combine_union_types, get_explicit_mixed, get_mixed, get_string, wrap_atomic,
+};
 use mago_database::file::{File, FileType};
 use mago_names::ResolvedNames;
 use mago_names::resolver::NameResolver;
@@ -588,6 +593,134 @@ impl ExpressionHook for TestCaseMembers {
     }
 }
 
+const EXPECTATION: &str = "Pest\\Expectation";
+const OPPOSITE: &str = "Pest\\Expectations\\OppositeExpectation";
+const HIGHER_ORDER: &str = "Pest\\Expectations\\HigherOrderExpectation";
+const ARCH: &str = "Pest\\Arch\\Contracts\\ArchExpectation";
+/// Declares the assertions, which `Pest\Expectation` and `OppositeExpectation` forward to.
+const ASSERTIONS: &str = "Pest\\Mixins\\Expectation";
+
+/// `ExpectationPropertiesExtension::KNOWN_EXPECTATION_PROPERTIES`.
+const KNOWN_PROPERTIES: &[&[u8]] = &[
+    b"$not",
+    b"$each",
+    b"$classes",
+    b"$traits",
+    b"$interfaces",
+    b"$enums",
+    b"$value",
+];
+
+/// Whether the extension gives the expectation class `class` a property it does not declare:
+/// `ExpectationPropertiesExtension::hasProperty()`, and the `property.notFound` that
+/// `ArchExpectationPropertyIgnoreExtension` ignores.
+pub(crate) fn has_expectation_property(
+    codebase: &CodebaseMetadata,
+    class: &[u8],
+    property: &[u8],
+) -> bool {
+    let is = |parent: &str| codebase.is_instance_of(class, parent.as_bytes());
+    if KNOWN_PROPERTIES.contains(&property) {
+        is(ARCH)
+    } else {
+        is(EXPECTATION) || is(HIGHER_ORDER)
+    }
+}
+
+/// The types of an `expect()` chain that Pest's own PHPDoc loses. Pest declares `Pest\Mixins\Expectation` as what an
+/// assertion (`toBe()`) returns, and that class has no `__get()`, so without the extension `->not` after it is
+/// undefined. `ExpectationMethodReturnTypeExtension` and `OppositeExpectationMethodReturnTypeExtension` return the
+/// `Pest\Expectation` it was called on, and `HigherOrderExpectationTypeExtension` types `->not` on an expectation.
+struct Expectations;
+
+impl Provider for Expectations {
+    fn meta() -> &'static ProviderMeta
+    where
+        Self: Sized,
+    {
+        static META: ProviderMeta = ProviderMeta::new(
+            "pest-expectations",
+            "Pest expectations",
+            "Types an assertion as the Pest expectation it was called on, and ->not as its opposite",
+        );
+        &META
+    }
+}
+
+fn single_object(ty: Option<&TUnion>) -> Option<&TNamedObject> {
+    match ty?.types.as_ref() {
+        [TAtomic::Object(TObject::Named(object))] => Some(object),
+        _ => None,
+    }
+}
+
+/// `$type->getTemplateType($class, 'TValue')` of an expectation.
+fn expectation_value(expectation: &TNamedObject) -> TUnion {
+    let value = expectation.type_parameters.as_ref().and_then(|t| t.first());
+    (value.filter(|value| !value.is_mixed()).cloned()).unwrap_or_else(get_explicit_mixed)
+}
+
+fn expectation_type(
+    expr: &Expression<'_>,
+    context: &HookContext<'_, '_>,
+) -> Option<(&'static str, TUnion)> {
+    let codebase = context.codebase();
+    let is = |object: &TNamedObject, class: &str| {
+        codebase.is_instance_of(object.name.as_bytes(), class.as_bytes())
+    };
+    match expr {
+        Expression::Call(Call::Method(call)) => {
+            let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+                return None;
+            };
+            let receiver = single_object(context.get_expression_type(call.object))?;
+            let asserts = (is(receiver, EXPECTATION) || is(receiver, OPPOSITE))
+                && !codebase.method_exists(receiver.name.as_bytes(), method.value)
+                && codebase.method_exists(ASSERTIONS.as_bytes(), method.value);
+            asserts.then(|| (EXPECTATION, expectation_value(receiver)))
+        }
+        Expression::Access(Access::Property(access)) => {
+            if !matches!(&access.property, ClassLikeMemberSelector::Identifier(id) if id.value == b"not")
+            {
+                return None;
+            }
+            let receiver = single_object(context.get_expression_type(access.object))?;
+            if is(receiver, EXPECTATION) {
+                return Some((OPPOSITE, expectation_value(receiver)));
+            }
+            // extractTValueFromArchExpectationChain()
+            is(receiver, ARCH).then(|| {
+                let value = match access.object {
+                    Expression::Call(Call::Method(call)) => {
+                        single_object(context.get_expression_type(call.object))
+                            .filter(|object| is(object, EXPECTATION))
+                            .map(expectation_value)
+                            .filter(|value| !value.is_mixed())
+                    }
+                    _ => None,
+                };
+                (OPPOSITE, value.unwrap_or_else(get_string))
+            })
+        }
+        _ => None,
+    }
+}
+
+impl ExpressionHook for Expectations {
+    fn after_expression(
+        &self,
+        expr: &Expression<'_>,
+        context: &mut HookContext<'_, '_>,
+    ) -> HookResult<()> {
+        if let Some((class, value)) = expectation_type(expr, context) {
+            let name = word(class.as_bytes());
+            let object = TNamedObject::new_with_type_parameters(name, Some(vec![value]));
+            context.set_expression_type(expr, wrap_atomic(TAtomic::Object(TObject::Named(object))));
+        }
+        Ok(())
+    }
+}
+
 impl crate::AnalyseExtension for Pest {
     fn stub_files(&self, _: &Path) -> Vec<PathBuf> {
         Vec::new()
@@ -615,6 +748,7 @@ impl crate::AnalyseExtension for Pest {
             found: OnceLock::new(),
         });
         registry.register_function_provider(ClosureThis(Arc::clone(&test_case)));
+        registry.register_expression_hook(Expectations);
         registry.register_expression_hook(TestCaseMembers {
             test_case,
             hooks: Mutex::default(),

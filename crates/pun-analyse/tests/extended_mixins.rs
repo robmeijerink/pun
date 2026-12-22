@@ -98,6 +98,17 @@ fn required_types_use_extended_method_reflection_at_level_eight() {
 }
 
 #[test]
+fn mixin_properties_need_a_class_that_allows_dynamic_properties() {
+    for level in [2, 9] {
+        check(
+            "properties",
+            include_str!("fixtures/extended-mixins/expected-properties.json"),
+            level,
+        );
+    }
+}
+
+#[test]
 fn ordinary_generic_unions_do_not_activate_leaf_only_argument_semantics() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     for level in [5, 9] {

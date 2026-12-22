@@ -5805,3 +5805,14 @@ PHPStan's `FunctionParameterClosureThisExtension`; `plugin/registry.rs` asks the
 Pest extension types `$this` in `test()`, `it()`, `describe()` and the hooks as the test case `tests/Pest.php` binds
 (shipfastlabs/pun#97). `crates/pun-analyse/tests/pest.rs` covers it against PHPStan 2.3.5 with
 pest-plugin-phpstan 5.4.1.
+
+## Mixin properties need dynamic properties
+
+`resolver/property.rs` `find_property_in_class()`: an instance property of a `@mixin` is looked up only when the class
+allows dynamic properties (`allows_dynamic_properties()`, a port of PHPStan's
+`ClassReflection::allowsDynamicProperties()`: `__get()`, `__set()` or `__isset()`, `#[AllowDynamicProperties]`,
+`stdClass`, a `@phpstan-require-extends` class that allows them, or PHP below 8.2). `ClassReflection::hasInstanceProperty()`
+asks the properties extensions, the mixin one included, under that condition only, so a read of `@mixin Source`'s
+`$total` on a class without `__get()` is `ErrorType` and `property.notFound`, where Mago gave it the mixin's type with a
+"might not exist" warning (shipfastlabs/pun#371). `crates/pun-analyse/tests/extended_mixins.rs` covers it against
+PHPStan 2.3.5.

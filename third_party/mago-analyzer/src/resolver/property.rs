@@ -33,6 +33,7 @@ use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::union::TUnion;
+use mago_php_version::PHPVersion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -1329,6 +1330,43 @@ pub(crate) fn resolve_property_for_external_access<'ctx>(
     }
 }
 
+/// PHPStan's `ClassReflection::allowsDynamicProperties()`. `seen` holds the `@phpstan-require-extends` classes already
+/// asked.
+fn allows_dynamic_properties(
+    codebase: &CodebaseMetadata,
+    class_metadata: &ClassLikeMetadata,
+    version: PHPVersion,
+    seen: &mut Vec<Word>,
+) -> bool {
+    if class_metadata.kind.is_enum() {
+        return false;
+    }
+
+    let name = class_metadata.name.as_bytes();
+    if version < PHPVersion::PHP82
+        || ["__get", "__set", "__isset"].iter().any(|method| codebase.method_exists(name, method.as_bytes()))
+    {
+        return true;
+    }
+
+    for required in &class_metadata.require_extends {
+        if seen.contains(required) {
+            continue;
+        }
+
+        seen.push(*required);
+        if codebase
+            .get_class_like_by_name(*required)
+            .is_some_and(|required| allows_dynamic_properties(codebase, required, version, seen))
+        {
+            return true;
+        }
+    }
+
+    !class_metadata.flags.is_readonly()
+        && (class_metadata.flags.allows_dynamic_properties() || codebase.is_instance_of(name, b"stdClass"))
+}
+
 /// Finds a property in a class, gets its type, and handles template localization.
 fn find_property_in_class<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -1452,9 +1490,15 @@ where
 
         // Check mixins.
         // Pun: a mixin with the class's own span is pun-analyse's forward of a Laravel contract to its concrete class
-        // or auth model (Larastan's ContractsMethodsExtension and AuthsMethodsExtension), which finds methods only
+        // or auth model (Larastan's ContractsMethodsExtension and AuthsMethodsExtension), which finds methods only.
+        // PHPStan's `ClassReflection::hasInstanceProperty()` asks MixinPropertiesClassReflectionExtension only when the
+        // class allows dynamic properties.
         let mixins: Vec<_> =
-            class_metadata.mixins.iter().filter(|mixin| mixin.span != class_metadata.span).cloned().collect();
+            if allows_dynamic_properties(context.codebase, class_metadata, context.settings.version, &mut Vec::new()) {
+                class_metadata.mixins.iter().filter(|mixin| mixin.span != class_metadata.span).cloned().collect()
+            } else {
+                Vec::new()
+            };
         if !mixins.is_empty() {
             // Try to find property in mixin types
             if let Some(resolution) =

@@ -83,7 +83,7 @@ impl<'a> Checker<'a, '_> {
 
 /// pest-plugin-phpstan's `universalObjectCratesClasses: [PHPUnit\Framework\TestCase]`: a test case has every
 /// property, as the tests assign theirs in `beforeEach()`. And `PestTestCaseWithTraitsType`: the file's test case has
-/// the methods of the traits bound to it.
+/// the methods of the traits bound to it. An expectation has the properties `ExpectationPropertiesExtension` gives it.
 impl ClassReflectionExtension for crate::Pest {
     fn method(
         &self,
@@ -100,10 +100,13 @@ impl ClassReflectionExtension for crate::Pest {
         Some(MethodAnswer::Forward(bound, Reflected::Declared))
     }
 
-    fn has_property(&self, c: &Checker, class: &ClassLikeMetadata, _: &[u8]) -> bool {
+    fn has_property(&self, c: &Checker, class: &ClassLikeMetadata, property: &[u8]) -> bool {
         let test_case = b"PHPUnit\\Framework\\TestCase";
-        class.name.as_bytes().eq_ignore_ascii_case(test_case)
-            || c.codebase.is_instance_of(class.name.as_bytes(), test_case)
+        let name = class.name.as_bytes();
+        name.eq_ignore_ascii_case(test_case)
+            || c.codebase.is_instance_of(name, test_case)
+            || super::property_access::native_property(c, class, property).is_none()
+                && crate::pest::has_expectation_property(c.codebase, name, property)
     }
 
     /// `TestCaseMemberVisibilityIgnoreExtension`: Pest gives the generated class the trait's method, private or not.

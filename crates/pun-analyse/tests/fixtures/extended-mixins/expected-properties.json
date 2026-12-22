@@ -1,0 +1,400 @@
+{
+    "2": [
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 21,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$name.",
+            "line": 22,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 131,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Open::$total.",
+            "line": 132,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\ChildOfOpen::$total.",
+            "line": 133,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Immutable::$total.",
+            "line": 134,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Suit::Hearts::$total.",
+            "line": 135,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 136,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Nested::$total.",
+            "line": 137,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 138,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$name.",
+            "line": 139,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 140,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Dumped type: *ERROR*",
+            "line": 140,
+            "ignorable": false,
+            "identifier": "phpstan.dumpType"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Cannot call method foo() on string.",
+            "line": 152,
+            "ignorable": true,
+            "identifier": "method.nonObject"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithGet::$missing.",
+            "line": 153,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Box<MixinProperties\\Source>::$total.",
+            "line": 168,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 174,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 176,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 183,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Open::$total.",
+            "line": 184,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        }
+    ],
+    "9": [
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 21,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$name.",
+            "line": 22,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Method MixinProperties\\WithGet::read() should return string but returns int.",
+            "line": 50,
+            "ignorable": true,
+            "identifier": "return.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 131,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Open::$total.",
+            "line": 132,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\ChildOfOpen::$total.",
+            "line": 133,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Immutable::$total.",
+            "line": 134,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Suit::Hearts::$total.",
+            "line": 135,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 136,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Nested::$total.",
+            "line": 137,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 138,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$name.",
+            "line": 139,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 140,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Dumped type: *ERROR*",
+            "line": 140,
+            "ignorable": false,
+            "identifier": "phpstan.dumpType"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 145,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 146,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 147,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 148,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 149,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 150,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 151,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Cannot call method foo() on string.",
+            "line": 152,
+            "ignorable": true,
+            "identifier": "method.nonObject"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithGet::$missing.",
+            "line": 153,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 158,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Box<MixinProperties\\Source>::$total.",
+            "line": 168,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Parameter #1 $s of function MixinProperties\\takes_string expects string, int given.",
+            "line": 169,
+            "ignorable": true,
+            "identifier": "argument.type"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 174,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 176,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithoutGet::$total.",
+            "line": 183,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\Open::$total.",
+            "line": 184,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        },
+        {
+            "file": "$ROOT/properties.php",
+            "message": "Access to an undefined property MixinProperties\\WithGet|MixinProperties\\WithoutGet::$total.",
+            "line": 190,
+            "ignorable": true,
+            "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+            "identifier": "property.notFound"
+        }
+    ]
+}

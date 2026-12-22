@@ -154,9 +154,10 @@ is no third-party extension system.
 
 - Laravel support is all of §8.
 - Pest support works as `pestphp/pest-plugin-phpstan` does. `$this` in test closures is the test case that `uses()` or
-  `pest()->extend()` binds (`crates/pun-analyse/src/pest.rs`). Typed `expect()` chains, a `beforeEach()` in
-  `tests/Pest.php` and the plugin's rules come after 1.0. The PHPUnit typing they need comes with them, so
-  `createMock()` returns `MockObject&Foo` and assertions narrow types. That typing also covers plain PHPUnit tests.
+  `pest()->extend()` binds (`crates/pun-analyse/src/pest.rs`), and an assertion on `expect()` returns the expectation.
+  The rest of the `expect()` types, a `beforeEach()` in `tests/Pest.php` and the plugin's rules come after 1.0. The
+  PHPUnit typing they need comes with them, so `createMock()` returns `MockObject&Foo` and assertions narrow types. That
+  typing also covers plain PHPUnit tests.
 - Deprecation rules and strict-rules come as plain rules. The syntax-only strict-rules are lint rules.
 - Carbon macros, Livewire, Filament and similar libraries come later as extensions. `pun migrate` names each one as
   not supported yet, and does the same for a project's own PHP rules and type extensions. `stubFiles` keep working.

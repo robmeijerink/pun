@@ -8,40 +8,68 @@ Run a command from a Composer package without adding it to your project. Also ru
 ## Usage
 
 ```bash
-pun x <package>[:<version>] [command] [args]
+pun x [options] <package>[:<version>] [command] [args]
 ```
 
 ```bash
+punx pint                       # the project's Pint, else the newest one
 punx laravel new example-app
 punx phpstan:^2.1 analyse src
 punx squizlabs/php_codesniffer phpcbf src
-punx list                 # show installs
-punx clean phpstan        # remove installs
+punx ../my-package              # run a package from its folder
 ```
 
 ## Options
 
+Options go before the package. Everything after the package goes to its command.
+
+| Option | Description |
+| --- | --- |
+| `--skip-local` | Run Pun's own copy, not the one your project has. |
+| `-p`, `--package <package>` | The package that has the command, as in `punx -p squizlabs/php_codesniffer phpcbf src`. |
+
+## Which version runs
+
+1. **Your project's.** In a project, or any folder below it, `pun x` runs the version your project installed when it fits the version you ask for.
+2. **Pun's own copy.** Otherwise Pun installs the newest stable release that fits into its cache, and checks for a newer one once a day.
+
+A name that is not a package or an alias, such as `punx testbench`, runs that command from your project's `vendor/bin`.
+
+A path that starts with `/`, `./` or `../` runs the package in that folder from its source. Run `pun install` there first.
+
+Pun picks the command: the first argument, the short name's, the only command, or the one named after the package. It runs in the current folder. Your `composer.json`, `composer.lock` and `vendor/` stay untouched.
+
+## Short names
+
+Built in: `laravel`, `pint`, `envoy`, `phpstan`, `psalm`, `rector`, `php-cs-fixer`, `phpcs`, `phpcbf`, `phpunit`, `pest`, `phpmd`.
+
+Add your own:
+
+```bash
+punx alias laravel/pint:^1.20 p              # punx p
+punx alias squizlabs/php_codesniffer fix --command phpcbf
+punx aliases                                 # show them all
+punx unalias p
+```
+
+They are saved in `~/.config/pun/aliases.json`, or under `$XDG_CONFIG_HOME`. Yours come before the built-in ones.
+
+## Manage installs
+
 | Command | Description |
 | --- | --- |
 | `list` | Show each install and its version. |
-| `clean [package]` | Remove every install, or one package's. |
+| `update [package]` | Update every install now, or one package's or one vendor's. |
+| `clean` | Remove the installs you have not used in 30 days. |
+| `clean <package>` | Remove one package's installs. |
+| `clean --all` | Remove every install. |
 
-Everything after the package goes to its command.
-
-Short names: `laravel`, `pint`, `envoy`, `phpstan`, `psalm`, `rector`, `php-cs-fixer`, `phpcs`, `phpcbf`, `phpunit`, `pest`, `phpmd`.
-
-## What happens
-
-- Installs the package into Pun's cache, not your project.
-- Uses the newest stable release, and checks for a new one once a day.
-- Picks the command: the first argument, the short name, the only command, or the one named after the package.
-- Runs it in the current folder.
-- Your `composer.json`, `composer.lock` and `vendor/` stay untouched.
+`list`, `update`, `clean` and `aliases` take `--json`.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | The command's | The command ran. |
-| 0 | `list` or `clean` finished. |
-| 2 | The package did not install, or has no command. |
+| 0 | A command that manages installs or aliases finished. |
+| 2 | The package did not install or update, or has no such command. |

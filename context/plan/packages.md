@@ -207,8 +207,9 @@ Settings that Composer has no key for live in pun.toml.
 3. `--locked` and `--offline`. These are not built. `pun install --locked` fails when there is no composer.lock or its
    `content-hash` does not match composer.json, where Composer only warns. It is the default when `CI` is set.
    `--offline` resolves and installs from the cache only, and names the first package it cannot find.
-4. `pun x`, also as `punx`. It runs a package's binary from a cached scratch project without touching the current
-   project.
+4. `pun x`, also as `punx`. It runs the project's own binary when the installed version fits the constraint, else one
+   from a cached scratch project, without touching the current project. Running PHP files and code (`exec`, `tinker`)
+   is not built. It belongs with `pun run`, after 1.0.
 5. A minimum release age. This is not built. It makes the resolver ignore versions published more recently than that
    age, to guard against compromised releases. It is off by default, because with it `pun update` can pick older
    versions than Composer does.

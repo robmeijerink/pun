@@ -8,5 +8,5 @@
     "require": {
         "php": ">=8.3"
     },
-    "bin": ["composer/bin/pun"]
+    "bin": ["composer/bin/pun", "composer/bin/punx"]
 }

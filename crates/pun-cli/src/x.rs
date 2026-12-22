@@ -1,6 +1,6 @@
-use crate::Exit;
 use crate::install::{InstallArgs, project};
 use crate::update::{Plan, update_and_install};
+use crate::{Exit, x_manage};
 use anyhow::{Context, Result, bail};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -8,9 +8,15 @@ use std::time::{Duration, Instant, SystemTime};
 
 #[derive(clap::Args)]
 pub(crate) struct XArgs {
-    /// The package (`vendor/name`, `vendor/name:^1.2` or an alias such as `laravel`), then the command when the
-    /// package has several, then the command's arguments. `list` prints the installs in the cache, and
-    /// `clean [PACKAGE...]` removes them (all, or the packages named).
+    /// Install and run Pun's own copy, not the one the project has.
+    #[arg(long)]
+    skip_local: bool,
+    /// The package that has the command, when the command isn't named after it: `punx -p vendor/name command`.
+    #[arg(short, long, value_name = "PACKAGE")]
+    package: Option<String>,
+    /// The package (`vendor/name`, `vendor/name:^1.2`, an alias such as `laravel`, or a folder such as `../name`),
+    /// then the command when the package has several, then the command's arguments. `list`, `update`, `clean`,
+    /// `alias`, `aliases` and `unalias` manage the installs and aliases: `punx clean --help` describes one.
     #[arg(
         required = true,
         num_args = 1..,
@@ -22,7 +28,7 @@ pub(crate) struct XArgs {
 }
 
 /// Short names for packages people run often: (alias, package, command).
-const ALIASES: [(&str, &str, &str); 12] = [
+pub(crate) const ALIASES: [(&str, &str, &str); 12] = [
     ("laravel", "laravel/installer", "laravel"),
     ("pint", "laravel/pint", "pint"),
     ("envoy", "laravel/envoy", "envoy"),
@@ -40,23 +46,87 @@ const ALIASES: [(&str, &str, &str); 12] = [
 /// How long a resolve stays current before a run looks for a newer release.
 const FRESH: Duration = Duration::from_hours(24);
 
+/// What a run asks for: the command, when `-p` or an alias names it, and the words after the package.
+struct Call<'a> {
+    /// `-p`'s command: no other one will do.
+    exact: Option<&'a str>,
+    alias: Option<String>,
+    rest: &'a [String],
+}
+
+/// A package to run a command of.
+pub(crate) struct Tool {
+    pub(crate) name: String,
+    /// `*` for the newest stable release.
+    pub(crate) constraint: String,
+}
+
+pub(crate) enum Target {
+    Package(Tool),
+    /// A package's folder, as an absolute path.
+    Folder(PathBuf),
+}
+
 pub(crate) fn run(a: &XArgs) -> Result<Exit> {
-    let (spec, rest) = a.args.split_first().expect("clap requires the package");
-    match spec.as_str() {
-        "list" => return list(),
-        "clean" => return clean(rest),
-        _ => {}
+    let (first, rest) = a.args.split_first().expect("clap requires an argument");
+    let (spec, exact) = match &a.package {
+        Some(package) => (package, Some(first.as_str())),
+        None if x_manage::COMMANDS.contains(&first.as_str()) => return x_manage::run(&a.args),
+        None => (first, None),
+    };
+    let project = if a.skip_local { None } else { Project::find() };
+    let bare = !spec.contains(['/', ':', '@']);
+    // The project's own command of that name, whichever package it comes from.
+    let project_bin = |spec: &str| {
+        let path = project.as_ref().filter(|_| bare)?.bin.join(spec);
+        path.is_file().then_some(path)
+    };
+    let (target, alias) = match resolve(spec) {
+        Ok(found) => found,
+        Err(e) => {
+            return match project_bin(spec) {
+                Some(path) if exact.is_none() => exec(&path, rest),
+                _ => Err(e),
+            };
+        }
+    };
+    let call = Call { exact, alias, rest };
+    let tool = match target {
+        Target::Folder(dir) => return run_folder(&dir, &call),
+        Target::Package(tool) => tool,
+    };
+    if let Some(project) = &project
+        && let Some((path, args)) = project.command(&tool, &call)?
+    {
+        return exec(&path, args);
     }
-    let (name, constraint, alias_command) = package(spec)?;
-    let dir = tool_dir(&name, &constraint)?;
+    // Another package can provide the tool, as php-cs-fixer/shim does php-cs-fixer. An alias of the user's own means
+    // its package.
+    if exact.is_none()
+        && ALIASES.iter().any(|(a, ..)| a == spec)
+        && x_manage::user_alias(spec)?.is_none()
+        && let Some(path) = project_bin(spec)
+    {
+        return exec(&path, rest);
+    }
+    run_installed(&tool, &call)
+}
+
+/// Runs the command from Pun's own install of the package, which it makes or refreshes first.
+fn run_installed(tool: &Tool, call: &Call) -> Result<Exit> {
+    let name = &tool.name;
+    let dir = tool_dir(name, &tool.constraint)?;
     std::fs::create_dir_all(&dir).with_context(|| format!("can't create {}", dir.display()))?;
     let guard = std::fs::File::create(dir.join(".lock"))
         .with_context(|| format!("can't write in {}", dir.display()))?;
     guard.lock().context("can't lock the tool's directory")?;
-    ensure_installed(&dir, &name, &constraint)?;
+    // When the install was last used, which `clean` reads.
+    let _ = guard.set_modified(SystemTime::now());
+    ensure_installed(&dir, name, &tool.constraint)?;
     drop(guard);
-    let (commands, others) = commands(&dir, &name)?;
-    let (command, args) = pick(&name, &commands, alias_command, rest)?;
+    let vendor = dir.join("vendor");
+    let (commands, others) = read_installed(&vendor)?.commands(name, &vendor)?;
+    let (command, args) = pick(name, &commands, call)?;
     // vendor/bin is shared: a dependency that declares the same name gets the proxy first (Composer installs
     // dependencies first), so running it would run the dependency's command, not the package's.
     if let Some(other) = others.iter().find(|(_, c)| c == command) {
@@ -65,19 +135,136 @@ pub(crate) fn run(a: &XArgs) -> Result<Exit> {
             other.0
         );
     }
-    exec(&dir.join("vendor/bin").join(command), args)
+    exec(&vendor.join("bin").join(command), args)
 }
 
-/// The package name, constraint (`*` for the newest stable release) and, for an alias, its command.
-fn package(spec: &str) -> Result<(String, String, Option<&'static str>)> {
+/// The Composer project the current directory is in.
+struct Project {
+    vendor: PathBuf,
+    bin: PathBuf,
+}
+
+impl Project {
+    /// The nearest folder with a composer.json, from the current one up, or its workspace's root. A project that
+    /// can't be read has no commands to offer, so the run goes on without it.
+    fn find() -> Option<Project> {
+        let file = pun_packages::paths::composer_file(&|k| std::env::var(k).ok());
+        let here = std::env::current_dir().ok()?;
+        let dir = here.ancestors().find(|d| d.join(&file).is_file())?;
+        let root =
+            (crate::workspace::find(dir).ok()?).map_or_else(|| dir.to_path_buf(), |w| w.root);
+        let text = std::fs::read_to_string(root.join(&file)).ok()?;
+        let manifest: serde_json::Map<_, _> = serde_json::from_str(&text).ok()?;
+        let dirs = pun_packages::install::dirs(&root.to_string_lossy(), &manifest);
+        Some(Project {
+            vendor: dirs.vendor.into(),
+            bin: dirs.bin.into(),
+        })
+    }
+
+    /// The project's file for the command `call` picks and the command's arguments, when the project has the package
+    /// at a version the constraint allows. Nothing too when another package declares the command, since the file may
+    /// then be that package's.
+    fn command<'a>(&self, tool: &Tool, call: &Call<'a>) -> Result<Option<(PathBuf, &'a [String])>> {
+        let Ok(installed) = read_installed(&self.vendor) else {
+            return Ok(None);
+        };
+        let allowed = (installed.packages.iter())
+            .find(|p| p.name.eq_ignore_ascii_case(&tool.name))
+            .is_some_and(|p| p.satisfies(&tool.constraint));
+        if !allowed {
+            return Ok(None);
+        }
+        let (commands, others) = installed.commands(&tool.name, &self.vendor)?;
+        let (command, args) = pick(&tool.name, &commands, call)?;
+        let path = self.bin.join(command);
+        let ours = path.is_file() && !others.iter().any(|(_, c)| c == command);
+        Ok(ours.then_some((path, args)))
+    }
+}
+
+/// Runs a command of the package in `dir` from its source, without installing or copying anything.
+fn run_folder(dir: &Path, call: &Call) -> Result<Exit> {
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        name: Option<String>,
+        #[serde(default)]
+        bin: Bins,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Bins {
+        One(String),
+        Many(Vec<String>),
+    }
+    impl Default for Bins {
+        fn default() -> Bins {
+            Bins::Many(vec![])
+        }
+    }
+    let path = dir.join("composer.json");
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("can't read {}", path.display()))?;
+    let manifest: Manifest =
+        serde_json::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
+    let bins = match manifest.bin {
+        Bins::One(bin) => vec![bin],
+        Bins::Many(bins) => bins,
+    };
+    let folder = || {
+        dir.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let name = manifest.name.unwrap_or_else(folder);
+    let commands: Vec<String> = bins.iter().filter_map(|b| file_name(b)).collect();
+    let (command, args) = pick(&name, &commands, call)?;
+    if !dir.join("vendor/autoload.php").is_file() {
+        bail!(
+            "{name}'s dependencies are not installed: run `pun install` in {}",
+            dir.display()
+        );
+    }
+    let bin = (bins.iter())
+        .find(|b| file_name(b).as_deref() == Some(command))
+        .expect("the commands are the bins' names");
+    exec(&dir.join(bin), args)
+}
+
+fn file_name(bin: &str) -> Option<String> {
+    Some(Path::new(bin).file_name()?.to_string_lossy().into_owned())
+}
+
+/// What `spec` names, and the command when it is an alias: a folder, an alias (the user's own before the built-in
+/// ones) or a package.
+pub(crate) fn resolve(spec: &str) -> Result<(Target, Option<String>)> {
+    if matches!(spec, "." | "..") || ["/", "./", "../"].iter().any(|p| spec.starts_with(p)) {
+        let dir = (Path::new(spec).canonicalize()).with_context(|| format!("can't open {spec}"))?;
+        return Ok((Target::Folder(dir), None));
+    }
     let (name, constraint) = match spec.split_once(':').or_else(|| spec.split_once('@')) {
-        Some((n, c)) if !c.trim().is_empty() => (n, c.trim()),
-        Some((n, _)) => (n, "*"),
-        None => (spec, "*"),
+        Some((n, c)) => (n, Some(c.trim()).filter(|c| !c.is_empty())),
+        None => (spec, None),
     };
     let name = name.to_ascii_lowercase();
+    let tool = |name: String, constraint: Option<&str>| {
+        Target::Package(Tool {
+            name,
+            constraint: constraint.unwrap_or("*").to_string(),
+        })
+    };
+    if let Some(alias) = x_manage::user_alias(&name)? {
+        let target = match alias.package.split_once(':') {
+            _ if alias.package.starts_with('/') => Target::Folder(alias.package.into()),
+            Some((package, c)) => tool(package.to_string(), constraint.or(Some(c))),
+            None => tool(alias.package, constraint),
+        };
+        return Ok((target, alias.command));
+    }
     if let Some((_, package, command)) = ALIASES.iter().find(|(a, ..)| *a == name) {
-        return Ok((package.to_string(), constraint.to_string(), Some(command)));
+        let target = tool((*package).to_string(), constraint);
+        return Ok((target, Some((*command).to_string())));
     }
     let valid = name.split_once('/').is_some_and(|(vendor, package)| {
         // As Composer's name pattern, each part starts with a letter or digit, so `.` and `..` can't lead the
@@ -95,7 +282,7 @@ fn package(spec: &str) -> Result<(String, String, Option<&'static str>)> {
             ALIASES.map(|a| a.0).join(", ")
         );
     }
-    Ok((name, constraint.to_string(), None))
+    Ok((tool(name, constraint), None))
 }
 
 /// Pun's cache directory (`pun_config::cache_dir`).
@@ -147,7 +334,7 @@ fn constraint_of(dir_name: &str) -> String {
 }
 
 /// Every install in the cache: (package, constraint, directory), sorted by package, then constraint.
-fn installs() -> Result<Vec<(String, String, PathBuf)>> {
+pub(crate) fn installs() -> Result<Vec<(String, String, PathBuf)>> {
     let entries = |dir: &Path| -> Vec<(String, PathBuf)> {
         (std::fs::read_dir(dir).into_iter().flatten().flatten())
             .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
@@ -166,29 +353,6 @@ fn installs() -> Result<Vec<(String, String, PathBuf)>> {
     Ok(all)
 }
 
-/// `punx list`: each install, as the spec that runs it, with the version it has. A directory a run is still
-/// installing into has no version yet and isn't listed.
-fn list() -> Result<Exit> {
-    let rows: Vec<_> = (installs()?.into_iter())
-        .filter_map(|(name, constraint, dir)| {
-            let version = installed_version(&dir, &name)?;
-            Some(match constraint.as_str() {
-                "*" => (name, version),
-                _ => (format!("{name}:{constraint}"), version),
-            })
-        })
-        .collect();
-    if rows.is_empty() {
-        println!("No packages are installed.");
-        return Ok(Exit::Success);
-    }
-    let width = rows.iter().map(|(s, _)| s.len()).max().unwrap_or(0);
-    for (spec, version) in rows {
-        println!("{spec:width$}  {version}");
-    }
-    Ok(Exit::Success)
-}
-
 /// vendor/composer/installed.json, as far as `punx` reads it.
 #[derive(serde::Deserialize)]
 struct Installed {
@@ -200,92 +364,80 @@ struct Installed {
 struct InstalledPackage {
     name: String,
     version: Option<String>,
+    version_normalized: Option<String>,
     #[serde(default)]
     bin: Vec<String>,
 }
 
-impl Installed {
-    fn into_package(self, name: &str) -> Option<InstalledPackage> {
-        self.packages.into_iter().find(|p| p.name == name)
+impl InstalledPackage {
+    fn commands(&self) -> Vec<String> {
+        self.bin.iter().filter_map(|b| file_name(b)).collect()
     }
+
+    /// Whether the installed version is one `constraint` allows. An invalid constraint allows none: the install that
+    /// follows then reports it.
+    fn satisfies(&self, constraint: &str) -> bool {
+        use pun_packages::constraint::{Constraint, parse};
+        constraint == "*"
+            || (self.version_normalized.as_ref())
+                .is_some_and(|v| parse(constraint).is_ok_and(|c| c.matches(&Constraint::exact(v))))
+    }
+}
+
+impl Installed {
+    /// The commands `name` declares (its `bin` entries, by file name), and the (package, command) pairs the other
+    /// packages declare.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the package's commands and the others'"
+    )]
+    fn commands(&self, name: &str, vendor: &Path) -> Result<(Vec<String>, Vec<(String, String)>)> {
+        let (own, others): (Vec<_>, Vec<_>) =
+            (self.packages.iter()).partition(|p| p.name.eq_ignore_ascii_case(name));
+        let package = own
+            .first()
+            .with_context(|| format!("{name} is not in {}", vendor.join(INSTALLED).display()))?;
+        let others = (others.iter())
+            .flat_map(|p| p.commands().into_iter().map(|c| (p.name.clone(), c)))
+            .collect();
+        Ok((package.commands(), others))
+    }
+}
+
+/// Composer's record of what a vendor directory has.
+const INSTALLED: &str = "composer/installed.json";
+
+fn read_installed(vendor: &Path) -> Result<Installed> {
+    let path = vendor.join(INSTALLED);
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("can't read {}", path.display()))?;
+    serde_json::from_str(&text).context("invalid installed.json")
 }
 
 /// The version of `name` that `dir` has installed.
-fn installed_version(dir: &Path, name: &str) -> Option<String> {
-    let text = std::fs::read_to_string(dir.join("vendor/composer/installed.json")).ok()?;
-    let installed: Installed = serde_json::from_str(&text).ok()?;
-    installed.into_package(name)?.version
-}
-
-/// `punx clean`: removes every install, or those of the packages named. A package named without a constraint
-/// loses all its installs; with one, only that constraint's.
-fn clean(specs: &[String]) -> Result<Exit> {
-    let wanted = (specs.iter())
-        .map(|spec| {
-            let (name, constraint, _) = package(spec)?;
-            let pinned = spec.contains([':', '@']);
-            Ok((name, pinned.then_some(constraint)))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let mut removed = 0;
-    for (name, constraint, dir) in installs()? {
-        let matches = |(n, c): &(String, Option<String>)| {
-            *n == name && c.as_ref().is_none_or(|c| *c == constraint)
-        };
-        if !wanted.is_empty() && !wanted.iter().any(matches) {
-            continue;
-        }
-        if let Ok(guard) = std::fs::File::open(dir.join(".lock")) {
-            let _ = guard.lock();
-        }
-        std::fs::remove_dir_all(&dir).with_context(|| format!("can't remove {}", dir.display()))?;
-        let package_dir = dir.parent();
-        let _ = package_dir.map(std::fs::remove_dir);
-        let _ = package_dir.and_then(Path::parent).map(std::fs::remove_dir);
-        removed += 1;
-    }
-    println!(
-        "Removed {removed} install{}.",
-        if removed == 1 { "" } else { "s" }
-    );
-    Ok(Exit::Success)
+pub(crate) fn installed_version(dir: &Path, name: &str) -> Option<String> {
+    let installed = read_installed(&dir.join("vendor")).ok()?;
+    installed
+        .packages
+        .into_iter()
+        .find(|p| p.name == name)?
+        .version
 }
 
 /// Installs the package into `dir` unless its install there is less than a day old.
 fn ensure_installed(dir: &Path, name: &str, constraint: &str) -> Result<()> {
-    let manifest = format!(
-        "{}\n",
-        serde_json::json!({ "require": { name: constraint } })
-    );
-    let lock = dir.join("composer.lock");
-    let installed = dir.join("vendor/composer/installed.json").is_file();
-    let age = (std::fs::metadata(&lock).and_then(|m| m.modified()))
+    let installed = dir.join("vendor").join(INSTALLED).is_file();
+    let age = (std::fs::metadata(dir.join("composer.lock")).and_then(|m| m.modified()))
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok());
     if installed && age.is_some_and(|a| a < FRESH) {
         return Ok(());
     }
-    std::fs::write(dir.join("composer.json"), manifest)
-        .with_context(|| format!("can't write {}", dir.display()))?;
     if !installed {
         eprintln!("Installing {name} into {}", dir.display());
     }
-    let args = InstallArgs {
-        working_dir: Some(dir.to_path_buf()),
-        no_dev: true,
-        no_scripts: true,
-        ..InstallArgs::default()
-    };
-    let result = project(args.working_dir.as_ref(), false)
-        .and_then(|mut p| update_and_install(&mut p, &Plan::default(), &args, Instant::now()));
-    match result {
-        Ok(Exit::Success) => {
-            let _ = std::fs::File::options()
-                .append(true)
-                .open(&lock)
-                .and_then(|f| f.set_modified(SystemTime::now()));
-            Ok(())
-        }
+    match install(dir, name, constraint) {
+        Ok(Exit::Success) => Ok(()),
         // Only a refresh that couldn't run (no network, a repository gone) falls back on the install. One the
         // solver refused may have refused the installed version too, such as a release on a malware list, so the
         // install isn't run.
@@ -310,55 +462,63 @@ fn ensure_installed(dir: &Path, name: &str, constraint: &str) -> Result<()> {
     }
 }
 
-/// The commands the installed package declares (its `bin` entries, by file name), and the (package, command) pairs
-/// the other installed packages declare.
-#[expect(
-    clippy::type_complexity,
-    reason = "the package's commands and the others'"
-)]
-fn commands(dir: &Path, name: &str) -> Result<(Vec<String>, Vec<(String, String)>)> {
-    let path = dir.join("vendor/composer/installed.json");
-    let text =
-        std::fs::read_to_string(&path).with_context(|| format!("can't read {}", path.display()))?;
-    let installed: Installed = serde_json::from_str(&text).context("invalid installed.json")?;
-    let names = |p: &InstalledPackage| -> Vec<String> {
-        (p.bin.iter())
-            .filter_map(|b| Path::new(b).file_name())
-            .map(|b| b.to_string_lossy().into_owned())
-            .collect()
+/// Installs the newest release the constraint allows into `dir`, or updates the install there to it.
+pub(crate) fn install(dir: &Path, name: &str, constraint: &str) -> Result<Exit> {
+    let manifest = format!(
+        "{}\n",
+        serde_json::json!({ "require": { name: constraint } })
+    );
+    std::fs::write(dir.join("composer.json"), manifest)
+        .with_context(|| format!("can't write {}", dir.display()))?;
+    let args = InstallArgs {
+        working_dir: Some(dir.to_path_buf()),
+        no_dev: true,
+        no_scripts: true,
+        ..InstallArgs::default()
     };
-    let others = (installed.packages.iter())
-        .filter(|p| p.name != name)
-        .flat_map(|p| names(p).into_iter().map(|c| (p.name.clone(), c)))
-        .collect();
-    let package = (installed.into_package(name))
-        .with_context(|| format!("{name} is not in {}", path.display()))?;
-    Ok((names(&package), others))
+    let mut p = project(args.working_dir.as_ref(), false)?;
+    let code = update_and_install(&mut p, &Plan::default(), &args, Instant::now())?;
+    if code == Exit::Success {
+        let _ = std::fs::File::options()
+            .append(true)
+            .open(dir.join("composer.lock"))
+            .and_then(|f| f.set_modified(SystemTime::now()));
+    }
+    Ok(code)
 }
 
 /// The command to run and its arguments, as cpx picks it: a first argument naming one of the commands, the
-/// alias's command, the only command, or the command named after the package.
-fn pick<'a>(
+/// alias's command, the only command, or the command named after the package. `-p` names the command itself.
+fn pick<'c, 'a>(
     name: &str,
-    commands: &'a [String],
-    alias_command: Option<&str>,
-    rest: &'a [String],
-) -> Result<(&'a str, &'a [String])> {
-    if let Some((first, args)) = rest.split_first()
-        && let Some(c) = commands.iter().find(|c| *c == first)
+    commands: &'c [String],
+    call: &Call<'a>,
+) -> Result<(&'c str, &'a [String])> {
+    let named = |n: &str| commands.iter().find(|c| *c == n);
+    if commands.is_empty() {
+        bail!("{name} has no commands to run: its composer.json lists no bin");
+    }
+    if let Some(exact) = call.exact {
+        let command = named(exact).with_context(|| {
+            format!(
+                "{name} has no command {exact}; it has {}",
+                commands.join(", ")
+            )
+        })?;
+        return Ok((command, call.rest));
+    }
+    if let Some((first, args)) = call.rest.split_first()
+        && let Some(c) = named(first)
     {
         return Ok((c, args));
     }
     let short = name.rsplit('/').next().unwrap_or(name);
     let chosen = match commands {
-        [] => bail!("{name} has no commands to run: its composer.json lists no bin"),
         [only] => Some(only),
-        _ => (commands.iter())
-            .find(|c| Some(c.as_str()) == alias_command)
-            .or_else(|| commands.iter().find(|c| *c == short)),
+        _ => (call.alias.as_deref().and_then(named)).or_else(|| named(short)),
     };
     match chosen {
-        Some(c) => Ok((c, rest)),
+        Some(c) => Ok((c, call.rest)),
         None => bail!(
             "{name} has {} commands ({}): name one after the package, as in `punx {name} {}`",
             commands.len(),

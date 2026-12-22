@@ -50,6 +50,17 @@ fn shim_runs_the_workspace_version_with_its_arguments() {
         assert_eq!(via_shim.stdout, direct.stdout, "stdout of {args:?}");
     }
 
+    // `punx` beside it is `pun x`
+    std::fs::copy(shim.with_file_name("punx"), dir.join("punx")).unwrap();
+    let args = ["acme/..", "--version"];
+    let via_shim = run(Command::new("php").arg(dir.join("punx")).args(args));
+    let direct = run(Command::new(&binary).arg("x").args(args));
+    assert_eq!(via_shim.status.code(), Some(2));
+    assert_eq!(
+        (via_shim.stdout, &via_shim.stderr),
+        (direct.stdout, &direct.stderr)
+    );
+
     // A new file at the same path, not a write into the old one: Linux refuses to write to a binary any process still
     // executes (ETXTBSY), and a just-exited run can hold it for a moment.
     std::fs::remove_file(&binary).unwrap();

@@ -1,0 +1,8 @@
+#!/usr/bin/env php
+<?php
+
+// `punx` is `pun x`: Pun's shim with `x` before the arguments.
+
+array_splice($argv, 1, 0, ['x']);
+
+require __DIR__.'/pun';

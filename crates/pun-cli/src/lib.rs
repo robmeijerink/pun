@@ -46,6 +46,7 @@ mod validate;
 mod watch;
 mod workspace;
 mod x;
+mod x_manage;
 
 use anyhow::Result;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};

@@ -25,8 +25,9 @@ the brand colours. plan/docs.md covers the rule pages and the "Coming from" page
 
 Pun ships two ways. No crate, npm package or Homebrew tap is published.
 
-- **Composer package `shipfastlabs/pun`.** `composer.json` is at the repo root, and `composer/bin/pun` is the shim.
-  `.gitattributes` export-ignores everything else. A tag's zipball therefore holds only `composer.json`, the shim, the
+- **Composer package `shipfastlabs/pun`.** `composer.json` is at the repo root, and `composer/bin/pun` is the shim
+  (`composer/bin/punx` runs it as `pun x`).
+  `.gitattributes` export-ignores everything else. A tag's zipball therefore holds only `composer.json`, the shims, the
   README, LICENSE, the Laravel Boost guideline and skill (`resources/boost/`), and the setup action (`action.yml` and
   the `docs/public/install` it runs). On first run the shim downloads `punphp-<target>.tar.gz` from the tag's GitHub
   release, checks its `.sha256` and caches the binary as `vendor/bin/pun-<version>-<target>`. The shim's

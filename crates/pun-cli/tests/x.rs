@@ -714,10 +714,12 @@ fn keeps_the_users_aliases() {
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
     assert!(error(&["acme/multi"]).contains(&format!("can't read {}", file.display())));
+    // A dangling link holds no aliases, and no folder can be made in it
     std::fs::remove_dir_all(home.join(".config")).unwrap();
-    std::fs::write(home.join(".config"), "").unwrap();
-    let blocked: &[(&str, &Path)] = &[("PUN_CACHE_DIR", &cache), ("XDG_CONFIG_HOME", &tool)];
-    let (_, err, code) = run_with(&punx, &work, &home, blocked, &["alias", "acme/multi"]);
+    std::os::unix::fs::symlink(home.join("gone"), home.join(".config")).unwrap();
+    assert!(error(&["alias", "acme/multi"]).contains(&format!("can't write {}", file.display())));
+    let xdg: &[(&str, &Path)] = &[("PUN_CACHE_DIR", &cache), ("XDG_CONFIG_HOME", &tool)];
+    let (_, err, code) = run_with(&punx, &work, &home, xdg, &["alias", "acme/multi"]);
     assert_eq!(code, Some(0), "{err}");
     assert!(tool.join("pun/aliases.json").is_file());
     let none: &[(&str, &Path)] = &[("PUN_CACHE_DIR", &cache)];

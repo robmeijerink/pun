@@ -885,7 +885,8 @@ if (($argv[1] ?? '') === 'probes') {
         ['Coll<covariant \\Countable, int>', 'Coll<int, int>'], ['Coll<contravariant \\ArrayIterator, int>', 'Coll<\\Countable, int>'],
         ['Coll<contravariant \\Countable, int>', 'Coll<\\ArrayIterator, int>'], ['Coll<int, int>', 'Coll<covariant int, int>'],
         ['Coll<covariant int, int>', 'Coll<covariant int, int>'], ['Coll<covariant int, int>', 'Coll<contravariant int, int>'],
-        ['Coll<covariant mixed, int>', 'Coll<string, int>'], ['Coll<covariant int, int>', 'Coll<never, int>'], ['Coll<covariant int, int>', 'Coll<*, int>']] as [$a, $b]) {
+        ['Coll<covariant mixed, int>', 'Coll<string, int>'], ['Coll<covariant int, int>', 'Coll<never, int>'], ['Coll<covariant int, int>', 'Coll<*, int>'],
+        ["1|'a'", 'int<-9223372036854775808, 9223372036854775807>'], ["1|2|3|'a'", 'int<1, 3>'], ["1|2|'a'", 'int<1, 3>']] as [$a, $b]) {
         $projectSuper[] = [$a, $b, $resolver->resolve($a, $scope)->isSuperTypeOf($resolver->resolve($b, $scope))->result->describe()];
     }
     file_put_contents($root.'/crates/pun-phpstan/tests/fixtures/type-project-super.json', json_encode($projectSuper, $flags | JSON_PRETTY_PRINT)."\n");

@@ -891,7 +891,8 @@ fn is_sub_type_of(a: &Type, b: &Type) -> Tri {
                         .iter()
                         .filter(|t| matches!(t, T::ConstInt(v) if v >= min && v <= max))
                         .count();
-                    if covered as i64 == max - min + 1 {
+                    // The number of integers in the range, less one, so that the full range fits.
+                    if covered > 0 && covered as u64 - 1 == max.abs_diff(*min) {
                         return Tri::Yes;
                     }
                 }

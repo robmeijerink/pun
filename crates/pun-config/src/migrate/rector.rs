@@ -122,6 +122,8 @@ pub struct Rector {
 pub struct ImportNames {
     /// `importShortClasses`: classes of the global namespace (`DateTimeInterface`) too.
     pub global_classes: bool,
+    /// `importDocBlockNames`: the names in doc blocks too.
+    pub doc_blocks: bool,
 }
 
 /// A format rule's boolean option that makes it import names, with the value PHP-CS-Fixer takes when it is unset.
@@ -237,6 +239,7 @@ const SETTINGS: [(&str, &str, &str); 7] = [
 ];
 
 const DOC_BLOCK_NAMES_ONLY: &str = "no Pun rule imports names in doc blocks only; `imports/fully-qualified-strict-types` with `import-symbols = true` imports them in code too";
+const PINT_KEEPS_GLOBAL: &str = "your format config sets `import_classes` to false, which writes global classes as `\\Exception`; Pun keeps that, and `imports/global-namespace` with `import-classes = true` imports them";
 const NO_SETTING: &str = "no pun.toml setting for it";
 
 fn by_class() -> &'static BTreeMap<String, toml::Value> {
@@ -299,6 +302,7 @@ fn read_import_names(r: &RectorConfig, out: &mut Rector) {
     if r.has_setting("auto_import_names") {
         out.import_names = Some(ImportNames {
             global_classes: !r.has_setting("import_short_classes"),
+            doc_blocks: r.has_setting("auto_import_doc_block_names"),
         });
     } else if r.has_setting("auto_import_doc_block_names") {
         (out.unsupported).push(("withImportNames()".into(), DOC_BLOCK_NAMES_ONLY.into()));
@@ -461,9 +465,18 @@ pub fn compose(root: &Path, parts: &mut Parts, rector: &Rector) -> Result<Reconc
         }
     }
     if let Some(import) = rector.import_names {
-        require_import(parts, &cfg, &IMPORT_SYMBOLS)?;
-        if import.global_classes {
-            require_import(parts, &cfg, &IMPORT_GLOBAL_CLASSES)?;
+        require_import(parts, &cfg, &IMPORT_SYMBOLS, import)?;
+        let fixer = cfg
+            .rules
+            .iter()
+            .find(|r| r.name == IMPORT_GLOBAL_CLASSES.fixer);
+        let undone = fixer.is_some_and(|r| r.options.get("import_classes") == Some(&false.into()));
+        if import.global_classes && undone {
+            // Pint turns the imports back into `\Exception`, so the project's code can't have them.
+            let item = ("withImportNames()".into(), PINT_KEEPS_GLOBAL.into());
+            out.unsupported.push(item);
+        } else if import.global_classes {
+            require_import(parts, &cfg, &IMPORT_GLOBAL_CLASSES, import)?;
         }
     }
     // Rector rules merged into one Pun rule can be skipped for the same paths: the rule is named once per override.
@@ -490,16 +503,26 @@ pub fn compose(root: &Path, parts: &mut Parts, rector: &Rector) -> Result<Reconc
 }
 
 /// Turns `import`'s option on in the format rule `cfg` resolves, unless it already is: the rule's other options stay,
-/// and a `[format.rules]` line pint.json gave it (its options, or `false`) is replaced.
-fn require_import(parts: &mut Parts, cfg: &Config, import: &ImportOption) -> Result<()> {
+/// and a `[format.rules]` line pint.json gave it (its options, or `false`) is replaced. A rule it turns on leaves doc
+/// blocks alone when Rector does.
+fn require_import(
+    parts: &mut Parts,
+    cfg: &Config,
+    import: &ImportOption,
+    names: ImportNames,
+) -> Result<()> {
     let running = cfg.rules.iter().find(|r| r.name == import.fixer);
     let mut options = match running.map(|r| &r.options) {
         Some(Value::Object(m)) => m.clone(),
         _ => Map::new(),
     };
-    let set = options.get(import.option).and_then(Value::as_bool);
-    if running.is_some() && set.unwrap_or(import.default) {
+    // A null `import_classes` leaves the names as they are, so it isn't on.
+    let set = (options.get(import.option)).map_or(import.default, |v| *v == Value::Bool(true));
+    if running.is_some() && set {
         return Ok(());
+    }
+    if running.is_none() && !names.doc_blocks && import.fixer == IMPORT_SYMBOLS.fixer {
+        options.insert("phpdoc_tags".into(), Value::Array(vec![]));
     }
     options.insert(import.option.to_string(), Value::Bool(true));
     let id = crate::rule_of(import.fixer).expect("an import fixer Pun maps");

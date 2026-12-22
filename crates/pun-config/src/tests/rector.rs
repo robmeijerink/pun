@@ -783,7 +783,8 @@ fn with_import_names_migrates_instead_of_being_listed() {
     assert_eq!(
         r.import_names,
         Some(ImportNames {
-            global_classes: true
+            global_classes: true,
+            doc_blocks: true,
         })
     );
     assert_eq!(
@@ -800,7 +801,8 @@ fn with_import_names_migrates_instead_of_being_listed() {
     assert_eq!(
         r.import_names,
         Some(ImportNames {
-            global_classes: false
+            global_classes: false,
+            doc_blocks: false,
         })
     );
     assert!(r.want.is_empty());
@@ -822,6 +824,7 @@ fn import_names_turn_on_the_import_format_rules() {
     let rector = Rector {
         import_names: Some(ImportNames {
             global_classes: true,
+            doc_blocks: true,
         }),
         ..Rector::default()
     };
@@ -849,6 +852,7 @@ fn import_names_leave_a_preset_that_imports_alone() {
     let mut rector = Rector {
         import_names: Some(ImportNames {
             global_classes: false,
+            doc_blocks: true,
         }),
         ..Rector::default()
     };
@@ -862,6 +866,7 @@ fn import_names_leave_a_preset_that_imports_alone() {
 
     rector.import_names = Some(ImportNames {
         global_classes: true,
+        doc_blocks: true,
     });
     let mut parts = laravel();
     compose(&root, &mut parts, &rector).unwrap();
@@ -872,20 +877,20 @@ fn import_names_leave_a_preset_that_imports_alone() {
     );
 }
 
-/// A rule pint.json configured keeps its other options, and one it turned off is turned on: Rector imported the
-/// names after Pint ran.
+/// A rule pint.json configured keeps its other options.
 #[test]
 fn import_names_keep_the_options_pint_json_set() {
     let root = dir(&[]);
     let rector = Rector {
         import_names: Some(ImportNames {
             global_classes: true,
+            doc_blocks: true,
         }),
         ..Rector::default()
     };
     let mut parts = Parts {
         format: "preset = \"empty\"\n".into(),
-        format_rules: "\"imports/fully-qualified-strict-types\" = { phpdoc-tags = [\"param\"] }\n\"imports/global-namespace\" = { import-classes = false, import-functions = true }\n".into(),
+        format_rules: "\"imports/fully-qualified-strict-types\" = { phpdoc-tags = [\"param\"] }\n\"imports/global-namespace\" = { import-classes = \"ignore\", import-functions = true }\n".into(),
         ..Parts::default()
     };
     compose(&root, &mut parts, &rector).unwrap();
@@ -900,4 +905,70 @@ fn import_names_keep_the_options_pint_json_set() {
         Some(&toml::Value::Table(toml::toml! { import-classes = true
         import-functions = true }))
     );
+}
+
+/// Pint's `import_classes: false` turns `use Exception;` back into `\Exception` (Pint 1.x on the same file), so a
+/// project that runs both has the fully qualified names, and importing them would rewrite every file.
+#[test]
+fn import_names_keep_the_global_classes_pint_json_writes_out() {
+    let root = dir(&[]);
+    let rector = |global_classes| Rector {
+        import_names: Some(ImportNames {
+            global_classes,
+            doc_blocks: true,
+        }),
+        ..Rector::default()
+    };
+    for (global_classes, listed) in [(true, 1), (false, 0)] {
+        let mut parts = Parts {
+            format: "preset = \"empty\"\n".into(),
+            format_rules: "\"imports/global-namespace\" = { import-classes = false }\n".into(),
+            ..Parts::default()
+        };
+        let done = compose(&root, &mut parts, &rector(global_classes)).unwrap();
+        assert_eq!(done.unsupported.len(), listed, "{:?}", done.unsupported);
+        let rules = format_rules(&parts);
+        assert_eq!(
+            rules.get("imports/global-namespace"),
+            Some(&toml::Value::Table(toml::toml! { import-classes = false }))
+        );
+        assert!(rules.contains_key("imports/fully-qualified-strict-types"));
+    }
+}
+
+/// `importDocBlockNames: false`: PHP-CS-Fixer's `phpdoc_tags: []` leaves doc blocks alone. The tags of a rule the
+/// format config already runs stay.
+#[test]
+fn import_names_leave_doc_blocks_alone_when_rector_does() {
+    let root = dir(&[]);
+    let rector = Rector {
+        import_names: Some(ImportNames {
+            global_classes: false,
+            doc_blocks: false,
+        }),
+        ..Rector::default()
+    };
+    for (before, after) in [
+        (
+            "",
+            toml::toml! { import-symbols = true
+            phpdoc-tags = [] },
+        ),
+        (
+            "\"imports/fully-qualified-strict-types\" = { phpdoc-tags = [\"param\"] }\n",
+            toml::toml! { import-symbols = true
+            phpdoc-tags = ["param"] },
+        ),
+    ] {
+        let mut parts = Parts {
+            format: "preset = \"empty\"\n".into(),
+            format_rules: before.into(),
+            ..Parts::default()
+        };
+        compose(&root, &mut parts, &rector).unwrap();
+        assert_eq!(
+            format_rules(&parts).get("imports/fully-qualified-strict-types"),
+            Some(&toml::Value::Table(after))
+        );
+    }
 }

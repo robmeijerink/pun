@@ -24,7 +24,8 @@ pcre2.workspace = true
 # The root `[workspace.lints]` plus the allows for code that ports upstream PHP function by function. Cargo
 # cannot extend an inherited table, so this repeats the workspace lints: a change there goes here too.
 [lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
+# PHP's preg_* in src/analyzers/preg.rs call PCRE2 directly; each of those items carries an `expect`.
+unsafe_code = "deny"
 unreachable_pub = "warn"
 
 [lints.clippy]

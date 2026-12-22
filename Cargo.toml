@@ -57,7 +57,6 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # pun-analyse: the on-demand autoload index; pun-tokens: the token collection's lookup maps
 foldhash = "0.2"
 indexmap = "2"
-libc = "0.2"
 mago-allocator = "=1.68.0"
 mago-analyzer = "=1.68.0"
 mago-codex = "=1.68.0"
@@ -106,9 +105,11 @@ zip = { version = "9.8.2", default-features = false }
 # Pun's lint policy: all of pedantic. A crate opts in with `[lints] workspace = true`, and CI runs clippy with
 # `-D warnings`. The crates that port upstream PHP function by function (pun-tokens, pun-format, pun-fixers,
 # pun-lint, pun-phpstan, pun-analyse) carry their own `[lints]` table instead: this policy plus the allows the
-# port shape needs. Cargo cannot extend an inherited table, so a change here goes into those six tables too.
+# port shape needs; pun-cli carries this policy with `unsafe_code` at deny for its one mimalloc call. Cargo cannot
+# extend an inherited table, so a change here goes into those seven tables too. No crate has unsafe code but
+# pun-fixers' PCRE2 calls and that mimalloc call, each under an `#[expect(unsafe_code)]`.
 [workspace.lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
+unsafe_code = "forbid"
 unreachable_pub = "warn"
 
 [workspace.lints.clippy]
@@ -122,7 +123,6 @@ similar_names = "allow"
 # `assert_eq!(x, [])` prints the unexpected items; `assert!(x.is_empty())` does not.
 assert_is_empty = "allow"
 # Restriction lints worth having:
-undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
 dbg_macro = "warn"
 print_stdout = "warn"

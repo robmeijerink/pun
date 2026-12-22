@@ -31,12 +31,24 @@ struct Compiled {
 
 struct Code(*mut pcre2_code_8);
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 // SAFETY: the pattern is never changed after `compile_code` returns (its JIT compile happens there), and pcre2api
 // allows one compiled pattern, JIT code included, to be matched on several threads at once.
 unsafe impl Send for Code {}
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 // SAFETY: see `Send`; every use after compilation reads the pattern.
 unsafe impl Sync for Code {}
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 impl Drop for Code {
     fn drop(&mut self) {
         // SAFETY: `self.0` came from `pcre2_compile_8`, was checked non-NULL, and is freed only here.
@@ -44,6 +56,10 @@ impl Drop for Code {
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 impl Code {
     fn info_u32(&self, what: u32) -> u32 {
         debug_assert!(matches!(
@@ -75,6 +91,10 @@ struct Matcher {
     mctx: *mut pcre2_match_context_8,
 }
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 impl Drop for Matcher {
     fn drop(&mut self) {
         // SAFETY: both came from their `*_create` calls in `Matcher::new` and are freed only here; the `*_free`
@@ -116,6 +136,7 @@ thread_local! {
     static VARIANTS: RefCell<PatternMap<Variants>> = RefCell::default();
     /// Never freed, so it outlives every match context on this thread that points at it. NULL (out of memory) makes
     /// `pcre2_jit_stack_assign` fall back to PCRE2's 32 KB machine-stack default.
+    #[expect(unsafe_code, reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack")]
     // SAFETY: a plain allocation with the default (malloc) general context.
     static JIT_STACK: *mut pcre2_jit_stack_8 = unsafe { pcre2_jit_stack_create_8(32 * 1024, 192 * 1024, std::ptr::null_mut()) };
 }
@@ -161,6 +182,10 @@ impl Regex {
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 fn compile_code(pattern: &[u8]) -> Result<Compiled, String> {
     let (body, m) = pun_tokens::php_compat::preg_parse(pattern)?;
     let options = [
@@ -225,6 +250,10 @@ fn compile_code(pattern: &[u8]) -> Result<Compiled, String> {
     })
 }
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 impl Matcher {
     fn new(code: &Code) -> Option<Matcher> {
         // SAFETY: `code` is a live compiled pattern; a NULL general context selects malloc/free.
@@ -245,6 +274,10 @@ impl Matcher {
 }
 
 impl Regex {
+    #[expect(
+        unsafe_code,
+        reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+    )]
     fn exec(&self, subject: &[u8], offset: usize, options: u32) -> Result<Option<Groups>, i32> {
         let m = &self.matcher;
         // SAFETY: the pattern, match data and context are live and belong together; `subject` is a live slice that
@@ -562,6 +595,10 @@ fn preg_exception(error: Option<i32>, method: &str, pattern: &[u8]) -> String {
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "PCRE2 through pcre2-sys: the pcre2 crate cannot set these options, limits and the JIT stack"
+)]
 fn pcre_version() -> String {
     let mut buf = [0u8; 64];
     // Returns the length including the terminating NUL.

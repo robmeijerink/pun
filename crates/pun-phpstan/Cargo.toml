@@ -25,7 +25,7 @@ serde_json.workspace = true
 # The root `[workspace.lints]` plus the allows for code that ports upstream PHP function by function. Cargo
 # cannot extend an inherited table, so this repeats the workspace lints: a change there goes here too.
 [lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
+unsafe_code = "forbid"
 unreachable_pub = "warn"
 
 [lints.clippy]
@@ -76,7 +76,6 @@ assert_is_empty = "allow"
 # Counting bytes with a filter is fine without the bytecount crate.
 naive_bytecount = "allow"
 # Restriction lints worth having:
-undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
 dbg_macro = "warn"
 print_stdout = "warn"

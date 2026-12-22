@@ -29,6 +29,9 @@ jobs:
       - name: remove readline's headers (scripts/build-php.sh says why)
         if: runner.os == 'Linux'
         run: sudo apt-get remove -y libreadline-dev
+      - name: move Homebrew's headers away (scripts/build-php.sh says why)
+        if: matrix.os == 'macos-15-intel'
+        run: sudo mv /usr/local/include /usr/local/include.off
       - name: build
         run: scripts/build-php.sh "$VERSION" dist
         env:

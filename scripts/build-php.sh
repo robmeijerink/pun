@@ -54,6 +54,10 @@ if [[ $spc == linux-* ]]; then
         echo "remove the system's readline headers first: sudo apt-get remove libreadline-dev" >&2
         exit 1
     fi
+elif [[ -e /usr/local/include/openssl/ssl.h ]]; then
+    # Homebrew puts its headers here on an Intel Mac. clang reads them, and they don't fit the libraries built here.
+    echo "move Homebrew's headers away first: sudo mv /usr/local/include /usr/local/include.off" >&2
+    exit 1
 fi
 # The buildroot of another PHP version is no use here; the downloads and built packages stay.
 rm -rf buildroot source/php-src

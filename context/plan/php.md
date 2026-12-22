@@ -36,6 +36,8 @@ ready-made StaticPHP downloads are no use: some are packed with UPX and start sl
 
 1. Publish the builds. .github/workflows/php.yml builds them on request and keeps them as workflow artifacts.
    Publishing them as a release needs Pushpak's go. Done when each archive has a checksum and an attestation.
+   First, complete the archive's `licenses/`: StaticPHP leaves out some libraries, such as GMP, ICU and PostgreSQL's
+   client. GMP and libiconv are LGPL, so the release must say how to build the file again with a changed copy.
 2. Use them. When a machine has no PHP, `pun <file>` and the package commands download the newest version that
    composer.json allows. Done when a clean container with only Pun runs a new Laravel app and its tests.
 3. Profile-guided builds. Train the compiler on a Laravel request and a test run. Done when `scripts/bench.py` shows a

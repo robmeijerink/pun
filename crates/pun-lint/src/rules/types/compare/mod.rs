@@ -414,7 +414,10 @@ fn is_scalar(t: &Type) -> bool {
         | Type::String
         | Type::ConstString(_)
         | Type::ClassString(_) => true,
-        Type::Accessory(a) => !matches!(a, Accessory::List | Accessory::NonEmptyArray),
+        Type::Accessory(a) => !matches!(
+            a,
+            Accessory::List | Accessory::NonEmptyArray | Accessory::OversizedArray
+        ),
         Type::Union(types) | Type::Benevolent(types) => types.iter().all(is_scalar),
         Type::Intersection(types) => types.iter().any(is_scalar),
         _ => false,

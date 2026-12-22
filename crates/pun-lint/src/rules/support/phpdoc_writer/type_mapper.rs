@@ -113,7 +113,11 @@ impl Mapper {
                 let has = |a: Accessory| types.contains(&Type::Accessory(a));
                 let list = has(Accessory::List);
                 let non_empty = has(Accessory::NonEmptyArray);
-                if types.len() != 1 + usize::from(list) + usize::from(non_empty) {
+                // PHPStan's toPhpDocNode() leaves it out.
+                let oversized = has(Accessory::OversizedArray);
+                if types.len()
+                    != 1 + usize::from(list) + usize::from(non_empty) + usize::from(oversized)
+                {
                     return self.fallback(t);
                 }
                 let base = match (list, non_empty) {

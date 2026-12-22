@@ -1,5 +1,6 @@
 use pun_phpstan::types::{
-    Accessory, Level, ShapeBuilder, Tri, Type, accepts, is_super_type_of, oversized_array, union,
+    Accessory, Level, ShapeBuilder, Tri, Type, accepts, is_super_type_of, oversized_array,
+    to_phpdoc, union,
 };
 
 // Expected descriptions come from PHPStan 2.3.5 (precise verbosity):
@@ -120,5 +121,18 @@ fn oversized_array_fits_where_its_types_maybe_fit() {
             "{}",
             a.describe(Level::Precise)
         );
+    }
+}
+
+// `IntersectionType::toPhpDocNode()` leaves `oversized-array` out, as no PHPDoc type spells it.
+#[test]
+fn an_oversized_array_prints_as_the_array_it_is() {
+    let v = || Type::ConstInt(1);
+    let key = Some(Type::ConstString(b"k".to_vec()));
+    for (entries, want) in [
+        (vec![(None, v())], "non-empty-list<int>".to_string()),
+        (vec![(key, v())], format!("non-empty-array<{V}, int>")),
+    ] {
+        assert_eq!(to_phpdoc(&oversized_array(entries)), want);
     }
 }

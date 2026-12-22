@@ -115,6 +115,14 @@ pub(super) fn to_phpdoc_bytes(t: &Type) -> Vec<u8> {
             )
         }
         Type::Union(types) | Type::Benevolent(types) => join_phpdoc(&sort_types(types), "|"),
+        // OversizedArrayType::toPhpDocNode(): no PHPDoc representation.
+        Type::Intersection(types)
+            if types.contains(&Type::Accessory(Accessory::OversizedArray)) =>
+        {
+            let mut printable = types.clone();
+            printable.retain(|t| *t != Type::Accessory(Accessory::OversizedArray));
+            to_phpdoc_bytes(&Type::Intersection(printable))
+        }
         Type::Intersection(types)
             if let Some(Type::Array(key, item)) =
                 types.iter().find(|t| matches!(t, Type::Array(..))) =>

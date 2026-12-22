@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
@@ -6,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mago_allocator::LocalArena;
-use mago_database::file::{File, FileId, FileType};
+use mago_database::file::FileId;
 use mago_span::HasSpan;
 use mago_syntax::cst::{Node, NodeKind};
 use mago_syntax::settings::ParserSettings;
@@ -257,22 +256,11 @@ impl Linter {
     }
 
     pub fn check(&self, path: &Path, source: &str) -> Result<Vec<Problem>, LintError> {
-        // SAFETY: `file` and the tree parsed from it borrow `source` and are dropped before this function returns;
-        // nothing built from them outlives `source`. Mago's `File` only takes a `'static` borrow.
-        let contents: &'static [u8] = unsafe { &*std::ptr::from_ref::<[u8]>(source.as_bytes()) };
-        let file = File {
-            id: FileId::zero(),
-            name: Cow::Borrowed(b""),
-            path: None,
-            file_type: FileType::Host,
-            contents: Cow::Borrowed(contents),
-            size: source.len() as u32,
-            lines: Vec::new(),
-        };
         let arena = LocalArena::new();
-        let program = mago_syntax::parser::parse_file_borrowed_with_settings(
+        let program = mago_syntax::parser::parse_file_content_with_settings(
             &arena,
-            &file,
+            FileId::zero(),
+            source.as_bytes(),
             ParserSettings::default(),
         );
         if let Some(error) = program.errors.first() {

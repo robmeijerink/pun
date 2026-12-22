@@ -706,7 +706,7 @@ fn checker<'a, 'arena>(
         rebound: HashMap::new(),
         pest_test_case: (project.pest.as_ref())
             .zip(file.path.as_deref())
-            .map(|(pest, path)| pest.test_case(path, codebase)),
+            .map(|(pest, path)| pest.test_case(path, &file.contents, codebase)),
         label: String::from_utf8_lossy(&file.name).into_owned(),
         trait_context: None,
         trait_uses: Vec::new(),

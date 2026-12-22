@@ -3,44 +3,49 @@
 //!
 //! Pest declares `@param-closure-this TestCall` on `test()`, `it()`, `describe()` and the hooks, so without the
 //! extension `$this` in a test is `Pest\PendingCalls\TestCall`, which knows none of the test case's methods. At run
-//! time `$this` is the test case the file is bound to, so the extension types it as that class: the class that
-//! `pest()->extend(X::class)->in(...)` or `uses(X::class)->in(...)` in `tests/Pest.php` binds to the file's directory,
-//! else `PHPUnit\Framework\TestCase`, as `PestTestCaseType::resolve()` does.
+//! time `$this` is the test case the file is bound to, so the extension types it as that class, as
+//! `PestTestCaseType::resolve()` does: the class `uses(X::class)` or `pest()->extend(X::class)` binds in the test file
+//! itself, else the one `tests/Pest.php` binds to the file's directory with `->in(...)` or, without it, to every file,
+//! else `PHPUnit\Framework\TestCase`. The methods of the traits bound next to it are its own
+//! (`PestTestCaseWithTraitsType`).
 //!
 //! It also ports `TestCaseDynamicPropertyTypeExtension` with `PestHookPropertyReader`: `$this->name` read in a test is
 //! the union of the types assigned to it in the file's `beforeEach()` closures, when it has no type of its own.
 //! `beforeEach()` is analysed before the tests that follow it, so a test reads what its hooks assigned.
 //!
-//! Not ported: bindings made in the test file itself, traits bound with `->use()` (the class alone is the type), and
-//! a `beforeEach()` that comes after the tests that read its properties.
+//! Not ported: a `beforeEach()` that comes after the tests that read its properties, or in `tests/Pest.php`, and the
+//! plugin's rules and `expect()` types.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use mago_allocator::LocalArena;
-use mago_analyzer::plugin::PluginRegistry;
 use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
 use mago_analyzer::plugin::provider::{Provider, ProviderMeta};
+use mago_analyzer::plugin::{
+    ExpressionHook, ExpressionHookResult, HookContext, HookResult, PluginRegistry,
+};
 use mago_analyzer::settings::Settings;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::expander::{StaticClassType, TypeExpansionOptions, expand_union};
 use mago_codex::ttype::union::TUnion;
-use mago_codex::ttype::{combine_union_types, wrap_atomic};
+use mago_codex::ttype::{combine_union_types, get_mixed, wrap_atomic};
 use mago_database::file::{File, FileType};
 use mago_names::ResolvedNames;
 use mago_names::resolver::NameResolver;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::{
     Access, Argument, ArgumentList, BinaryOperator, Call, ClassLikeConstantSelector,
-    ClassLikeMemberSelector, Expression, Literal, MagicConstant, Program, Statement,
+    ClassLikeMemberSelector, Expression, Literal, MagicConstant, Program, Statement, Variable,
 };
 use mago_syntax::parser::parse_file;
-use mago_word::{Word, ascii_lowercase_word, word};
+use mago_word::{Word, word};
 use pun_phpstan::types::Type;
 use pun_phpstan::{Array, Value};
 
@@ -86,9 +91,24 @@ impl Target {
     }
 }
 
-/// The test case classes `tests/Pest.php` binds, each to its `->in()` targets.
-#[derive(Clone, Debug, Default)]
-struct Bindings(Vec<(Target, String)>);
+/// The classes and traits one `uses(...)` or `pest()` chain binds, to its `->in()` targets or, without `->in()`, to
+/// the whole file (every file, in `tests/Pest.php`).
+#[derive(Clone, Debug)]
+struct Chain {
+    names: Vec<String>,
+    targets: Option<Vec<Target>>,
+}
+
+/// What `tests/Pest.php` binds.
+type Bindings = Vec<Chain>;
+
+/// The test case a file's test and hook closures are bound to.
+#[derive(Clone, Debug)]
+pub(crate) struct TestCase {
+    pub(crate) class: String,
+    /// The traits bound to it, whose methods Pest gives the generated class.
+    pub(crate) traits: Vec<String>,
+}
 
 /// On with the switch. `load()` reads `tests/Pest.php`.
 #[derive(Clone, Debug)]
@@ -158,110 +178,156 @@ fn path_argument(dir: &Path, value: &Expression<'_>) -> Option<PathBuf> {
     }
 }
 
-/// The classes the chain under `->in()` binds: `uses(X)` and its methods, or `pest()` followed by `->extend(X)`,
-/// `->extends(X)`, `->use(X)` or `->uses(X)`. `None` when the chain starts with neither function.
-fn chain_classes(names: &ResolvedNames<'_>, expression: &Expression<'_>) -> Option<Vec<String>> {
+/// Reads one link of a chain into `chain`, its object first; false when the chain starts with neither `uses()` nor
+/// `pest()`.
+fn read_chain(
+    names: &ResolvedNames<'_>,
+    dir: &Path,
+    expression: &Expression<'_>,
+    chain: &mut Chain,
+) -> bool {
     match expression {
         Expression::Call(Call::Function(call)) => {
             let Expression::Identifier(function) = call.function else {
-                return None;
+                return false;
             };
-            let name = function.value().rsplit(|b| *b == b'\\').next()?;
-            if name.eq_ignore_ascii_case(b"uses") {
-                Some(class_arguments(names, &call.argument_list))
-            } else if name.eq_ignore_ascii_case(b"pest") {
-                Some(Vec::new())
-            } else {
-                None
+            let name = function.value().rsplit(|b| *b == b'\\').next();
+            if name.is_some_and(|name| name.eq_ignore_ascii_case(b"uses")) {
+                chain.names = class_arguments(names, &call.argument_list);
+                return true;
             }
+            name.is_some_and(|name| name.eq_ignore_ascii_case(b"pest"))
         }
         Expression::Call(Call::Method(call)) => {
-            let mut classes = chain_classes(names, call.object)?;
-            if let ClassLikeMemberSelector::Identifier(method) = &call.method
-                && [&b"extend"[..], b"extends", b"use", b"uses"]
-                    .iter()
-                    .any(|m| method.value.eq_ignore_ascii_case(m))
-            {
-                classes.extend(class_arguments(names, &call.argument_list));
+            if !read_chain(names, dir, call.object, chain) {
+                return false;
             }
-            Some(classes)
+            let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+                return true;
+            };
+            let is = |name: &[u8]| method.value.eq_ignore_ascii_case(name);
+            if is(b"in") {
+                let targets = (call.argument_list.arguments.iter())
+                    .filter_map(|argument| path_argument(dir, argument.value()))
+                    .map(|target| Target::of(&target));
+                chain.targets.get_or_insert_default().extend(targets);
+            } else if is(b"extend") || is(b"extends") || is(b"use") || is(b"uses") {
+                (chain.names).extend(class_arguments(names, &call.argument_list));
+            }
+            true
         }
-        _ => None,
+        _ => false,
     }
 }
 
-/// The bindings of one `Pest.php`: each top-level `<chain>->in(...)` statement.
-fn read_bindings(path: &Path) -> Vec<(Target, String)> {
-    let Ok(contents) = std::fs::read(path) else {
+/// The bindings of the file at `path`: each top-level `uses(...)` or `pest()` chain that names a class.
+fn read_bindings(path: &Path, contents: &[u8]) -> Bindings {
+    let calls = |name: &[u8]| memchr::memmem::find(contents, name).is_some();
+    if !calls(b"uses") && !calls(b"pest") {
         return Vec::new();
-    };
+    }
     let dir = path.parent().unwrap_or(Path::new("/"));
     let file = File::new(
         std::borrow::Cow::Owned(path.to_string_lossy().into_owned().into_bytes()),
         FileType::Host,
         Some(path.to_path_buf()),
-        std::borrow::Cow::Owned(contents),
+        std::borrow::Cow::Owned(contents.to_vec()),
     );
     let arena = LocalArena::new();
     let program: &Program<'_> = parse_file(&arena, &file);
     let names = NameResolver::new(&arena).resolve(program);
-    let mut bindings = Vec::new();
-    let mut statements: Vec<&Statement<'_>> = program.statements.iter().collect();
-    while let Some(statement) = statements.pop() {
-        match statement {
-            Statement::Namespace(namespace) => statements.extend(namespace.statements().iter()),
-            Statement::Expression(statement) => {
-                let Expression::Call(Call::Method(call)) = statement.expression else {
-                    continue;
-                };
-                let ClassLikeMemberSelector::Identifier(method) = &call.method else {
-                    continue;
-                };
-                if !method.value.eq_ignore_ascii_case(b"in") {
-                    continue;
-                }
-                let Some(classes) = chain_classes(&names, call.object) else {
-                    continue;
-                };
-                for argument in &call.argument_list.arguments {
-                    let Argument::Positional(p) = argument else {
-                        continue;
-                    };
-                    let Some(target) = path_argument(dir, p.value) else {
-                        continue;
-                    };
-                    let target = Target::of(&target);
-                    bindings.extend(classes.iter().map(|c| (target.clone(), c.clone())));
-                }
-            }
-            _ => {}
-        }
+    let namespaced = (program.statements.iter()).flat_map(|statement| match statement {
+        Statement::Namespace(namespace) => namespace.statements().as_slice(),
+        statement => std::slice::from_ref(statement),
+    });
+    namespaced
+        .filter_map(|statement| {
+            let Statement::Expression(statement) = statement else {
+                return None;
+            };
+            let mut chain = Chain {
+                names: Vec::new(),
+                targets: None,
+            };
+            let bound = read_chain(&names, dir, statement.expression, &mut chain);
+            (bound && !chain.names.is_empty()).then_some(chain)
+        })
+        .collect()
+}
+
+/// `PestTestCaseType::partition()`: the classes among `names`, and the traits; an unknown name is neither.
+fn partition<'n>(
+    codebase: &CodebaseMetadata,
+    names: impl Iterator<Item = &'n String>,
+) -> (Vec<&'n String>, Vec<&'n String>) {
+    names
+        .filter(|name| codebase.get_class_like(name.as_bytes()).is_some())
+        .partition(|name| !codebase.trait_exists(name.as_bytes()))
+}
+
+/// The test case the file at `path` is bound to: `PestTestCaseType::resolve()`.
+fn test_case(
+    bindings: &Bindings,
+    path: &Path,
+    contents: &[u8],
+    codebase: &CodebaseMetadata,
+) -> TestCase {
+    let own = read_bindings(path, contents);
+    let own = own.iter().filter(|chain| chain.targets.is_none());
+    let (mut classes, own_traits) = partition(codebase, own.flat_map(|chain| &chain.names));
+    let mut traits = Vec::new();
+    if classes.is_empty() {
+        let file = Target::of(path);
+        let everywhere = bindings.iter().filter(|chain| chain.targets.is_none());
+        let here = (bindings.iter())
+            .filter(|chain| (chain.targets.iter().flatten()).any(|target| target.covers(&file)));
+        let names = everywhere.chain(here).flat_map(|chain| &chain.names);
+        (classes, traits) = partition(codebase, names);
     }
-    bindings
+    traits.extend(own_traits);
+    // Without traits, `TypeCombinator::intersect()` keeps the narrowest class.
+    let narrowest = (classes.iter()).find(|class| {
+        traits.is_empty()
+            && (classes.iter())
+                .all(|other| codebase.is_instance_of(class.as_bytes(), other.as_bytes()))
+    });
+    let class = narrowest.or(classes.first());
+    TestCase {
+        class: class
+            .map_or(DEFAULT_TEST_CASE, |class| class.as_str())
+            .to_string(),
+        traits: traits.into_iter().cloned().collect(),
+    }
 }
 
-/// Whether `class` is a class (not a trait or an interface) the codebase knows.
-fn is_class(codebase: &CodebaseMetadata, class: &str) -> bool {
-    (codebase
-        .class_likes
-        .get(&ascii_lowercase_word(class.as_bytes())))
-    .is_some_and(|metadata| !metadata.kind.is_trait() && !metadata.kind.is_interface())
-}
-
-/// The test case class a file's test and hook closures are bound to: `PestTestCaseType::resolve()`.
-fn bound_class<'b>(bindings: &'b Bindings, path: &Path, codebase: &CodebaseMetadata) -> &'b str {
-    let file = Target::of(path);
-    (bindings.0.iter())
-        .filter(|(target, _)| target.covers(&file))
-        .map(|(_, class)| class.as_str())
-        .find(|class| is_class(codebase, class))
-        .unwrap_or(DEFAULT_TEST_CASE)
+impl TestCase {
+    /// The bound trait that declares `method`, when the class has no such method itself.
+    pub(crate) fn trait_with_method(
+        &self,
+        codebase: &CodebaseMetadata,
+        class: &[u8],
+        method: &[u8],
+    ) -> Option<&str> {
+        if !class.eq_ignore_ascii_case(self.class.as_bytes())
+            || codebase.method_exists(class, method)
+        {
+            return None;
+        }
+        (self.traits.iter())
+            .find(|name| codebase.method_exists(name.as_bytes(), method))
+            .map(String::as_str)
+    }
 }
 
 impl Pest {
-    /// The test case class `$this` is in the file's test and hook closures.
-    pub(crate) fn test_case(&self, path: &Path, codebase: &CodebaseMetadata) -> String {
-        bound_class(&self.bindings, path, codebase).to_string()
+    /// The test case `$this` is in the file's test and hook closures.
+    pub(crate) fn test_case(
+        &self,
+        path: &Path,
+        contents: &[u8],
+        codebase: &CodebaseMetadata,
+    ) -> TestCase {
+        test_case(&self.bindings, path, contents, codebase)
     }
 
     /// Whether `function` is one whose closure Pest binds to the test case.
@@ -273,8 +339,30 @@ impl Pest {
     }
 }
 
+/// One file's test case, found when the file first needs it.
+struct FileTestCase {
+    bindings: Arc<Bindings>,
+    found: OnceLock<Option<TestCase>>,
+}
+
+impl FileTestCase {
+    fn get(&self, context: &ProviderContext<'_, '_, '_>) -> Option<&TestCase> {
+        let find = || {
+            let file = context.source_file();
+            let path = file.path.as_deref()?;
+            Some(test_case(
+                &self.bindings,
+                path,
+                &file.contents,
+                context.codebase(),
+            ))
+        };
+        self.found.get_or_init(find).as_ref()
+    }
+}
+
 /// `$this` in the test and hook closures of a file: `TestClosureThisTypeExtension`.
-struct ClosureThis(Arc<Bindings>);
+struct ClosureThis(Arc<FileTestCase>);
 
 impl Provider for ClosureThis {
     fn meta() -> &'static ProviderMeta
@@ -315,13 +403,25 @@ impl FunctionReturnTypeProvider for ClosureThis {
         if parameter.strip_prefix(b"$").unwrap_or(parameter) != b"closure" {
             return None;
         }
-        let path = context.source_file().path.as_deref()?;
-        let class = bound_class(&self.0, path, context.codebase());
-        let name: Word = word(class.as_bytes());
+        let name: Word = word(self.0.get(context)?.class.as_bytes());
         Some(wrap_atomic(TAtomic::Object(TObject::Named(
             TNamedObject::new(name),
         ))))
     }
+}
+
+/// `name`, when `object` and `member` are those of `$this->name`.
+fn member_of_this<'a>(
+    object: &Expression<'_>,
+    member: &'a ClassLikeMemberSelector<'_>,
+) -> Option<&'a [u8]> {
+    let Expression::Variable(Variable::Direct(variable)) = object else {
+        return None;
+    };
+    let ClassLikeMemberSelector::Identifier(name) = member else {
+        return None;
+    };
+    (variable.name == b"$this").then_some(name.value)
 }
 
 /// The property `$this->name` names, when the expression is one.
@@ -329,51 +429,112 @@ fn this_property<'a>(expression: &'a Expression<'_>) -> Option<&'a [u8]> {
     let Expression::Access(Access::Property(access)) = expression else {
         return None;
     };
-    let Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) = access.object else {
-        return None;
-    };
-    let ClassLikeMemberSelector::Identifier(name) = &access.property else {
-        return None;
-    };
-    (variable.name == b"$this").then_some(name.value)
+    member_of_this(access.object, &access.property)
 }
 
-/// One file's `beforeEach()` closures and the types they assign to `$this` properties:
-/// `TestCaseDynamicPropertyTypeExtension` reading `PestHookPropertyReader`.
-#[derive(Default)]
-struct HookProperties {
+/// The class of a `$this` typed as a PHPUnit test case.
+fn test_case_object<'c>(
+    this: &Expression<'_>,
+    context: &'c HookContext<'_, '_>,
+) -> Option<&'c TNamedObject> {
+    let TAtomic::Object(TObject::Named(object)) =
+        context.get_expression_type(this)?.types.first()?
+    else {
+        return None;
+    };
+    (context.codebase())
+        .is_instance_of(object.name.as_bytes(), DEFAULT_TEST_CASE.as_bytes())
+        .then_some(object)
+}
+
+/// The members of a file's test case that its class does not declare. A property has the types the file's
+/// `beforeEach()` closures assign to it (`TestCaseDynamicPropertyTypeExtension` reading `PestHookPropertyReader`), or
+/// is mixed, as `universalObjectCratesClasses` holds the test case. A method of a trait bound to the test case returns
+/// what the trait declares (`PestTestCaseWithTraitsType::getMethod()`).
+struct TestCaseMembers {
+    test_case: Arc<FileTestCase>,
     hooks: Mutex<Vec<Span>>,
     assigned: Mutex<HashMap<Vec<u8>, TUnion>>,
 }
 
-impl HookProperties {
+impl TestCaseMembers {
     fn in_hook(&self, span: Span) -> bool {
         (self.hooks.lock().expect("not poisoned").iter()).any(|hook| {
             hook.file_id == span.file_id && hook.start <= span.start && span.end <= hook.end
         })
     }
+
+    /// Adds the type of `$this->name = $value` in a `beforeEach()` closure to what the hooks assign.
+    fn assign(&self, name: &[u8], ty: &TUnion, codebase: &CodebaseMetadata) {
+        if ty.is_mixed() || ty.is_never() {
+            return;
+        }
+        (self.assigned.lock().expect("not poisoned"))
+            .entry(name.to_vec())
+            .and_modify(|previous| {
+                *previous = combine_union_types(previous, ty, codebase, CombinerOptions::default());
+            })
+            .or_insert_with(|| ty.clone());
+    }
+
+    fn property_type(
+        &self,
+        name: &[u8],
+        this: &Expression<'_>,
+        context: &HookContext<'_, '_>,
+    ) -> Option<TUnion> {
+        let assigned = (self.assigned.lock().expect("not poisoned"))
+            .get(name)
+            .cloned();
+        assigned.or_else(|| test_case_object(this, context).map(|_| get_mixed()))
+    }
+
+    fn method_type(
+        &self,
+        name: &[u8],
+        this: &Expression<'_>,
+        context: &HookContext<'_, '_>,
+    ) -> Option<TUnion> {
+        let codebase = context.codebase();
+        let object = test_case_object(this, context)?;
+        // `ClosureThis` found the test case when it typed the closure's `$this`.
+        let test_case = self.test_case.found.get()?.as_ref()?;
+        let bound = test_case.trait_with_method(codebase, object.name.as_bytes(), name)?;
+        let method = codebase.get_declaring_method(bound.as_bytes(), name)?;
+        let Some(returned) = &method.return_type_metadata else {
+            return Some(get_mixed());
+        };
+        let mut ty = returned.type_union.clone();
+        let options = TypeExpansionOptions {
+            self_class: Some(object.name),
+            static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
+            ..Default::default()
+        };
+        expand_union(codebase, &mut ty, &options);
+        Some(ty)
+    }
 }
 
-impl Provider for HookProperties {
+impl Provider for TestCaseMembers {
     fn meta() -> &'static ProviderMeta
     where
         Self: Sized,
     {
         static META: ProviderMeta = ProviderMeta::new(
-            "pest-hook-properties",
-            "Pest beforeEach properties",
-            "Types $this->name in a Pest test as what the file's beforeEach() closures assign to it",
+            "pest-test-case-members",
+            "Pest test case members",
+            "Types $this->name and $this->method() in a Pest test when the test case's class does not declare them",
         );
         &META
     }
 }
 
-impl mago_analyzer::plugin::ExpressionHook for HookProperties {
+impl ExpressionHook for TestCaseMembers {
     fn before_expression(
         &self,
         expr: &Expression<'_>,
-        _: &mut mago_analyzer::plugin::HookContext<'_, '_>,
-    ) -> mago_analyzer::plugin::HookResult<mago_analyzer::plugin::ExpressionHookResult> {
+        _: &mut HookContext<'_, '_>,
+    ) -> HookResult<ExpressionHookResult> {
         if let Expression::Call(Call::Function(call)) = expr
             && let Expression::Identifier(function) = call.function
             && (function.value().rsplit(|b| *b == b'\\').next())
@@ -383,59 +544,36 @@ impl mago_analyzer::plugin::ExpressionHook for HookProperties {
                 (call.argument_list.arguments.iter()).map(|argument| argument.value().span());
             self.hooks.lock().expect("not poisoned").extend(closures);
         }
-        Ok(mago_analyzer::plugin::ExpressionHookResult::Continue)
+        Ok(ExpressionHookResult::Continue)
     }
 
     fn after_expression(
         &self,
         expr: &Expression<'_>,
-        context: &mut mago_analyzer::plugin::HookContext<'_, '_>,
-    ) -> mago_analyzer::plugin::HookResult<()> {
+        context: &mut HookContext<'_, '_>,
+    ) -> HookResult<()> {
         if let Expression::Assignment(assignment) = expr
             && let Some(name) = this_property(assignment.lhs)
             && self.in_hook(expr.span())
         {
-            let Some(ty) = context.get_expression_type(assignment.rhs).cloned() else {
-                return Ok(());
-            };
-            if ty.is_mixed() || ty.is_never() {
-                return Ok(());
-            }
-            let codebase = context.codebase();
-            let mut assigned = self.assigned.lock().expect("not poisoned");
-            let entry = assigned.entry(name.to_vec());
-            match entry {
-                std::collections::hash_map::Entry::Occupied(mut previous) => {
-                    let combined = combine_union_types(
-                        previous.get(),
-                        &ty,
-                        codebase,
-                        CombinerOptions::default(),
-                    );
-                    previous.insert(combined);
-                }
-                std::collections::hash_map::Entry::Vacant(slot) => {
-                    slot.insert(ty);
-                }
+            if let Some(ty) = context.get_expression_type(assignment.rhs) {
+                self.assign(name, ty, context.codebase());
             }
             return Ok(());
         }
-        let Some(name) = this_property(expr) else {
+        if (context.get_expression_type(expr)).is_some_and(|ty| !ty.is_mixed()) {
             return Ok(());
+        }
+        let ty = match expr {
+            Expression::Access(Access::Property(access)) => {
+                member_of_this(access.object, &access.property)
+                    .and_then(|name| self.property_type(name, access.object, context))
+            }
+            Expression::Call(Call::Method(call)) => member_of_this(call.object, &call.method)
+                .and_then(|name| self.method_type(name, call.object, context)),
+            _ => None,
         };
-        if context
-            .get_expression_type(expr)
-            .is_some_and(|t| !t.is_mixed())
-        {
-            return Ok(());
-        }
-        let assigned = self
-            .assigned
-            .lock()
-            .expect("not poisoned")
-            .get(name)
-            .cloned();
-        if let Some(ty) = assigned {
+        if let Some(ty) = ty {
             context.set_expression_type(expr, ty);
         }
         Ok(())
@@ -458,12 +596,22 @@ impl crate::AnalyseExtension for Pest {
     fn prepare_codebase(&self, _: &Project, _: &mut CodebaseMetadata) {}
 
     fn load(&mut self, _: &Project, _: &CodebaseMetadata) {
-        self.bindings = Arc::new(Bindings(read_bindings(&self.root.join("tests/Pest.php"))));
+        let path = self.root.join("tests/Pest.php");
+        let contents = std::fs::read(&path).unwrap_or_default();
+        self.bindings = Arc::new(read_bindings(&path, &contents));
     }
 
     fn register(&self, registry: &mut PluginRegistry, _: &[u8], _: &ResolvedNames<'_>) {
-        registry.register_function_provider(ClosureThis(Arc::clone(&self.bindings)));
-        registry.register_expression_hook(HookProperties::default());
+        let test_case = Arc::new(FileTestCase {
+            bindings: Arc::clone(&self.bindings),
+            found: OnceLock::new(),
+        });
+        registry.register_function_provider(ClosureThis(Arc::clone(&test_case)));
+        registry.register_expression_hook(TestCaseMembers {
+            test_case,
+            hooks: Mutex::default(),
+            assigned: Mutex::default(),
+        });
     }
 
     fn settings(&self, _: &mut Settings) {}

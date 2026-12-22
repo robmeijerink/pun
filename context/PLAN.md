@@ -182,9 +182,10 @@ gives another date. Code cites some decisions by their date.
   it. This covers the six rules that Rector 2.9.2 deprecates.
 - **All lint rules are 1.0** (2026-10-26). The 1.0 bar includes the PHPUnit and Pest lint rules and the rules in no
   set. mapping.toml has no `later` flag.
-- **Analyse without Pest or PHPUnit support for 1.0** (2026-10-18). Pun analyses test files like other PHP code, and
-  analyse 7 comes after 1.0. `[analyse] exclude = ["tests/**"]` removes files from analysis and from the symbol scan,
-  like PHPStan's `excludePaths.analyseAndScan`. Pun still reads vendor/ for symbols.
+- **Analyse types only `$this` in Pest tests for 1.0** (2026-10-18, 2026-12-22). `$this` is the bound test case (#143).
+  Pun analyses the rest of a test file like other PHP code, and analyse 7 comes after 1.0. `[analyse] exclude =
+  ["tests/**"]` removes files from analysis and from the symbol scan, like PHPStan's `excludePaths.analyseAndScan`. Pun
+  still reads vendor/ for symbols.
 - **Rector rules that Pun has as format rules stay format rules** (Pushpak, 2026-11-24). They get no lint copy, and Pun
   does not combine format and lint rules.
 - **Duplicate lint rules are merged** (2026-11-15, plan/rules.md §3). The `merged` and `replaces` fields of the rule
@@ -228,9 +229,9 @@ gives another date. Code cites some decisions by their date.
 - **Analyse** (assistant's call). Analyse uses Mago's analyser for inference and has one Pun rule per PHPStan rule in
   the mapping. Its messages may differ in wording. **Mago's issues are evidence, not rules** (2026-10-18). Each rule
   reads Mago's inferred types with PHPStan's semantics, and it uses a Mago issue directly only where the issue is
-  exactly the same check. Laravel is a built-in Mago plugin, and Pest gets one after 1.0. Built-in symbols come from
-  PHPStan's reflection (crates/pun-phpstan/data/symbols.json). Baselines are Pun's own (`pun analyse
-  --generate-baseline`, pun-baseline.toml), and migrate never copies a PHPStan baseline.
+  exactly the same check. Laravel and Pest are built-in Mago plugins. Built-in symbols come from PHPStan's reflection
+  (crates/pun-phpstan/data/symbols.json). Baselines are Pun's own (`pun analyse --generate-baseline`,
+  pun-baseline.toml), and migrate never copies a PHPStan baseline.
 - **Extensions** (2026-11-15, plan/extensions.md). Pun implements Laravel, Pest and PHPUnit support through one
   compiled-in Rust `Extension` trait, and pun.toml's `[extensions]` turns each one on. `pun extension list` shows
   which extensions are on and why. Livewire, Filament and similar extensions come later.
@@ -526,7 +527,7 @@ they come after Step 4.
 | Packages. Check the root composer.json on load as Composer's `ValidatingArrayLoader` does: Composer exits 1 on, for example, `replace.Acme/Part is invalid, it should not contain uppercase characters`, where `pun install`, `update` and `create-project` accept the root. | todo |
 | Extensions (plan/extensions.md Migration). Step 5.4, node callbacks and `finish` in `AnalyseExtension`, is next. Then come step 6, the mapping fragments, together with step 7, the `crates/pun-ext-*` crates. | doing |
 | Later. LSP, `pun run` and `pun test`, and native Blade as the default. | after 1.0 |
-| Later. Analyse 7, the typing of Pest and PHPUnit (analyse.md §9). | after 1.0 |
+| Later. Analyse 7, the typing of Pest's `expect()` chains and of PHPUnit (analyse.md §9). | after 1.0 |
 | Audit item 17 follow-up. Take identifiers as &'static str, with no format! in names.rs, and assert in tests/rules.rs that IDENTIFIERS lists every identifier a rule reports. | todo |
 | Oracle. The Composer project in .oracle/phpstan has symfony/polyfill-php85, so PHPStan run from it knows array_first() and similar functions at phpVersion 80400. Take the expectations for built-in symbols from the standalone phar, run outside a Composer project. | todo |
 

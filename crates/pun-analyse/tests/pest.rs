@@ -1,9 +1,11 @@
 //! pestphp/pest-plugin-phpstan's `TestClosureThisTypeExtension`, `TestCaseDynamicPropertyTypeExtension` and
 //! `ProtectedMethodCallIgnoreExtension`, with `universalObjectCratesClasses: [PHPUnit\Framework\TestCase]`.
-//! tests/fixtures/pest binds `Tests\TestCase` to `tests/Feature` in tests/Pest.php and leaves `tests/Unit` unbound.
-//! expected-phpstan.json is PHPStan 2.2.14's output at level 9 with pest-plugin-phpstan 1.1's extension.neon, on the
-//! fixture's tests with the real pestphp/pest 4.1 and phpunit/phpunit 12; Pun reads their declarations from the
-//! trimmed vendor/pest.php.
+//! tests/fixtures/pest binds `Tests\TestCase` to `tests/Feature` in tests/Pest.php, and the narrower
+//! `Tests\NarrowTestCase` to a directory in it; tests/Unit has a test bound in its own file, with a trait, and an
+//! unbound one. tests/fixtures/pest-everywhere binds a class and a trait to every file, without `->in()`.
+//! expected-phpstan.json is PHPStan 2.3.5's output at level 9 with pest-plugin-phpstan 5.4.1's extension.neon, on the
+//! fixture's tests with the real pestphp/pest 5.3.4 and its PHPUnit; Pun reads their declarations from the trimmed
+//! pest/vendor/pest.php.
 
 use std::path::Path;
 
@@ -13,8 +15,9 @@ use serde_json::Value;
 
 type Found = Vec<(String, i64, String, String)>;
 
-fn analyse(extension: bool) -> Found {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pest");
+fn analyse(fixture: &str, paths: &[&str], extension: bool) -> Found {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let root = fixtures.join(fixture);
     let path = |p: &str| Parameter::str(root.join(p).to_string_lossy().into_owned());
     let mut parameters = Array::new();
     parameters.set(Key::from("level"), Parameter::Int(9));
@@ -24,13 +27,15 @@ fn analyse(extension: bool) -> Found {
     );
     parameters.set(
         Key::from("paths"),
-        Parameter::Array(Array::list([path("tests/Feature"), path("tests/Unit")])),
+        Parameter::Array(Array::list(paths.iter().map(|p| path(p)))),
     );
     parameters.set(
         Key::from("scanFiles"),
         Parameter::Array(Array::list([
-            path("vendor/pest.php"),
-            path("tests/TestCase.php"),
+            path("../pest/vendor/pest.php"),
+            path("../pest/tests/TestCase.php"),
+            path("../pest/tests/NarrowTestCase.php"),
+            path("../pest/tests/MakesBoxes.php"),
         ])),
     );
     if extension {
@@ -52,10 +57,8 @@ fn analyse(extension: bool) -> Found {
     got
 }
 
-#[test]
-fn the_test_case_bound_in_pest_php_types_this_and_what_before_each_assigns() {
-    let oracle: Value =
-        serde_json::from_str(include_str!("fixtures/pest/expected-phpstan.json")).unwrap();
+fn expected(oracle: &str) -> Found {
+    let oracle: Value = serde_json::from_str(oracle).unwrap();
     let mut want: Found = (oracle["errors"].as_array().unwrap().iter())
         .map(|e| {
             (
@@ -67,12 +70,30 @@ fn the_test_case_bound_in_pest_php_types_this_and_what_before_each_assigns() {
         })
         .collect();
     want.sort();
-    assert_eq!(analyse(true), want);
+    want
+}
+
+#[test]
+fn the_bound_test_case_types_this_and_what_before_each_assigns() {
+    let want = expected(include_str!("fixtures/pest/expected-phpstan.json"));
+    assert_eq!(
+        analyse("pest", &["tests/Feature", "tests/Unit"], true),
+        want
+    );
+}
+
+#[test]
+fn a_binding_without_a_directory_covers_every_file() {
+    let want = expected(include_str!(
+        "fixtures/pest-everywhere/expected-phpstan.json"
+    ));
+    let paths = ["tests/EveryTest.php", "tests/Nested"];
+    assert_eq!(analyse("pest-everywhere", &paths, true), want);
 }
 
 #[test]
 fn without_the_extension_this_is_pests_test_call() {
-    let got = analyse(false);
+    let got = analyse("pest", &["tests/Feature"], false);
     assert!(
         got.iter().any(
             |(file, line, _, message)| file == "tests/Feature/BoundTest.php"

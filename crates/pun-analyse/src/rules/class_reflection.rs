@@ -82,17 +82,22 @@ impl<'a> Checker<'a, '_> {
 }
 
 /// pest-plugin-phpstan's `universalObjectCratesClasses: [PHPUnit\Framework\TestCase]`: a test case has every
-/// property, as the tests assign theirs in `beforeEach()`.
+/// property, as the tests assign theirs in `beforeEach()`. And `PestTestCaseWithTraitsType`: the file's test case has
+/// the methods of the traits bound to it.
 impl ClassReflectionExtension for crate::Pest {
     fn method(
         &self,
-        _: &Checker,
-        _: MethodPhase,
+        c: &Checker,
+        phase: MethodPhase,
         _: &Type,
-        _: &ClassLikeMetadata,
-        _: &[u8],
+        class: &ClassLikeMetadata,
+        name: &[u8],
     ) -> Option<MethodAnswer> {
-        None
+        let case = c.pest_test_case.as_ref()?;
+        let bound = (phase == MethodPhase::BeforeMixins)
+            .then(|| case.trait_with_method(c.codebase, class.name.as_bytes(), name))??;
+        let bound = Type::Object(bound.to_string(), Vec::new(), false);
+        Some(MethodAnswer::Forward(bound, Reflected::Declared))
     }
 
     fn has_property(&self, c: &Checker, class: &ClassLikeMetadata, _: &[u8]) -> bool {
@@ -101,8 +106,13 @@ impl ClassReflectionExtension for crate::Pest {
             || c.codebase.is_instance_of(class.name.as_bytes(), test_case)
     }
 
-    fn calls_inaccessible_method(&self, _: &Checker, _: &Type, _: &str) -> bool {
-        false
+    /// `TestCaseMemberVisibilityIgnoreExtension`: Pest gives the generated class the trait's method, private or not.
+    fn calls_inaccessible_method(&self, c: &Checker, receiver: &Type, method: &str) -> bool {
+        let (Some(case), Type::Object(class, ..)) = (&c.pest_test_case, receiver) else {
+            return false;
+        };
+        let class = class.as_bytes();
+        (case.trait_with_method(c.codebase, class, method.as_bytes())).is_some()
     }
 
     fn static_forward(&self, _: &Checker, _: &ClassLikeMetadata, _: &str) -> Option<Type> {

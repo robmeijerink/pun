@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {"file": "tests/EveryTest.php", "line": 4, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\TestCase"},
+    {"file": "tests/EveryTest.php", "line": 5, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\Box"},
+    {"file": "tests/Nested/NarrowTest.php", "line": 4, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\TestCase"},
+    {"file": "tests/Nested/NarrowTest.php", "line": 5, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\Box"}
+  ]
+}

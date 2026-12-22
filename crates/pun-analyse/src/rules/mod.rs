@@ -266,7 +266,7 @@ pub(crate) struct Checker<'a, 'arena> {
     piped: HashSet<Span>,
     rebound: HashMap<Span, bind_scope::Binding>,
     /// The Pest test case the file's test and hook closures are bound to, with the Pest extension on.
-    pest_test_case: Option<String>,
+    pest_test_case: Option<crate::pest::TestCase>,
     label: String,
     trait_context: Option<TraitContext>,
     trait_uses: Vec<driver::TraitUse>,

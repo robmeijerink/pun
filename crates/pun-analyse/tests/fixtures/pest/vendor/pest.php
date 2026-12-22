@@ -22,12 +22,28 @@ namespace Pest\PendingCalls {
     final class BeforeEachCall
     {
     }
+
+    final class UsesCall
+    {
+    }
 }
 
 namespace Pest {
+    use Closure;
+
     final class Configuration
     {
         public function extend(string ...$classAndTraits): self
+        {
+            return $this;
+        }
+
+        public function use(string ...$classAndTraits): self
+        {
+            return $this;
+        }
+
+        public function beforeEach(Closure $hook): self
         {
             return $this;
         }
@@ -43,6 +59,7 @@ namespace {
     use Pest\Configuration;
     use Pest\PendingCalls\BeforeEachCall;
     use Pest\PendingCalls\TestCall;
+    use Pest\PendingCalls\UsesCall;
 
     function pest(): Configuration
     {
@@ -63,5 +80,18 @@ namespace {
     function test(?string $description = null, ?Closure $closure = null): TestCall
     {
         return new TestCall();
+    }
+
+    /**
+     * @param-closure-this TestCall  $closure
+     */
+    function it(string $description, ?Closure $closure = null): TestCall
+    {
+        return new TestCall();
+    }
+
+    function uses(string ...$classAndTraits): UsesCall
+    {
+        return new UsesCall();
     }
 }

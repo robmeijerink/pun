@@ -29,7 +29,7 @@ impl<'arena> Checker<'_, 'arena> {
             return;
         };
         let name = super::function_checks::function_name(self.names, self.codebase, id);
-        if let Some(class) = self.pest_test_case.clone()
+        if let Some(class) = self.pest_test_case.as_ref().map(|case| case.class.clone())
             && crate::Pest::binds_closure(&name)
         {
             for argument in &call.argument_list.arguments {

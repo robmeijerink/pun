@@ -78,14 +78,7 @@ impl Runner {
             composer: Some(which("composer", &env("PATH").unwrap_or_default()))
                 .filter(|c| c.contains('/'))
                 .map(|c| std::fs::canonicalize(&c).map_or(c, |p| p.to_string_lossy().into_owned())),
-            // Symfony Console's `configureIO`: -1, 1, 2 and 3 are kept; anything else is 0.
-            shell_verbosity: match env("SHELL_VERBOSITY").map(|v| php_int(&v)) {
-                Some(-1) => -1,
-                Some(1) => 1,
-                Some(2) => 2,
-                Some(3) => 3,
-                _ => 0,
-            },
+            shell_verbosity: shell_verbosity(env("SHELL_VERBOSITY").as_deref()),
         }
     }
 
@@ -489,6 +482,18 @@ fn process_timeout(
             .unwrap_or(300),
     };
     u64::try_from(value).unwrap_or(0)
+}
+
+/// `SHELL_VERBOSITY` as Symfony Console's `configureIO` reads it: PHP's `(int)` of it, of which -1, 1, 2 and 3 are
+/// kept; anything else is 0.
+pub fn shell_verbosity(value: Option<&str>) -> i8 {
+    match value.map(php_int) {
+        Some(-1) => -1,
+        Some(1) => 1,
+        Some(2) => 2,
+        Some(3) => 3,
+        _ => 0,
+    }
 }
 
 /// PHP's `(int)` of a string: leading whitespace, a sign and the digits after it; 0 without digits.

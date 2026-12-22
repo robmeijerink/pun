@@ -114,9 +114,7 @@ impl Common {
     pub(crate) fn apply(&self) {
         use std::sync::atomic::Ordering::Relaxed;
         // Symfony's `Application::configureIO`.
-        let mut verbosity: i32 = pun_packages::env::var("SHELL_VERBOSITY")
-            .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(0);
+        let mut verbosity = shell_verbosity();
         if self.quiet {
             verbosity = -1;
         } else if self.verbose > 0 {
@@ -147,6 +145,77 @@ impl Common {
         if verbosity > 0 {
             VERBOSE.store(true, Relaxed);
         }
+    }
+}
+
+/// `SHELL_VERBOSITY`, which Symfony's `Application::configureIO` starts from.
+fn shell_verbosity() -> i32 {
+    i32::from(pun_packages::scripts::shell_verbosity(
+        pun_packages::env::var("SHELL_VERBOSITY").as_deref(),
+    ))
+}
+
+/// `pun composer` with `-V` or `--version` before `--`, after the command's name too: Composer's `Application`
+/// prints its long version on stdout and exits 0 before it looks at the command (Symfony's `doRun`), and prints
+/// nothing under `-q` or `SHELL_VERBOSITY=-1`. A `-d` that names no directory stops it first
+/// (`getNewWorkingDir`). `None` for any other run.
+pub(crate) fn version(args: &[std::ffi::OsString]) -> Option<Result<Exit>> {
+    if args.get(1).is_none_or(|a| a != "composer") {
+        return None;
+    }
+    let words: Vec<String> = (args[2..].iter())
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if !has_option(&words, &["--version", "-V"]) {
+        return None;
+    }
+    if let Some(dir) = option_value(&words, &["--working-dir", "-d"])
+        && !std::path::Path::new(&dir).is_dir()
+    {
+        return Some(Err(anyhow::anyhow!(
+            "Invalid working directory specified, {dir} does not exist."
+        )));
+    }
+    if !has_option(&words, &["--quiet", "-q"]) && shell_verbosity() > -1 {
+        use pun_packages::resolver::platform::{COMPOSER, COMPOSER_RELEASE_DATE};
+        println!("Composer version {COMPOSER} {COMPOSER_RELEASE_DATE}");
+    }
+    Some(Ok(Exit::Success))
+}
+
+/// Symfony's `ArgvInput::hasParameterOption($values, true)`: a word before `--` that is one of `values`, or starts
+/// with it (`-Vx`), or with `--name=` for a long one.
+fn has_option(words: &[String], values: &[&str]) -> bool {
+    (words.iter().take_while(|w| *w != "--"))
+        .any(|w| values.iter().any(|v| w == v || w.starts_with(&leading(v))))
+}
+
+/// Symfony's `ArgvInput::getParameterOption($values, null, true)`: the value of the first of `values` before `--`,
+/// the next word after the option alone, else what follows `-d` or `--working-dir=` in the same word.
+fn option_value(words: &[String], values: &[&str]) -> Option<String> {
+    let mut rest = words.iter();
+    while let Some(word) = rest.next() {
+        if word == "--" {
+            return None;
+        }
+        for v in values {
+            if word == v {
+                return rest.next().cloned();
+            }
+            if let Some(value) = word.strip_prefix(&leading(v)) {
+                return Some(value.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// What an option's word starts with when it carries its value: `--name=`, or the short option itself.
+fn leading(option: &str) -> String {
+    if option.starts_with("--") {
+        format!("{option}=")
+    } else {
+        option.to_string()
     }
 }
 

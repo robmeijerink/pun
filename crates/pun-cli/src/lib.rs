@@ -489,6 +489,9 @@ fn run() -> ExitCode {
     if let Some(result) = php::dispatch(&args) {
         return result.unwrap_or_else(|e| report::fail(e, &other)).into();
     }
+    if let Some(result) = composer::version(&args) {
+        return result.unwrap_or_else(|e| report::fail(e, &other)).into();
+    }
     composer_verb(&mut args);
     let matches = command().get_matches_from(args);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());

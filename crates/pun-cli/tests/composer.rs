@@ -476,3 +476,71 @@ fn run_script_errors_like_composer() {
     assert_eq!(composer(&dir, &["run", "--list"]), ok("", ""));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `-V`/`--version` as Composer 2.11.2 takes them (expected output from the pinned composer.phar): its long version
+/// on stdout and exit 0, wherever the option comes before `--`, after a command's name too (a known one, an unknown
+/// one, or one Pun runs as its own command) and in a project whose composer.json is broken; nothing under `-q` or
+/// `SHELL_VERBOSITY=-1`; after `--` it is the script's. A `-d` that names no directory is Composer's error first,
+/// which Pun ends as a run error (exit 2).
+#[test]
+fn version_matches_composer() {
+    let dir = scratch("composer", "version");
+    std::fs::write(dir.join("composer.json"), "{nope").unwrap();
+    let version = "Composer version 2.11.2 2026-11-10 10:09:37\n";
+    for args in [
+        &["--version"][..],
+        &["-V"],
+        &["-Vx"],
+        &["--version=foo"],
+        &["-v", "--version"],
+        &["nope", "--version"],
+        &["install", "--version"],
+        &["--version", "--no-plugins"],
+    ] {
+        let (code, out, _) = composer(&dir, args);
+        assert_eq!((code, out.as_str()), (Some(0), version), "{args:?}");
+    }
+    assert_eq!(composer(&dir, &["-q", "--version"]), ok("", ""));
+    // `SHELL_VERBOSITY` as PHP's `(int)` reads it: only -1 is quiet.
+    for (verbosity, out) in [
+        ("-1", ""),
+        ("-1abc", ""),
+        (" -1", ""),
+        ("-2", version),
+        ("5", version),
+    ] {
+        let got = run(Command::new(PUN)
+            .args(["composer", "--version"])
+            .env("SHELL_VERBOSITY", verbosity)
+            .current_dir(&dir));
+        assert_eq!(
+            (
+                got.status.code(),
+                String::from_utf8_lossy(&got.stdout).as_ref()
+            ),
+            (Some(0), out),
+            "SHELL_VERBOSITY={verbosity}"
+        );
+    }
+    let (_, out, _) = composer(&dir, &["run-script", "x", "--", "--version"]);
+    assert!(!out.contains("Composer version"), "{out}");
+    let missing = dir.join("missing");
+    let missing = missing.to_str().unwrap();
+    // A `-d` after `--` is the script's too.
+    let (code, out, _) = composer(&dir, &["--version", "--", "-d", missing]);
+    assert_eq!((code, out.as_str()), (Some(0), version));
+    for args in [
+        vec!["-d", missing, "--version"],
+        vec![&*format!("--working-dir={missing}"), "-V"],
+    ] {
+        let (code, out, err) = composer(&dir, &args);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{args:?}");
+        assert!(
+            err.contains(&format!(
+                "Invalid working directory specified, {missing} does not exist."
+            )),
+            "{err}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

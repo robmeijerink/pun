@@ -2266,11 +2266,11 @@ version = "0.4.15"
 dependencies = [
  "flate2",
  "indexmap",
- "libc",
  "md-5",
  "pcre2",
  "punphp-tokens",
  "rayon",
+ "rustix",
  "serde",
  "serde_json",
  "sha1",

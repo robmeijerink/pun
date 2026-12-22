@@ -10,7 +10,7 @@ publish.workspace = true
 name = "pun_packages"
 
 [dependencies]
-libc.workspace = true
+rustix.workspace = true
 md-5.workspace = true
 pcre2.workspace = true
 pun-tokens.workspace = true

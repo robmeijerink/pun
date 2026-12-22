@@ -375,10 +375,10 @@ fn wait(
     let exited = exit_signal(child.id());
     let timed_out = limit.is_some_and(|limit| exited.recv_timeout(limit).is_err());
     if timed_out {
-        if let Ok(pid) = libc::pid_t::try_from(child.id()) {
-            // SAFETY: `kill` takes any pid and signal; only this thread reaps the child, which it hasn't yet, so the
-            // pid is still the child's.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
+        // Only this thread reaps the child, which it hasn't yet, so the pid is still the child's.
+        if let Some(pid) = (i32::try_from(child.id()).ok()).and_then(rustix::process::Pid::from_raw)
+        {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
         }
         if exited.recv_timeout(Duration::from_millis(1)).is_err() {
             let _ = child.kill();
@@ -448,24 +448,15 @@ fn forward(
 /// A message when process `pid` exits, from a thread that waits for it without reaping it (`WNOWAIT`): the caller
 /// still owns the exit status, and the pid stays the child's until the caller reaps it.
 fn exit_signal(pid: u32) -> std::sync::mpsc::Receiver<()> {
+    use rustix::process::{Pid, WaitId, WaitIdOptions};
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        loop {
-            // SAFETY: `info` is a zeroed `siginfo_t` that `waitid` only writes into, and it outlives the call.
-            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-            // SAFETY: as above; `waitid` with WNOWAIT leaves the child to be reaped by its owner.
-            let ret = unsafe {
-                libc::waitid(
-                    libc::P_PID,
-                    pid,
-                    &raw mut info,
-                    libc::WEXITED | libc::WNOWAIT,
-                )
-            };
-            if ret == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted
-            {
-                break;
-            }
+        if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            while matches!(
+                rustix::process::waitid(WaitId::Pid(pid), options),
+                Err(rustix::io::Errno::INTR)
+            ) {}
         }
         let _ = sender.send(());
     });

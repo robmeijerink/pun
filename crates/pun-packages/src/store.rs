@@ -53,11 +53,11 @@ static UMASK: LazyLock<u32> = LazyLock::new(umask);
     expect(clippy::useless_conversion, reason = "mode_t is u16 on macOS")
 )]
 fn umask() -> u32 {
-    // SAFETY: umask only swaps the process's file mode mask; it is set back at once.
-    let old = unsafe { libc::umask(0o022) };
-    // SAFETY: as above.
-    unsafe { libc::umask(old) };
-    u32::from(old)
+    use rustix::fs::Mode;
+    // umask only swaps the process's file mode mask; it is set back at once.
+    let old = rustix::process::umask(Mode::from_raw_mode(0o022));
+    rustix::process::umask(old);
+    u32::from(old.as_raw_mode())
 }
 
 pub struct Store {
@@ -309,35 +309,30 @@ fn same_mode(meta: &std::fs::Metadata, path: &Path) -> std::io::Result<()> {
 /// A copy-on-write clone of `src` at `dst`, or the error of a filesystem that can't make one.
 #[cfg(target_os = "linux")]
 fn clone(src: &Path, dst: &Path) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
     let from = std::fs::File::open(src)?;
     let to = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(dst)?;
-    // SAFETY: both descriptors are open for the duration of the call.
-    if unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE, from.as_raw_fd()) } == 0 {
+    let Err(error) = rustix::fs::ioctl_ficlone(&to, &from) else {
         return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
+    };
     drop(to);
     std::fs::remove_file(dst)?;
-    Err(error)
+    Err(error.into())
 }
 
+/// `clonefile(src, dst, CLONE_NOFOLLOW)` through the open source (only regular files come here).
 #[cfg(target_os = "macos")]
 fn clone(src: &Path, dst: &Path) -> std::io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    // <sys/clonefile.h>; the libc crate declares clonefile but not its flags.
-    const CLONE_NOFOLLOW: u32 = 0x0001;
-    let c =
-        |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(std::io::Error::other);
-    let (s, d) = (c(src)?, c(dst)?);
-    // SAFETY: both are valid NUL-terminated paths.
-    if unsafe { libc::clonefile(s.as_ptr(), d.as_ptr(), CLONE_NOFOLLOW) } == 0 {
-        return Ok(());
-    }
-    Err(std::io::Error::last_os_error())
+    let from = std::fs::File::open(src)?;
+    rustix::fs::fclonefileat(
+        &from,
+        rustix::fs::CWD,
+        dst,
+        rustix::fs::CloneFlags::NOFOLLOW,
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

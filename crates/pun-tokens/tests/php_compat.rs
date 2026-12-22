@@ -455,7 +455,9 @@ fn glob_matches_php() {
         "[ab]*",
         "?/x.neon",
         "[!a]/x.neon",
-        "[^a]*",
+        "[!a]*",
+        "[!]a]*",
+        "o[!]/q",
         "nope/*",
         "top.neon",
         "top.neon/",
@@ -501,6 +503,15 @@ fn glob_matches_php() {
                 .into()
         })
         .collect();
+    // PHP 8.5.0 to 8.5.12 read this `^` as a member, so PHP answers only for the `!` patterns above.
+    for pattern in ["[!a]*", "[!]a]*", "o[!]/q"] {
+        let caret = pattern.replace('!', "^");
+        assert_eq!(
+            glob(format!("{root}/{caret}").as_bytes()),
+            glob(format!("{root}/{pattern}").as_bytes()),
+            "{caret}"
+        );
+    }
     let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("glob");
     std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(got, want);

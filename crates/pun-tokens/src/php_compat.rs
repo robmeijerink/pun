@@ -382,8 +382,8 @@ struct Wildcards<'a> {
     pattern: &'a [u8],
     noescape: bool,
     casefold: bool,
-    /// PHP's `glob` matches names by other rules: `[^` does not negate, `[=c=]` and `[.c.]` are
-    /// plain bytes, and an unknown `[:class:]` fails the bracket even after a member hit.
+    /// PHP's `glob` matches names by other rules: `[=c=]` and `[.c.]` are plain bytes, and an
+    /// unknown `[:class:]` fails the bracket even after a member hit.
     glob_rules: bool,
 }
 
@@ -458,11 +458,7 @@ impl Wildcards<'_> {
     /// Tests one byte against the bracket expression after the `[` at `start - 1`. Like PHP, it
     /// reads the members in order and stops at the first that decides, then skips to the `]`.
     fn bracket(&self, start: usize, byte: u8) -> Bracket {
-        let negated = match self.pattern.get(start) {
-            Some(b'!') => true,
-            Some(b'^') => !self.glob_rules,
-            _ => false,
-        };
+        let negated = matches!(self.pattern.get(start), Some(b'!' | b'^'));
         let first = start + usize::from(negated);
         let mut at = first;
         loop {
@@ -714,7 +710,7 @@ fn leaves_bracket_open(part: &[u8]) -> bool {
         i += match byte {
             b'\\' => 2,
             b'[' => {
-                let mut first = i + 1 + usize::from(part.get(i + 1) == Some(&b'!'));
+                let mut first = i + 1 + usize::from(matches!(part.get(i + 1), Some(b'!' | b'^')));
                 // A `]` right after the `[` or `[!` is a member.
                 first += usize::from(part.get(first) == Some(&b']'));
                 match wildcards.skip_to_close(first) {

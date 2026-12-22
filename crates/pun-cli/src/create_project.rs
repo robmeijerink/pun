@@ -310,8 +310,10 @@ fn install_root_package(
         found,
     };
     let (chosen, warnings) = best_candidate(&ready, &platform, &wanted.ignore);
-    for warning in &warnings {
-        eprintln!(" ! {warning}");
+    for (warning, first) in &warnings {
+        if *first || crate::composer::verbose() {
+            eprintln!(" ! {warning}");
+        }
     }
     let Some(chosen) = chosen else {
         return Err(not_found(wanted, ready, all, &platform));

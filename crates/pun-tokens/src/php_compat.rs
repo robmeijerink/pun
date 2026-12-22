@@ -353,44 +353,432 @@ pub fn preg_quote(s: &[u8], delimiter: Option<u8>) -> Vec<u8> {
     out
 }
 
+const MAXPATHLEN: usize = 4096;
+
 pub fn fnmatch(pattern: &[u8], string: &[u8]) -> bool {
     fnmatch_flags(pattern, string, false, false)
 }
 
-/// PHP's `fnmatch($pattern, $string, $flags)` with `FNM_NOESCAPE` and `FNM_CASEFOLD` as asked.
+/// PHP's `fnmatch($pattern, $string, $flags)` with `FNM_NOESCAPE` and `FNM_CASEFOLD` as asked, in
+/// the C locale: each byte is a character, and `*` and `?` also match `/` and a leading `.`. PHP
+/// refuses a pattern or string with a NUL byte or of `MAXPATHLEN` (4096) bytes or more.
 pub fn fnmatch_flags(pattern: &[u8], string: &[u8], noescape: bool, casefold: bool) -> bool {
-    use std::ffi::CString;
-    let flags = if noescape { libc::FNM_NOESCAPE } else { 0 }
-        | if casefold { libc::FNM_CASEFOLD } else { 0 };
-    CString::new(pattern)
-        .ok()
-        .zip(CString::new(string).ok())
-        // SAFETY: both are valid NUL-terminated C strings for the duration of the call.
-        .is_some_and(|(p, s)| unsafe { libc::fnmatch(p.as_ptr(), s.as_ptr(), flags) == 0 })
+    pattern.len() < MAXPATHLEN
+        && string.len() < MAXPATHLEN
+        && !pattern.contains(&0)
+        && !string.contains(&0)
+        && Wildcards {
+            pattern,
+            noescape,
+            casefold,
+            glob_rules: false,
+        }
+        .matches(string)
 }
 
-/// PHP's `glob($pattern)` without flags: the C library's sorted matches, or an empty list when
-/// nothing matches. Without `GLOB_ERR`, the C library skips unreadable folders, so PHP's `false`
-/// comes only from a pattern with a NUL byte (a `ValueError` in PHP) or from no memory.
+/// An `fnmatch` pattern, read in place: where a bracket expression ends can depend on the byte
+/// it is tested against.
+struct Wildcards<'a> {
+    pattern: &'a [u8],
+    noescape: bool,
+    casefold: bool,
+    /// PHP's `glob` matches names by other rules: `[^` does not negate, `[=c=]` and `[.c.]` are
+    /// plain bytes, and an unknown `[:class:]` fails the bracket even after a member hit.
+    glob_rules: bool,
+}
+
+/// How a bracket expression treats one byte.
+enum Bracket {
+    /// It matches, and the pattern goes on after the `]` at this index.
+    Matched(usize),
+    Missed,
+    /// The bracket stands for a literal `[`, as when it never closes.
+    Literal,
+}
+
+impl Wildcards<'_> {
+    fn matches(&self, string: &[u8]) -> bool {
+        // One backtracking point: on a mismatch, the latest `*` takes one more byte. Every other
+        // wildcard takes one byte, so this needs no recursion and runs in O(pattern × string).
+        let (mut in_pattern, mut in_string) = (0, 0);
+        let mut retry = None;
+        loop {
+            if self.pattern.get(in_pattern) == Some(&b'*') {
+                in_pattern += 1;
+                retry = Some((in_pattern, in_string));
+                continue;
+            }
+            let next = match string.get(in_string) {
+                Some(&byte) if in_pattern < self.pattern.len() => self.step(in_pattern, byte),
+                None if in_pattern == self.pattern.len() => return true,
+                _ => None,
+            };
+            if let Some(next) = next {
+                (in_pattern, in_string) = (next, in_string + 1);
+                continue;
+            }
+            match retry {
+                Some((after_star, from)) if from < string.len() => {
+                    retry = Some((after_star, from + 1));
+                    (in_pattern, in_string) = (after_star, from + 1);
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    fn fold(&self, byte: u8) -> u8 {
+        if self.casefold {
+            byte.to_ascii_lowercase()
+        } else {
+            byte
+        }
+    }
+
+    /// Tests one byte against the wildcard at `at`, which is not `*`, and returns where the
+    /// pattern goes on. An escaping backslash at the end matches nothing.
+    fn step(&self, at: usize, byte: u8) -> Option<usize> {
+        let same = |c: u8| self.fold(c) == self.fold(byte);
+        match self.pattern[at] {
+            b'?' => Some(at + 1),
+            b'\\' if !self.noescape => self
+                .pattern
+                .get(at + 1)
+                .is_some_and(|&c| same(c))
+                .then_some(at + 2),
+            b'[' => match self.bracket(at + 1, byte) {
+                Bracket::Matched(next) => Some(next),
+                Bracket::Missed => None,
+                Bracket::Literal => (byte == b'[').then_some(at + 1),
+            },
+            c => same(c).then_some(at + 1),
+        }
+    }
+
+    /// Tests one byte against the bracket expression after the `[` at `start - 1`. Like PHP, it
+    /// reads the members in order and stops at the first that decides, then skips to the `]`.
+    fn bracket(&self, start: usize, byte: u8) -> Bracket {
+        let negated = match self.pattern.get(start) {
+            Some(b'!') => true,
+            Some(b'^') => !self.glob_rules,
+            _ => false,
+        };
+        let first = start + usize::from(negated);
+        let mut at = first;
+        loop {
+            match self.pattern.get(at) {
+                None => return Bracket::Literal,
+                // A `]` right after the `[` or `[!` is a member.
+                Some(b']') if at > first => {
+                    return if negated {
+                        Bracket::Matched(at + 1)
+                    } else {
+                        Bracket::Missed
+                    };
+                }
+                _ => {}
+            }
+            let Some((hit, end)) = self.member(at, byte) else {
+                return Bracket::Missed;
+            };
+            if hit {
+                return match self.skip_to_close(end) {
+                    Bracket::Matched(_) if negated => Bracket::Missed,
+                    skipped => skipped,
+                };
+            }
+            at = end;
+        }
+    }
+
+    /// Tests one byte against the bracket member at `at`, and returns whether it hit and where
+    /// the next member starts. `None` is a member that fails the whole bracket, even a negated
+    /// one: an unknown `[:class:]`, a `[.symbol.]` that is not one byte, or a range cut off by
+    /// the end of the pattern when the byte is not its first.
+    fn member(&self, at: usize, byte: u8) -> Option<(bool, usize)> {
+        if let [b'[', b'=', c, b'=', b']', ..] = self.pattern[at..]
+            && !self.glob_rules
+        {
+            return Some((byte == c, at + 5));
+        }
+        if let Some(end) = class_end(self.pattern, at) {
+            let class = char_class(&self.pattern[at + 2..end - 2])?;
+            return Some((class(&byte), end));
+        }
+        let folded = self.fold(byte);
+        let ((low, exact), end) = self.set_byte(at)?;
+        let dash = self.pattern.get(end) == Some(&b'-');
+        // A `-` before the closing `]` is a member, and PHP drops a `[.c.]` right before it.
+        if !dash || self.pattern.get(end + 1) == Some(&b']') {
+            return Some((
+                if exact {
+                    !dash && byte == low
+                } else {
+                    folded == low
+                },
+                end,
+            ));
+        }
+        // A range cut off by the end of the pattern still hits its first byte.
+        if end + 1 == self.pattern.len() {
+            return (folded == low).then_some((true, end + 1));
+        }
+        let ((high, _), end) = self.set_byte(end + 1)?;
+        Some(((low..=high).contains(&folded), end))
+    }
+
+    /// Reads one byte of a bracket member at `at`, before the end of the pattern: a plain byte, an
+    /// escaped one, or a `[.c.]`, which PHP compares without folding case. Plain bytes come back
+    /// folded.
+    fn set_byte(&self, at: usize) -> Option<((u8, bool), usize)> {
+        match &self.pattern[at..] {
+            [b'[', b'.', rest @ ..] if !self.glob_rules => {
+                let len = rest.windows(2).position(|w| w == b".]")?;
+                (len == 1).then_some(((rest[0], true), at + 5))
+            }
+            [b'\\', c, ..] if !self.noescape => Some(((self.fold(*c), false), at + 2)),
+            [c, ..] if *c != b'\\' || self.noescape => Some(((self.fold(*c), false), at + 1)),
+            // An escaping backslash at the end of the pattern.
+            _ => None,
+        }
+    }
+
+    /// Finds the `]` that closes a bracket after a member hit, the way PHP skips the rest.
+    fn skip_to_close(&self, mut at: usize) -> Bracket {
+        loop {
+            at = match &self.pattern[at..] {
+                [] => return Bracket::Literal,
+                [b']', ..] => return Bracket::Matched(at + 1),
+                [b'\\', _, ..] if !self.noescape => at + 2,
+                [b'[', b'=' | b'.', ..] if self.glob_rules => at + 1,
+                [b'[', b'=', _, b'=', b']', ..] => at + 5,
+                // Any other `[=` makes the bracket a literal `[` when an `=]` follows.
+                [b'[', b'=', rest @ ..] => {
+                    return if rest.windows(2).any(|w| w == b"=]") {
+                        Bracket::Literal
+                    } else {
+                        Bracket::Missed
+                    };
+                }
+                [b'[', b'.', rest @ ..] => match rest.windows(2).position(|w| w == b".]") {
+                    Some(len) => at + len + 4,
+                    None => return Bracket::Missed,
+                },
+                _ => match class_end(self.pattern, at) {
+                    Some(end)
+                        if self.glob_rules
+                            && char_class(&self.pattern[at + 2..end - 2]).is_none() =>
+                    {
+                        return Bracket::Missed;
+                    }
+                    end => end.unwrap_or(at + 1),
+                },
+            };
+        }
+    }
+}
+
+/// The index after the `[:name:]` at `at`, where the name is lower-case ASCII letters. Anything
+/// else, such as `[:Alpha:]`, leaves its `[` a plain member.
+fn class_end(pattern: &[u8], at: usize) -> Option<usize> {
+    let rest = pattern[at..].strip_prefix(b"[:")?;
+    let len = rest.iter().take_while(|b| b.is_ascii_lowercase()).count();
+    rest[len..].starts_with(b":]").then_some(at + len + 4)
+}
+
+/// The C locale's `[:class:]` tests.
+fn char_class(name: &[u8]) -> Option<fn(&u8) -> bool> {
+    let class: fn(&u8) -> bool = match name {
+        b"alnum" => u8::is_ascii_alphanumeric,
+        b"alpha" => u8::is_ascii_alphabetic,
+        b"blank" => |b| matches!(b, b' ' | b'\t'),
+        b"cntrl" => u8::is_ascii_control,
+        b"digit" => u8::is_ascii_digit,
+        b"graph" => u8::is_ascii_graphic,
+        b"lower" => u8::is_ascii_lowercase,
+        b"print" => |b| matches!(b, b' '..=b'~'),
+        b"punct" => u8::is_ascii_punctuation,
+        b"space" => |b| matches!(b, b' ' | b'\t'..=b'\r'),
+        b"upper" => u8::is_ascii_uppercase,
+        b"xdigit" => u8::is_ascii_hexdigit,
+        _ => return None,
+    };
+    Some(class)
+}
+
+/// PHP's `glob($pattern)` without flags, as on glibc in the C locale: the matching paths sorted by
+/// bytes, or an empty list. A `/`-separated part without an unescaped `*`, `?` or `[` is a literal
+/// name with its escapes removed. Any other part matches the names in its folder, `.` and `..`
+/// included, by `fnmatch`'s rules with the changes listed at `glob_rules`, and matches a leading
+/// `.` only when it starts with `.` or `\.`. A folder that cannot be read is skipped, and a pattern
+/// that ends in `/` keeps only folders. PHP's `false` comes only from a pattern with a NUL byte
+/// (a `ValueError`), one of `MAXPATHLEN` bytes or more, or from no memory.
+///
+/// Left out: in an unclosed bracket that holds a `[:class:]`, such as `[^[:alpha:]`, PHP's glob
+/// matches bytes that depend on what ran before in the process.
 pub fn glob(pattern: &[u8]) -> Vec<Vec<u8>> {
-    use std::ffi::{CStr, CString};
-    let Ok(pattern) = CString::new(pattern) else {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+    if pattern.len() >= MAXPATHLEN || pattern.contains(&0) {
+        return Vec::new();
+    }
+    let parts = glob_parts(pattern);
+    let mut paths = vec![Vec::new()];
+    for (k, (part, separator)) in parts.iter().enumerate() {
+        // PHP's glob finds nothing when a `[` that one part leaves open closes in a later part.
+        if leaves_bracket_open(part)
+            && parts[k + 1..]
+                .iter()
+                .any(|(later, _)| closes_bracket(later))
+        {
+            return Vec::new();
+        }
+        let literal = glob_literal(part);
+        let mut name_pattern = part.clone();
+        // glob, unlike fnmatch, reads a lone trailing backslash as a literal one.
+        if part.iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 1 {
+            name_pattern.push(b'\\');
+        }
+        let dot = part.starts_with(b".") || part.starts_with(b"\\.");
+        let wildcards = Wildcards {
+            pattern: &name_pattern,
+            noescape: false,
+            casefold: false,
+            glob_rules: true,
+        };
+        let mut next = Vec::new();
+        for path in &paths {
+            let names = match &literal {
+                Some(name) => vec![name.clone()],
+                None => folder_names(path)
+                    .into_iter()
+                    .filter(|name| (dot || !name.starts_with(b".")) && wildcards.matches(name))
+                    .collect(),
+            };
+            next.extend(
+                names
+                    .iter()
+                    .map(|name| [path.as_slice(), name, separator].concat()),
+            );
+        }
+        paths = next;
+    }
+    paths.retain(|path| {
+        let found = Path::new(OsStr::from_bytes(path));
+        if path.ends_with(b"/") {
+            found.metadata().is_ok_and(|m| m.is_dir())
+        } else {
+            found.symlink_metadata().is_ok()
+        }
+    });
+    paths.sort();
+    paths
+}
+
+/// Splits a glob pattern into its parts, each with the slashes after it. A pattern that starts
+/// with `/` has an empty first part. An escaped `/` is a slash too, without its backslash.
+fn glob_parts(pattern: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut parts: Vec<(Vec<u8>, Vec<u8>)> = vec![Default::default()];
+    let mut i = 0;
+    while i < pattern.len() {
+        let len = if pattern[i] == b'\\' && i + 1 < pattern.len() {
+            2
+        } else {
+            1
+        };
+        let token = &pattern[i..i + len];
+        i += len;
+        if token.ends_with(b"/") {
+            parts.last_mut().unwrap().1.push(b'/');
+            continue;
+        }
+        if !parts.last().unwrap().1.is_empty() {
+            parts.push(Default::default());
+        }
+        parts.last_mut().unwrap().0.extend_from_slice(token);
+    }
+    parts
+}
+
+/// Whether a `[` in this glob part has no `]` to close it in the part.
+fn leaves_bracket_open(part: &[u8]) -> bool {
+    let wildcards = Wildcards {
+        pattern: part,
+        noescape: false,
+        casefold: false,
+        glob_rules: true,
+    };
+    let mut i = 0;
+    while let Some(&byte) = part.get(i) {
+        i += match byte {
+            b'\\' => 2,
+            b'[' => {
+                let mut first = i + 1 + usize::from(part.get(i + 1) == Some(&b'!'));
+                // A `]` right after the `[` or `[!` is a member.
+                first += usize::from(part.get(first) == Some(&b']'));
+                match wildcards.skip_to_close(first) {
+                    Bracket::Matched(end) => end - i,
+                    Bracket::Missed => 1,
+                    Bracket::Literal => return true,
+                }
+            }
+            _ => 1,
+        };
+    }
+    false
+}
+
+/// Whether this glob part has an unescaped `]`.
+fn closes_bracket(part: &[u8]) -> bool {
+    let mut i = 0;
+    while let Some(&byte) = part.get(i) {
+        match byte {
+            b']' => return true,
+            b'\\' => i += 2,
+            _ => i += 1,
+        }
+    }
+    false
+}
+
+/// The name a glob part stands for when it has no unescaped `*`, `?` or `[`: the part without its
+/// escaping backslashes. A lone trailing backslash stays.
+fn glob_literal(part: &[u8]) -> Option<Vec<u8>> {
+    let mut name = Vec::new();
+    let mut i = 0;
+    while let Some(&byte) = part.get(i) {
+        match (byte, part.get(i + 1)) {
+            (b'*' | b'?' | b'[', _) => return None,
+            (b'\\', Some(&escaped)) => {
+                name.push(escaped);
+                i += 2;
+            }
+            _ => {
+                name.push(byte);
+                i += 1;
+            }
+        }
+    }
+    Some(name)
+}
+
+/// The names in the folder at `path` (the current folder when empty), with `.` and `..`, or none
+/// when it cannot be read.
+fn folder_names(path: &[u8]) -> Vec<Vec<u8>> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let folder = if path.is_empty() { b"." } else { path };
+    let Ok(entries) = std::fs::read_dir(OsStr::from_bytes(folder)) else {
         return Vec::new();
     };
-    // SAFETY: glob_t is a plain C struct, and all zeros is its empty state.
-    let mut found: libc::glob_t = unsafe { std::mem::zeroed() };
-    // SAFETY: pattern is NUL-terminated, and found is a valid glob_t that globfree releases below.
-    unsafe { libc::glob(pattern.as_ptr(), 0, None, &raw mut found) };
-    let paths = (0..found.gl_pathc)
-        .map(|i| {
-            // SAFETY: glob filled gl_pathv with gl_pathc NUL-terminated strings (none on no match).
-            let path = unsafe { CStr::from_ptr(*found.gl_pathv.add(i)) };
-            path.to_bytes().to_vec()
-        })
-        .collect();
-    // SAFETY: found came from one glob call and is released once.
-    unsafe { libc::globfree(&raw mut found) };
-    paths
+    let mut names = vec![b".".to_vec(), b"..".to_vec()];
+    names.extend(
+        entries
+            .flatten()
+            .map(|entry| entry.file_name().as_bytes().to_vec()),
+    );
+    names
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

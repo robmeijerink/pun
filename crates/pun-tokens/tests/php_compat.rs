@@ -257,23 +257,107 @@ fn explode_refuses_an_empty_separator() {
 
 #[test]
 fn fnmatch_matches_php() {
+    let long = "a".repeat(4000);
+    let at_limit = "a".repeat(4095);
+    let too_long = "a".repeat(4096);
+    let stars = "*".repeat(4096);
     let cases = [
         ("*.php", "a.php"),
+        ("*.php", "a.php.bak"),
         ("*", "/a/.b"),
+        ("*", ""),
+        ("?", ""),
+        ("", ""),
+        ("A", "a"),
         ("/a/*", "/a/b/c"),
+        ("a*b*c", "abxbyc"),
+        ("a*b*c", "abxbycd"),
+        // Backtracking that explodes without the single retry point.
+        ("*a*a*a*a*a*a*a*b", long.as_str()),
+        ("*a*a*a*a*a*a*a*a", long.as_str()),
+        // PHP refuses MAXPATHLEN bytes or more.
+        ("*", at_limit.as_str()),
+        ("*", too_long.as_str()),
+        (stars.as_str(), "a"),
         ("[ab]?", "bc"),
         ("a\\*", "a*"),
         ("a\\*", "ab"),
+        ("\\", "\\"),
+        ("*\\", "a\\"),
+        ("\\\\", "\\"),
+        ("\\a", "a"),
         ("a[", "a["),
+        ("[a", "[a"),
+        ("[]", "[]"),
+        ("[!]", "[!]"),
+        ("[\\]", "[]"),
         ("[]a]", "]"),
         ("[!]a]", "b"),
+        ("[!]a]", "]"),
+        ("[!a]", "/"),
+        ("[^a]", "^"),
+        ("[^a]", "a"),
         ("[a-]", "-"),
+        ("[--a]", "-"),
+        ("[a--]", "-"),
+        ("[a-c-e]", "d"),
+        ("[a-c-e]", "-"),
+        ("[b-a]", "a"),
         ("[\\]]", "]"),
         ("[a\\]", "\\"),
-        ("\\", "\\"),
+        ("[a\\", "[a\\"),
+        ("[a\\]]", "a"),
+        ("[a\\-z]", "m"),
+        ("[\\!a]", "b"),
+        ("[a-\\c]", "b"),
+        // A range cut off by the end of the pattern.
+        ("[a-", "[a-"),
+        ("[[-", "[[-"),
+        ("*[[-", "a[[-"),
         ("[[:alpha:]]", "a"),
-        ("[b-a]", "a"),
-        ("[!a]", "/"),
+        ("[[:alpha:]]", "1"),
+        ("[[:alnum:]]", "_"),
+        ("[[:blank:]]", "\t"),
+        ("[[:cntrl:]]", "\u{7f}"),
+        ("[[:digit:]]", "5"),
+        ("[[:graph:]]", " "),
+        ("[[:lower:]]", "A"),
+        ("[[:print:]]", " "),
+        ("[[:punct:]]", "_"),
+        ("[[:space:]]", "\u{b}"),
+        ("[[:upper:]]", "A"),
+        ("[[:xdigit:]]", "g"),
+        ("[[:alpha:]-z]", "-"),
+        ("[[:digit:]-z]", "m"),
+        ("[[:alpha]", "a"),
+        ("[[:alpha:]", "[a"),
+        ("[[:a]b:]]", "[b:]]"),
+        // An unknown class fails the bracket only when PHP reaches it.
+        ("[[:foo:]]", "f"),
+        ("[a[:foo:]]", "a"),
+        ("[!a[:foo:]]", "b"),
+        ("*[b[:foo:]]", "xb"),
+        ("[[=a=]]", "a"),
+        ("[[=a=]]", "="),
+        ("[[=ab=]]", "a]"),
+        ("[[=a]", "="),
+        ("[a[=b=]]", "a"),
+        ("[a[=bc=]]", "a"),
+        ("[[[=ab=]", "[[[=ab=]"),
+        ("[[[=a=", "[[[=a="),
+        ("[[.a.]]", "a"),
+        ("[[...]]", "."),
+        ("[[..]]", ".]"),
+        ("[[.ab.]]", "a"),
+        ("[[.ab.]]", "a]"),
+        ("[a[.ab.]]", "a"),
+        ("[[.-.]-a]", "."),
+        ("[a-[.c.]]", "b"),
+        ("[[.a.]-]", "a"),
+        ("[[.a.]-]", "-"),
+        ("[[.a]", "[a"),
+        ("[a[.b]", "a"),
+        ("[a[.b.]]", "a"),
     ];
     let want = php_lines(
         r#"foreach (json_decode(stream_get_contents(STDIN)) as [$p, $s]) echo json_encode(@fnmatch($p, $s) === true), "\n";"#,
@@ -294,6 +378,21 @@ fn fnmatch_flags_match_php() {
         ("a\\*", "a*"),
         ("FOO*", "foobar"),
         ("Foo\\*", "foo\\Bar"),
+        ("\\", "\\"),
+        ("\\A", "a"),
+        ("[\\a]", "\\"),
+        ("[a\\]", "\\"),
+        ("[a\\-z]", "-"),
+        ("[a-\\c]", "b"),
+        ("[!a]", "A"),
+        ("[A-Z]", "b"),
+        ("[Z-a]", "_"),
+        ("[A-z]", "_"),
+        ("[[:upper:]]", "a"),
+        ("[[:ALPHA:]]", "a]"),
+        ("[[.A.]]", "a"),
+        ("[[=A=]]", "a"),
+        ("[a-[.Z.]]", "m"),
     ];
     let want = php_lines(
         r#"foreach (json_decode(stream_get_contents(STDIN)) as [$p, $s]) foreach ([FNM_NOESCAPE, FNM_CASEFOLD, FNM_NOESCAPE | FNM_CASEFOLD] as $f) echo json_encode(fnmatch($p, $s, $f)), "\n";"#,
@@ -310,27 +409,86 @@ fn fnmatch_flags_match_php() {
 
 #[test]
 fn glob_matches_php() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
     let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("glob");
+    let locked = root.join("locked");
+    let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::remove_dir_all(&root);
-    for dir in ["a", "a-b", "B", ".hidden", "c/x.neon"] {
+    for dir in [
+        "a", "a-b", "B", ".hidden", "c/x.neon", "sp ace", "br[x]", "o[", "w\\", "locked",
+    ] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
     for file in [
         "a/x.neon",
+        "a/.dot",
         "a-b/x.neon",
         "B/x.neon",
         ".hidden/x.neon",
         "top.neon",
+        "sp ace/f",
+        "br[x]/f",
+        "o[/q",
+        "w\\/q",
+        "x\\",
+        "locked/f",
     ] {
         std::fs::write(root.join(file), "").unwrap();
     }
+    symlink("a", root.join("to-a")).unwrap();
+    symlink("top.neon", root.join("to-top")).unwrap();
+    symlink("nowhere", root.join("dangling")).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let root = root.to_string_lossy();
-    let patterns: Vec<String> = ["*/x.neon", "*", "[ab]*", "?/x.neon", "nope/*", "top.neon"]
-        .iter()
-        .map(|p| format!("{root}/{p}"))
-        .collect();
+    let patterns: Vec<String> = [
+        "*/x.neon",
+        "*",
+        ".*",
+        "*/",
+        "*//",
+        "[.]*",
+        "\\.h*",
+        "a/.*",
+        "a//*",
+        "a/./x.neon",
+        "a/../top.neon",
+        "[ab]*",
+        "?/x.neon",
+        "[!a]/x.neon",
+        "[^a]*",
+        "nope/*",
+        "top.neon",
+        "top.neon/",
+        "to-a/*",
+        "to-a/",
+        "to-top/",
+        "dangling",
+        "dangling/",
+        "sp ace/*",
+        "br[x]/*",
+        "br\\[x]/*",
+        "br[[]x]",
+        "o[/*",
+        "o[/[q]",
+        "o[/q\\]",
+        "w\\\\/*",
+        "w\\/*",
+        "a\\/x.neon",
+        "x\\",
+        "*\\",
+        "locked/*",
+        "locked/f",
+        "a/x.neon/x",
+        "[[=a=]]*",
+        "[a[:foo:]]*",
+        "",
+    ]
+    .iter()
+    .map(|p| format!("{root}/{p}"))
+    .chain([String::new(), "/".repeat(4096)])
+    .collect();
     let want = php_lines(
-        r#"foreach (json_decode(stream_get_contents(STDIN)) as $p) echo json_encode(glob($p)), "\n";"#,
+        r#"foreach (json_decode(stream_get_contents(STDIN)) as $p) echo json_encode(@glob($p) ?: []), "\n";"#,
         &serde_json::json!(patterns),
     );
     let got: Vec<serde_json::Value> = patterns
@@ -343,6 +501,8 @@ fn glob_matches_php() {
                 .into()
         })
         .collect();
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("glob");
+    std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(got, want);
     assert!(glob(b"a\0").is_empty());
 }

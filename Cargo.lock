@@ -2297,7 +2297,6 @@ name = "punphp-tokens"
 version = "0.4.15"
 dependencies = [
  "foldhash",
- "libc",
  "mago-php-version",
  "pcre2",
  "serde_json",

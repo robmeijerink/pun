@@ -5654,3 +5654,14 @@ so the `null` reported errors PHPStan does not (`booleanAnd.leftNotBoolean`, `if
 read by a general key already did. The branches behind `strict_array_index_existence`, which Pun does not set, keep
 the `null`. `crates/pun-analyse/tests/fixtures/coverage/optional-keys` covers it against PHPStan 2.3.5 at level 8, with
 `booleansInConditions` and `numericOperandsInArithmeticOperators`.
+
+## Closure-this type from a function provider
+
+`plugin/provider/function.rs` adds `FunctionReturnTypeProvider::get_parameter_closure_this_type()` (`None` by default),
+PHPStan's `FunctionParameterClosureThisExtension`; `plugin/registry.rs` asks the function providers for it with
+`get_function_parameter_closure_this_type()`; and `plugin/context.rs` exposes `ProviderContext::source_file()`.
+`invocation/analyzer.rs`, where a closure argument's `$this` is bound: a provided type wins over the parameter's
+`@param-closure-this`, and also scopes the closure to its class, since the closure is bound to an instance of it. Pun's
+Pest extension types `$this` in `test()`, `it()`, `describe()` and the hooks as the test case `tests/Pest.php` binds
+(shipfastlabs/pun#97). `crates/pun-analyse/tests/pest.rs` covers it against PHPStan 2.3.5 with
+pest-plugin-phpstan 5.4.1.

@@ -49,6 +49,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 ## What happens
 
 - Gives the same result as Composer 2.11.2: the same packages, versions, licenses, latest versions and the same exit codes. The output, text and `--format=json` alike, is Pun's own; the JSON keeps Composer's field names.
+- `--platform` lists the platform packages without a composer.json too, or with one Composer refuses for its schema or its root package, as Composer does: without its `config.platform`.
 - Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
 - Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
 - A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.

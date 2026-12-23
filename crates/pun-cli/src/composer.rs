@@ -517,9 +517,34 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
             let dir = (parsed.as_ref().ok())
                 .and_then(|c| c.globals.working_dir.clone())
                 .or_else(|| globals.working_dir.clone());
-            let found = project(dir.as_ref(), false)
-                .ok()
-                .and_then(|p| command_script(&p, name).map(|script| (p, script)));
+            // `Application::doRun` makes a command of each script composer.json's JSON has, before it loads the
+            // project: JSON it can't read stops every command (but under --no-plugins, when Composer loads no
+            // plugin commands, it just has no scripts); a project it refuses to load stops the script.
+            let no_plugins = parsed.as_ref().is_ok_and(|c| c.no_plugins);
+            let (found, scripts) = match project(dir.as_ref(), false) {
+                Ok(p) => {
+                    let scripts = p.manifest.clone();
+                    (
+                        command_script(&p.manifest, name).map(|script| (p, script)),
+                        scripts,
+                    )
+                }
+                Err(e) => match crate::install::Unloaded::of(&e) {
+                    Some(crate::install::Unloaded::Json | crate::install::Unloaded::Env)
+                        if !no_plugins =>
+                    {
+                        return Err(e);
+                    }
+                    Some(crate::install::Unloaded::Refused) => {
+                        let raw = raw_manifest(dir.as_ref());
+                        if command_script(&raw, name).is_some() {
+                            return Err(e);
+                        }
+                        (None, raw)
+                    }
+                    _ => (None, serde_json::Map::new()),
+                },
+            };
             if let Some((project, script)) = found {
                 let c = parsed.unwrap_or_else(|e| e.exit());
                 c.globals.common.apply();
@@ -535,7 +560,21 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
                 };
                 return run_script(&project, &run, false);
             }
-            bail!("`pun composer {name}` is not built yet; Pun does not run the Composer CLI")
+            if composer_command(name).is_some() {
+                bail!("`pun composer {name}` is not built yet; Pun does not run the Composer CLI");
+            }
+            match find(name, &known_commands(&scripts)) {
+                // A Composer command (by its name or the start of it) that Pun hasn't built.
+                Ok(command) => bail!(
+                    "`pun composer {}` is not built yet; Pun does not run the Composer CLI",
+                    command.command
+                ),
+                // Composer's `renderException` says why a command may be missing.
+                Err(message) if no_plugins => bail!(
+                    "Plugins have been disabled, which may be why some commands are missing, unless you made a typo\n{message}"
+                ),
+                Err(message) => bail!("{message}"),
+            }
         }
     }
 }
@@ -681,7 +720,7 @@ const COMPOSER_COMMANDS: [(&str, &str); 53] = [
 ];
 
 /// The Composer command `name` names, by its name or an alias, as `Application::find` gives it for a script.
-fn composer_command(name: &str) -> Option<&'static str> {
+pub(crate) fn composer_command(name: &str) -> Option<&'static str> {
     (COMPOSER_COMMANDS.iter())
         .find(|(command, _)| *command == name)
         .map(|(_, description)| *description)
@@ -689,12 +728,12 @@ fn composer_command(name: &str) -> Option<&'static str> {
 
 /// The script `name` runs as a command, by its own name or one of its `scripts-aliases`; Composer makes no command of
 /// a script named after an event, and a Composer command or alias of that name wins over the script and its aliases.
-fn command_script(project: &Project, name: &str) -> Option<String> {
+fn command_script(manifest: &serde_json::Map<String, Value>, name: &str) -> Option<String> {
     if composer_command(name).is_some() {
         return None;
     }
-    let scripts = project.manifest.get("scripts")?.as_object()?;
-    let aliases = project.manifest.get("scripts-aliases");
+    let scripts = manifest.get("scripts")?.as_object()?;
+    let aliases = manifest.get("scripts-aliases");
     scripts
         .keys()
         .filter(|s| !SCRIPT_EVENTS.contains(&s.as_str()))
@@ -706,6 +745,349 @@ fn command_script(project: &Project, name: &str) -> Option<String> {
                 .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(name)))
         })
         .cloned()
+}
+
+/// composer.json as `Application::doRun` reads it for its scripts: whatever `json_decode` makes of it, the
+/// project's validation aside.
+pub(crate) fn raw_manifest(
+    working_dir: Option<&std::path::PathBuf>,
+) -> serde_json::Map<String, Value> {
+    let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
+    let path = working_dir.map_or_else(|| std::path::PathBuf::from(&file), |d| d.join(&file));
+    (std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+/// Composer 2.11.2's commands in the order its `Application` registers them (Symfony's own, then
+/// `getDefaultCommands`), each with its aliases.
+const REGISTERED: [(&str, &[&str]); 37] = [
+    ("help", &[]),
+    ("list", &[]),
+    ("_complete", &[]),
+    ("completion", &[]),
+    ("about", &[]),
+    ("config", &[]),
+    ("depends", &["why"]),
+    ("prohibits", &["why-not"]),
+    ("init", &[]),
+    ("install", &["i"]),
+    ("create-project", &[]),
+    ("update", &["u", "upgrade"]),
+    ("search", &[]),
+    ("validate", &[]),
+    ("audit", &[]),
+    ("show", &["info"]),
+    ("suggests", &[]),
+    ("require", &["r"]),
+    ("dump-autoload", &["dumpautoload"]),
+    ("status", &[]),
+    ("archive", &[]),
+    ("diagnose", &[]),
+    ("run-script", &["run"]),
+    ("licenses", &[]),
+    ("global", &[]),
+    ("clear-cache", &["clearcache", "cc"]),
+    ("remove", &["rm", "uninstall"]),
+    ("browse", &["home"]),
+    ("exec", &[]),
+    ("outdated", &[]),
+    ("check-platform-reqs", &[]),
+    ("fund", &[]),
+    ("reinstall", &[]),
+    ("bump", &[]),
+    ("repository", &["repo"]),
+    ("policy", &[]),
+    ("self-update", &["selfupdate"]),
+];
+
+/// A name Symfony's `Application` knows (a key of `$this->commands`): a command's name or one of its aliases, with the
+/// command's name and description, and whether it is hidden.
+pub(crate) struct Known {
+    key: String,
+    pub(crate) command: String,
+    description: String,
+    hidden: bool,
+}
+
+/// The names Composer knows when it looks up a name that isn't exactly one of its commands: its commands, then those
+/// composer.json's scripts make (`ScriptAliasCommand`: each script that is no event and no Composer command, with its
+/// `scripts-descriptions` and `scripts-aliases`), in the order they are added; an alias takes the place of a name it
+/// repeats.
+pub(crate) fn known_commands(manifest: &serde_json::Map<String, Value>) -> Vec<Known> {
+    let mut known: Vec<Known> = vec![];
+    let mut add = |key: &str, command: &str, description: &str, hidden: bool| {
+        let entry = Known {
+            key: key.to_string(),
+            command: command.to_string(),
+            description: description.to_string(),
+            hidden,
+        };
+        match known.iter_mut().find(|k| k.key == key) {
+            Some(existing) => *existing = entry,
+            None => known.push(entry),
+        }
+    };
+    for (name, aliases) in REGISTERED {
+        let description = composer_command(name).unwrap_or_default();
+        for key in std::iter::once(name).chain(aliases.iter().copied()) {
+            add(key, name, description, name == "_complete");
+        }
+    }
+    let scripts = manifest.get("scripts").and_then(Value::as_object);
+    for script in scripts.into_iter().flat_map(|s| s.keys()) {
+        if SCRIPT_EVENTS.contains(&script.as_str()) || composer_command(script).is_some() {
+            continue;
+        }
+        let described = (manifest.get("scripts-descriptions"))
+            .and_then(|d| d.get(script))
+            .and_then(Value::as_str);
+        let description = described.map_or_else(
+            || format!("Runs the {script} script as defined in composer.json"),
+            String::from,
+        );
+        let aliases = (manifest.get("scripts-aliases"))
+            .and_then(|a| a.get(script))
+            .and_then(Value::as_array);
+        let aliases = aliases.into_iter().flatten().filter_map(Value::as_str);
+        for key in std::iter::once(script.as_str()).chain(aliases) {
+            add(key, script, &description, false);
+        }
+    }
+    known
+}
+
+/// The regex `Application::find` makes of `name`: each of its parts the start of the matching part (`preg_quote`d).
+fn abbreviation(name: &str) -> String {
+    let quote = |part: &str| -> String {
+        (part.chars())
+            .map(|c| {
+                if ".\\+*?[^]$(){}=!<>|:-#/".contains(c) {
+                    format!("\\{c}")
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect()
+    };
+    let parts: Vec<String> = name.split(':').map(quote).collect();
+    format!("{}[^:]*", parts.join("[^:]*:"))
+}
+
+/// `preg_grep('{^expr}', names)` (`exact`: `{^expr$}`; `caseless`: with `i`).
+fn matching<'a>(names: &[&'a str], expr: &str, exact: bool, caseless: bool) -> Vec<&'a str> {
+    let pattern = format!(
+        "{}^{expr}{}",
+        if caseless { "(?i)" } else { "" },
+        if exact { "$" } else { "" }
+    );
+    let re = pcre2::bytes::RegexBuilder::new()
+        .utf(true)
+        .build(&pattern)
+        .expect("a quoted name");
+    (names.iter().copied())
+        .filter(|n| re.is_match(n.as_bytes()).unwrap_or(false))
+        .collect()
+}
+
+/// Symfony's `Application::find`: the command `name` names, whole or by the start of each part (an alias of a command
+/// found already counting as that command), else Symfony's error: no such command (with the ones close to it), no such
+/// namespace, several commands, or a hidden one.
+pub(crate) fn find<'a>(name: &str, known: &'a [Known]) -> Result<&'a Known, String> {
+    let by_key = |key: &str| known.iter().find(|k| k.key == key);
+    if let Some(command) = by_key(name) {
+        return Ok(command);
+    }
+    let keys: Vec<&str> = known.iter().map(|k| k.key.as_str()).collect();
+    let expr = abbreviation(name);
+    let mut commands = matching(&keys, &expr, false, false);
+    if commands.is_empty() {
+        commands = matching(&keys, &expr, false, true);
+    }
+    if commands.is_empty() || matching(&commands, &expr, true, true).is_empty() {
+        if let Some(at) = name.rfind(':') {
+            find_namespace(&name[..at], known)?;
+        }
+        let mut message = format!("Command \"{name}\" is not defined.");
+        let alternatives: Vec<String> = (find_alternatives(name, &keys).into_iter())
+            .filter(|a| by_key(a).is_some_and(|k| !k.hidden))
+            .collect();
+        suggest(&mut message, &alternatives);
+        return Err(message);
+    }
+    let command_of = |key: &str| by_key(key).expect("a known name");
+    if commands.len() > 1 {
+        // The aliases of commands on the list already.
+        let listed = commands.clone();
+        commands.retain(|key| {
+            let command = command_of(key).command.as_str();
+            command == *key || !listed.contains(&command)
+        });
+    }
+    if commands.len() > 1 {
+        let usable = crate::console::width().saturating_sub(10);
+        let longest = commands
+            .iter()
+            .map(|c| c.chars().count())
+            .max()
+            .unwrap_or(0);
+        let mut lines = vec![];
+        commands.retain(|key| {
+            let command = command_of(key);
+            if command.hidden {
+                return false;
+            }
+            let line = format!("{key:longest$} {}", command.description);
+            lines.push(if line.chars().count() > usable {
+                let kept: String = line.chars().take(usable.saturating_sub(3)).collect();
+                format!("{kept}...")
+            } else {
+                line
+            });
+            true
+        });
+        if commands.len() > 1 {
+            return Err(format!(
+                "Command \"{name}\" is ambiguous.\nDid you mean one of these?\n    {}.",
+                lines.join("\n    ")
+            ));
+        }
+    }
+    let command = command_of(commands[0]);
+    if command.hidden {
+        return Err(format!("The command \"{name}\" does not exist."));
+    }
+    Ok(command)
+}
+
+/// `Application::findNamespace`: `namespace` must start a namespace of the commands that aren't hidden, and only one
+/// unless it is one itself.
+fn find_namespace(namespace: &str, known: &[Known]) -> Result<(), String> {
+    // `getNamespaces`: each command's, by its name and its aliases (`extractAllNamespaces`, the outermost first).
+    let mut all: Vec<String> = vec![];
+    for command in known.iter().filter(|k| !k.hidden && k.key == k.command) {
+        for name in (known.iter().filter(|k| k.command == command.command)).map(|k| k.key.as_str())
+        {
+            let parts: Vec<&str> = name.split(':').collect();
+            for end in 1..parts.len() {
+                let namespace = parts[..end].join(":");
+                if !all.contains(&namespace) {
+                    all.push(namespace);
+                }
+            }
+        }
+    }
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let found = matching(&all, &abbreviation(namespace), false, false);
+    if found.is_empty() {
+        let mut message =
+            format!("There are no commands defined in the \"{namespace}\" namespace.");
+        suggest(&mut message, &find_alternatives(namespace, &all));
+        return Err(message);
+    }
+    if found.len() > 1 && !found.contains(&namespace) {
+        return Err(format!(
+            "The namespace \"{namespace}\" is ambiguous.\nDid you mean one of these?\n    {}.",
+            found.join("\n    ")
+        ));
+    }
+    Ok(())
+}
+
+/// The suggestions Symfony adds to a lookup's error: "Did you mean this?" for one, "Did you mean one of these?" for
+/// more.
+fn suggest(message: &mut String, alternatives: &[String]) {
+    match alternatives.len() {
+        0 => return,
+        1 => message.push_str("\n\nDid you mean this?\n    "),
+        _ => message.push_str("\n\nDid you mean one of these?\n    "),
+    }
+    message.push_str(&alternatives.join("\n    "));
+}
+
+/// `Application::findAlternatives`: the names of `collection` close to `name`, part by part (within a third of the
+/// part's length in edits, or containing it) or whole, in natural order.
+fn find_alternatives(name: &str, collection: &[&str]) -> Vec<String> {
+    const THRESHOLD: usize = 1000;
+    // `$lev <= strlen($subname) / 3`.
+    let close = |part: &str, item: &str| levenshtein(part, item) * 3 <= part.len();
+    let mut alternatives: Vec<(&str, usize)> = vec![];
+    for (i, subname) in name.split(':').enumerate() {
+        for item in collection {
+            let exists = alternatives.iter().position(|(a, _)| a == item);
+            let Some(part) = item.split(':').nth(i) else {
+                if let Some(e) = exists {
+                    alternatives[e].1 += THRESHOLD;
+                }
+                continue;
+            };
+            if close(subname, part) || (!subname.is_empty() && part.contains(subname)) {
+                let distance = levenshtein(subname, part);
+                match exists {
+                    Some(e) => alternatives[e].1 += distance,
+                    None => alternatives.push((item, distance)),
+                }
+            } else if let Some(e) = exists {
+                alternatives[e].1 += THRESHOLD;
+            }
+        }
+    }
+    for item in collection {
+        if close(name, item) || item.contains(name) {
+            let distance = levenshtein(name, item);
+            match alternatives.iter().position(|(a, _)| a == item) {
+                Some(e) => alternatives[e].1 = alternatives[e].1.saturating_sub(distance),
+                None => alternatives.push((item, distance)),
+            }
+        }
+    }
+    alternatives.retain(|(_, distance)| *distance < 2 * THRESHOLD);
+    alternatives.sort_by(|(a, _), (b, _)| natural(a, b));
+    alternatives
+        .into_iter()
+        .map(|(a, _)| a.to_string())
+        .collect()
+}
+
+/// PHP's `levenshtein`: the edits, byte by byte, from `a` to `b`.
+fn levenshtein(a: &str, b: &str) -> usize {
+    let b = b.as_bytes();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.bytes().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substituted = previous + usize::from(ca != *cb);
+            previous = row[j + 1];
+            row[j + 1] = substituted.min(row[j] + 1).min(previous + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// `ksort`'s `SORT_NATURAL | SORT_FLAG_CASE`: case aside, runs of digits by their value.
+fn natural(left: &str, right: &str) -> std::cmp::Ordering {
+    let (left, right) = (left.to_ascii_lowercase(), right.to_ascii_lowercase());
+    let (mut left, mut right) = (left.as_bytes(), right.as_bytes());
+    let digits = |s: &[u8]| s.iter().take_while(|c| c.is_ascii_digit()).count();
+    let value = |s: &[u8]| s.iter().fold(0u128, |v, d| v * 10 + u128::from(d - b'0'));
+    loop {
+        match (left.first(), right.first()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, _) => return std::cmp::Ordering::Less,
+            (_, None) => return std::cmp::Ordering::Greater,
+            (Some(l), Some(r)) if l.is_ascii_digit() && r.is_ascii_digit() => {
+                let (l, r) = (digits(left), digits(right));
+                match value(&left[..l]).cmp(&value(&right[..r])) {
+                    std::cmp::Ordering::Equal => (left, right) = (&left[l..], &right[r..]),
+                    other => return other,
+                }
+            }
+            (Some(l), Some(r)) if l != r => return l.cmp(r),
+            _ => (left, right) = (&left[1..], &right[1..]),
+        }
+    }
 }
 
 /// Runs `r.script`; `echo` prints each command first, as `run-script` does and a script's own command doesn't.

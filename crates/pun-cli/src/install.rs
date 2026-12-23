@@ -301,13 +301,19 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
         );
     }
     let lock_path = root.join(pun_packages::paths::lock_file(&file));
-    let manifest = match pun_config::manifest::read_file(manifest_path.clone())? {
-        Some(m) => m.json,
-        None if workspace.is_some() || create => Map::new(),
-        None => bail!(
+    let manifest = if workspace.is_some() {
+        // A workspace's root is Pun's own (plan/packages.md §7.1): it keeps the reading the workspace has, which
+        // takes a root composer.json Composer would refuse as one without requirements.
+        (pun_config::manifest::read_file(manifest_path.clone())?).map_or_else(Map::new, |m| m.json)
+    } else if manifest_path.exists() {
+        load_manifest(&manifest_path, &env)?
+    } else if create {
+        Map::new()
+    } else {
+        return Err(Unloaded::Missing.error(anyhow::anyhow!(
             "no {file} in {}: add a dependency with `pun require <package>`",
             root.display()
-        ),
+        )));
     };
     let use_lock = lock_enabled(&manifest)?;
     let lock = if !read_lock {
@@ -341,6 +347,85 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
     })
 }
 
+/// The project's composer.json at `path` as `Factory::createComposer` loads it: JSON (else jsonlint's error, which
+/// stops every command), which the schema as shipped accepts and `RootPackageLoader` loads (else an error that stops a
+/// command needing the project, where one that only tries it goes on without). The file is named as Composer names
+/// it: `./composer.json`, or what `COMPOSER` says.
+fn load_manifest(path: &Path, env: pun_packages::Env) -> Result<Map<String, Value>> {
+    let display = match env("COMPOSER").map(|v| v.trim().to_string()) {
+        Some(file) if !file.is_empty() => file,
+        _ => "./composer.json".into(),
+    };
+    let data = pun_packages::validate::read_json(path, &display)
+        .map_err(|e| Unloaded::Json.error(e.into()))?;
+    pun_packages::validate::root(&data, &display, env)
+        .map_err(|e| Unloaded::Refused.error(e.into()))
+}
+
+/// Why the project's composer.json didn't load, as `Application::getComposer` tells the cases apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unloaded {
+    /// There is none.
+    Missing,
+    /// The environment refuses it before Composer reads it (`Factory::createConfig`): every command stops.
+    Env,
+    /// It isn't JSON: every command stops.
+    Json,
+    /// The schema or `RootPackageLoader` refuses it: a command that only tries the project (`tryComposer`) goes on
+    /// without it.
+    Refused,
+}
+
+impl Unloaded {
+    fn error(self, error: anyhow::Error) -> anyhow::Error {
+        anyhow::Error::new(LoadError { kind: self, error })
+    }
+
+    /// Why `e`, an error of [`project`], is that the project didn't load, if it is.
+    pub(crate) fn of(e: &anyhow::Error) -> Option<Unloaded> {
+        e.downcast_ref::<LoadError>().map(|l| l.kind)
+    }
+}
+
+/// An error of [`Unloaded`]'s kind, written as its message.
+#[derive(Debug)]
+struct LoadError {
+    kind: Unloaded,
+    error: anyhow::Error,
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.error)
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// The project as a command that only tries it (`tryComposer`) has it when it didn't load: the directory, with an
+/// empty composer.json and no lock.
+pub(crate) fn bare_project(working_dir: Option<&PathBuf>) -> Result<Project> {
+    let here = match working_dir {
+        Some(d) => d
+            .canonicalize()
+            .with_context(|| format!("can't open {}", d.display()))?,
+        None => crate::root()?,
+    };
+    let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
+    Ok(Project {
+        manifest_path: here.join(&file),
+        lock_path: here.join(pun_packages::paths::lock_file(&file)),
+        root: here.clone(),
+        here,
+        manifest: Map::new(),
+        lock: None,
+        workspace: None,
+        use_lock: true,
+        events: std::cell::RefCell::new(None),
+        composer: std::cell::Cell::default(),
+    })
+}
+
 /// `Config::get('lock')`: composer.json's `config.lock`, else the global config's, else true; `false`, `"false"`,
 /// `0` and the like turn it off (PHP's `(bool)`).
 fn lock_enabled(manifest: &Map<String, Value>) -> Result<bool> {
@@ -361,7 +446,7 @@ fn lock_enabled(manifest: &Map<String, Value>) -> Result<bool> {
 }
 
 /// The environment variables Composer refuses before it runs a command: `COMPOSER_AUDIT_ABANDONED` must be one of
-/// `ListPolicyConfig::AUDITS` (`Config::get('audit')`, which install and update read).
+/// `ListPolicyConfig::AUDITS` (`Config::get('audit')`, which install and update read), and `COMPOSER_AUTH` JSON.
 pub(crate) fn check_env(env: Env) -> Result<()> {
     if let Some(v) = env("COMPOSER_AUDIT_ABANDONED")
         && !["ignore", "report", "fail"].contains(&v.as_str())
@@ -369,6 +454,14 @@ pub(crate) fn check_env(env: Env) -> Result<()> {
         bail!(
             "Invalid value for COMPOSER_AUDIT_ABANDONED: {v}. Expected one of ignore, report, fail."
         );
+    }
+    // `Factory::loadComposerAuthEnv`: set, it must decode, and `json_decode` gives null for what it can't.
+    if let Some(v) = env("COMPOSER_AUTH").filter(|v| !v.is_empty())
+        && serde_json::from_str::<Value>(&v).map_or(true, |data| data.is_null())
+    {
+        return Err(Unloaded::Env.error(anyhow::anyhow!(
+            "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+        )));
     }
     Ok(())
 }

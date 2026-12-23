@@ -560,11 +560,13 @@ pub fn atom(v: &Value) -> Option<String> {
 }
 
 /// `DATE_ATOM` of a date, with a time (seconds and a fraction optional) and a zone (`Z`, `UTC`, `GMT`, `±HH`,
-/// `±HHMM` or `±HH:MM`) or neither, as `DateTime` reads it: a day past the month's end runs into the next.
+/// `±HHMM` or `±HH:MM`) or neither, as `DateTime` reads it: a day past the month's end runs into the next. A named
+/// zone (`Europe/Amsterdam`, or an abbreviation such as `CET`) is read as UTC: PHP applies the zone, a few hours
+/// apart, but Pun has no time zone database, and a date it read as none would let the cooldown pass the version.
 pub(crate) fn atom_text(text: &str) -> Option<String> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^\d{4}-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(?:(?i:z|utc|gmt)|([+-])(\d{2}):?(\d{2})?)?)?$",
+            r"^\d{4}-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(?:(?i:z|utc|gmt)|([+-])(\d{2}):?(\d{2})?|[A-Za-z]{1,6}|[A-Za-z][\w+-]*(?:/[\w+-]+)+)?)?$",
         )
         .expect("valid pattern")
     });
@@ -872,10 +874,44 @@ mod tests {
             atom(&Value::from(1_704_103_200)).as_deref(),
             Some("2024-01-01T10:00:00+00:00")
         );
-        for text in ["2024-01-01 whatever", "garbage", "2024-13-45T10:00:00Z", ""] {
+        for text in [
+            "2024-01-01 whatever",
+            "2024-01-01 10:00:00 whatever",
+            "garbage",
+            "2024-13-45T10:00:00Z",
+            "",
+        ] {
             assert_eq!(atom(&Value::from(text)), None, "{text}");
+            assert_eq!(date(&Value::from(text)), None, "{text}");
         }
         assert_eq!(atom(&Value::Null), None);
+    }
+
+    /// A named zone, which PHP 8.5's `DateTime` applies (`Europe/Amsterdam` and `CET` at +01:00, `cest` at +02:00,
+    /// Buenos Aires at -03:00): Pun reads the time as UTC, an hour or a few off, as before, so the cooldown still holds
+    /// a version from within its period back.
+    #[test]
+    fn reads_named_zones_as_utc() {
+        let utc = timestamp("2026-12-23T10:00:00+00:00").unwrap();
+        for text in [
+            "2026-12-23 10:00:00 Europe/Amsterdam",
+            "2026-12-23T10:00:00 CET",
+            "2026-12-23 10:00:00 cest",
+            "2026-12-23 10:00 America/Argentina/Buenos_Aires",
+        ] {
+            assert_eq!(date(&Value::from(text)), Some(utc), "{text}");
+            assert_eq!(
+                atom(&Value::from(text)).as_deref(),
+                Some("2026-12-23T10:00:00+00:00"),
+                "{text}"
+            );
+        }
+        let config = serde_json::json!({"policy": {"cooldown": {"period": "7 days"}}});
+        let filters = Filters::from_config(config.as_object(), &|_| None).unwrap();
+        let held = package(serde_json::json!({
+            "name": "acme/a", "version": "1.0.0", "time": "2026-12-23 10:00:00 Europe/Amsterdam"
+        }));
+        assert_eq!(filters.withheld(&held, utc + 86_400), Some(utc));
     }
 
     /// `show --cooldown-period` (`ShowCommand::getCooldownPolicyConfig`): its period blocks where the policy doesn't,

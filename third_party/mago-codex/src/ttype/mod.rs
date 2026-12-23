@@ -1121,6 +1121,24 @@ fn combine_unequal_union_types_inner(
     combine_unequal_union_types_cow(Cow::Borrowed(type_1), type_2, codebase, options, preserve_array_shapes)
 }
 
+const BENEVOLENT_FLAGS: UnionFlags = UnionFlags::IGNORE_NULLABLE_ISSUES.union(UnionFlags::IGNORE_FALSABLE_ISSUES);
+
+/// The members of a benevolent union, and none of any other type.
+pub fn benevolent_members(union: &TUnion) -> impl Iterator<Item = &TAtomic> {
+    union.types.iter().filter(|_| union.flags.contains(BENEVOLENT_FLAGS))
+}
+
+/// PHPStan's TypeCombinator::union(): the union is benevolent when every member of the result is a member of a
+/// benevolent input (`'Hi'|(array|string)` is `(array|string)`).
+pub fn keep_benevolence(combined: &mut TUnion, benevolent_members: &[TAtomic]) {
+    if !benevolent_members.is_empty()
+        && combined.types.len() > 1
+        && combined.types.iter().all(|atomic| benevolent_members.contains(atomic))
+    {
+        combined.flags.insert(BENEVOLENT_FLAGS);
+    }
+}
+
 fn combine_unequal_union_types_cow(
     type_1: Cow<'_, TUnion>,
     type_2: &TUnion,
@@ -1129,16 +1147,8 @@ fn combine_unequal_union_types_cow(
     preserve_array_shapes: bool,
 ) -> TUnion {
     let flags_1 = type_1.flags;
-    // PHPStan's TypeCombinator::union(): the union is benevolent when every member of the result is a member of a
-    // benevolent input (`'Hi'|(array|string)` is `(array|string)`)
-    let benevolent_flags = UnionFlags::IGNORE_NULLABLE_ISSUES.union(UnionFlags::IGNORE_FALSABLE_ISSUES);
-    let mut benevolent_members: Vec<TAtomic> = Vec::new();
-    if flags_1.contains(benevolent_flags) {
-        benevolent_members.extend(type_1.types.iter().cloned());
-    }
-    if type_2.flags.contains(benevolent_flags) {
-        benevolent_members.extend(type_2.types.iter().cloned());
-    }
+    let benevolent_members: Vec<TAtomic> =
+        benevolent_members(&type_1).chain(benevolent_members(type_2)).cloned().collect();
     let mut combined_type = if type_1.is_never() && type_2.is_never() {
         let kind = type_1.never_kind().unwrap().max(type_2.never_kind().unwrap());
         type_1.into_owned().with_never_kind(kind)
@@ -1199,12 +1209,7 @@ fn combine_unequal_union_types_cow(
         combined_type.set_ignore_falsable_issues(true);
     }
 
-    if !benevolent_members.is_empty()
-        && combined_type.types.len() > 1
-        && combined_type.types.iter().all(|atomic| benevolent_members.contains(atomic))
-    {
-        combined_type.flags.insert(benevolent_flags);
-    }
+    keep_benevolence(&mut combined_type, &benevolent_members);
 
     if flags_1.contains(UnionFlags::FROM_DOCBLOCK) || type_2.from_docblock() {
         combined_type.set_from_docblock(true);

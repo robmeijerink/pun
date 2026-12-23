@@ -20,6 +20,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::benevolent_members;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
@@ -35,6 +36,7 @@ use mago_codex::ttype::get_literal_string;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_string;
+use mago_codex::ttype::keep_benevolence;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::widen_numeric_string_key;
 use mago_reporting::Annotation;
@@ -120,6 +122,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for LegacyArray<'arena> {
 struct ArrayCreationInfo {
     item_key_atomic_types: Vec<TAtomic>,
     item_value_atomic_types: Vec<TAtomic>,
+    benevolent_value_members: Vec<TAtomic>,
     property_types: KnownItems,
     class_strings: WordSet,
     can_create_objectlike: bool,
@@ -139,12 +142,18 @@ struct ArrayCreationInfo {
 }
 
 impl ArrayCreationInfo {
+    /// Records the value of an item the literal keeps no known key for.
+    fn push_value(&mut self, value_type: &TUnion) {
+        self.benevolent_value_members.extend(benevolent_members(value_type).cloned());
+        self.item_value_atomic_types.extend(value_type.types.iter().cloned());
+    }
+
     /// Records an item whose integer key the literal cannot pin down.
     fn push_unkeyed_int(&mut self, value_type: &TUnion, optional: bool) {
         self.known_int_offset = false;
         self.can_create_objectlike = false;
         self.item_key_atomic_types.push(TAtomic::Scalar(TScalar::int()));
-        self.item_value_atomic_types.extend(value_type.types.iter().cloned());
+        self.push_value(value_type);
         if !optional {
             self.unkeyed_minimum_count += 1;
         }
@@ -182,7 +191,7 @@ fn degrade_finite_array(info: &mut ArrayCreationInfo) {
     info.can_create_objectlike = false;
     for (key, (_, value)) in std::mem::take(&mut info.property_types) {
         info.item_key_atomic_types.extend(key.to_union().types.into_owned());
-        info.item_value_atomic_types.extend(value.types.into_owned());
+        info.push_value(&value);
     }
 }
 
@@ -205,7 +214,7 @@ fn set_finite_array_offset<A: Arena>(
         for key in keys {
             info.item_key_atomic_types.extend(key.to_union().types.into_owned());
         }
-        info.item_value_atomic_types.extend(value.types.iter().cloned());
+        info.push_value(value);
         return;
     }
     let union = |old: &TUnion| combine_union_types(old, value, context.codebase, context.settings.combiner_options());
@@ -321,6 +330,7 @@ where
     let mut array_creation_info = ArrayCreationInfo {
         item_key_atomic_types: Vec::new(),
         item_value_atomic_types: Vec::new(),
+        benevolent_value_members: Vec::new(),
         property_types: KnownItems::default(),
         class_strings: WordSet::default(),
         can_create_objectlike: true,
@@ -727,7 +737,7 @@ where
             array_creation_info.can_create_objectlike = false;
             array_creation_info.unknown_key_values.push((key_type.clone(), value_type.clone()));
             array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
-            array_creation_info.item_value_atomic_types.extend(value_type.types.into_owned());
+            array_creation_info.push_value(&value_type);
         }
     }
 
@@ -848,7 +858,7 @@ where
             if !array_creation_info.is_list {
                 array_creation_info.item_key_atomic_types.push(key.to_atomic());
             }
-            array_creation_info.item_value_atomic_types.extend(value.types.into_owned());
+            array_creation_info.push_value(&value);
         }
         array_creation_info.can_create_objectlike = false;
     }
@@ -861,7 +871,10 @@ where
     let item_value_type = if array_creation_info.item_value_atomic_types.is_empty() {
         None
     } else {
-        Some(TUnion::from_vec(combine(array_creation_info.item_value_atomic_types, context.codebase, combiner_options)))
+        let mut value_type =
+            TUnion::from_vec(combine(array_creation_info.item_value_atomic_types, context.codebase, combiner_options));
+        keep_benevolence(&mut value_type, &array_creation_info.benevolent_value_members);
+        Some(value_type)
     };
 
     let unkeyed_minimum_count = array_creation_info.unkeyed_minimum_count;
@@ -1582,7 +1595,7 @@ fn handle_variadic_array_element<'arena, A>(
             array_creation_info.item_key_atomic_types.extend(key_type.into_owned().types.into_owned());
         }
 
-        array_creation_info.item_value_atomic_types.extend(value_type.into_owned().types.into_owned());
+        array_creation_info.push_value(&value_type);
     }
 
     if all_non_empty {

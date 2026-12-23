@@ -5851,3 +5851,17 @@ An array literal passed to `array<K of string, Closure(Box<K>): mixed>` types ea
 `+`, a spread and the arguments a function's return type provider reads: what comes out of such an array has no
 template. An entry that `isset()` or `array_key_exists()` adds has the value type at its key.
 `crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1.
+
+## Benevolent values of an array literal without constant keys
+
+`expression/array.rs`: `ArrayCreationInfo::push_value()` records the value of an item the literal keeps no known key
+for together with the members of a benevolent one, and the literal's value type is benevolent when every member of it
+comes from a benevolent value (mago-codex's `keep_benevolence()`). Only the members were kept, so `[$id => __('Item')]`
+was `non-empty-array<string, array|string>` and the collection `mapWithKeys()` built from it was rejected as
+`Collection<string, string>` (shipfastlabs/pun#377).
+
+`invocation/template_inference.rs` joins the values of a shape or a list with `combine_union_types()` before it infers
+the value template from them: `add_union_type()` keeps the flags of either input, so
+`['a' => __('Item'), 'b' => 1]` gave the benevolent `(1|array|string)` where PHPStan has the plain `1|array|string`.
+Type/PunBenevolentArrayValuesTest.json in pun-analyse's larastan-types fixtures checks both against PHPStan 2.4.1 with
+Larastan 3.16.0.

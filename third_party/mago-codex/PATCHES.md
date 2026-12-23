@@ -1390,6 +1390,11 @@ adds a member of its own (`1|array|string`, `array|string|null`) is a plain unio
 Type/PunBenevolentTranslationsTest.json in pun-analyse's larastan-types fixtures checks it against PHPStan 2.3.7 with
 Larastan 3.15.0.
 
+`benevolent_members()` and `keep_benevolence()` hold that rule, and mago-analyzer's array literals share it.
+`get_array_parameters()` joins a shape's values with `combine_union_types()`, as `get_array_value_parameter()` does:
+`add_union_type()` keeps the flags of either input, so the value type of `array{a: (array|string), b: 1}` was the
+benevolent `(1|array|string)` where PHPStan has the plain `1|array|string` (shipfastlabs/pun#377).
+
 ## Literal strings combine in linear time
 
 `ttype/combiner.rs` `scrape_type_properties()`: a known literal string merges only with the same literal from

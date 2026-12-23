@@ -16,7 +16,6 @@ use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_optional_union_type;
-use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -31,6 +30,8 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::cast::split_array_callables;
+use mago_codex::ttype::combine_optional_union_types;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::atomic_comparator;
@@ -548,8 +549,8 @@ fn infer_templates_from_input_and_container_types<A>(
                                     if let Some(known_input_elements) = &input_list.known_elements {
                                         for (input_index, (_, input_element)) in known_input_elements.iter() {
                                             if !inferred_input_elements.contains(&input_index) {
-                                                input_value_type = Cow::Owned(add_union_type(
-                                                    input_element.clone(),
+                                                input_value_type = Cow::Owned(combine_union_types(
+                                                    input_element,
                                                     input_value_type.as_ref(),
                                                     context.codebase,
                                                     CombinerOptions::default(),
@@ -621,8 +622,8 @@ fn infer_templates_from_input_and_container_types<A>(
                                                     context.codebase,
                                                 )));
 
-                                                input_value_type = Some(Cow::Owned(add_optional_union_type(
-                                                    input_item.clone(),
+                                                input_value_type = Some(Cow::Owned(combine_optional_union_types(
+                                                    Some(input_item),
                                                     input_value_type.as_deref(),
                                                     context.codebase,
                                                 )));
@@ -707,8 +708,8 @@ fn infer_templates_from_input_and_container_types<A>(
                                     if let Some(known_input_items) = &input_keyed_array.known_items {
                                         for (input_key, (_, input_item)) in known_input_items.iter() {
                                             if !matched_input_keys.contains(input_key) {
-                                                input_value_type = Cow::Owned(add_union_type(
-                                                    input_item.clone(),
+                                                input_value_type = Cow::Owned(combine_union_types(
+                                                    input_item,
                                                     input_value_type.as_ref(),
                                                     context.codebase,
                                                     CombinerOptions::default(),
@@ -796,8 +797,8 @@ fn infer_templates_from_input_and_container_types<A>(
                                                     context.codebase,
                                                 )));
 
-                                                input_value_type = Some(Cow::Owned(add_optional_union_type(
-                                                    input_element.clone(),
+                                                input_value_type = Some(Cow::Owned(combine_optional_union_types(
+                                                    Some(input_element),
                                                     input_value_type.as_deref(),
                                                     context.codebase,
                                                 )));

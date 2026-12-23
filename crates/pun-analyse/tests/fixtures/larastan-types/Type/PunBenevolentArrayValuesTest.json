@@ -1,0 +1,52 @@
+{
+    "test": "Type/PunBenevolentArrayValuesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-benevolent-array-values.php",
+            "declares": [
+                "punbenevolentarrayvalues\\arrays",
+                "punbenevolentarrayvalues\\collections",
+                "punbenevolentarrayvalues\\show",
+                "punbenevolentarrayvalues\\showarray",
+                "punbenevolentarrayvalues\\strict"
+            ],
+            "asserts": [
+                29,
+                32,
+                33,
+                36,
+                37,
+                38,
+                41,
+                43,
+                44,
+                53,
+                55,
+                56,
+                57,
+                58,
+                60,
+                62,
+                65,
+                68
+            ],
+            "errors": [
+                {
+                    "line": 42,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $labels of function PunBenevolentArrayValues\\show expects Illuminate\\Support\\Collection<string, string>, Illuminate\\Support\\Collection<string, array<string>|string> given.",
+                    "tip": null
+                },
+                {
+                    "line": 61,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $labels of function PunBenevolentArrayValues\\showArray expects array<string, string>, array<string, array<string>|string> given.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

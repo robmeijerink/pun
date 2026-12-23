@@ -260,3 +260,34 @@ fn editor_opens_the_file_as_composer() {
     assert_eq!(left, ["composer.json"]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `config --editor` without `EDITOR` and with none of Composer's editors on the `PATH` stops with a run error. Composer
+/// would run the shell line `'./composer.json'`, which runs an executable composer.json as a script.
+#[test]
+fn editor_needs_an_editor() {
+    let dir = scratch("config", "no-editor");
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::write(dir.join("composer.json"), "#!/bin/sh\ntouch ran\n").unwrap();
+    std::fs::set_permissions(
+        dir.join("composer.json"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let out = common::clean_env(&mut Command::new(PUN), &[])
+        .args(["composer", "config", "--editor"])
+        .current_dir(&dir)
+        .env("PUN_AGENT", "0")
+        .env("PATH", dir.join("bin"))
+        .env("HOME", &dir)
+        .env("COMPOSER_HOME", dir.join("home"))
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains("No editor to open ./composer.json with: set EDITOR"),
+        "{stderr}"
+    );
+    assert!(!dir.join("ran").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

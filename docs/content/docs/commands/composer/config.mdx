@@ -47,7 +47,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Checks the file it wrote against Composer's schema, as Composer does: when the schema refuses it, `config` puts the old contents back and prints the schema's errors.
 - A file, or a `--json` value, that isn't JSON gets Composer's message, which shows where the JSON breaks. A `COMPOSER_AUTH` that isn't JSON stops the command, as in Composer.
 - Doesn't load the project, as Composer doesn't: it works with a composer.json that other commands refuse for its schema or its root package.
-- `--editor` opens the file (with `--auth`, the auth file beside it; with `-g`, the global `config.json`) in `EDITOR`, else in the first of `editor`, `vim`, `vi`, `nano`, `pico` and `ed` on the `PATH`, and exits 0, as Composer does.
+- `--editor` opens the file (with `--auth`, the auth file beside it; with `-g`, the global `config.json`) in `EDITOR`, else in the first of `editor`, `vim`, `vi`, `nano`, `pico` and `ed` on the `PATH`, and exits 0, as Composer does. Without any of those it stops with an error, where Composer would run the file itself.
 
 ## Exit codes
 

@@ -428,7 +428,7 @@ pub fn run(
         write_new(&auth_path, &super::encode_pretty(&skeleton, "    "))?;
     }
     if options.editor {
-        open_editor(cwd, env, if options.auth { &auth_file } else { &file });
+        open_editor(cwd, env, if options.auth { &auth_file } else { &file })?;
         return Ok(Outcome::default());
     }
     if !options.global {
@@ -468,8 +468,9 @@ pub fn run(
 /// `config --editor`: `file` (as Composer names it) in `EDITOR`, quoted as one word, else in the first of Composer's
 /// editors on the `PATH`, through the shell; what the editor does doesn't change the exit code. Composer sends the
 /// editor's output to `` `tty` ``, which without a terminal writes a file named "not a tty"; the editor here shares
-/// Pun's terminal.
-fn open_editor(cwd: &Path, env: &Env, file: &str) {
+/// Pun's terminal. Without an editor, Composer's line is the file alone, which runs an executable one as a script:
+/// Pun stops with an error.
+fn open_editor(cwd: &Path, env: &Env, file: &str) -> Result<()> {
     // PHP's `escapeshellarg`.
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let on_path = |name: &str| {
@@ -477,16 +478,25 @@ fn open_editor(cwd: &Path, env: &Env, file: &str) {
             .filter(|dir| !dir.is_empty())
             .any(|dir| is_executable(&Path::new(dir).join(name)))
     };
+    let editors = ["editor", "vim", "vi", "nano", "pico", "ed"];
     let editor = match env("EDITOR").filter(|e| !e.is_empty()) {
-        Some(editor) => quote(&editor),
-        None => (["editor", "vim", "vi", "nano", "pico", "ed"].iter())
+        Some(editor) => Some(quote(&editor)),
+        None => editors
+            .iter()
             .find(|name| on_path(name))
-            .map_or_else(String::new, |name| (*name).to_string()),
+            .map(|name| (*name).to_string()),
+    };
+    let Some(editor) = editor else {
+        bail!(
+            "No editor to open {file} with: set EDITOR, or put one of {} on the PATH",
+            editors.join(", ")
+        );
     };
     let _ = crate::env::apply(std::process::Command::new("/bin/sh").current_dir(cwd))
         .arg("-c")
         .arg(format!("{editor} {}", quote(file)))
         .status();
+    Ok(())
 }
 
 /// Whether `path` is a file its owner, group or others may run.
@@ -1171,5 +1181,42 @@ impl Command {
         };
         self.config_source.remove_config_setting(&key)?;
         self.auth_source.add_config_setting(&key, &value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `config --editor` without `EDITOR` and with none of Composer's editors on the `PATH`: an error, where Composer's
+    /// shell line would be the file alone and run an executable one as a script.
+    #[test]
+    fn needs_an_editor() {
+        let dir = std::env::temp_dir().join(format!("pun-config-editor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("composer.json");
+        std::fs::write(&file, "#!/bin/sh\ntouch ran\n").unwrap();
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let dirs = Dirs {
+            home: path("home"),
+            cache: path("cache"),
+            data: path("data"),
+        };
+        let empty = path("bin");
+        let env: Env = std::rc::Rc::new(move |k| (k == "PATH").then(|| empty.clone()));
+        let editor = Options {
+            editor: true,
+            ..Options::default()
+        };
+        let error = run(&dir, &dirs, &env, editor, None, &[]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "No editor to open ./composer.json with: set EDITOR, or put one of editor, vim, vi, nano, pico, ed on the PATH"
+        );
+        assert!(!dir.join("ran").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -533,6 +533,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     let write_release_date = write_latest && (a.sort_by_age || json);
     let mut outdated_found = false;
     let mut rows: Vec<Map<String, Value>> = vec![];
+    let now = now();
     for (p, newest) in by_name.iter().zip(&newest) {
         let newest = newest.as_ref().map(Latest::view);
         let up_to_date = newest.as_ref().is_some_and(|l| {
@@ -562,8 +563,10 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             row.insert("version".into(), version.into());
         }
         if write_release_date {
-            let date = released(p).unwrap_or_default();
-            row.insert("release-date".into(), date.into());
+            let date = released(p);
+            let age = date.as_deref().and_then(|d| release_age(d, now));
+            row.insert("release-age".into(), age.unwrap_or_default().into());
+            row.insert("release-date".into(), date.unwrap_or_default().into());
         }
         if write_latest {
             if let Some(l) = &newest {
@@ -888,6 +891,42 @@ fn released(p: &View) -> Option<String> {
         o => o,
     };
     Some(format!("{date}T{clock}{offset}"))
+}
+
+/// Now, as a Unix timestamp.
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// `ShowCommand`'s `release-age` of a release date (as [`released`] writes it) at `now`: `getRelativeTime`, an "ago"
+/// read as "old", else "from" before it. `getRelativeTime` says "today" when the date in its own offset is today's
+/// date (PHP's default timezone, UTC), else measures `DateTime::diff`.
+fn release_age(released: &str, now: i64) -> Option<String> {
+    let at = pun_packages::resolver::filters::timestamp(released)?;
+    let (y, m, d, ..) = pun_packages::php::civil(now);
+    let relative = if released.get(..10) == Some(format!("{y:04}-{m:02}-{d:02}").as_str()) {
+        "today".to_string()
+    } else {
+        let diff = pun_packages::php::date_diff(at, now);
+        let plural = |n: i64| if n > 1 { "s" } else { "" };
+        if diff.days < 7 {
+            "this week".into()
+        } else if diff.days < 14 {
+            "last week".into()
+        } else if diff.m < 1 && diff.days < 31 {
+            format!("{} weeks ago", diff.days / 7)
+        } else if diff.y < 1 {
+            format!("{} month{} ago", diff.m, plural(diff.m))
+        } else {
+            format!("{} year{} ago", diff.y, plural(diff.y))
+        }
+    };
+    Some(match relative.strip_suffix(" ago") {
+        Some(age) => format!("{age} old"),
+        None => format!("from {relative}"),
+    })
 }
 
 /// `(string) $package`: the name and the normalized version.
@@ -1263,6 +1302,34 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `release-age` as Composer 2.11.2's `ShowCommand::getRelativeTime` gives it at 2025-12-23 10:00 UTC (expected
+    /// values from its code run in PHP 8.5 with that `now`): "today" by the date in the release's own offset, then
+    /// `DateTime::diff`'s days, months and years.
+    #[test]
+    fn release_ages_as_composer() {
+        let now = pun_packages::resolver::filters::timestamp("2025-12-23T10:00:00+00:00").unwrap();
+        for (released, age) in [
+            ("2025-12-23T01:00:00+00:00", "from today"),
+            ("2025-12-22T23:30:00-02:00", "from this week"),
+            ("2025-12-24T00:30:00+02:00", "from this week"),
+            ("2025-12-17T10:00:00+00:00", "from this week"),
+            ("2025-12-10T10:00:00+00:00", "from last week"),
+            ("2025-12-02T10:00:00+00:00", "3 weeks old"),
+            ("2025-11-23T10:00:00+00:00", "1 month old"),
+            ("2025-11-22T10:00:00+00:00", "1 month old"),
+            ("2025-10-01T10:00:00+00:00", "2 months old"),
+            ("2025-01-01T10:00:00+00:00", "11 months old"),
+            ("2024-12-23T10:00:00+00:00", "1 year old"),
+            ("2022-06-01T10:00:00+00:00", "3 years old"),
+        ] {
+            assert_eq!(
+                release_age(released, now).as_deref(),
+                Some(age),
+                "{released}"
+            );
+        }
+    }
 
     #[test]
     fn release_dates_read_as_atom() {

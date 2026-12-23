@@ -385,7 +385,7 @@ fn walk(v: &mut Value) {
 fn normalize(command: &str, mut v: Value) -> Value {
     if matches!(command, "show" | "info" | "outdated") {
         // Pun shows a license by its identifier; Composer adds the SPDX name and link. A list's `release-age` is
-        // relative to today.
+        // relative to today, so only whether it is there and empty counts.
         if let Some(licenses) = v.get_mut("licenses").and_then(Value::as_array_mut) {
             for l in licenses {
                 if let Some(id) = l.get("osi").cloned() {
@@ -395,8 +395,8 @@ fn normalize(command: &str, mut v: Value) -> Value {
         }
         for list in v.as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
             for row in list.as_array_mut().into_iter().flatten() {
-                if let Some(row) = row.as_object_mut() {
-                    row.remove("release-age");
+                if let Some(age) = row.get_mut("release-age").filter(|a| *a != "") {
+                    *age = "<age>".into();
                 }
             }
         }

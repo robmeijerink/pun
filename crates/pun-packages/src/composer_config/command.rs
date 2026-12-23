@@ -457,7 +457,7 @@ pub fn run(
 }
 
 /// `BaseIO::loadConfiguration`: a host with GitHub, GitLab or Forgejo credentials joins that service's domains.
-fn load_auth_domains(config: &mut Config) -> Result<()> {
+pub(super) fn load_auth_domains(config: &mut Config) -> Result<()> {
     for (auth, domains, default) in [
         ("github-oauth", "github-domains", Some("github.com")),
         ("gitlab-oauth", "gitlab-domains", Some("gitlab.com")),

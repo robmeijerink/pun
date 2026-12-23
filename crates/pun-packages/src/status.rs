@@ -345,6 +345,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .args(args)
         .current_dir(dir)
         .env("LC_ALL", "C")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
@@ -358,7 +359,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 
 /// `GitDownloader::getUnpushedChanges`: the commits of the checked-out branch that no remote branch of its name
 /// has, after a `git fetch --all` when there are some.
-fn unpushed(dir: &Path) -> Option<String> {
+pub(crate) fn unpushed(dir: &Path) -> Option<String> {
     let mut refs = git(dir, &["show-ref", "--head", "-d"])?;
     let head = (refs.lines())
         .find_map(|l| l.strip_suffix(" HEAD"))

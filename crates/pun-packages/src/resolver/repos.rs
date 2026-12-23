@@ -9,6 +9,7 @@ use crate::fetch::Fetcher;
 use crate::installed::{git_version, root_version};
 use crate::lock::{Lock, LockedPackage};
 use crate::php::{Key, serialize, sha1};
+use crate::vcs::VcsRepository;
 use pcre2::bytes::Regex;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -128,9 +129,9 @@ pub fn open<'a>(
     open_keeping(root, manifest, global, fetcher, env, None)
 }
 
-/// The repositories of a partial update, which keeps every package it doesn't name at its locked version: a vcs
-/// repository Pun can't read yet serves nothing, and fails only when the update asks it for a package the lock got
-/// from it.
+/// The repositories of a partial update, which keeps every package it doesn't name at its locked version: a
+/// repository of a kind Pun can't read serves nothing, and fails only when the update asks it for a package the lock
+/// got from it.
 pub fn open_keeping<'a>(
     root: &Path,
     manifest: &Map<String, Value>,
@@ -157,8 +158,14 @@ pub fn open_keeping<'a>(
                 let packages = path_packages(root, &config, env)?;
                 Box::new(ArrayRepository::of(packages))
             }
-            "vcs" | "git" | "github" | "gitlab" | "bitbucket" | "git-bitbucket" | "svn"
-            | "fossil" | "perforce" | "hg" | "artifact" | "pear" => {
+            "vcs" | "git" | "github" | "gitlab" => {
+                let Some(url) = config.get("url").and_then(Value::as_str) else {
+                    bail!("A repository of type \"{kind}\" needs a url");
+                };
+                Box::new(VcsRepository::new(fetcher, &config, expand_path(url, env)))
+            }
+            "bitbucket" | "git-bitbucket" | "forgejo" | "svn" | "fossil" | "perforce" | "hg"
+            | "artifact" | "pear" => {
                 let shown = config
                     .get("url")
                     .and_then(Value::as_str)
@@ -183,7 +190,7 @@ pub fn open_keeping<'a>(
     Ok(out)
 }
 
-/// The names of the locked packages whose source or dist is `url`, the packages a vcs repository at `url` gave.
+/// The names of the locked packages whose source or dist is `url`, the packages the repository at `url` gave.
 fn locked_from(lock: &Lock, url: &str) -> Vec<String> {
     let normal = |u: &str| {
         let u = u.trim_end_matches('/');
@@ -203,7 +210,7 @@ fn locked_from(lock: &Lock, url: &str) -> Vec<String> {
         .collect()
 }
 
-/// A vcs repository Pun can't read yet, kept by a partial update: the packages the lock got from it stay locked,
+/// A repository Pun can't read, kept by a partial update: the packages the lock got from it stay locked,
 /// so the pool never asks for them unless the update changes one.
 struct UnreadRepository {
     kind: String,
@@ -847,12 +854,16 @@ mod tests {
                 "A repository of type \"composer\" needs a url",
             ),
             (
-                json!({"type": "vcs", "url": "https://git.test/a"}),
-                "Pun does not read vcs repositories yet (https://git.test/a); publish the package to a Composer repository, or use a path repository",
+                json!({"type": "svn", "url": "https://svn.test/a"}),
+                "Pun does not read svn repositories yet (https://svn.test/a); publish the package to a Composer repository, or use a path repository",
             ),
             (
                 json!({"type": "artifact"}),
                 "Pun does not read artifact repositories yet (artifact); publish the package to a Composer repository, or use a path repository",
+            ),
+            (
+                json!({"type": "vcs"}),
+                "A repository of type \"vcs\" needs a url",
             ),
             (
                 json!({"type": "mystery"}),
@@ -866,14 +877,14 @@ mod tests {
         }
     }
 
-    /// A kept vcs repository has no advisories and lists nothing, so `audit` and `show` skip it.
+    /// A kept repository has no advisories and lists nothing, so `audit` and `show` skip it.
     #[test]
-    fn keeps_unread_vcs_repositories_quiet() {
+    fn keeps_unread_repositories_quiet() {
         let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
-        let manifest = json!({"repositories": [{"type": "vcs", "url": "https://git.test/v"}, {"packagist.org": false}]});
+        let manifest = json!({"repositories": [{"type": "hg", "url": "https://hg.test/v"}, {"packagist.org": false}]});
         let lock = Lock::from_composer_lock(
             &json!({"content-hash": "x", "packages-dev": [], "packages": [{"name": "v/v", "version": "1.0.0",
-                "source": {"type": "git", "url": "https://git.test/v", "reference": "abc"}}]})
+                "source": {"type": "hg", "url": "https://hg.test/v", "reference": "abc"}}]})
             .to_string(),
         )
         .unwrap();

@@ -24,7 +24,7 @@ pun composer reinstall --type=library-plugin
 | --- | --- |
 | `<packages>...` | The installed packages to reinstall. `*` matches any part of a name. |
 | `--type=<type>` | Reinstall the installed packages of this type instead. Repeatable. Can't be combined with package names. |
-| `--prefer-dist`, `--prefer-source`, `--prefer-install=<dist\|source\|auto>` | Where to install from. Pun installs from dist archives only, so a package with a source and `source` is an error. |
+| `--prefer-dist`, `--prefer-source`, `--prefer-install=<dist\|source\|auto>` | Where to install from. Pun installs from the dist archive of a package that has one, so `source` is an error for a package with both. |
 | `--no-autoloader` | Don't write the autoloader. |
 | `-o`, `--optimize-autoloader` | Add PSR-0 and PSR-4 classes to the class map. |
 | `-a`, `--classmap-authoritative` | Load classes from the class map only. |
@@ -46,7 +46,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## Limitations
 
-- `reinstall` installs from dist archives only; it can't reinstall a package from its source.
+- `reinstall` takes a package from its source only when it has no dist archive.
 
 ## Exit codes
 

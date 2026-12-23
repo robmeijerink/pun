@@ -3,11 +3,13 @@ use crate::render::{Look, Role};
 use anyhow::{Context, Result, bail};
 use pun_packages::Env;
 use pun_packages::autoload::{Apcu, Scan};
+use pun_packages::composer_config::Config;
 use pun_packages::fetch::{Auth, Fetcher, composer_dirs};
 use pun_packages::install::{Options, install};
 use pun_packages::lock::Lock;
 use pun_packages::plugin_host::Dispatcher;
 use pun_packages::store::LinkMode;
+use pun_packages::vcs::Settings;
 use pun_packages::verify::missing_requirements;
 use pun_packages::version::IgnorePlatform;
 use serde_json::{Map, Value};
@@ -57,11 +59,11 @@ pub(crate) struct InstallArgs {
     /// Run in this directory instead of the current one.
     #[arg(short = 'd', long, value_name = "DIR")]
     pub(crate) working_dir: Option<PathBuf>,
-    /// Install packages that have a source from it (Composer clones them); Pun installs dist archives only, so a
-    /// package to install with a source is an error.
+    /// Install packages that have a source from it (Composer clones them); Pun clones only those without a dist
+    /// archive, so a package to install that has both is an error.
     #[arg(long, conflicts_with = "prefer_install")]
     pub(crate) prefer_source: bool,
-    /// Install packages from dist archives, as Pun always does.
+    /// Install packages from dist archives, as Pun does whenever a package has one.
     #[arg(long, conflicts_with = "prefer_install")]
     pub(crate) prefer_dist: bool,
     /// `dist`, `source` (as --prefer-source) or `auto`.
@@ -227,17 +229,31 @@ pub(crate) fn php_binary() -> String {
 }
 
 /// The downloader for a project: Composer's cache, the project's and the global auth.json, and `secure-http`.
-pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Fetcher {
-    let secure_http =
-        manifest.get("config").and_then(|c| c.get("secure-http")) != Some(&Value::Bool(false));
+pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Result<Fetcher> {
     let home = composer_dirs().map(|(home, _)| home);
     let cache = crate::composer::composer_cache();
-    Fetcher::new(
-        cache,
-        Auth::load(root, home.as_deref(), std::env::var("COMPOSER_AUTH").ok()),
-        secure_http,
-    )
-    .with_parsed_cache(pun_config::cache_dir().map(|c| c.join("metadata").join("v1")))
+    let mut config = Config::of_project(
+        root,
+        Some(manifest),
+        home.as_deref(),
+        cache.as_deref(),
+        std::env::var("COMPOSER_AUTH").ok(),
+        std::rc::Rc::new(pun_packages::env::var),
+    );
+    let secure_http = config.flag("secure-http")?;
+    let settings = Settings::from_config(root, &mut config, cache.is_some())?;
+    let fetcher = Fetcher::new(cache, Auth::from_config(&config), secure_http)
+        .with_vcs(settings)
+        .with_parsed_cache(pun_config::cache_dir().map(|c| c.join("metadata").join("v1")));
+    Ok(fetcher)
+}
+
+/// Prints what reading a repository left out, or could not bring up to date.
+pub(crate) fn print_warnings(fetcher: &Fetcher) {
+    let look = Look::stderr(crate::composer::color());
+    for w in fetcher.warnings() {
+        eprintln!(" {} {w}", look.paint(Role::Warning, look.glyph("⚠", "!")));
+    }
 }
 
 /// The project in `working_dir` (or the current directory). With `create`, a directory without dependencies is a
@@ -607,7 +623,7 @@ pub(crate) fn install_locked(
         reinstall: vec![],
     };
     let strict_psr = a.check_strict_psr(manifest)?;
-    let fetcher = fetcher(root, manifest);
+    let fetcher = fetcher(root, manifest)?;
     let env = a.env(false);
     let total = lock.packages.len() + if a.no_dev { 0 } else { lock.packages_dev.len() };
     eprintln!(
@@ -622,7 +638,9 @@ pub(crate) fn install_locked(
         }
     }
     let mut events = |event: &str| project.dispatch(a, event);
-    let report = install(root, manifest, lock, &fetcher, &options, &env, &mut events)?;
+    let report = install(root, manifest, lock, &fetcher, &options, &env, &mut events);
+    print_warnings(&fetcher);
+    let report = report?;
     if let Some(problems) = &report.incompatible {
         let cross = look.paint(Role::Error, look.glyph("✖", "x"));
         eprintln!(

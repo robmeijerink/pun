@@ -24,6 +24,7 @@ pub mod scripts;
 pub mod status;
 pub mod store;
 pub mod validate;
+pub mod vcs;
 pub mod verify;
 pub mod version;
 

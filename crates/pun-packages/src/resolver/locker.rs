@@ -311,7 +311,7 @@ fn numeric(s: &str) -> Option<f64> {
         .flatten()
 }
 
-fn rfc3339(v: &Value) -> Option<String> {
+pub(crate) fn rfc3339(v: &Value) -> Option<String> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)? *(Z|UTC|GMT|[+-]\d{2}:?\d{2})?$",
@@ -351,7 +351,7 @@ fn rfc3339(v: &Value) -> Option<String> {
     ))
 }
 
-fn from_unix(secs: i64) -> String {
+pub(crate) fn from_unix(secs: i64) -> String {
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

@@ -6,7 +6,7 @@
 
 use crate::Exit;
 use crate::composer::Globals;
-use crate::install::{Project, fetcher, php_binary, project};
+use crate::install::{Project, fetcher, php_binary, print_warnings, project};
 use anyhow::{Result, bail};
 use pcre2::bytes::{Regex, RegexBuilder};
 use pun_packages::constraint::{self, Constraint};
@@ -762,7 +762,7 @@ fn latests(
         targets.push(Some(constraint));
     }
 
-    let fetcher = fetcher(&cx.project.root, &cx.project.manifest);
+    let fetcher = fetcher(&cx.project.root, &cx.project.manifest)?;
     let global = crate::update::global_config()?;
     let env = |k: &str| pun_packages::env::var(k);
     let mut repos = repos::open_keeping(
@@ -777,7 +777,9 @@ fn latests(
         minimum,
         flags: flags.clone(),
     };
-    let (arena, found) = load_remote(&mut repos, &batch, &stabilities)?;
+    let loaded = load_remote(&mut repos, &batch, &stabilities);
+    print_warnings(&fetcher);
+    let (arena, found) = loaded?;
     let platform: Vec<&Package> = platform.packages().map(|v| v.package).collect();
 
     let mut out = vec![];

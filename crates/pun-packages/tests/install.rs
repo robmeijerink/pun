@@ -313,13 +313,17 @@ fn lock_changes_plugins_and_failures() {
 
     let mut failing = lock.clone();
     failing.packages.push(package(serde_json::json!({"name": "acme/zip", "version": "1.0.0", "dist": {"type": "zip", "url": "http://example.com/zip.zip"}})));
-    failing.packages.push(package(serde_json::json!({"name": "acme/src", "version": "1.0.0", "source": {"type": "git", "url": "https://example.com/src.git", "reference": "abc"}})));
+    failing.packages.push(package(
+        serde_json::json!({"name": "acme/typeless", "version": "1.0.0", "dist": {"url": "x"}}),
+    ));
+    failing.packages.push(package(serde_json::json!({"name": "acme/src", "version": "1.0.0", "source": {"type": "hg", "url": "https://example.com/src", "reference": "abc"}})));
     assert_eq!(
         try_run(&tmp, &failing, &Options::default())
             .unwrap_err()
             .to_string(),
         "installing acme/zip: Your configuration does not allow connections to http://example.com/zip.zip. See https://getcomposer.org/doc/06-config.md#secure-http for details.\n\
-         installing acme/src: it has no dist archive, and installing from git sources is not supported yet"
+         installing acme/typeless: its dist has no type\n\
+         installing acme/src: it has no dist archive, and installing from hg sources is not supported yet"
     );
     let mut bad = lock.clone();
     bad.packages[0].0["name"] = "Acme/Not Valid".into();

@@ -37,7 +37,7 @@ pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
         pun_packages::install::dirs(&project.root.to_string_lossy(), &project.manifest).vendor;
     let vendor = Path::new(&vendor);
     let installed = pun_packages::installed::read_installed(vendor)?;
-    let fetcher = fetcher(&project.root, &project.manifest);
+    let fetcher = fetcher(&project.root, &project.manifest)?;
     let cache = pun_cache();
     let sources = Sources {
         fetcher: &fetcher,

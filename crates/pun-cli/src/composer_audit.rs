@@ -83,7 +83,7 @@ pub(crate) fn run_audit(
 ) -> Result<bool> {
     let global = crate::update::global_config()?.map(Value::Object);
     let repos = repositories(&project.manifest, global.as_ref())?;
-    let fetcher = fetcher(&project.root, &project.manifest);
+    let fetcher = fetcher(&project.root, &project.manifest)?;
     let audited = Audited::all(packages);
     let report = audit(&fetcher, &repos, policy, &audited)?;
     print(&report, format, warning_only);

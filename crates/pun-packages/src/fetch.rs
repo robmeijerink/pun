@@ -1,3 +1,4 @@
+use crate::composer_config::Config;
 use crate::error::{Context, Error, Result, bail};
 use crate::php::sha1;
 use pcre2::bytes::Regex;
@@ -6,80 +7,169 @@ use std::collections::HashMap;
 use std::io::{Read, Write as _};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, RwLock};
 use std::time::Duration;
 
-#[derive(Debug, Default, Clone)]
+/// The credentials Composer's IO holds: for each origin a user name and a password, where some passwords only name
+/// the kind of token the user name is (`x-oauth-basic`, `private-token`, `oauth2`, `bearer`).
+#[derive(Clone)]
 pub struct Auth {
-    headers: Vec<(String, String)>,
+    logins: Vec<Login>,
+    /// The `gitlab-token` setting, which another login for the same origin may have replaced in `logins`.
+    gitlab_tokens: Vec<Login>,
+    pub(crate) github_domains: Vec<String>,
+    pub(crate) gitlab_domains: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Login {
+    origin: String,
+    username: String,
+    password: String,
+}
+
+impl Default for Auth {
+    fn default() -> Auth {
+        Auth {
+            logins: vec![],
+            gitlab_tokens: vec![],
+            github_domains: vec!["github.com".into()],
+            gitlab_domains: vec!["gitlab.com".into()],
+        }
+    }
+}
+
+/// Only the origins: a credential never reaches a log.
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let origins = self.logins.iter().map(|l| &l.origin);
+        f.debug_list().entries(origins).finish()
+    }
 }
 
 impl Auth {
+    /// The credentials of auth.json in `home` and in `project`, and of `env` (`COMPOSER_AUTH`), which wins.
     pub fn load(project: &Path, home: Option<&Path>, env: Option<String>) -> Auth {
-        let mut auth = Auth::default();
-        let mut texts: Vec<String> = env.into_iter().collect();
-        texts.extend(std::fs::read_to_string(project.join("auth.json")));
-        if let Some(home) = home {
-            texts.extend(std::fs::read_to_string(home.join("auth.json")));
+        let config = Config::of_project(project, None, home, None, env, Rc::new(|_| None));
+        Auth::from_config(&config)
+    }
+
+    /// `BaseIO::loadConfiguration`: the auth settings in Composer's order, a later one replacing an earlier one for
+    /// the same origin.
+    pub fn from_config(config: &Config) -> Auth {
+        let mut auth = Auth {
+            logins: vec![],
+            gitlab_tokens: vec![],
+            github_domains: config.strings("github-domains"),
+            gitlab_domains: config.strings("gitlab-domains"),
+        };
+        for (origin, token) in config.logins("github-oauth", "", "") {
+            auth.set(&origin, token.0, "x-oauth-basic".into());
         }
-        for text in texts {
-            if let Ok(Value::Object(json)) = serde_json::from_str::<Value>(&text) {
-                auth.add(&json);
+        for (origin, token) in config.logins("gitlab-oauth", "token", "token") {
+            auth.set(&origin, token.0, "oauth2".into());
+        }
+        for (origin, (username, password)) in config.logins("gitlab-token", "username", "token") {
+            let password = password.unwrap_or_else(|| "private-token".into());
+            auth.gitlab_tokens.push(Login {
+                origin: origin.clone(),
+                username: username.clone(),
+                password: password.clone(),
+            });
+            auth.set(&origin, username, password);
+        }
+        for (origin, (username, password)) in config.logins("http-basic", "username", "password") {
+            if let Some(password) = password {
+                auth.set(&origin, username, password);
             }
+        }
+        for (origin, token) in config.logins("bearer", "", "") {
+            auth.set(&origin, token.0, "bearer".into());
         }
         auth
     }
 
-    fn add(&mut self, json: &Map<String, Value>) {
-        let entries = |key: &str| {
-            json.get(key)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-        };
-        for (host, token) in entries("github-oauth") {
-            if let Some(token) = token.as_str() {
-                self.set(host, format!("token {token}"));
-                if host == "github.com" {
-                    self.set("api.github.com", format!("token {token}"));
+    fn set(&mut self, origin: &str, username: String, password: String) {
+        self.logins.retain(|l| l.origin != origin);
+        self.logins.push(Login {
+            origin: origin.into(),
+            username,
+            password,
+        });
+    }
+
+    /// `getAuthentication`: the user name and the password for `origin`.
+    fn login(&self, origin: &str) -> Option<(&str, &str)> {
+        (self.logins.iter().find(|l| l.origin == origin))
+            .map(|l| (l.username.as_str(), l.password.as_str()))
+    }
+
+    /// `Url::getOrigin`: the URL's host, plus the port when the URL names one, so a credential for `host` never goes
+    /// to `host:8443`, which may be another service; GitHub's subdomains share github.com's credential, and a GitLab
+    /// domain configured with a port or a path is found by its host.
+    fn origin(&self, url: &str) -> Option<String> {
+        let host = url.split("://").nth(1)?.split(['/', '?', '#']).next()?;
+        let host = host.rsplit_once('@').map_or(host, |h| h.1);
+        if host.ends_with(".github.com") && host != "codeload.github.com" {
+            return Some("github.com".into());
+        }
+        if host == "repo.packagist.org" && self.login(host).is_none() {
+            return Some("packagist.org".into());
+        }
+        if !self.gitlab_domains.iter().any(|d| d == host) {
+            for domain in &self.gitlab_domains {
+                let (at, path) = domain.split_once('/').unwrap_or((domain, ""));
+                let without_port = at.split_once(':').map_or(at, |h| h.0);
+                if without_port == host && (without_port != at || !path.is_empty()) {
+                    return Some(domain.clone());
                 }
             }
         }
-        for (host, token) in entries("gitlab-token") {
-            match token {
-                Value::String(t) => self.set(host, format!("Bearer {t}")),
-                Value::Object(t) => self.set(host, basic(t.get("username"), t.get("token"))),
+        Some(host.into())
+    }
+
+    /// `AuthHelper::addAuthenticationOptions`: the header that authenticates a request for `url`, if any.
+    fn header(&self, url: &str) -> Option<(&'static str, String)> {
+        static REGISTRY: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)^[^?#]*/api/v4/(?:group/[^/]+/-|projects/[^/]+)/packages/composer(?:/|[?#]|$)")
+                .expect("valid pattern")
+        });
+        let origin = self.origin(url)?;
+        let (username, password) = self.login(&origin)?;
+        let authorization = |value: String| Some(("Authorization", value));
+        if password == "bearer" {
+            return authorization(format!("Bearer {username}"));
+        }
+        if origin == "github.com" && password == "x-oauth-basic" {
+            // The token is for the API alone.
+            let api = url
+                .get(..23)
+                .is_some_and(|u| u.eq_ignore_ascii_case("https://api.github.com/"));
+            return api
+                .then(|| format!("token {username}"))
+                .and_then(authorization);
+        }
+        if self.gitlab_domains.contains(&origin) {
+            if username == "gitlab-ci-token" || password == "gitlab-ci-token" {
+                let token = if password == "gitlab-ci-token" {
+                    username
+                } else {
+                    password
+                };
+                if REGISTRY.is_match(url.as_bytes()).unwrap_or(false) {
+                    return authorization(basic("gitlab-ci-token", token));
+                }
+                return Some(("JOB-TOKEN", token.into()));
+            }
+            match password {
+                "oauth2" => return authorization(format!("Bearer {username}")),
+                "private-token" => return Some(("PRIVATE-TOKEN", username.into())),
                 _ => {}
             }
         }
-        for (host, token) in entries("bearer") {
-            if let Some(token) = token.as_str() {
-                self.set(host, format!("Bearer {token}"));
-            }
-        }
-        for (host, cred) in entries("http-basic") {
-            if let Value::Object(c) = cred {
-                self.set(host, basic(c.get("username"), c.get("password")));
-            }
-        }
-    }
-
-    fn set(&mut self, host: &str, header: String) {
-        if !self.headers.iter().any(|h| h.0 == host) {
-            self.headers.push((host.to_string(), header));
-        }
-    }
-
-    /// The credential for the URL's origin: its host, plus the port when the URL names one. As Composer's
-    /// `Url::getOrigin`, a credential for `host` never goes to `host:8443`, which may be another service.
-    fn header(&self, url: &str) -> Option<&str> {
-        let host = url.split("://").nth(1)?.split(['/', '?', '#']).next()?;
-        let host = host.rsplit_once('@').map_or(host, |h| h.1);
-        self.headers
-            .iter()
-            .find(|h| h.0 == host)
-            .map(|h| h.1.as_str())
+        authorization(basic(username, password))
     }
 }
 
@@ -104,12 +194,8 @@ pub fn redact(url: &str) -> String {
     format!("{prefix}{authority}{path}")
 }
 
-fn basic(user: Option<&Value>, password: Option<&Value>) -> String {
-    let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or_default().to_string();
-    format!(
-        "Basic {}",
-        base64(format!("{}:{}", text(user), text(password)).as_bytes())
-    )
+fn basic(user: &str, password: &str) -> String {
+    format!("Basic {}", base64(format!("{user}:{password}").as_bytes()))
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -229,6 +315,54 @@ pub fn dist_url(url: &str, reference: Option<&str>) -> String {
     url.to_string()
 }
 
+/// `CurlDownloader`'s `$maxRedirects`.
+const MAX_REDIRECTS: usize = 20;
+
+/// A page of an API: the answer's status and body, the page its `Link` header names next, and whether it says the
+/// rate limit is used up.
+#[derive(Debug)]
+pub(crate) struct Page {
+    pub(crate) status: u16,
+    pub(crate) body: Vec<u8>,
+    pub(crate) next: Option<String>,
+    pub(crate) rate_limited: bool,
+}
+
+/// `getNextPage`: the `rel="next"` URL of a `Link` header.
+fn next_page(link: &str) -> Option<String> {
+    static NEXT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"<(.+?)>; *rel="next""#).expect("valid pattern"));
+    (link.split(',')).find_map(|l| {
+        let found = NEXT.captures(l.as_bytes()).ok()??;
+        Some(String::from_utf8_lossy(&found[1]).into_owned())
+    })
+}
+
+/// `CurlDownloader::handleRedirect`: where `location` leads from `url`; `None` for a scheme other than http(s).
+fn redirected(url: &str, location: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let web = |u: &str| {
+        let scheme = u.split_once("://").map_or("", |(s, _)| s);
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let target = if location.contains("://") && !location.starts_with(['/', '?']) {
+        location.to_string()
+    } else if location.starts_with("//") {
+        format!("{scheme}:{location}")
+    } else if location.starts_with('/') {
+        format!("{scheme}://{authority}{location}")
+    } else if location.is_empty() {
+        return None;
+    } else {
+        let path = &rest[authority.len()..];
+        let path = path.split(['?', '#']).next()?;
+        let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+        format!("{scheme}://{authority}{dir}/{location}")
+    };
+    web(&target).then_some(target)
+}
+
 #[derive(Debug)]
 pub enum Fetched {
     NotModified,
@@ -324,8 +458,15 @@ fn prefer_reachable(
 pub struct Fetcher {
     agent: ureq::Agent,
     cache: Option<PathBuf>,
-    auth: Auth,
+    auth: RwLock<Auth>,
     secure_http: bool,
+    pub(crate) vcs: crate::vcs::Settings,
+    /// Whether git's own config has a token for an origin auth.json has none for, by origin; see `authorize`.
+    authorized: Mutex<HashMap<String, bool>>,
+    warnings: Mutex<Vec<String>>,
+    /// The hosts a test serves itself: requests for the first URL prefix go to the second.
+    #[cfg(test)]
+    pub(crate) routes: Vec<(String, String)>,
     /// Where Pun keeps what it worked out from Composer's cached metadata, beside that cache, never in it.
     parsed: Option<PathBuf>,
 }
@@ -334,8 +475,10 @@ impl Fetcher {
     pub fn new(cache: Option<PathBuf>, auth: Auth, secure_http: bool) -> Fetcher {
         let config = ureq::Agent::config_builder()
             .user_agent(format!("pun/{}", env!("CARGO_PKG_VERSION")))
-            .https_only(secure_http)
+            // The tests' own servers have no certificate; `send` checks each URL itself.
+            .https_only(secure_http && !cfg!(test))
             .http_status_as_error(false)
+            .max_redirects(0)
             .max_idle_connections(64)
             .max_idle_connections_per_host(64)
             .build();
@@ -346,10 +489,205 @@ impl Fetcher {
         );
         Fetcher {
             agent,
+            vcs: crate::vcs::Settings::in_cache(cache.as_deref()),
             cache,
-            auth,
+            auth: RwLock::new(auth),
             secure_http,
+            authorized: Mutex::default(),
+            warnings: Mutex::default(),
+            #[cfg(test)]
+            routes: vec![],
             parsed: None,
+        }
+    }
+
+    /// Reads version control repositories with these settings.
+    #[must_use]
+    pub fn with_vcs(mut self, settings: crate::vcs::Settings) -> Fetcher {
+        self.vcs = settings;
+        self
+    }
+
+    pub(crate) fn warn(&self, message: String) {
+        (self.warnings.lock().expect("the warnings")).push(message);
+    }
+
+    /// The warnings since the last call, for the command to print.
+    pub fn warnings(&self) -> Vec<String> {
+        std::mem::take(&mut *self.warnings.lock().expect("the warnings"))
+    }
+
+    pub(crate) fn github_domains(&self) -> Vec<String> {
+        self.auth.read().expect("the auth").github_domains.clone()
+    }
+
+    pub(crate) fn gitlab_domains(&self) -> Vec<String> {
+        self.auth.read().expect("the auth").gitlab_domains.clone()
+    }
+
+    pub(crate) fn secure_http(&self) -> bool {
+        self.secure_http
+    }
+
+    /// The user name and the password for `origin`, a host with its port.
+    pub(crate) fn login(&self, origin: &str) -> Option<(String, String)> {
+        let auth = self.auth.read().expect("the auth");
+        auth.login(origin).map(|(u, p)| (u.into(), p.into()))
+    }
+
+    /// Whether the login for `origin` is a GitLab token, which Composer doesn't replace once it was refused.
+    pub(crate) fn has_gitlab_token(&self, origin: &str) -> bool {
+        const KINDS: [&str; 3] = ["gitlab-ci-token", "private-token", "oauth2"];
+        let auth = self.auth.read().expect("the auth");
+        auth.gitlab_domains.iter().any(|d| d == origin)
+            && (auth.login(origin)).is_some_and(|(u, p)| KINDS.contains(&p) || u == KINDS[0])
+    }
+
+    /// `GitHub::authorizeOAuth` and `GitLab::authorizeOAuth`: takes the token git's config has for `origin`
+    /// (`github.accesstoken`, `gitlab.accesstoken`, `gitlab.deploytoken`), or the `gitlab-token` setting; whether
+    /// there is one.
+    pub(crate) fn authorize(&self, origin: &str) -> bool {
+        let mut known = self.authorized.lock().expect("the auth");
+        if let Some(found) = known.get(origin) {
+            return *found;
+        }
+        let auth = self.auth.read().expect("the auth").clone();
+        let bare = origin.split_once(':').map_or(origin, |o| o.0);
+        let is = |domains: &[String]| domains.iter().any(|d| d == origin);
+        let config = |key: &str| crate::vcs::git_config(&self.vcs.root, key);
+        let login = if is(&auth.github_domains) {
+            config("github.accesstoken").map(|t| (t, "x-oauth-basic".into()))
+        } else if is(&auth.gitlab_domains) || auth.gitlab_domains.iter().any(|d| d == bare) {
+            let deploy = || {
+                let user = config("gitlab.deploytoken.user")?;
+                Some((user, config("gitlab.deploytoken.token")?))
+            };
+            let own = |at: &str| auth.gitlab_tokens.iter().find(|l| l.origin == at);
+            (config("gitlab.accesstoken").map(|t| (t, "oauth2".into())))
+                .or_else(deploy)
+                .or_else(|| {
+                    let token = own(bare).or_else(|| own(origin))?;
+                    Some((token.username.clone(), token.password.clone()))
+                })
+        } else {
+            None
+        };
+        known.insert(origin.into(), login.is_some());
+        let Some((username, password)) = login else {
+            return false;
+        };
+        (self.auth.write().expect("the auth")).set(origin, username, password);
+        true
+    }
+
+    /// `Config::prohibitUrlByConfig`: refuses an unencrypted `url` under `secure-http`, also behind a git transport
+    /// prefix (`ext::http://`).
+    pub(crate) fn prohibited(&self, url: &str) -> Result<()> {
+        static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*::)*(?:http|git|ftp|svn)://")
+                .expect("valid pattern")
+        });
+        if self.secure_http && PREFIX.is_match(url.as_bytes())? {
+            bail!(
+                "Your configuration does not allow connections to {}. See https://getcomposer.org/doc/06-config.md#secure-http for details.",
+                redact(url)
+            );
+        }
+        Ok(())
+    }
+
+    /// GETs `url`, or POSTs the content type and the body in `post` to it, following redirects as Composer does: each
+    /// hop is the same request with the credential of its own origin, never the one before's, and only http and https
+    /// are followed.
+    fn send(
+        &self,
+        url: &str,
+        since: Option<&str>,
+        post: Option<(&str, &[u8])>,
+    ) -> Result<ureq::http::Response<ureq::Body>> {
+        let mut url = url.to_string();
+        for _ in 0..=MAX_REDIRECTS {
+            self.prohibited(&url)?;
+            #[cfg(test)]
+            let target = &(self.routes.iter())
+                .find_map(|(from, to)| Some(format!("{to}{}", url.strip_prefix(from.as_str())?)))
+                .unwrap_or_else(|| url.clone());
+            #[cfg(not(test))]
+            let target = &url;
+            let mut headers = vec![];
+            headers.extend(self.auth.read().expect("the auth").header(&url));
+            headers.extend(since.map(|s| ("If-Modified-Since", s.to_string())));
+            let res = if let Some((content_type, body)) = post {
+                let req = self.agent.post(target).header("Content-Type", content_type);
+                (headers
+                    .into_iter()
+                    .fold(req, |req, (k, v)| req.header(k, v)))
+                .send(body)?
+            } else {
+                let req = self.agent.get(target);
+                (headers
+                    .into_iter()
+                    .fold(req, |req, (k, v)| req.header(k, v)))
+                .call()?
+            };
+            if !matches!(res.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+                return Ok(res);
+            }
+            let location = (res.headers().get("location")).and_then(|v| v.to_str().ok());
+            url = (location.and_then(|l| redirected(&url, l)))
+                .with_context(|| format!("{} redirects nowhere Pun can follow", redact(&url)))?;
+        }
+        bail!("{} redirects too many times", redact(&url))
+    }
+
+    /// GETs a page of a hosting service's API; a status that isn't a success comes back as it is, once a passing
+    /// failure was tried again (as `CurlDownloader::isStatusCodeRetryNeeded` picks them) and git's own token was.
+    pub(crate) fn api(&self, url: &str) -> Result<Page> {
+        let mut attempt = 0;
+        let mut authorized = false;
+        loop {
+            attempt += 1;
+            let mut res = match self.send(url, None, None) {
+                Ok(res) => res,
+                Err(Error::Http(_)) if attempt < 3 => {
+                    std::thread::sleep(std::time::Duration::from_millis(500 << (attempt - 1)));
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            let status = res.status().as_u16();
+            let header = |name: &str| {
+                (res.headers().get(name).and_then(|v| v.to_str().ok())).map(str::to_string)
+            };
+            let wait = header("retry-after").and_then(|v| v.parse::<u64>().ok());
+            let (next, remaining) = (header("link"), header("x-ratelimit-remaining"));
+            let transient = matches!(status, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
+                || status == 429 && wait.is_some_and(|w| w <= 60);
+            if transient && attempt < 3 {
+                let wait = wait.filter(|w| *w <= 60).map(|w| w * 1000);
+                let wait = wait.unwrap_or(500 << (attempt - 1));
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                continue;
+            }
+            let origin = self.auth.read().expect("the auth").origin(url);
+            if matches!(status, 401 | 403)
+                && !std::mem::replace(&mut authorized, true)
+                && origin.is_some_and(|o| !self.has_gitlab_token(&o) && self.authorize(&o))
+            {
+                continue;
+            }
+            let mut body = vec![];
+            res.body_mut()
+                .with_config()
+                .limit(256 << 20)
+                .reader()
+                .read_to_end(&mut body)?;
+            return Ok(Page {
+                status,
+                body,
+                next: next.as_deref().and_then(next_page),
+                rate_limited: remaining.is_some_and(|r| r.trim() == "0"),
+            });
         }
     }
 
@@ -395,20 +733,8 @@ impl Fetcher {
         {
             return Ok((bytes, true));
         }
-        let scheme = url
-            .split("://")
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
+        self.prohibited(&url)?;
         let shown = redact(&url);
-        if self.secure_http
-            && url.contains("://")
-            && ["http", "git", "ftp", "svn"].contains(&scheme.as_str())
-        {
-            bail!(
-                "Your configuration does not allow connections to {shown}. See https://getcomposer.org/doc/06-config.md#secure-http for details."
-            );
-        }
         let bytes = self
             .get(&url)
             .with_context(|| format!("downloading {name} from {shown}"))?;
@@ -456,14 +782,7 @@ impl Fetcher {
     pub fn metadata(&self, url: &str, since: Option<&str>) -> Result<Fetched> {
         let mut attempt = 0;
         loop {
-            let mut req = self.agent.get(url);
-            if let Some(h) = self.auth.header(url) {
-                req = req.header("Authorization", h);
-            }
-            if let Some(since) = since {
-                req = req.header("If-Modified-Since", since);
-            }
-            let error = match req.call() {
+            let error = match self.send(url, since, None) {
                 Ok(res) if res.status().as_u16() == 304 => return Ok(Fetched::NotModified),
                 Ok(res) if res.status().as_u16() == 404 => return Ok(Fetched::NotFound),
                 Ok(mut res) if res.status().is_success() => {
@@ -485,7 +804,8 @@ impl Fetcher {
                     }
                     Error::msg(format!("HTTP {status} from {}", redact(url)))
                 }
-                Err(e) => e.into(),
+                Err(e @ Error::Http(_)) => e,
+                Err(e) => return Err(e),
             };
             attempt += 1;
             if attempt == 3 {
@@ -500,11 +820,7 @@ impl Fetcher {
     pub fn post(&self, url: &str, content_type: &str, body: &[u8]) -> Result<Vec<u8>> {
         let mut attempt = 0;
         loop {
-            let mut req = self.agent.post(url).header("Content-Type", content_type);
-            if let Some(h) = self.auth.header(url) {
-                req = req.header("Authorization", h);
-            }
-            let error = match req.send(body) {
+            let error = match self.send(url, None, Some((content_type, body))) {
                 Ok(mut res) if res.status().is_success() => {
                     let mut out = vec![];
                     (res.body_mut().with_config().limit(256 << 20))
@@ -520,7 +836,8 @@ impl Fetcher {
                     }
                     error
                 }
-                Err(e) => Error::msg(format!("posting to {}: {e}", redact(url))),
+                Err(Error::Http(e)) => Error::msg(format!("posting to {}: {e}", redact(url))),
+                Err(e) => return Err(e),
             };
             attempt += 1;
             if attempt == 3 {
@@ -533,11 +850,7 @@ impl Fetcher {
     pub(crate) fn get(&self, url: &str) -> Result<Vec<u8>> {
         let mut attempt = 0;
         loop {
-            let mut req = self.agent.get(url);
-            if let Some(h) = self.auth.header(url) {
-                req = req.header("Authorization", h);
-            }
-            let error = match req.call() {
+            let error = match self.send(url, None, None) {
                 Ok(mut res) if res.status().is_success() => {
                     let mut body = vec![];
                     (res.body_mut().with_config().limit(MAX_DOWNLOAD))
@@ -552,7 +865,8 @@ impl Fetcher {
                     }
                     Error::msg(format!("HTTP {status}"))
                 }
-                Err(e) => e.into(),
+                Err(e @ Error::Http(_)) => e,
+                Err(e) => return Err(e),
             };
             attempt += 1;
             if attempt == 3 {
@@ -1341,7 +1655,7 @@ mod tests {
         let dir = scratch("auth");
         std::fs::write(
             dir.join("auth.json"),
-            r#"{"github-oauth": {"github.com": "gh", "github.acme.test": "ghe"}, "gitlab-token": {"gitlab.com": "gl", "git.acme.test": {"username": "u", "token": "t"}}, "bearer": {"repo.acme.test": "br"}}"#,
+            r#"{"github-oauth": {"github.com": "gh", "github.acme.test": "ghe"}, "gitlab-token": {"gitlab.com": "gl", "git.acme.test": {"username": "u", "token": "t"}, "ci.test": {"username": "gitlab-ci-token", "token": "job"}, "lab.test:8443": "port", "job.test": {"username": "job2", "token": "gitlab-ci-token"}}, "gitlab-oauth": {"oauth.test": {"token": "oa"}}, "bearer": {"repo.acme.test": "br"}}"#,
         )
         .unwrap();
         let home = scratch("auth-home");
@@ -1352,35 +1666,75 @@ mod tests {
         .unwrap();
         let env = r#"{"http-basic": {"basic.test": {"username": "ab", "password": "c"}, "skip.test": "x"}, "github-oauth": {"skip.test": 1}, "gitlab-token": {"skip.test": 1}, "bearer": {"skip.test": 1}}"#;
         let auth = Auth::load(&dir, Some(&home), Some(env.into()));
-        assert_eq!(auth.header("https://basic.test/x"), Some("Basic YWI6Yw=="));
-        assert_eq!(auth.header("https://skip.test/x"), None);
+        let header = |url: &str| {
+            auth.header(url)
+                .map(|(name, value)| format!("{name}: {value}"))
+        };
+        for (url, want) in [
+            (
+                "https://basic.test/x",
+                Some("Authorization: Basic YWI6Yw=="),
+            ),
+            ("https://skip.test/x", None),
+            (
+                "https://api.github.com/repos/a/b/zipball/c",
+                Some("Authorization: token gh"),
+            ),
+            // Composer sends a github.com token to the API alone, and names each kind of GitLab token.
+            ("https://github.com/a/b", None),
+            ("https://uploads.github.com/a/b", None),
+            ("https://codeload.github.com/a/b", None),
+            (
+                "https://github.acme.test/x",
+                Some("Authorization: Basic Z2hlOngtb2F1dGgtYmFzaWM="),
+            ),
+            ("https://gitlab.com/api/v4/x", Some("PRIVATE-TOKEN: gl")),
+            ("https://git.acme.test/x", Some("Authorization: Basic dTp0")),
+            ("https://oauth.test/x", Some("Authorization: Bearer oa")),
+            ("https://ci.test/api/v4/projects/1", Some("JOB-TOKEN: job")),
+            (
+                "https://job.test/api/v4/projects/1",
+                Some("JOB-TOKEN: job2"),
+            ),
+            (
+                "https://ci.test/api/v4/group/1/-/packages/composer/packages.json",
+                Some("Authorization: Basic Z2l0bGFiLWNpLXRva2VuOmpvYg=="),
+            ),
+            ("https://lab.test/x", Some("PRIVATE-TOKEN: port")),
+            ("https://lab.test:8443/x", Some("PRIVATE-TOKEN: port")),
+            (
+                "https://me@repo.acme.test/p.zip",
+                Some("Authorization: Bearer br"),
+            ),
+            ("https://repo.acme.test:8443/p.zip", None),
+            (
+                "https://port.test:8443/p.zip",
+                Some("Authorization: Bearer p"),
+            ),
+            ("https://port.test/p.zip", None),
+            ("https://other.test/x", Some("Authorization: Bearer o")),
+            ("https://packagist.org/x", None),
+        ] {
+            assert_eq!(header(url).as_deref(), want, "{url}");
+        }
         assert_eq!(
             Auth::load(&dir, None, Some("not json".into())).header("https://other.test/x"),
             None
         );
-        assert_eq!(
-            auth.header("https://api.github.com/repos/a/b/zipball/c"),
-            Some("token gh")
+        // An auth file sets credentials only, and no credential shows when one is printed.
+        let env = std::rc::Rc::new(|_: &str| None) as crate::composer_config::Env;
+        let mut config = Config::of_project(
+            &dir,
+            None,
+            None,
+            None,
+            Some(r#"{"secure-http": false}"#.into()),
+            env,
         );
-        assert_eq!(auth.header("https://github.com/a/b"), Some("token gh"));
-        assert_eq!(auth.header("https://github.acme.test/x"), Some("token ghe"));
-        assert_eq!(
-            auth.header("https://gitlab.com/api/v4/x"),
-            Some("Bearer gl")
+        assert!(config.flag("secure-http").unwrap());
+        assert!(
+            !format!("{auth:?}").contains("gl\"") && format!("{auth:?}").contains("gitlab.com")
         );
-        assert_eq!(auth.header("https://git.acme.test/x"), Some("Basic dTp0"));
-        assert_eq!(
-            auth.header("https://me@repo.acme.test/p.zip"),
-            Some("Bearer br")
-        );
-        assert_eq!(auth.header("https://repo.acme.test:8443/p.zip"), None);
-        assert_eq!(
-            auth.header("https://port.test:8443/p.zip"),
-            Some("Bearer p")
-        );
-        assert_eq!(auth.header("https://port.test/p.zip"), None);
-        assert_eq!(auth.header("https://other.test/x"), Some("Bearer o"));
-        assert_eq!(auth.header("https://packagist.org/x"), None);
         std::fs::remove_dir_all(&dir).unwrap();
         std::fs::remove_dir_all(&home).unwrap();
     }

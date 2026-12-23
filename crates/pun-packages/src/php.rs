@@ -38,6 +38,16 @@ pub fn sha256(bytes: &[u8]) -> String {
         })
 }
 
+/// `json_decode($text, true)`'s view of a value: an empty object is an empty array.
+pub fn array(v: &Value) -> Value {
+    match v {
+        Value::Object(o) if o.is_empty() => Value::Array(vec![]),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), array(v))).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(array).collect()),
+        v => v.clone(),
+    }
+}
+
 pub fn json_compact(v: &Value) -> String {
     let mut out = String::new();
     json(&mut out, v, None, true);

@@ -5,9 +5,10 @@
 use crate::error::{Result, bail};
 use crate::manifest_edit::Php;
 use pcre2::bytes::Regex;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// How a setting's environment variable is read: its value, if it is set.
@@ -236,6 +237,93 @@ impl Config {
             config.set_source(value, &format!("repositories.{key}"), "default");
         }
         config
+    }
+
+    /// The settings of the project in `root`, merged as `Factory::createComposer` does: the global config.json and
+    /// auth.json in `home`, `auth` (`COMPOSER_AUTH`), then `manifest` (composer.json), the auth.json beside it, and
+    /// `auth` again. A file that is missing or not JSON sets nothing.
+    pub fn of_project(
+        root: &Path,
+        manifest: Option<&Map<String, Value>>,
+        home: Option<&Path>,
+        cache: Option<&Path>,
+        auth: Option<String>,
+        env: Env,
+    ) -> Config {
+        let mut config = Config::new(Some(root.to_string_lossy().into_owned()), env);
+        let section = |value: Php| Php::Array(vec![("config".into(), value)]);
+        let dir = |d: Option<&Path>| d.map(|d| string(&d.to_string_lossy()));
+        let dirs = [("home", dir(home)), ("cache-dir", dir(cache))];
+        let dirs = (dirs.into_iter()).filter_map(|(k, v)| Some((k.to_string(), v?)));
+        config.merge(&section(Php::Array(dirs.collect())), "default");
+        let json = |text: String| serde_json::from_str::<Value>(&text).ok();
+        let file = |path: PathBuf| std::fs::read_to_string(path).ok().and_then(json);
+        // `Factory::filterAuthConfig`: an auth file sets credentials and their domains, nothing else.
+        let credentials = |value: Option<Value>| {
+            let kept = entries(&value.map_or_else(null, |v| Php::assoc(&v)))
+                .iter()
+                .filter(|(k, _)| MERGED.contains(&k.as_str()) || k.ends_with("-domains"))
+                .cloned()
+                .collect();
+            section(Php::Array(kept))
+        };
+        let auth = credentials(auth.and_then(json));
+        if let Some(home) = home {
+            if let Some(global) = file(home.join("config.json")) {
+                config.merge(&Php::assoc(&global), "global");
+            }
+            config.merge(&credentials(file(home.join("auth.json"))), "global auth");
+            config.merge(&auth, "COMPOSER_AUTH");
+        }
+        if let Some(settings) = manifest.and_then(|m| m.get("config")) {
+            config.merge(&section(Php::assoc(settings)), "project");
+        }
+        config.merge(&credentials(file(root.join("auth.json"))), "project auth");
+        config.merge(&auth, "COMPOSER_AUTH");
+        // A setting Composer can't use stops the commands that read it; the domains then stay as configured.
+        let _ = command::load_auth_domains(&mut config);
+        config
+    }
+
+    /// A text setting; none when it is null or empty.
+    pub(crate) fn text(&mut self, key: &str) -> Result<Option<String>> {
+        Ok(Some(php_string(&self.get(key, false)?)).filter(|s| !s.is_empty()))
+    }
+
+    /// Whether a setting is `true`.
+    pub fn flag(&mut self, key: &str) -> Result<bool> {
+        Ok(self.get(key, false)? == Php::Scalar(Value::Bool(true)))
+    }
+
+    /// The strings of a list setting.
+    pub(crate) fn strings(&self, key: &str) -> Vec<String> {
+        (entries(&self.raw(key)).iter())
+            .map(|(_, v)| php_string(v))
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    /// The logins of an auth setting by origin: a string as the user name alone, an object as its `username` and
+    /// `password` entries.
+    pub(crate) fn logins(
+        &self,
+        key: &str,
+        username: &str,
+        password: &str,
+    ) -> Vec<(String, (String, Option<String>))> {
+        let text = |v: Option<&Php>| match v {
+            Some(Php::Scalar(Value::String(s))) => Some(s.clone()),
+            _ => None,
+        };
+        (entries(&self.raw(key)).iter())
+            .filter_map(|(origin, value)| {
+                let login = match value {
+                    Php::Scalar(_) => (text(Some(value))?, None),
+                    _ => (text(value.get(username))?, text(value.get(password))),
+                };
+                Some((origin.clone(), login))
+            })
+            .collect()
     }
 
     pub fn set_base_dir(&mut self, base_dir: Option<String>) {

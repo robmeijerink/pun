@@ -4,7 +4,7 @@
 
 use crate::Exit;
 use crate::composer::Globals;
-use crate::install::{Project, fetcher, php_binary, project};
+use crate::install::{Project, fetcher, php_binary, print_warnings, project};
 use anyhow::{Result, bail};
 use pun_packages::constraint::{self, Constraint};
 use pun_packages::query::{Relation, Repo, dependents, load_remote, root_package};
@@ -261,7 +261,7 @@ fn overrides_has(overrides: Option<&Value>, name: &str) -> bool {
 /// The newest version of `name` matching `constraint` that the project's repositories have, at any stability, as
 /// `findPackage` on Composer's default repositories finds it; only that name's metadata is fetched.
 fn remote(project: &Project, name: &str, constraint: &Constraint) -> Result<Option<Package>> {
-    let fetcher = fetcher(&project.root, &project.manifest);
+    let fetcher = fetcher(&project.root, &project.manifest)?;
     let global = crate::update::global_config()?;
     let env = |k: &str| pun_packages::env::var(k);
     let mut repos = repos::open_keeping(
@@ -276,7 +276,9 @@ fn remote(project: &Project, name: &str, constraint: &Constraint) -> Result<Opti
         minimum: 20,
         flags: std::collections::HashMap::new(),
     };
-    let (arena, found) = load_remote(&mut repos, &[(name.to_string(), constraint.clone())], &any)?;
+    let loaded = load_remote(&mut repos, &[(name.to_string(), constraint.clone())], &any);
+    print_warnings(&fetcher);
+    let (arena, found) = loaded?;
     let best = (found.into_iter())
         .filter(|i| {
             arena[*i].name == name && constraint.matches(&Constraint::exact(&arena[*i].version))

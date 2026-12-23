@@ -25,10 +25,11 @@ pub(crate) struct ReinstallArgs {
     /// Reinstall the installed packages of this type instead; repeatable.
     #[arg(long = "type", value_name = "TYPE")]
     types: Vec<String>,
-    /// Composer installs from source; Pun installs dist archives only, so a package with a source is an error.
+    /// Composer installs from source; Pun installs the dist archive of a package that has one, so a package with both
+    /// is an error.
     #[arg(long, conflicts_with = "prefer_install")]
     prefer_source: bool,
-    /// Install from dist archives, as Pun always does.
+    /// Install from dist archives, as Pun does whenever a package has one.
     #[arg(long, conflicts_with = "prefer_install")]
     prefer_dist: bool,
     /// `dist`, `source` (as --prefer-source) or `auto`.
@@ -140,7 +141,7 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
     };
     pun_packages::env::set("COMPOSER_DEV_MODE", Some(u8::from(dev_mode).to_string()));
     crate::composer::finish(project.dispatch(&events, "pre-install-cmd"), false)?;
-    let fetcher = fetcher(&project.root, &project.manifest);
+    let fetcher = fetcher(&project.root, &project.manifest)?;
     let env = events.env(false);
     let mut dispatch = |event: &str| project.dispatch(&events, event);
     let report = install(

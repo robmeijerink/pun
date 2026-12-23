@@ -564,7 +564,7 @@ fn resolve(project: &Project, plan: &Plan, a: &InstallArgs) -> Result<Resolved> 
         .and_then(|c| c.get("platform"))
         .and_then(Value::as_object);
     let platform = platform::detect(&php, overrides, crate::composer::pun_cache().as_deref())?;
-    let fetcher = fetcher(&project.root, &project.manifest);
+    let fetcher = fetcher(&project.root, &project.manifest)?;
     let global = global_config()?;
     let env = a.env(r.no_cooldown);
     // The global config's policy applies under the project's, as Composer merges the two configs.
@@ -594,8 +594,9 @@ fn resolve(project: &Project, plan: &Plan, a: &InstallArgs) -> Result<Resolved> 
         project.lock.as_ref(),
         &options,
         &env,
-    )?;
-    Ok(match resolved {
+    );
+    crate::install::print_warnings(&fetcher);
+    Ok(match resolved? {
         Ok(resolution) => Ok((resolution, options)),
         Err(failure) => Err(explain::explain(&failure, &project.manifest)),
     })
@@ -746,7 +747,7 @@ fn write_lock(path: &Path, lock: &Lock) -> Result<()> {
     let decoded = |t: &str| {
         serde_json::from_str::<Value>(t)
             .ok()
-            .map(|v| php_array(&v).to_string())
+            .map(|v| pun_packages::php::array(&v).to_string())
     };
     if on_disk
         .as_deref()
@@ -756,18 +757,6 @@ fn write_lock(path: &Path, lock: &Lock) -> Result<()> {
         return Ok(());
     }
     write(path, &text)
-}
-
-/// `json_decode($text, true)`'s view of a value, for comparing two locks: an empty object is an empty array.
-fn php_array(v: &Value) -> Value {
-    match v {
-        Value::Object(o) if o.is_empty() => Value::Array(vec![]),
-        Value::Object(o) => {
-            Value::Object(o.iter().map(|(k, v)| (k.clone(), php_array(v))).collect())
-        }
-        Value::Array(a) => Value::Array(a.iter().map(php_array).collect()),
-        v => v.clone(),
-    }
 }
 
 /// `config.bump-after-update` from composer.json, else from the global config.

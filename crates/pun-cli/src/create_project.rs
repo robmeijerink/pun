@@ -4,7 +4,7 @@
 
 use crate::Exit;
 use crate::composer::Globals;
-use crate::install::{InstallArgs, fetcher, install_locked, project};
+use crate::install::{InstallArgs, fetcher, install_locked, print_warnings, project};
 use anyhow::{Context, Result, bail};
 use pun_packages::constraint;
 use pun_packages::fetch::{self, link_path, unpack};
@@ -251,7 +251,7 @@ fn install_root_package(
     if a.no_secure_http || global_setting("secure-http") == Some(&Value::Bool(false)) {
         lookup.insert("config".into(), serde_json::json!({"secure-http": false}));
     }
-    let downloads = fetcher(cwd, &lookup);
+    let downloads = fetcher(cwd, &lookup)?;
     let repositories = a.repositories();
     let global_repositories = if repositories.is_empty() {
         global.as_ref().and_then(|g| g.get("repositories"))
@@ -279,7 +279,9 @@ fn install_root_package(
         &wanted.name,
         wanted.constraint.as_ref(),
         wanted.stability,
-    )?;
+    );
+    print_warnings(&downloads);
+    let candidates = candidates?;
     // `getBlockingCooldownPolicy`: the global config's policy, unless --no-blocking or --no-cooldown turns it off.
     let policy_env = install.env(a.no_cooldown);
     let config = (global.as_ref())

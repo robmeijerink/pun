@@ -12,6 +12,7 @@ use crate::plugin_host;
 use crate::plugins;
 use crate::resolver::platform::probe_cached;
 use crate::store::{LinkMode, Store};
+use crate::vcs;
 use crate::verify::verify;
 use crate::version::{IgnorePlatform, is_platform};
 use indexmap::IndexMap;
@@ -46,8 +47,8 @@ pub struct Options {
     pub dry_run: bool,
     /// `--download-only`: download the archives of the operations into Composer's cache and change nothing else.
     pub download_only: bool,
-    /// `--prefer-source`: Composer clones a package that has a source; Pun has no source installs, so such a package
-    /// is an error.
+    /// `--prefer-source`: Composer clones a package that has a source; Pun does so only without a dist, so a package
+    /// that has both is an error.
     pub prefer_source: bool,
     /// `dump-autoload --strict-ambiguous`: count the ambiguous classes and folders (`DumpReport::ambiguous`).
     pub strict_ambiguous: bool,
@@ -203,20 +204,20 @@ pub fn install(
     let todo = compare(&mut packages, &before, isolate, &o.reinstall, &mut report);
     if o.prefer_source
         && let Some(p) = (todo.iter().map(|&i| &packages[i])).find(|p| {
-            p.package
-                .get("source")
-                .is_some_and(|s| s.get("type").is_some())
+            p.package.dist().is_some()
+                && (p.package.get("source")).is_some_and(|s| s.get("type").is_some())
         })
     {
         bail!(
-            "installing {} from source (--prefer-source or --prefer-install=source) is not supported yet: Pun installs dist archives only",
+            "installing {} from source (--prefer-source or --prefer-install=source) is not supported yet: Pun installs the dist archive of a package that has one",
             p.name()
         );
     }
     if changes {
-        preview(fetcher, &packages, &before, &todo, o, &mut report)?;
+        preview(fetcher, &packages, &before, &todo, base, o, &mut report)?;
         return Ok(report);
     }
+    let checkouts = checkouts(fetcher, &before, &packages, &todo, &project.dirs, o)?;
     let store = (o.cache.as_deref()).map(|c| Store::new(c, o.link));
     remove_stale(
         &before,
@@ -237,6 +238,7 @@ pub fn install(
         store.as_ref(),
         &packages,
         &todo,
+        &checkouts,
         base,
         env,
         &mut report,
@@ -304,6 +306,7 @@ fn preview(
     packages: &[Installed],
     before: &IndexMap<String, LockedPackage>,
     todo: &[usize],
+    base: &Path,
     o: &Options,
     report: &mut Report,
 ) -> Result<()> {
@@ -321,6 +324,9 @@ fn preview(
                 let (_, cached) = (fetcher.archive(&p.package))
                     .with_context(|| format!("downloading {}", p.name()))?;
                 report.cached += usize::from(cached);
+            } else if p.path.is_some() && p.package.dist().is_none() {
+                vcs::fetch_source(fetcher, &p.package, base)
+                    .with_context(|| format!("downloading {}", p.name()))?;
             }
         }
     }
@@ -631,7 +637,8 @@ fn compare(
 /// way. A symlinked `dir` (a path repository's) is not a store's.
 fn hardlinked(dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+    // Nor is a git checkout: git hardlinks the objects of a local clone.
+    if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) || dir.join(".git").exists() {
         return false;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -733,11 +740,51 @@ fn remove_stale(
     Ok(())
 }
 
+/// The packages to place whose directory is their own git checkout, which an update brings to the new commit; the
+/// checkouts to remove or replace hold no work of the user's, or this fails before anything changes.
+fn checkouts(
+    fetcher: &Fetcher,
+    before: &IndexMap<String, LockedPackage>,
+    packages: &[Installed],
+    todo: &[usize],
+    dirs: &Dirs,
+    o: &Options,
+) -> Result<Vec<usize>> {
+    let mut out = vec![];
+    for (name, old) in before {
+        let git = old.get("installation-source") == Some(&"source".into())
+            && old.get("source").and_then(|s| s.get("type")) == Some(&"git".into());
+        let at = packages.iter().position(|p| p.name() == *name);
+        let dir = (old.get("install-path").and_then(Value::as_str))
+            .map(|d| normalize(&format!("{}/composer/{d}", dirs.vendor)))
+            .filter(|d| d.starts_with(&format!("{}/", dirs.vendor)))
+            .filter(|d| Path::new(d).join(".git").is_dir());
+        let (true, Some(dir)) = (git && at.is_none_or(|i| todo.contains(&i)), dir) else {
+            continue;
+        };
+        confined(&dirs.vendor, Path::new(&dir))?;
+        vcs::changes(fetcher, Path::new(&dir)).with_context(|| format!("updating {name}"))?;
+        if let Some(i) = at
+            && packages[i].package.dist().is_none()
+            && packages[i].path.as_ref() == Some(&dir)
+            && !o.reinstall.contains(name)
+        {
+            out.push(i);
+        }
+    }
+    Ok(out)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the install's state, split by what each step may change"
+)]
 fn download(
     fetcher: &Fetcher,
     store: Option<&Store>,
     packages: &[Installed],
     todo: &[usize],
+    checkouts: &[usize],
     base: &Path,
     env: Env,
     report: &mut Report,
@@ -771,8 +818,14 @@ fn download(
                 let Some(path) = &p.path else {
                     return (at, Ok(false));
                 };
-                let placed = place(fetcher, store, &p.package, base, Path::new(path), mirror)
-                    .with_context(|| format!("installing {}", p.name()));
+                let target = Path::new(path);
+                let placed = if p.package.dist().is_some() {
+                    place(fetcher, store, &p.package, base, target, mirror)
+                } else {
+                    let checkout = checkouts.contains(&i);
+                    vcs::install_source(fetcher, &p.package, target, base, checkout).map(|()| false)
+                };
+                let placed = placed.with_context(|| format!("installing {}", p.name()));
                 (at, placed)
             })
             .collect()
@@ -1208,14 +1261,7 @@ fn place(
             unpack(kind, &bytes, target)?;
             Ok(cached)
         }
-        None => {
-            let kind = package
-                .get("source")
-                .and_then(|s| s.get("type"))
-                .and_then(Value::as_str)
-                .unwrap_or("none");
-            bail!("it has no dist archive, and installing from {kind} sources is not supported yet")
-        }
+        None => bail!("its dist has no type"),
     }
 }
 

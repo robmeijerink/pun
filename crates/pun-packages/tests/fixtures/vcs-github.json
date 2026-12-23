@@ -1,0 +1,1899 @@
+{
+ "pages": {
+  "api.github.com/repos/Acme/Gh": {
+   "body": {
+    "name": "Gh",
+    "owner": {
+     "login": "Acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "api.github.com/repos/Acme/Gh/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.1.0",
+     "commit": {
+      "sha": "2222222222222222222222222222222222222222"
+     }
+    }
+   ],
+   "headers": {
+    "Link": "<https://api.github.com/repos/Acme/Gh/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/Acme/Gh/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/Acme/Gh/tags?per_page=100&page=2": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    },
+    {
+     "name": "v1.2.0",
+     "commit": {
+      "sha": "4444444444444444444444444444444444444444"
+     }
+    },
+    {
+     "name": "v0.9.0",
+     "commit": {
+      "sha": "7777777777777777777777777777777777777777"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/Acme/Gh/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    },
+    {
+     "ref": "refs/heads/gh-pages",
+     "object": {
+      "sha": "5555555555555555555555555555555555555555"
+     }
+    },
+    {
+     "ref": "refs/heads/feature/é",
+     "object": {
+      "sha": "6666666666666666666666666666666666666666"
+     }
+    },
+    {
+     "ref": "refs/heads/same",
+     "object": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=2222222222222222222222222222222222222222": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2giLCAic3VwcG9ydCI6IHsiaXNzdWVzIjogImh0dHBzOi8vZXhhbXBs\nZS5jb20vaSJ9LCAidGltZSI6ICIyMDIxLTAxLTAxIn0=\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/2222222222222222222222222222222222222222": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-02T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/git/blobs/7777777777777777777777777777777777777777": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2giLCAic3VwcG9ydCI6ICJ4IiwgImxhcmdlIjogMX0=\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=7777777777777777777777777777777777777777": {
+   "body": {
+    "encoding": "none",
+    "content": "",
+    "git_url": "https://api.github.com/repos/Acme/Gh/git/blobs/7777777777777777777777777777777777777777"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/7777777777777777777777777777777777777777": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-07T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2giLCAiZXh0cmEiOiB7ImJyYW5jaC1hbGlhcyI6IHsiZGV2LW1haW4i\nOiAiMi4wLngtZGV2In19fQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2giLCAiZXh0cmEiOiB7ImJyYW5jaC1hbGlhcyI6IHsiZGV2LW1haW4i\nOiAiMi4wLngtZGV2In19fQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=5555555555555555555555555555555555555555": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/5555555555555555555555555555555555555555": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-05T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=gh-pages": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/gh-pages": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-05T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=6666666666666666666666666666666666666666": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/6666666666666666666666666666666666666666": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-06T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=feature%2F%C3%A9": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/feature%2F%C3%A9": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-06T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/composer.json?ref=same": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2gifQ==\n"
+   }
+  },
+  "api.github.com/repos/Acme/Gh/commits/same": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/Acme/Gh/contents/.github/FUNDING.yml": {
+   "body": {
+    "encoding": "base64",
+    "content": "IyB3aG8KZ2l0aHViOiBbdGF5bG9yLCAibnVubyJdCnBhdHJlb246IGFjbWUgIyB4CmtvX2ZpOiAj\nIFJlcGxhY2UKY3VzdG9tOiBbImFjbWUuZGV2IiwgJ2h0dHBzOi8vYS50ZXN0L3gnXQpvcGVuX2Nv\nbGxlY3RpdmU6CiAgLSBwdW4K\n"
+   }
+  },
+  "api.github.com/repos/acme/renamed": {
+   "status": 301,
+   "headers": {
+    "Location": "https://api.github.com/repositories/7"
+   },
+   "body": {}
+  },
+  "api.github.com/repositories/7": {
+   "body": {
+    "name": "Gh",
+    "owner": {
+     "login": "Acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "api.github.com/repos/acme/private": {
+   "body": {
+    "name": "private",
+    "owner": {
+     "login": "acme"
+    },
+    "private": true,
+    "default_branch": "main",
+    "has_issues": false,
+    "archived": true
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404,
+   "headers": {
+    "Link": "<https://api.github.com/repos/acme/private/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/acme/private/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/acme/private/tags?per_page=100&page=2": {
+   "body": [],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvcHJpdmF0ZSJ9\n"
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvcHJpdmF0ZSJ9\n"
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvcHJpdmF0ZSJ9\n"
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/private/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe": {
+   "body": {
+    "name": "ghe",
+    "owner": {
+     "login": "acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ],
+   "headers": {
+    "Link": "<https://ghe.example.com/api/v3/repos/acme/ghe/tags?per_page=100&page=2>; rel=\"next\", <https://ghe.example.com/api/v3/repos/acme/ghe/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/tags?per_page=100&page=2": {
+   "body": []
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ]
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2hlIn0=\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2hlIn0=\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZ2hlIn0=\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/ghe/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/.github/contents/FUNDING.yml": {
+   "body": {
+    "encoding": "base64",
+    "content": "Y3VzdG9tOgogIC0gbm90IGEgdXJsCiAgLSBodHRwczovL2IudGVzdAp0aWRlbGlmdDogbnBtL3gK\nY29tbXVuaXR5X2JyaWRnZTogcAppc3N1ZWh1bnQ6IGEvYgpsaWJlcmFwYXk6IGwKcG9sYXI6IHAK\nYnV5X21lX2FfY29mZmVlOiBjCnRoYW5rc19kZXY6IHUvZ2gveApvdGVjaGllOiBvCnVua25vd246\nIHoK\n"
+   }
+  },
+  "api.github.com/repos/acme/odd": {
+   "body": {
+    "name": "odd",
+    "owner": {
+     "login": "acme"
+    },
+    "private": false,
+    "default_branch": "é/main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "api.github.com/repos/acme/odd/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ],
+   "headers": {
+    "Link": "<https://api.github.com/repos/acme/odd/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/acme/odd/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/acme/odd/tags?per_page=100&page=2": {
+   "body": [
+    {
+     "name": "v1.1.0",
+     "commit": {
+      "sha": "2222222222222222222222222222222222222222"
+     }
+    },
+    {
+     "name": "v1.2.0",
+     "commit": {
+      "sha": "4444444444444444444444444444444444444444"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/acme/odd/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/é/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/acme/odd/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvb2RkIiwgInN1cHBvcnQiOiBudWxsfQ==\n"
+   }
+  },
+  "api.github.com/repos/acme/odd/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/odd/contents/composer.json?ref=2222222222222222222222222222222222222222": {
+   "body": {
+    "encoding": "base64",
+    "content": "e30=\n"
+   }
+  },
+  "api.github.com/repos/acme/odd/commits/2222222222222222222222222222222222222222": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-02T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/odd/contents/composer.json?ref=4444444444444444444444444444444444444444": {
+   "body": {
+    "type": "submodule"
+   }
+  },
+  "api.github.com/repos/acme/odd/commits/4444444444444444444444444444444444444444": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-04T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/odd/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvb2RkIiwgImRlc2NyaXB0aW9uIjogIn5+fj8/Pz4+PsO/w78iLCAic3Vw\ncG9ydCI6IHsic291cmNlIjogImh0dHBzOi8vYS50ZXN0In19\n"
+   }
+  },
+  "api.github.com/repos/acme/odd/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/odd/contents/composer.json?ref=%C3%A9%2Fmain": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvb2RkIiwgImRlc2NyaXB0aW9uIjogIn5+fj8/Pz4+PsO/w78iLCAic3Vw\ncG9ydCI6IHsic291cmNlIjogImh0dHBzOi8vYS50ZXN0In19\n"
+   }
+  },
+  "api.github.com/repos/acme/odd/commits/%C3%A9%2Fmain": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/odd/contents/.github/FUNDING.yml": {
+   "body": {
+    "encoding": "base64",
+    "content": "Z2l0aHViOiB0YXlsb3IKY3VzdG9tOiAjIHNvbWUKLSBodHRwczovL25vLWxpc3QudGVzdApjdXN0\nb206IFsKLSBodHRwczovL2EudGVzdApub3QgYSB1cmwsCi0gaHR0cDovLy9iYWQKaHR0cHM6Ly9i\nLnRlc3QsCl0Kb3Blbl9jb2xsZWN0aXZlOiBbCm9jLApdCmtvX2ZpOiBrb2ZpCnN0cmF5Cg==\n"
+   }
+  },
+  "api.github.com/repos/acme/unfunded": {
+   "body": {
+    "name": "unfunded",
+    "owner": {
+     "login": "acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "api.github.com/repos/acme/unfunded/tags?per_page=100": {
+   "body": [],
+   "headers": {
+    "Link": "<https://api.github.com/repos/acme/unfunded/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/acme/unfunded/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/acme/unfunded/tags?per_page=100&page=2": {
+   "body": []
+  },
+  "api.github.com/repos/acme/unfunded/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/acme/unfunded/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdW5mdW5kZWQifQ==\n"
+   }
+  },
+  "api.github.com/repos/acme/unfunded/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/unfunded/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdW5mdW5kZWQifQ==\n"
+   }
+  },
+  "api.github.com/repos/acme/unfunded/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/unfunded/contents/.github/FUNDING.yml": {
+   "body": {
+    "encoding": "base64",
+    "content": "Y3VzdG9tOiBub3BlCg==\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault": {
+   "body": {
+    "name": "vault",
+    "owner": {
+     "login": "acme"
+    },
+    "private": true,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ],
+   "headers": {
+    "Link": "<https://ghe.example.com/api/v3/repos/acme/vault/tags?per_page=100&page=2>; rel=\"next\", <https://ghe.example.com/api/v3/repos/acme/vault/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/tags?per_page=100&page=2": {
+   "body": []
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ]
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdmF1bHQifQ==\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdmF1bHQifQ==\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdmF1bHQifQ==\n"
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/vault/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/forbidden": {
+   "body": {
+    "name": "forbidden",
+    "owner": {
+     "login": "acme"
+    },
+    "private": true,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/tags?per_page=100": {
+   "body": [],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403,
+   "headers": {
+    "Link": "<https://api.github.com/repos/acme/forbidden/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/acme/forbidden/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/acme/forbidden/tags?per_page=100&page=2": {
+   "body": [],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ],
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZm9yYmlkZGVuIn0=\n"
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvZm9yYmlkZGVuIn0=\n"
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "api.github.com/repos/acme/forbidden/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: token gh-s3cr3t",
+   "refused": 403
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted": {
+   "body": {
+    "name": "unlisted",
+    "owner": {
+     "login": "acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   },
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/tags?per_page=100": {
+   "body": [],
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404,
+   "headers": {
+    "Link": "<https://ghe.example.com/api/v3/repos/acme/unlisted/tags?per_page=100&page=2>; rel=\"next\", <https://ghe.example.com/api/v3/repos/acme/unlisted/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/tags?per_page=100&page=2": {
+   "body": [],
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ],
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdW5saXN0ZWQifQ==\n"
+   },
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvdW5saXN0ZWQifQ==\n"
+   },
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "ghe.example.com/api/v3/repos/acme/unlisted/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   },
+   "auth": "Authorization: Basic Z2gtczNjcjN0Ongtb2F1dGgtYmFzaWM=",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/unauthorized": {
+   "status": 401,
+   "body": {
+    "message": "Bad credentials"
+   }
+  },
+  "gitlab.test/api/v4/projects/acme%2Foauth": {
+   "body": {
+    "id": 1,
+    "web_url": "https://gitlab.test/acme/oauth",
+    "default_branch": "main",
+    "visibility": "private",
+    "ssh_url_to_repo": "git@gitlab.test:acme/oauth.git"
+   },
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Foauth/repository/tags?per_page=100": {
+   "body": [],
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Foauth/repository/branches?per_page=100": {
+   "body": [
+    {
+     "name": "main",
+     "commit": {
+      "id": "1111111111111111111111111111111111111111",
+      "committed_date": "2024-03-01T10:00:00.000Z"
+     }
+    }
+   ],
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Foauth/repository/files/composer%2Ejson/raw?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "name": "acme/oauth"
+   },
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Fforbidden": {
+   "body": {
+    "id": 1,
+    "web_url": "https://gitlab.test/acme/forbidden",
+    "default_branch": "main",
+    "visibility": "private",
+    "ssh_url_to_repo": "git@gitlab.test:acme/forbidden.git"
+   },
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 403
+  },
+  "gitlab.test/api/v4/projects/acme%2Fforbidden/repository/tags?per_page=100": {
+   "body": [],
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 403
+  },
+  "gitlab.test/api/v4/projects/acme%2Fforbidden/repository/branches?per_page=100": {
+   "body": [
+    {
+     "name": "main",
+     "commit": {
+      "id": "1111111111111111111111111111111111111111",
+      "committed_date": "2024-03-01T10:00:00.000Z"
+     }
+    }
+   ],
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 403
+  },
+  "gitlab.test/api/v4/projects/acme%2Fforbidden/repository/files/composer%2Ejson/raw?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "name": "acme/forbidden"
+   },
+   "auth": "Authorization: Bearer gl-s3cr3t",
+   "refused": 403
+  },
+  "gitlab.test/api/v4/projects/acme%2Fdeploy": {
+   "body": {
+    "id": 1,
+    "web_url": "https://gitlab.test/acme/deploy",
+    "default_branch": "main",
+    "visibility": "private",
+    "ssh_url_to_repo": "git@gitlab.test:acme/deploy.git"
+   },
+   "auth": "Authorization: Basic bWU6Z2wtczNjcjN0",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Fdeploy/repository/tags?per_page=100": {
+   "body": [],
+   "auth": "Authorization: Basic bWU6Z2wtczNjcjN0",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Fdeploy/repository/branches?per_page=100": {
+   "body": [
+    {
+     "name": "main",
+     "commit": {
+      "id": "1111111111111111111111111111111111111111",
+      "committed_date": "2024-03-01T10:00:00.000Z"
+     }
+    }
+   ],
+   "auth": "Authorization: Basic bWU6Z2wtczNjcjN0",
+   "refused": 404
+  },
+  "gitlab.test/api/v4/projects/acme%2Fdeploy/repository/files/composer%2Ejson/raw?ref=1111111111111111111111111111111111111111": {
+   "body": {
+    "name": "acme/deploy"
+   },
+   "auth": "Authorization: Basic bWU6Z2wtczNjcjN0",
+   "refused": 404
+  },
+  "api.github.com/repos/acme/limited": {
+   "body": {
+    "name": "limited",
+    "owner": {
+     "login": "acme"
+    },
+    "private": false,
+    "default_branch": "main",
+    "has_issues": true,
+    "archived": false
+   }
+  },
+  "api.github.com/repos/acme/limited/tags?per_page=100": {
+   "body": [
+    {
+     "name": "v1.0.0",
+     "commit": {
+      "sha": "1111111111111111111111111111111111111111"
+     }
+    }
+   ],
+   "headers": {
+    "Link": "<https://api.github.com/repos/acme/limited/tags?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repos/acme/limited/tags?per_page=100&page=2>; rel=\"last\""
+   }
+  },
+  "api.github.com/repos/acme/limited/tags?per_page=100&page=2": {
+   "body": []
+  },
+  "api.github.com/repos/acme/limited/git/refs/heads?per_page=100": {
+   "body": [
+    {
+     "ref": "refs/heads/main",
+     "object": {
+      "sha": "3333333333333333333333333333333333333333"
+     }
+    }
+   ]
+  },
+  "api.github.com/repos/acme/limited/contents/composer.json?ref=1111111111111111111111111111111111111111": {
+   "status": 403,
+   "headers": {
+    "X-RateLimit-Remaining": "0",
+    "X-RateLimit-Limit": "60",
+    "X-RateLimit-Reset": "1700000000"
+   },
+   "body": {
+    "message": "API rate limit exceeded"
+   }
+  },
+  "api.github.com/repos/acme/limited/commits/1111111111111111111111111111111111111111": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-01T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/limited/contents/composer.json?ref=3333333333333333333333333333333333333333": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvbGltaXRlZCJ9\n"
+   }
+  },
+  "api.github.com/repos/acme/limited/commits/3333333333333333333333333333333333333333": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/limited/contents/composer.json?ref=main": {
+   "body": {
+    "encoding": "base64",
+    "content": "eyJuYW1lIjogImFjbWUvbGltaXRlZCJ9\n"
+   }
+  },
+  "api.github.com/repos/acme/limited/commits/main": {
+   "body": {
+    "commit": {
+     "committer": {
+      "date": "2024-04-03T10:00:00Z"
+     }
+    }
+   }
+  },
+  "api.github.com/repos/acme/fork": {
+   "status": 403,
+   "headers": {
+    "X-RateLimit-Remaining": "0",
+    "X-RateLimit-Limit": "60",
+    "X-RateLimit-Reset": "1700000000"
+   },
+   "body": {
+    "message": "API rate limit exceeded"
+   }
+  },
+  "api.github.com/repos/acme/exhausted": {
+   "status": 403,
+   "headers": {
+    "X-RateLimit-Remaining": "0",
+    "X-RateLimit-Limit": "60",
+    "X-RateLimit-Reset": "1700000000"
+   },
+   "body": {
+    "message": "API rate limit exceeded"
+   }
+  }
+ },
+ "aliases": {
+  "api.github.com/repos/acme/gh": "api.github.com/repos/Acme/Gh"
+ },
+ "cases": {
+  "tag": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/gh"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "^1.0"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"8792ee823d3f5b9f426967970962ee9a\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"v1.1.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"2222222222222222222222222222222222222222\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/2222222222222222222222222222222222222222\",\n                \"reference\": \"2222222222222222222222222222222222222222\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"issues\": \"https://example.com/i\",\n                \"source\": \"https://github.com/Acme/Gh/tree/v1.1.0\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2021-01-01T00:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "lowest-tag": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/Acme/Gh.git"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "1.0.0"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"2cce7d2477218b0d22cb209447c87ca4\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"v1.0.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/Acme/Gh/tree/v1.0.0\",\n                \"issues\": \"https://github.com/Acme/Gh/issues\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "large-file": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "git@github.com:Acme/Gh.git"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "0.9.0"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"6a04c67d50c587ff7499a206423989b8\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"v0.9.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"7777777777777777777777777777777777777777\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/7777777777777777777777777777777777777777\",\n                \"reference\": \"7777777777777777777777777777777777777777\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/Acme/Gh/tree/v0.9.0\",\n                \"issues\": \"https://github.com/Acme/Gh/issues\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2024-04-07T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "branch": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://www.github.com/Acme/Gh/"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "dev-main"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"2554ae1e4278fad95c1846539e0562d4\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"3333333333333333333333333333333333333333\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/3333333333333333333333333333333333333333\",\n                \"reference\": \"3333333333333333333333333333333333333333\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"extra\": {\n                \"branch-alias\": {\n                    \"dev-main\": \"2.0.x-dev\"\n                }\n            },\n            \"support\": {\n                \"source\": \"https://github.com/Acme/Gh/tree/main\",\n                \"issues\": \"https://github.com/Acme/Gh/issues\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2024-04-03T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/gh\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "utf8-branch": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/Acme/Gh"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "dev-feature/é"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"4b7a1019e9e3cdd3ae38f97c40395b23\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"dev-feature/é\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"6666666666666666666666666666666666666666\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/6666666666666666666666666666666666666666\",\n                \"reference\": \"6666666666666666666666666666666666666666\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/Acme/Gh/tree/feature/é\",\n                \"issues\": \"https://github.com/Acme/Gh/issues\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2024-04-06T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/gh\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "gh-pages": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/Acme/Gh"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "dev-gh-pages"
+    }
+   },
+   "auth": {},
+   "exit": 2,
+   "lock": null
+  },
+  "no-file": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/Acme/Gh"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "1.2.0"
+    }
+   },
+   "auth": {},
+   "exit": 2,
+   "lock": null
+  },
+  "redirect": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/renamed"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/gh": "^1.0"
+    }
+   },
+   "auth": {
+    "github-oauth": {
+     "github.com": "gh-s3cr3t"
+    }
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"c341dfe060e7a3a1c54a20fadd9599a4\",\n    \"packages\": [\n        {\n            \"name\": \"acme/gh\",\n            \"version\": \"v1.1.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/Acme/Gh.git\",\n                \"reference\": \"2222222222222222222222222222222222222222\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/Acme/Gh/zipball/2222222222222222222222222222222222222222\",\n                \"reference\": \"2222222222222222222222222222222222222222\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"issues\": \"https://example.com/i\",\n                \"source\": \"https://github.com/Acme/Gh/tree/v1.1.0\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/nuno\"\n                },\n                {\n                    \"type\": \"patreon\",\n                    \"url\": \"https://www.patreon.com/acme\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://acme.dev\"\n                },\n                {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test/x\"\n                }\n            ],\n            \"time\": \"2021-01-01T00:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "private": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/private"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/private": "^1.0"
+    }
+   },
+   "auth": {
+    "github-oauth": {
+     "github.com": "gh-s3cr3t"
+    }
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"051257d35fdcc9c4c4683b1cea946c98\",\n    \"packages\": [\n        {\n            \"name\": \"acme/private\",\n            \"version\": \"v1.0.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@github.com:acme/private.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/private/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/acme/private/tree/v1.0.0\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"tidelift\",\n                    \"url\": \"https://tidelift.com/funding/github/npm/x\"\n                },\n                {\n                    \"type\": \"community_bridge\",\n                    \"url\": \"https://funding.communitybridge.org/projects/p\"\n                },\n                {\n                    \"type\": \"issuehunt\",\n                    \"url\": \"https://issuehunt.io/r/a/b\"\n                },\n                {\n                    \"type\": \"liberapay\",\n                    \"url\": \"https://liberapay.com/l\"\n                },\n                {\n                    \"type\": \"polar\",\n                    \"url\": \"https://polar.sh/p\"\n                },\n                {\n                    \"type\": \"buy_me_a_coffee\",\n                    \"url\": \"https://www.buymeacoffee.com/c\"\n                },\n                {\n                    \"type\": \"thanks_dev\",\n                    \"url\": \"https://thanks.dev/u/gh/x\"\n                },\n                {\n                    \"type\": \"otechie\",\n                    \"url\": \"https://otechie.com/o\"\n                },\n                {\n                    \"type\": \"unknown\",\n                    \"url\": \"z\"\n                }\n            ],\n            \"abandoned\": true,\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "private-refused": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/private"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/private": "^1.0"
+    }
+   },
+   "auth": {},
+   "exit": 1,
+   "lock": null
+  },
+  "enterprise": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://ghe.example.com/acme/ghe"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/ghe": "dev-main"
+    },
+    "config": {
+     "github-domains": [
+      "ghe.example.com"
+     ]
+    }
+   },
+   "auth": {
+    "github-oauth": {
+     "github.com": "gh-s3cr3t"
+    }
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"63bc734bae4fa50dd16a57c438f1a782\",\n    \"packages\": [\n        {\n            \"name\": \"acme/ghe\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://ghe.example.com/acme/ghe.git\",\n                \"reference\": \"3333333333333333333333333333333333333333\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://ghe.example.com/api/v3/repos/acme/ghe/zipball/3333333333333333333333333333333333333333\",\n                \"reference\": \"3333333333333333333333333333333333333333\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://ghe.example.com/acme/ghe/tree/main\",\n                \"issues\": \"https://ghe.example.com/acme/ghe/issues\"\n            },\n            \"time\": \"2024-04-03T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/ghe\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "rate-limited-tag": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/limited"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/limited": "*"
+    }
+   },
+   "auth": {},
+   "exit": 100,
+   "lock": null
+  },
+  "rate-limited": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/exhausted"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/exhausted": "*"
+    }
+   },
+   "auth": {},
+   "exit": 1,
+   "lock": null
+  },
+  "missing": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/missing"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/missing": "*"
+    }
+   },
+   "auth": {},
+   "exit": 1,
+   "lock": null
+  },
+  "odd": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/odd"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/odd": "*"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"7c2912143a6a32996f59c23423bacf4f\",\n    \"packages\": [\n        {\n            \"name\": \"acme/odd\",\n            \"version\": \"v1.0.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/acme/odd.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/odd/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/acme/odd/tree/v1.0.0\",\n                \"issues\": \"https://github.com/acme/odd/issues\"\n            },\n            \"funding\": {\n                \"0\": {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                \"1\": {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test\"\n                },\n                \"4\": {\n                    \"type\": \"https\",\n                    \"url\": \"//b.test,\"\n                },\n                \"5\": {\n                    \"type\": \"open_collective\",\n                    \"url\": \"https://opencollective.com/oc\"\n                },\n                \"6\": {\n                    \"type\": \"ko_fi\",\n                    \"url\": \"https://ko-fi.com/kofi\"\n                }\n            },\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "odd-branch": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/odd"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/odd": "dev-é/main"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"d3db25766399999b4dfd2e398d87b06b\",\n    \"packages\": [\n        {\n            \"name\": \"acme/odd\",\n            \"version\": \"dev-é/main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/acme/odd.git\",\n                \"reference\": \"3333333333333333333333333333333333333333\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/odd/zipball/3333333333333333333333333333333333333333\",\n                \"reference\": \"3333333333333333333333333333333333333333\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"description\": \"~~~???>>>ÿÿ\",\n            \"support\": {\n                \"source\": \"https://a.test\",\n                \"issues\": \"https://github.com/acme/odd/issues\"\n            },\n            \"funding\": {\n                \"0\": {\n                    \"type\": \"github\",\n                    \"url\": \"https://github.com/taylor\"\n                },\n                \"1\": {\n                    \"type\": \"custom\",\n                    \"url\": \"https://a.test\"\n                },\n                \"4\": {\n                    \"type\": \"https\",\n                    \"url\": \"//b.test,\"\n                },\n                \"5\": {\n                    \"type\": \"open_collective\",\n                    \"url\": \"https://opencollective.com/oc\"\n                },\n                \"6\": {\n                    \"type\": \"ko_fi\",\n                    \"url\": \"https://ko-fi.com/kofi\"\n                }\n            },\n            \"time\": \"2024-04-03T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/odd\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "unfunded": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/unfunded"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/unfunded": "dev-main"
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"73aa5ca7f8a3f838e1f4c682e0ad9d8c\",\n    \"packages\": [\n        {\n            \"name\": \"acme/unfunded\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://github.com/acme/unfunded.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/unfunded/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/acme/unfunded/tree/main\",\n                \"issues\": \"https://github.com/acme/unfunded/issues\"\n            },\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/unfunded\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "enterprise-port": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://ghe.example.com:8443/acme/vault"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/vault": "*"
+    },
+    "config": {
+     "github-domains": [
+      "ghe.example.com:8443"
+     ]
+    }
+   },
+   "auth": {},
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"9e88b5042c5222dad268db49c9f4a510\",\n    \"packages\": [\n        {\n            \"name\": \"acme/vault\",\n            \"version\": \"v1.0.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"ssh://git@ghe.example.com:8443/acme/vault.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://ghe.example.com:8443/api/v3/repos/acme/vault/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://ghe.example.com:8443/acme/vault/tree/v1.0.0\",\n                \"issues\": \"https://ghe.example.com:8443/acme/vault/issues\"\n            },\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "unauthorized": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/unauthorized"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/fork": "*"
+    }
+   },
+   "auth": {
+    "github-oauth": {
+     "github.com": "gh-s3cr3t"
+    }
+   },
+   "exit": 1,
+   "lock": null
+  },
+  "no-fallback": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/fork",
+      "allow-git-fallback": false
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/fork": "*"
+    }
+   },
+   "auth": {},
+   "exit": 1,
+   "lock": null
+  },
+  "git-config": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/private"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/private": "^1.0"
+    }
+   },
+   "auth": {},
+   "git-config": {
+    "github.accesstoken": "gh-s3cr3t"
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"051257d35fdcc9c4c4683b1cea946c98\",\n    \"packages\": [\n        {\n            \"name\": \"acme/private\",\n            \"version\": \"v1.0.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@github.com:acme/private.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/private/zipball/1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/acme/private/tree/v1.0.0\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"tidelift\",\n                    \"url\": \"https://tidelift.com/funding/github/npm/x\"\n                },\n                {\n                    \"type\": \"community_bridge\",\n                    \"url\": \"https://funding.communitybridge.org/projects/p\"\n                },\n                {\n                    \"type\": \"issuehunt\",\n                    \"url\": \"https://issuehunt.io/r/a/b\"\n                },\n                {\n                    \"type\": \"liberapay\",\n                    \"url\": \"https://liberapay.com/l\"\n                },\n                {\n                    \"type\": \"polar\",\n                    \"url\": \"https://polar.sh/p\"\n                },\n                {\n                    \"type\": \"buy_me_a_coffee\",\n                    \"url\": \"https://www.buymeacoffee.com/c\"\n                },\n                {\n                    \"type\": \"thanks_dev\",\n                    \"url\": \"https://thanks.dev/u/gh/x\"\n                },\n                {\n                    \"type\": \"otechie\",\n                    \"url\": \"https://otechie.com/o\"\n                },\n                {\n                    \"type\": \"unknown\",\n                    \"url\": \"z\"\n                }\n            ],\n            \"abandoned\": true,\n            \"time\": \"2024-04-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {},\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "gitlab-git-config": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://gitlab.test/acme/oauth"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/oauth": "dev-main"
+    },
+    "config": {
+     "gitlab-domains": [
+      "gitlab.test"
+     ]
+    }
+   },
+   "auth": {},
+   "git-config": {
+    "gitlab.accesstoken": "gl-s3cr3t"
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"266fa47f06c48f32b989624b5fbcdfb1\",\n    \"packages\": [\n        {\n            \"name\": \"acme/oauth\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@gitlab.test:acme/oauth.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://gitlab.test/api/v4/projects/acme%2Foauth/repository/archive.zip?sha=1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://gitlab.test/acme/oauth/-/tree/main\"\n            },\n            \"time\": \"2024-03-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/oauth\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "gitlab-deploy-token": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://gitlab.test/acme/deploy"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/deploy": "dev-main"
+    },
+    "config": {
+     "gitlab-domains": [
+      "gitlab.test"
+     ]
+    }
+   },
+   "auth": {},
+   "git-config": {
+    "gitlab.deploytoken.user": "me",
+    "gitlab.deploytoken.token": "gl-s3cr3t"
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"f46e32cbded2f55434980af46c237dc0\",\n    \"packages\": [\n        {\n            \"name\": \"acme/deploy\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@gitlab.test:acme/deploy.git\",\n                \"reference\": \"1111111111111111111111111111111111111111\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://gitlab.test/api/v4/projects/acme%2Fdeploy/repository/archive.zip?sha=1111111111111111111111111111111111111111\",\n                \"reference\": \"1111111111111111111111111111111111111111\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://gitlab.test/acme/deploy/-/tree/main\"\n            },\n            \"time\": \"2024-03-01T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/deploy\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "git-config-forbidden": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/forbidden"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/forbidden": "dev-main"
+    }
+   },
+   "auth": {},
+   "git-config": {
+    "github.accesstoken": "gh-s3cr3t"
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"705ddabc83c22ddf71de858c67155aab\",\n    \"packages\": [\n        {\n            \"name\": \"acme/forbidden\",\n            \"version\": \"dev-main\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@github.com:acme/forbidden.git\",\n                \"reference\": \"3333333333333333333333333333333333333333\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/forbidden/zipball/3333333333333333333333333333333333333333\",\n                \"reference\": \"3333333333333333333333333333333333333333\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"support\": {\n                \"source\": \"https://github.com/acme/forbidden/tree/main\",\n                \"issues\": \"https://github.com/acme/forbidden/issues\"\n            },\n            \"funding\": [\n                {\n                    \"type\": \"tidelift\",\n                    \"url\": \"https://tidelift.com/funding/github/npm/x\"\n                },\n                {\n                    \"type\": \"community_bridge\",\n                    \"url\": \"https://funding.communitybridge.org/projects/p\"\n                },\n                {\n                    \"type\": \"issuehunt\",\n                    \"url\": \"https://issuehunt.io/r/a/b\"\n                },\n                {\n                    \"type\": \"liberapay\",\n                    \"url\": \"https://liberapay.com/l\"\n                },\n                {\n                    \"type\": \"polar\",\n                    \"url\": \"https://polar.sh/p\"\n                },\n                {\n                    \"type\": \"buy_me_a_coffee\",\n                    \"url\": \"https://www.buymeacoffee.com/c\"\n                },\n                {\n                    \"type\": \"thanks_dev\",\n                    \"url\": \"https://thanks.dev/u/gh/x\"\n                },\n                {\n                    \"type\": \"otechie\",\n                    \"url\": \"https://otechie.com/o\"\n                },\n                {\n                    \"type\": \"unknown\",\n                    \"url\": \"z\"\n                }\n            ],\n            \"time\": \"2024-04-03T10:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/forbidden\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "git-config-unlisted": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "github",
+      "url": "https://ghe.example.com/acme/unlisted"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/unlisted": "dev-main"
+    }
+   },
+   "auth": {},
+   "git-config": {
+    "github.accesstoken": "gh-s3cr3t"
+   },
+   "exit": 1,
+   "lock": null
+  },
+  "gitlab-forbidden": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://gitlab.test/acme/forbidden"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/fork": "*@dev"
+    },
+    "config": {
+     "gitlab-domains": [
+      "gitlab.test"
+     ]
+    }
+   },
+   "auth": {
+    "gitlab-token": {
+     "gitlab.test": "old-s3cr3t"
+    }
+   },
+   "git-config": {
+    "gitlab.accesstoken": "gl-s3cr3t"
+   },
+   "git": {
+    "forbidden.git": [
+     {
+      "git": [
+       "init",
+       "-q",
+       "-b",
+       "master"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "composer.json",
+      "content": "{\"name\": \"acme/fork\", \"type\": \"library\"}"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c1"
+      ],
+      "date": "2024-01-01T10:00:00+0200"
+     },
+     {
+      "git": [
+       "tag",
+       "v2.0.0"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "a.txt",
+      "content": "a\n"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c2"
+      ],
+      "date": "2024-01-02T10:00:00+0200"
+     }
+    ]
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"77ff4cd9745d3ebb48a6f430b7c6053f\",\n    \"packages\": [\n        {\n            \"name\": \"acme/fork\",\n            \"version\": \"dev-master\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@gitlab.test:acme/forbidden.git\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://gitlab.test/api/v4/projects/acme%2Fforbidden/repository/archive.zip?sha=85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"time\": \"2024-01-02T08:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/fork\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "gitlab-clone": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://gitlab.test/acme/fork"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/fork": "*@dev"
+    },
+    "config": {
+     "gitlab-domains": [
+      "gitlab.test"
+     ]
+    }
+   },
+   "auth": {},
+   "git": {
+    "fork.git": [
+     {
+      "git": [
+       "init",
+       "-q",
+       "-b",
+       "master"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "composer.json",
+      "content": "{\"name\": \"acme/fork\", \"type\": \"library\"}"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c1"
+      ],
+      "date": "2024-01-01T10:00:00+0200"
+     },
+     {
+      "git": [
+       "tag",
+       "v2.0.0"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "a.txt",
+      "content": "a\n"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c2"
+      ],
+      "date": "2024-01-02T10:00:00+0200"
+     }
+    ]
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"73c2a4e9557cffd43983bdd8f1611f9d\",\n    \"packages\": [\n        {\n            \"name\": \"acme/fork\",\n            \"version\": \"dev-master\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@gitlab.test:acme/fork.git\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://gitlab.test/api/v4/projects/acme%2Ffork/repository/archive.zip?sha=85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"time\": \"2024-01-02T08:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/fork\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  },
+  "rate-limited-clone": {
+   "composer.json": {
+    "repositories": [
+     {
+      "type": "vcs",
+      "url": "https://github.com/acme/fork"
+     },
+     {
+      "packagist.org": false
+     }
+    ],
+    "require": {
+     "acme/fork": "*@dev"
+    }
+   },
+   "auth": {},
+   "git": {
+    "fork.git": [
+     {
+      "git": [
+       "init",
+       "-q",
+       "-b",
+       "master"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "composer.json",
+      "content": "{\"name\": \"acme/fork\", \"type\": \"library\"}"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c1"
+      ],
+      "date": "2024-01-01T10:00:00+0200"
+     },
+     {
+      "git": [
+       "tag",
+       "v2.0.0"
+      ],
+      "date": "2024-02-01T00:00:00+0000"
+     },
+     {
+      "write": "a.txt",
+      "content": "a\n"
+     },
+     {
+      "git": [
+       "add",
+       "-A"
+      ]
+     },
+     {
+      "git": [
+       "commit",
+       "-q",
+       "--allow-empty",
+       "-m",
+       "c2"
+      ],
+      "date": "2024-01-02T10:00:00+0200"
+     }
+    ]
+   },
+   "exit": 0,
+   "lock": "{\n    \"_readme\": [\n        \"This file locks the dependencies of your project to a known state\",\n        \"Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies\",\n        \"This file is @generated automatically\"\n    ],\n    \"content-hash\": \"e5db48b4053f16899232f50172b59be8\",\n    \"packages\": [\n        {\n            \"name\": \"acme/fork\",\n            \"version\": \"dev-master\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"git@github.com:acme/fork.git\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\"\n            },\n            \"dist\": {\n                \"type\": \"zip\",\n                \"url\": \"https://api.github.com/repos/acme/fork/zipball/85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"reference\": \"85954690e38f701b4c9d21a01a9bcaa285706abb\",\n                \"shasum\": \"\"\n            },\n            \"default-branch\": true,\n            \"type\": \"library\",\n            \"time\": \"2024-01-02T08:00:00+00:00\"\n        }\n    ],\n    \"packages-dev\": [],\n    \"aliases\": [],\n    \"minimum-stability\": \"stable\",\n    \"stability-flags\": {\n        \"acme/fork\": 20\n    },\n    \"prefer-stable\": false,\n    \"prefer-lowest\": false,\n    \"platform\": {},\n    \"platform-dev\": {},\n    \"plugin-api-version\": \"2.11.0\"\n}\n"
+  }
+ }
+}

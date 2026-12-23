@@ -1023,16 +1023,7 @@ fn install_path(cx: &Context, p: &View) -> Option<String> {
 
 /// The release date of a package's `time`, in ISO 8601 with its offset, as `DateTimeInterface::ATOM` writes it.
 fn released(p: &View) -> Option<String> {
-    let time = p.data.get("time").and_then(Value::as_str)?;
-    let (date, rest) = time.split_at_checked(10)?;
-    let rest = rest.strip_prefix(['T', ' ']).unwrap_or(rest);
-    let (clock, offset) = rest.split_at_checked(8).unwrap_or((rest, ""));
-    let clock = if clock.len() == 8 { clock } else { "00:00:00" };
-    let offset = match offset.trim() {
-        "" | "Z" | "UTC" => "+00:00",
-        o => o,
-    };
-    Some(format!("{date}T{clock}{offset}"))
+    pun_packages::resolver::filters::atom(p.data.get("time")?)
 }
 
 /// `ShowCommand::getCooldownPolicyConfig`: `--cooldown-period`'s period in place of the policy's, blocking even when

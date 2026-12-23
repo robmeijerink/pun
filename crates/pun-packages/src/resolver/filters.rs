@@ -3,7 +3,9 @@ use crate::Env;
 use crate::constraint::{self, Constraint};
 use crate::error::{Error, Result, bail};
 use crate::version::name_matches;
+use pcre2::bytes::Regex;
 use serde_json::{Map, Value};
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone)]
 pub struct Advisory {
@@ -542,6 +544,62 @@ impl Filters {
     }
 }
 
+/// A package's date as `ArrayLoader` reads it (`new DateTime($time, UTC)`, digits as a Unix timestamp) and
+/// `DATE_ATOM` writes it: in the zone the text gives, else UTC, without a fraction of a second; none for text that
+/// `DateTime` wouldn't read so.
+pub fn atom(v: &Value) -> Option<String> {
+    let text = match v {
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => s.clone(),
+        _ => return None,
+    };
+    if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(written(text.parse().ok()?, 0));
+    }
+    atom_text(text.trim())
+}
+
+/// `DATE_ATOM` of a date, with a time (seconds and a fraction optional) and a zone (`Z`, `UTC`, `GMT`, `±HH`,
+/// `±HHMM` or `±HH:MM`) or neither, as `DateTime` reads it: a day past the month's end runs into the next.
+pub(crate) fn atom_text(text: &str) -> Option<String> {
+    static DATE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^\d{4}-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(?:(?i:z|utc|gmt)|([+-])(\d{2}):?(\d{2})?)?)?$",
+        )
+        .expect("valid pattern")
+    });
+    let c = DATE.captures(text.as_bytes()).ok()??;
+    let number = |i: usize| -> i64 {
+        c.get(i)
+            .and_then(|m| std::str::from_utf8(m.as_bytes()).ok()?.parse().ok())
+            .unwrap_or(0)
+    };
+    let in_range = [(1, 1, 12), (2, 1, 31), (3, 0, 23), (4, 0, 59), (5, 0, 59)]
+        .iter()
+        .all(|&(i, low, high)| c.get(i).is_none() || (low..=high).contains(&number(i)));
+    if !in_range {
+        return None;
+    }
+    let sign = if c.get(6).is_some_and(|m| m.as_bytes() == b"-") {
+        -1
+    } else {
+        1
+    };
+    let offset = sign * (number(7) * 3600 + number(8) * 60);
+    Some(written(timestamp(text)?, offset))
+}
+
+/// `at` in the zone `offset` seconds east of UTC, as `DATE_ATOM` writes it.
+fn written(at: i64, offset: i64) -> String {
+    let (year, month, day, hour, minute, second) = crate::php::civil(at + offset);
+    let (sign, offset) = (if offset < 0 { '-' } else { '+' }, offset.abs());
+    format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}{sign}{:02}:{:02}",
+        offset / 3600,
+        offset % 3600 / 60
+    )
+}
+
 /// `CooldownPolicyConfig::formatTimeUntilAvailable`: the days and hours from `now` to `available` (`3d 4h` when
 /// `short`), or the minutes when neither, else less than a minute. PHP's now has a `fraction` of a second where the
 /// dates have none: timelib counts the days in whole seconds, but the hours and minutes a second short.
@@ -667,7 +725,7 @@ fn merge_policy(current: Value, val: &Value) -> Value {
 }
 
 /// A release date as Composer's `Package::prepareDateString` reads it: a JSON integer or a string of digits is a Unix
-/// timestamp, any other string a date.
+/// timestamp, any other string a date that `DateTime` reads (as `atom` takes it), else none.
 pub(crate) fn date(v: &Value) -> Option<i64> {
     let text = match v {
         Value::Number(n) => n.to_string(),
@@ -677,6 +735,7 @@ pub(crate) fn date(v: &Value) -> Option<i64> {
     if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
         return text.parse().ok();
     }
+    atom_text(text.trim())?;
     timestamp(&text)
 }
 
@@ -692,11 +751,18 @@ pub fn timestamp(s: &str) -> Option<i64> {
         return None;
     }
     let (mut hh, mut mm, mut ss, mut offset) = (0, 0, 0, 0);
-    if s.len() >= 19 {
+    // PHP reads `10:00` as well as `10:00:00`, then a fraction, then the zone after any spaces.
+    if s.len() >= 16 && s.as_bytes()[13] == b':' {
         hh = num(11, 13)?;
         mm = num(14, 16)?;
-        ss = num(17, 19)?;
-        let rest = s[19..].trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+        let mut at = 16;
+        if s.as_bytes().get(16) == Some(&b':') {
+            ss = num(17, 19)?;
+            at = 19;
+        }
+        let rest = s[at..]
+            .trim_start_matches(|c: char| c == '.' || c.is_ascii_digit())
+            .trim_start();
         if let Some(sign) = rest.chars().next().filter(|c| *c == '+' || *c == '-') {
             let tz = rest[1..].replace(':', "");
             let h = tz.get(0..2)?.parse::<i64>().ok()?;
@@ -719,6 +785,98 @@ pub fn timestamp(s: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// PHP 8.5's `new DateTime($time, UTC)` (digits as `@` and a timestamp, as `ArrayLoader` reads `time`), its
+    /// `format(DATE_ATOM)` and `getTimestamp()`: the zone the text gives, else UTC, seconds or none, the fraction
+    /// dropped, a day past the month's end into the next; an exception for text it can't read.
+    #[test]
+    fn reads_dates_as_php() {
+        for (text, written, at) in [
+            (
+                "2024-01-01T10:00:00.123456+02:00",
+                "2024-01-01T10:00:00+02:00",
+                1_704_096_000,
+            ),
+            (
+                "2024-01-01T10:00:00.5Z",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            (
+                "2024-01-01 10:00:00.25",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            (
+                "2024-01-01T10:00:00+0200",
+                "2024-01-01T10:00:00+02:00",
+                1_704_096_000,
+            ),
+            (
+                "2024-01-01T10:00:00-05:30",
+                "2024-01-01T10:00:00-05:30",
+                1_704_123_000,
+            ),
+            (
+                "2024-01-01T10:00:00z",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            (
+                "2024-01-01 10:00:00 UTC",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            (
+                "2024-01-01T10:00:00GMT",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            (
+                "2024-01-01T10:00",
+                "2024-01-01T10:00:00+00:00",
+                1_704_103_200,
+            ),
+            ("2024-01-01", "2024-01-01T00:00:00+00:00", 1_704_067_200),
+            (
+                "2024-01-01T10:00:00+02",
+                "2024-01-01T10:00:00+02:00",
+                1_704_096_000,
+            ),
+            (
+                "2024-01-01T10:00:00.999999-0130",
+                "2024-01-01T10:00:00-01:30",
+                1_704_108_600,
+            ),
+            (
+                "2024-01-01T10:00+02:00",
+                "2024-01-01T10:00:00+02:00",
+                1_704_096_000,
+            ),
+            (
+                "2024-01-01 10:00:00 +02:00",
+                "2024-01-01T10:00:00+02:00",
+                1_704_096_000,
+            ),
+            (
+                "2024-02-30T10:00:00+00:00",
+                "2024-03-01T10:00:00+00:00",
+                1_709_287_200,
+            ),
+            ("1704103200", "2024-01-01T10:00:00+00:00", 1_704_103_200),
+        ] {
+            assert_eq!(atom(&Value::from(text)).as_deref(), Some(written), "{text}");
+            assert_eq!(date(&Value::from(text)), Some(at), "{text}");
+        }
+        assert_eq!(
+            atom(&Value::from(1_704_103_200)).as_deref(),
+            Some("2024-01-01T10:00:00+00:00")
+        );
+        for text in ["2024-01-01 whatever", "garbage", "2024-13-45T10:00:00Z", ""] {
+            assert_eq!(atom(&Value::from(text)), None, "{text}");
+        }
+        assert_eq!(atom(&Value::Null), None);
+    }
 
     /// `show --cooldown-period` (`ShowCommand::getCooldownPolicyConfig`): its period blocks where the policy doesn't,
     /// and 0 turns the cooldown off.

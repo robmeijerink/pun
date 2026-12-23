@@ -766,26 +766,9 @@ impl Advisory {
     }
 }
 
-/// `reportedAt` as `DateTimeImmutable($reportedAt, UTC)->format(DATE_RFC3339)` gives it, for the forms Packagist
-/// sends (`Y-m-d H:i:s`, or ISO 8601 with a zone); any other text is kept.
+/// `reportedAt` as `DateTimeImmutable` reads it and `DATE_RFC3339` writes it; other text as it is.
 fn rfc3339(at: &str) -> String {
-    let b = at.as_bytes();
-    let date = b.len() >= 19
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && (b[10] == b' ' || b[10] == b'T')
-        && b[13] == b':'
-        && b[16] == b':';
-    if !date {
-        return at.to_string();
-    }
-    let rest = &at[19..];
-    let zone = match rest {
-        "" | "Z" | "+00:00" | "UTC" | " UTC" => "+00:00".to_string(),
-        z if z.len() == 6 && (z.starts_with('+') || z.starts_with('-')) => z.to_string(),
-        _ => return at.to_string(),
-    };
-    format!("{}T{}{zone}", &at[..10], &at[11..19])
+    crate::resolver::filters::atom_text(at).unwrap_or_else(|| at.to_string())
 }
 
 /// A filter-list entry that matched a package (`FilterListEntry`).
@@ -1229,7 +1212,8 @@ fn cooldown(
             p.name.clone(),
             CooldownEntry {
                 pretty_version: p.package.version().to_string(),
-                release_date: atom(value, at),
+                // `date` read it, so `atom` does.
+                release_date: crate::resolver::filters::atom(value).unwrap_or_default(),
                 available_in: crate::resolver::filters::available_in(
                     at + period,
                     now,
@@ -1241,20 +1225,6 @@ fn cooldown(
         ));
     }
     out
-}
-
-/// A package's date as `DateTime::format(DATE_ATOM)` writes it: in the zone its text gives, UTC for a timestamp.
-fn atom(value: &Value, at: i64) -> String {
-    let text = value
-        .as_str()
-        .filter(|t| !t.bytes().all(|b| b.is_ascii_digit()));
-    match text.map(rfc3339) {
-        Some(written) if written.len() == 25 && written.as_bytes()[10] == b'T' => written,
-        _ => {
-            let (year, month, day, hour, minute, second) = crate::php::civil(at);
-            format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}+00:00")
-        }
-    }
 }
 
 #[cfg(test)]

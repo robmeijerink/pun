@@ -236,26 +236,6 @@ fn described(p: &Package, target: &str) -> String {
     p.pretty_version.clone()
 }
 
-/// `IgnoreListPlatformRequirementFilter`: `None` when the requirement is ignored; with `name+`, the constraint
-/// also accepts every version above it.
-fn filtered(ignore: &IgnorePlatform, name: &str, c: &Constraint) -> Option<Constraint> {
-    if !is_platform(name) {
-        return Some(c.clone());
-    }
-    if ignore.ignores(name) {
-        return None;
-    }
-    if !ignore.ignores(&format!("{name}+")) {
-        return Some(c.clone());
-    }
-    let upper = c.upper_bound();
-    if upper.version == constraint::Bound::infinity().version {
-        return Some(c.clone());
-    }
-    let above = Constraint::Single(constraint::Op::Ge, upper.version.into_owned());
-    Some(Constraint::Multi(vec![c.clone(), above], false))
-}
-
 fn at(p: &Package) -> String {
     format!("{} {}", p.pretty_name, p.pretty_version)
 }
@@ -295,7 +275,7 @@ impl Check<'_> {
             }
         }
         for (name, pretty) in wanted {
-            let Some(c) = filtered(ignore, &name, &constraint::parse(&pretty)?) else {
+            let Some(c) = ignore.filter_constraint(&name, &constraint::parse(&pretty)?) else {
                 continue;
             };
             if check.providers(&name, &c).is_empty() {
@@ -352,7 +332,7 @@ impl Check<'_> {
                 continue;
             }
             for link in &package.requires {
-                let Some(c) = filtered(ignore, &link.target, &link.constraint) else {
+                let Some(c) = ignore.filter_constraint(&link.target, &link.constraint) else {
                     continue;
                 };
                 if check.providers(&link.target, &c).is_empty() {
@@ -418,7 +398,7 @@ impl Check<'_> {
                     continue;
                 }
                 for link in &check.arena[p].requires {
-                    let Some(c) = filtered(ignore, &link.target, &link.constraint) else {
+                    let Some(c) = ignore.filter_constraint(&link.target, &link.constraint) else {
                         continue;
                     };
                     let providers = check.providers(&link.target, &c);

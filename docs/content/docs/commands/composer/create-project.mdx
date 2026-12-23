@@ -32,7 +32,7 @@ pun composer create-project acme/skeleton app ^2.0 --no-dev
 | `--no-scripts` | Run none of the new project's scripts. |
 | `--no-plugins` | Skip the Composer plugins. |
 | `--no-secure-http` | Allow a plain-HTTP download of the package itself. |
-| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Leave one, or every, platform requirement out of the checks. |
+| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Leave one, or every, platform requirement out of the checks; `<req>+` (such as `php+`) leaves out only the requirement's upper bound when the version is picked. |
 | `--no-audit`, `--audit-format=<format>` | Skip the audit after the install, or choose its format: `table`, `plain`, `json` or `summary` (the default). |
 | `--no-blocking`, `--no-security-blocking`, `--no-cooldown` | Turn off every blocking policy, or only the cooldown's, for this run: for the version picked and the install. |
 | `--ask` | In a terminal, ask for the directory to create the project in. |
@@ -42,7 +42,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Picks the package's version as Composer does: the newest that the version (or the stability) allows, from the first repository that has the package, passing over versions the global config's `policy.cooldown` withholds and versions whose own `php` and `ext-*` requirements the PHP you run doesn't meet, with a warning.
+- Picks the package's version as Composer does: the newest that the version (or the stability) allows, from the first repository that has the package, passing over versions the global config's `policy.cooldown` withholds and versions whose own `php` and `ext-*` requirements the PHP you run doesn't meet, with Composer's warnings. A Composer repository must give each version a `published-time` for the cooldown, unless its `require-published-time` is false.
 - Puts the package's files in the new directory: a path repository's directory copied (another path dist linked, unless it says `symlink: false`), else its dist archive unpacked. The directory may exist, if it is empty.
 - With `--add-repository` and `--require`, writes the repositories and requirements into the new `composer.json` as Composer does, and removes the project's `composer.lock`, so the install resolves the dependencies again.
 - Then, in the new project, as `pun install` with its `--no-dev`, `--no-scripts`, `--no-plugins` and `--ignore-platform-req(s)`: the `post-root-package-install` scripts, the install (from the project's `composer.lock`, else after resolving the dependencies), and the `post-create-project-cmd` scripts, which run with `--no-install` too. `COMPOSER_ROOT_VERSION` is the version installed, as in Composer.

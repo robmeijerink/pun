@@ -13,7 +13,7 @@ mod common;
 
 use common::{PUN, scratch};
 use pcre2::bytes::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
 
@@ -185,6 +185,63 @@ fn composer_failed(case: &Value) -> bool {
             || stderr.starts_with("Composer could not find a composer.json file"))
 }
 
+/// `--latest`'s warnings about the versions it passes over, for the platform or the cooldown, without how long the
+/// cooldown has left, which is relative to now.
+fn passed_over(stderr: &str) -> Vec<String> {
+    (stderr.lines())
+        .map(|l| l.trim().trim_start_matches("! "))
+        .filter(|l| l.starts_with("Cannot use "))
+        .map(|l| match l.find("available in ") {
+            Some(at) => {
+                let start = at + "available in ".len();
+                let end = l[start..].find([',', ')']).map_or(l.len(), |e| start + e);
+                format!("{}<left>{}", &l[..start], &l[end..])
+            }
+            None => l.to_string(),
+        })
+        .collect()
+}
+
+/// The rows of `--latest`'s table, the spaces between cells collapsed (Composer's widest cell is one space from the
+/// next): without Pun's group headings and the mark of its warnings, and with what is relative to now, a release's
+/// age and the time a cooldown has left, as a placeholder.
+fn latest_rows(text: &str) -> Vec<String> {
+    let relative = [
+        (
+            r"\d+ (?:year|month|week|day)s? old|from (?:this|last) week",
+            "<age>",
+        ),
+        (
+            r"\((\S+ in )?(?:\d+[dhm](?: \d+[dhm])*|<1m)( left)?\)",
+            "(<left>)",
+        ),
+    ]
+    .map(|(pattern, with)| (Regex::new(pattern).unwrap(), with));
+    (text.lines())
+        .map(|l| {
+            l.trim_start()
+                .trim_start_matches("⚠ ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|l| !l.is_empty() && !l.ends_with(':') && l != "Everything up to date")
+        .map(|mut l| {
+            for (re, with) in &relative {
+                let mut out = String::new();
+                let mut at = 0;
+                for m in re.find_iter(l.as_bytes()).flatten() {
+                    out.push_str(&l[at..m.start()]);
+                    out.push_str(with);
+                    at = m.end();
+                }
+                l = out + &l[at..];
+            }
+            l
+        })
+        .collect()
+}
+
 /// The rows of a table Composer prints: each line's cells, split where two spaces or more separate them.
 fn rows(text: &str) -> Vec<Vec<String>> {
     let gap = Regex::new(r"\s{2,}").unwrap();
@@ -246,6 +303,13 @@ fn check(case: &Value, pun: &Outcome) {
         pun.stdout,
         pun.stderr
     );
+    if matches!(args[0], "show" | "info" | "outdated") {
+        assert_eq!(
+            passed_over(&pun.stderr),
+            passed_over(case["stderr"].as_str().unwrap()),
+            "{name}: warnings"
+        );
+    }
     let json = args.contains(&"--format=json");
     let quiet = args.iter().any(|a| matches!(*a, "-q" | "--quiet"));
     match (args[0], json) {
@@ -362,6 +426,14 @@ fn check(case: &Value, pun: &Outcome) {
             };
             assert_eq!(lines(&pun.stdout), lines(stdout), "{name}");
         }
+        ("show" | "info" | "outdated", false)
+            if !args.contains(&"--tree")
+                && (args[0] == "outdated"
+                    || args.contains(&"--latest")
+                    || args.contains(&"--outdated")) =>
+        {
+            assert_eq!(latest_rows(&pun.stdout), latest_rows(stdout), "{name}");
+        }
         ("show" | "info" | "outdated", false) => {
             // `--self --name-only` and `--path` print what Composer prints; the other cases are errors.
             assert_eq!(pun.stdout.trim_end(), stdout.trim_end(), "{name}");
@@ -373,11 +445,18 @@ fn check(case: &Value, pun: &Outcome) {
 /// check-platform-reqs reports the version of the PHP that ran, which differs from machine to machine.
 fn normalize(command: &str, mut v: Value) -> Value {
     if matches!(command, "show" | "info" | "outdated") {
-        // A list's `release-age` is relative to today, so only whether it is there and empty counts.
+        // A list's `release-age`, and the time a cooldown has left, are relative to now, so only whether they are
+        // there counts.
+        if let Some(left) = v.get_mut("cooldown-available-in") {
+            *left = "<left>".into();
+        }
         for list in v.as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
             for row in list.as_array_mut().into_iter().flatten() {
                 if let Some(age) = row.get_mut("release-age").filter(|a| *a != "") {
                     *age = "<age>".into();
+                }
+                if let Some(left) = row.get_mut("cooldown-available-in") {
+                    *left = "<left>".into();
                 }
             }
         }
@@ -506,5 +585,106 @@ fn show_platform_lists_disabled_packages() {
     assert!(String::from_utf8_lossy(&out.stderr).contains(
         "Package \"ext-json\" not found, try using --available (-a) to show all available packages."
     ));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `--latest` with the cooldown over a Composer repository (here a `file://` one, which Composer reads from the
+/// disk) whose versions lack the `published-time` it needs: Composer's error; with `require-published-time` false the
+/// cooldown goes by `time` and holds the newer version back (Composer 2.11.2's own output).
+#[test]
+fn show_latest_needs_a_published_time() {
+    let dir = scratch("inspect", "published-time");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join("p2/acme")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor/composer")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor/acme/z")).unwrap();
+    let url = format!("file://{}", repo.display());
+    std::fs::write(
+        repo.join("packages.json"),
+        format!(r#"{{"packages": [], "metadata-url": "{url}/p2/%package%.json"}}"#),
+    )
+    .unwrap();
+    let version = |v: &str, time: &str| {
+        format!(
+            r#"{{"name": "acme/z", "version": "{v}", "type": "library", "time": "{time}", "dist": {{"type": "zip", "url": "https://example.com/z.zip"}}}}"#
+        )
+    };
+    let installed = version("1.0.0", "1920-01-01T00:00:00+00:00");
+    std::fs::write(
+        repo.join("p2/acme/z.json"),
+        format!(
+            r#"{{"packages": {{"acme/z": [{}, {installed}]}}}}"#,
+            version("1.1.0", "2024-01-01T00:00:00+00:00")
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("vendor/composer/installed.json"),
+        format!(
+            r#"{{"packages": [{}], "dev": true, "dev-package-names": []}}"#,
+            installed.replacen(
+                '{',
+                r#"{"installation-source": "dist", "install-path": "../acme/z", "#,
+                1
+            )
+        ),
+    )
+    .unwrap();
+    let show = |repository: &str| {
+        std::fs::write(
+            dir.join("composer.json"),
+            format!(
+                r#"{{"name": "acme/app", "version": "1.0.0", "require": {{"acme/z": "*"}}, "repositories": [{{"packagist.org": false}}, {repository}], "config": {{"policy": {{"cooldown": {{"period": "36500 days"}}}}}}}}"#
+            ),
+        )
+        .unwrap();
+        let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+            .args(["composer", "show", "--latest", "--format=json"])
+            .current_dir(&dir)
+            .env("PUN_AGENT", "0")
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            stderr,
+        )
+    };
+    let (code, _, err) = show(&format!(r#"{{"type": "composer", "url": "{url}"}}"#));
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains(&format!(
+            "acme/z 1.1.0 from composer repo ({url}) has no published-time, so the cooldown policy configured in \"policy.cooldown\" cannot tell whether it is new or old."
+        )),
+        "{err}"
+    );
+    let (code, out, err) = show(&format!(
+        r#"{{"type": "composer", "url": "{url}", "require-published-time": false}}"#
+    ));
+    assert_eq!(code, Some(0), "{err}");
+    let list: Value = serde_json::from_str(&out).unwrap();
+    let row = &list["installed"][0];
+    assert_eq!(
+        (
+            &row["latest"],
+            &row["latest-status"],
+            &row["latest-release-date"]
+        ),
+        (
+            &json!("1.1.0"),
+            &json!("cooldown"),
+            &json!("2024-01-01T00:00:00+00:00")
+        ),
+        "{out}"
+    );
+    assert!(
+        row["cooldown-available-in"]
+            .as_str()
+            .is_some_and(|t| t.ends_with(" hours") || t.ends_with(" days")),
+        "{out}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }

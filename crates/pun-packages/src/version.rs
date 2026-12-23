@@ -1,3 +1,4 @@
+use crate::constraint::{Bound, Constraint, Op};
 use crate::error::{Result, bail};
 use pcre2::bytes::{Captures, Regex};
 use std::cmp::Ordering;
@@ -207,7 +208,8 @@ fn pretty_alias(normalized: String) -> (String, String) {
 /// The platform requirements `--ignore-platform-req` and `--ignore-platform-reqs` leave out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IgnorePlatform {
-    /// The requirements matching one of these names or `*` globs.
+    /// The requirements matching one of these names or `*` globs; one ending in `+` leaves out only their upper
+    /// bound.
     Listed(Vec<String>),
     All,
 }
@@ -232,6 +234,26 @@ impl IgnorePlatform {
             IgnorePlatform::All => true,
             IgnorePlatform::Listed(patterns) => patterns.iter().any(|p| name_matches(p, name)),
         }
+    }
+
+    /// `IgnoreListPlatformRequirementFilter::filterConstraint` with `isIgnored`: `None` when the requirement on `name`
+    /// is ignored; with `name+`, `c` also accepting every version above its upper bound.
+    pub fn filter_constraint(&self, name: &str, c: &Constraint) -> Option<Constraint> {
+        if !is_platform(name) {
+            return Some(c.clone());
+        }
+        if self.ignores(name) {
+            return None;
+        }
+        if !self.ignores(&format!("{name}+")) {
+            return Some(c.clone());
+        }
+        let upper = c.upper_bound();
+        if upper.version == Bound::infinity().version {
+            return Some(c.clone());
+        }
+        let above = Constraint::Single(Op::Ge, upper.version.into_owned());
+        Some(Constraint::Multi(vec![c.clone(), above], false))
     }
 }
 
@@ -408,6 +430,45 @@ mod tests {
         assert!(listed.ignores("ext-json") && !listed.ignores("php"));
         assert!(IgnorePlatform::new(vec![], true).ignores("php"));
         assert!(!IgnorePlatform::default().ignores("php"));
+    }
+
+    /// Composer 2.11.2's `IgnoreListPlatformRequirementFilter` for `php+ ext-intl+ ext-json lib-*+`, its
+    /// `filterConstraint` run in PHP 8.5 against PHP 5.6.0, 7.4.5, 8.0.0, 8.5.0 and 99.0.0: `name+` also accepts every
+    /// version above the constraint's upper bound, a constraint without one stays, and so does one on a package
+    /// that isn't a platform package or that no entry names; a plain entry ignores the requirement.
+    #[test]
+    fn filters_constraints_as_composer() {
+        let ignore = IgnorePlatform::new(
+            ["php+", "ext-intl+", "ext-json", "lib-*+"]
+                .map(String::from)
+                .to_vec(),
+            false,
+        );
+        for (name, constraint, expected) in [
+            ("php", "<8.0", [true, true, true, true, true]),
+            ("php", ">=7.4 <8.0", [false, true, true, true, true]),
+            ("php", "^7.4 || ^8.0", [false, true, true, true, true]),
+            ("php", "~7.4.0", [false, true, true, true, true]),
+            ("php", ">=8.0", [false, false, true, true, true]),
+            ("php", "*", [true, true, true, true, true]),
+            ("php", "!=8.0", [true, true, false, true, true]),
+            ("ext-intl", "<2.0", [true, true, true, true, true]),
+            ("ext-mbstring", "<2.0", [false, false, false, false, false]),
+            ("lib-icu", "<60", [true, true, true, true, true]),
+            ("acme/x", "<1.0", [false, false, false, false, false]),
+        ] {
+            let filtered = (ignore
+                .filter_constraint(name, &crate::constraint::parse(constraint).unwrap()))
+            .unwrap();
+            let got = ["5.6.0", "7.4.5", "8.0.0", "8.5.0", "99.0.0"]
+                .map(|v| filtered.matches(&Constraint::exact(&normalize(v).unwrap())));
+            assert_eq!(got, expected, "{name} {constraint}");
+        }
+        assert!(
+            ignore
+                .filter_constraint("ext-json", &Constraint::Any)
+                .is_none()
+        );
     }
 
     #[test]

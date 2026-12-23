@@ -452,17 +452,9 @@ pub fn load_remote(
     Ok((arena, list))
 }
 
-/// Composer's `VersionSelector::findBestCandidate`: of `candidates` (one package's versions, matching the target
-/// already), the newest at `preferred` stability or better (else the most stable), skipping a version whose platform
-/// requirements `platform` doesn't meet unless ignored. Also whether a version was skipped for its platform.
-pub fn best_candidate(
-    arena: &[Package],
-    mut candidates: Vec<usize>,
-    preferred: u8,
-    platform: &[&Package],
-    ignore: &crate::version::IgnorePlatform,
-) -> (Option<usize>, bool) {
-    // The usort's comparison: a less stable version than wanted goes after, else the newer first.
+/// `VersionSelector::findBestCandidate`'s sort of `candidates` (one package's versions): a version less stable than
+/// `preferred` after a more stable one, else the newer first.
+pub fn sort_candidates(arena: &[Package], candidates: &mut [usize], preferred: u8) {
     let min = i32::from(preferred);
     candidates.sort_by(|a, b| {
         let (a, b) = (&arena[*a], &arena[*b]);
@@ -475,28 +467,6 @@ pub fn best_candidate(
         }
         crate::version::compare(&b.version, &a.version).cmp(&0)
     });
-    let mut rejected = false;
-    for i in candidates {
-        let p = &arena[i];
-        let met = p.requires.iter().all(|link| {
-            if !crate::version::is_platform(&link.target) || ignore.ignores(&link.target) {
-                return true;
-            }
-            (platform.iter().filter(|q| q.name == link.target)).any(|q| {
-                link.constraint
-                    .matches(&crate::constraint::Constraint::exact(&q.version))
-            })
-        });
-        if !platform.is_empty() && !met {
-            rejected = true;
-            continue;
-        }
-        return match p.alias_of {
-            Some(of) if p.version == "9999999-dev" => (Some(of), rejected),
-            _ => (Some(i), rejected),
-        };
-    }
-    (None, rejected)
 }
 
 /// One row of `depends` or `prohibits`: a package, its link, and the rows of what leads to that package.
@@ -774,6 +744,76 @@ fn source_and_dist(data: &Map<String, Value>) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Composer 2.11.2's `findBestCandidate` sort (its comparator run with PHP's `usort` over these versions): at the
+    /// preferred stability or better the newer first, then the less stable ones, each after a more stable one.
+    #[test]
+    fn sorts_candidates_as_composer() {
+        let mut arena = vec![];
+        for v in [
+            "2.0.0-beta1",
+            "1.5.0",
+            "dev-main",
+            "2.0.0-RC1",
+            "1.4.0",
+            "2.1.0-alpha1",
+        ] {
+            let data = json!({"name": "acme/a", "version": v});
+            crate::resolver::package::load(
+                data.as_object().unwrap().clone(),
+                Origin::Root,
+                &mut arena,
+            )
+            .unwrap();
+        }
+        for (preferred, expected) in [
+            (
+                "stable",
+                [
+                    "1.5.0",
+                    "1.4.0",
+                    "2.0.0-RC1",
+                    "2.0.0-beta1",
+                    "2.1.0-alpha1",
+                    "dev-main",
+                ],
+            ),
+            (
+                "beta",
+                [
+                    "2.0.0-RC1",
+                    "2.0.0-beta1",
+                    "1.5.0",
+                    "1.4.0",
+                    "2.1.0-alpha1",
+                    "dev-main",
+                ],
+            ),
+            (
+                "dev",
+                [
+                    "2.1.0-alpha1",
+                    "2.0.0-RC1",
+                    "2.0.0-beta1",
+                    "1.5.0",
+                    "1.4.0",
+                    "dev-main",
+                ],
+            ),
+        ] {
+            let mut candidates: Vec<usize> = (0..arena.len()).collect();
+            sort_candidates(
+                &arena,
+                &mut candidates,
+                crate::resolver::package::stability_value(preferred),
+            );
+            let got: Vec<&str> = candidates
+                .iter()
+                .map(|&i| arena[i].pretty_version.as_str())
+                .collect();
+            assert_eq!(got, expected, "{preferred}");
+        }
+    }
 
     /// Composer 2.11.2's `ArrayLoader` on a package's `source` and `dist` (expected messages from the pinned
     /// composer.phar): each needs its keys set and not null, `source` checked first, the value shown as PHP's

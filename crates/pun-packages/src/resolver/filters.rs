@@ -186,7 +186,7 @@ pub struct Filters {
     ignore_cooldown: Vec<Ignore>,
 }
 
-pub(crate) fn duration(v: Option<&Value>) -> Result<Option<i64>> {
+pub fn duration(v: Option<&Value>) -> Result<Option<i64>> {
     let text = match v {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::Number(n)) => n.to_string(),
@@ -505,16 +505,33 @@ impl Filters {
         None
     }
 
+    /// The cooldown period the policy blocks with: a period, and `block` on.
+    pub fn cooldown_period(&self) -> Option<i64> {
+        self.cooldown
+    }
+
+    /// `show --cooldown-period`: `period` in place of the configured one, blocking even where the policy is off or
+    /// doesn't block (`ShowCommand::getCooldownPolicyConfig`); none, or 0, turns the cooldown off.
+    #[must_use]
+    pub fn with_cooldown_period(mut self, period: Option<i64>) -> Filters {
+        self.cooldown = period.filter(|p| *p > 0);
+        self
+    }
+
+    /// `CooldownPolicyConfig::isIgnored($package, 'block')`.
+    pub fn cooldown_ignored(&self, base: &Package) -> bool {
+        (self.ignore_cooldown.iter()).any(|r| {
+            r.on_block
+                && name_matches(&r.pattern, &base.name)
+                && r.constraint.matches(&Constraint::exact(&base.version))
+        })
+    }
+
     /// When `base` was released, while the cooldown policy withholds it at `now` (`VersionSelector`'s
     /// `filterCooldownCandidates`): a release, not ignored, whose `published-time` (else `time`) is within the period.
     pub fn withheld(&self, base: &Package, now: i64) -> Option<i64> {
         let period = self.cooldown?;
-        let ignored = (self.ignore_cooldown.iter()).any(|r| {
-            r.on_block
-                && name_matches(&r.pattern, &base.name)
-                && r.constraint.matches(&Constraint::exact(&base.version))
-        });
-        if base.is_dev() || ignored {
+        if base.is_dev() || self.cooldown_ignored(base) {
             return None;
         }
         let data = base.data();
@@ -522,6 +539,36 @@ impl Filters {
             .iter()
             .find_map(|k| data.get(*k).and_then(date))?;
         (released > now - period).then_some(released)
+    }
+}
+
+/// `CooldownPolicyConfig::formatTimeUntilAvailable`: the days and hours from `now` to `available` (`3d 4h` when
+/// `short`), or the minutes when neither, else less than a minute. PHP's now has a `fraction` of a second where the
+/// dates have none: timelib counts the days in whole seconds, but the hours and minutes a second short.
+pub fn available_in(available: i64, now: i64, fraction: bool, short: bool) -> String {
+    let days = crate::php::date_diff(now, available).days;
+    let diff = crate::php::date_diff(now + i64::from(fraction), available);
+    let unit = |n: i64, one: &str, letter: &str| {
+        if short {
+            format!("{n}{letter}")
+        } else {
+            format!("{n} {one}{}", if n > 1 { "s" } else { "" })
+        }
+    };
+    let mut parts = vec![];
+    if days > 0 {
+        parts.push(unit(days, "day", "d"));
+    }
+    if diff.h > 0 {
+        parts.push(unit(diff.h, "hour", "h"));
+    }
+    if parts.is_empty() && diff.i > 0 {
+        parts.push(unit(diff.i, "minute", "m"));
+    }
+    match (parts.is_empty(), short) {
+        (false, _) => parts.join(" "),
+        (true, true) => "<1m".into(),
+        (true, false) => "less than a minute".into(),
     }
 }
 
@@ -672,6 +719,65 @@ pub fn timestamp(s: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `show --cooldown-period` (`ShowCommand::getCooldownPolicyConfig`): its period blocks where the policy doesn't,
+    /// and 0 turns the cooldown off.
+    #[test]
+    fn overrides_the_cooldown_period_as_composer() {
+        let config =
+            serde_json::json!({"policy": {"cooldown": {"period": "7 days", "block": false}}});
+        let filters = Filters::from_config(config.as_object(), &|_| None).unwrap();
+        assert_eq!(filters.cooldown_period(), None);
+        let overridden = filters.with_cooldown_period(Some(60));
+        assert_eq!(overridden.cooldown_period(), Some(60));
+        assert_eq!(
+            overridden.with_cooldown_period(Some(0)).cooldown_period(),
+            None
+        );
+    }
+
+    /// Composer 2.11.2's `formatTimeUntilAvailable` for a week's cooldown at 2025-12-23 10:00 UTC, long and short
+    /// (expected values from its code run in PHP 8.5 with that `now`, without and with a fraction of a second): whole
+    /// days, hours, minutes, and the days counted in whole seconds while the hours fall a second short.
+    #[test]
+    fn available_in_as_composer() {
+        let at = |s: &str| timestamp(s).unwrap();
+        let now = at("2025-12-23T10:00:00+00:00");
+        for (published, fraction, long, short) in [
+            ("2025-12-21T10:00:00+00:00", false, "5 days", "5d"),
+            (
+                "2025-12-21T10:00:00+00:00",
+                true,
+                "5 days 23 hours",
+                "5d 23h",
+            ),
+            ("2025-12-16T10:30:00+00:00", true, "29 minutes", "29m"),
+            (
+                "2025-12-16T09:59:30+00:00",
+                false,
+                "less than a minute",
+                "<1m",
+            ),
+            (
+                "2025-12-18T12:00:00+02:00",
+                true,
+                "2 days 23 hours",
+                "2d 23h",
+            ),
+        ] {
+            let available = at(published) + 604_800;
+            assert_eq!(
+                available_in(available, now, fraction, false),
+                long,
+                "{published}"
+            );
+            assert_eq!(
+                available_in(available, now, fraction, true),
+                short,
+                "{published}"
+            );
+        }
+    }
 
     #[test]
     fn timestamps_match_php() {

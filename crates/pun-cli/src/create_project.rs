@@ -12,7 +12,7 @@ use pun_packages::lock::LockedPackage;
 use pun_packages::manifest_edit::{Manipulator, Php, json_set, name_version_pairs};
 use pun_packages::resolver::filters::Filters;
 use pun_packages::resolver::version_selector::{
-    Candidates, Platform, best_candidate, find_packages, platform_constraints,
+    Candidates, Platform, best_candidate, cooldown_candidates, find_packages, platform_constraints,
 };
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, stability_of};
@@ -288,36 +288,36 @@ fn install_root_package(
         .and_then(|g| g.get("config"))
         .and_then(Value::as_object);
     let filters = Filters::from_config(config, &policy_env)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    let withheld = |i: usize| {
-        let base = &candidates.arena[candidates.arena[i].alias_of.unwrap_or(i)];
-        filters.withheld(base, now).is_some()
-    };
-    if let Some(&latest) = candidates.found.first().filter(|&&i| withheld(i)) {
-        let package = &candidates.arena[latest];
-        eprintln!(
-            " ! Cannot use {}'s latest version {} as it was released within the cooldown period of \"policy.cooldown\".",
-            package.pretty_name, package.pretty_version
-        );
-    }
-    let found = (candidates.found.iter().copied())
-        .filter(|&i| !withheld(i))
+    let required: Vec<Option<String>> = (repositories.iter())
+        .map(|r| r.published_time_required())
         .collect();
+    let (found, _, cooled) = cooldown_candidates(
+        &candidates.arena,
+        &candidates.found,
+        &filters,
+        &required,
+        crate::composer::now(),
+        &|_| true,
+    )?;
     // The candidates past the cooldown; `all` keeps every one for the error below.
     let all = candidates.found;
     let ready = Candidates {
         arena: candidates.arena,
         found,
     };
-    let (chosen, warnings) = best_candidate(&ready, &platform, &wanted.ignore);
-    for (warning, first) in &warnings {
-        if *first || crate::composer::verbose() {
-            eprintln!(" ! {warning}");
+    let best = best_candidate(
+        &ready.arena,
+        &ready.found,
+        &platform,
+        &wanted.ignore,
+        &|_| true,
+    );
+    for w in cooled.iter().chain(&best.warnings) {
+        if w.first || crate::composer::verbose() {
+            eprintln!(" ! {}", w.text);
         }
     }
-    let Some(chosen) = chosen else {
+    let Some(chosen) = best.chosen else {
         return Err(not_found(wanted, ready, all, &platform));
     };
     let package = &ready.arena[chosen];
@@ -345,7 +345,15 @@ fn not_found(
     };
     let message = format!("Could not find package {} with {asked}", wanted.name);
     if wanted.ignore != IgnorePlatform::All
-        && (best_candidate(&ready, platform, &IgnorePlatform::All).0).is_some()
+        && (best_candidate(
+            &ready.arena,
+            &ready.found,
+            platform,
+            &IgnorePlatform::All,
+            &|_| false,
+        )
+        .chosen)
+            .is_some()
     {
         return anyhow::anyhow!(
             "{message} in a version installable using your PHP version, PHP extensions and Composer version."
@@ -353,7 +361,15 @@ fn not_found(
     }
     let cooled = ready.found.len() != all.len() && {
         ready.found = all;
-        (best_candidate(&ready, platform, &wanted.ignore).0).is_some()
+        (best_candidate(
+            &ready.arena,
+            &ready.found,
+            platform,
+            &wanted.ignore,
+            &|_| false,
+        )
+        .chosen)
+            .is_some()
     };
     if cooled {
         return anyhow::anyhow!(

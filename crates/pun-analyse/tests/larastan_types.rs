@@ -156,6 +156,9 @@
 //! has its assertions and errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.45.0 app.
 //! Type/PunNestedEagerLoadTest.json (the closure of a nested eager-load key next to its first relation's key, then
 //! `when()`) has its assertion from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.44.1 app.
+//! Type/PunKeyTemplateRelationsTest.json (closures typed by `relation-of` a template that the array key declares, as in
+//! Larastan 3.16's stubs, and a key that names no relation) has its assertions and errors from PHPStan 2.4.1 with
+//! Larastan 3.16.0 at level 8 in a Laravel 13.49 app.
 //! Type/PunHigherOrderRelationsTest.json (a relation read through the higher-order `flatMap`) has its assertion from
 //! PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.44.1 app.
 //! Type/PunHttpMixinsTest.json (fluent calls through `Http\Client\Factory`'s `@mixin PendingRequest` and a plain

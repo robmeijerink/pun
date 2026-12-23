@@ -5,6 +5,7 @@ use std::sync::Arc;
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
 use mago_codex::identifier::method::MethodIdentifier;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -2578,7 +2579,8 @@ where
                         }
                     } else if let Some((key_param, value_param)) = parameters {
                         *non_empty = true;
-                        known_items.insert(key_name, (false, template_key_offset(key_param, (**value_param).clone())));
+                        let value = value_at_key(context.codebase, &key_name, key_param, value_param);
+                        known_items.insert(key_name, (false, template_key_offset(key_param, value)));
                     } else {
                         continue;
                     }
@@ -2591,7 +2593,8 @@ where
                         false,
                     ) {
                         *non_empty = true;
-                        let value = template_key_offset(key_param, (**value_param).clone());
+                        let value = value_at_key(context.codebase, &key_name, key_param, value_param);
+                        let value = template_key_offset(key_param, value);
                         *known_items = Some(KnownItems::from_iter([(key_name, (false, value))]).into());
                     } else {
                         continue;
@@ -2703,6 +2706,19 @@ fn template_key_offset(key_param: &TUnion, mut value: TUnion) -> TUnion {
     value
 }
 
+/// The value type at `key_name`, which `array<K of string, Box<K>>` resolves at that key.
+fn value_at_key(
+    codebase: &CodebaseMetadata,
+    key_name: &ArrayKey,
+    key_param: &Arc<TUnion>,
+    value_param: &Arc<TUnion>,
+) -> TUnion {
+    let array = TKeyedArray::new_with_parameters(Arc::clone(key_param), Arc::clone(value_param));
+    let resolved = array.at_key(Some(&key_name.to_union()), codebase).and_then(|array| array.parameters);
+
+    resolved.map_or_else(|| (**value_param).clone(), |(_, value)| (*value).clone())
+}
+
 fn require_list_elements_before(known_elements: &mut BTreeMap<usize, (bool, TUnion)>, index: usize) {
     for (_, (optional, _)) in known_elements.range_mut(..index) {
         *optional = false;
@@ -2743,7 +2759,8 @@ where
                             known_item.1 = nonnull;
                         }
                     } else if let Some((key_param, value_param)) = parameters {
-                        let nonnull = subtract_null(context, assertion, value_param, None, negated, None);
+                        let value = value_at_key(context.codebase, &key_name, key_param, value_param);
+                        let nonnull = subtract_null(context, assertion, &value, None, negated, None);
                         known_items.insert(key_name, (false, template_key_offset(key_param, nonnull)));
                     } else {
                         continue;
@@ -2756,9 +2773,10 @@ where
                         false,
                         false,
                     ) {
+                        let value = value_at_key(context.codebase, &key_name, key_param, value_param);
                         let nonnull = template_key_offset(
                             key_param,
-                            subtract_null(context, assertion, value_param, None, negated, None),
+                            subtract_null(context, assertion, &value, None, negated, None),
                         );
                         *known_items = Some(KnownItems::from_iter([(key_name, (false, nonnull))]).into());
                     } else {

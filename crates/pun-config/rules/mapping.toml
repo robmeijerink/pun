@@ -4038,6 +4038,7 @@ YieldTypeRule = { class = "PHPStan\\Rules\\Generators\\YieldTypeRule", pun = "an
 "arrayFilter.alwaysEmpty" = { pun = "analyse/types/useless-array-filter", variant = "arrayFilter.alwaysEmpty", level = "5", options = "none", status = "decided" }
 "arrayFilter.empty" = { pun = "analyse/types/useless-array-filter", variant = "arrayFilter.empty", level = "5", options = "none", status = "decided" }
 "arrayFilter.same" = { pun = "analyse/types/useless-array-filter", variant = "arrayFilter.same", level = "5", options = "none", status = "decided" }
+"arrayKey.shadowTemplate" = { pun = "analyse/phpdoc/property-type-mismatch", variant = "arrayKey.shadowTemplate", level = "2", options = "none", status = "decided" }
 "arrayUnpacking.nonIterable" = { pun = "analyse/types/unpack-non-iterable", variant = "arrayUnpacking.nonIterable", level = "3", options = "none", status = "decided" }
 "arrayUnpacking.stringOffset" = { pun = "analyse/types/unpack-string-key", variant = "arrayUnpacking.stringOffset", level = "3", options = "none", status = "decided" }
 "arrayValues.empty" = { pun = "analyse/types/redundant-array-values", variant = "arrayValues.empty", level = "5", options = "none", status = "decided" }

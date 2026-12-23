@@ -279,6 +279,10 @@ fn generic(pattern: &Type, received: &Type) -> TemplateMap {
             .union(infer_template_types(v, &received.iterable_value_type()))
     };
     match pattern {
+        // the template an array key declares is the array's own: getBoundForm() stands for the array
+        Type::Array(k, _) if received.is_array().yes() && k.declared_key_template().is_some() => {
+            pair(&pattern.iterable_key_type(), &pattern.iterable_value_type())
+        }
         Type::Array(k, v) if received.is_array().yes() => pair(k, v),
         Type::ConstArray(a) => match received {
             Type::ConstArray(b) => {
@@ -388,6 +392,8 @@ fn on_signature(ours: &Signature, theirs: &Signature) -> TemplateMap {
 pub fn resolve_template_types(t: &Type, map: &TemplateMap) -> Type {
     if let Type::Template(tt) = t
         && !tt.argument
+        // it stands only for the keys of its array, whatever other template shares its name
+        && tt.scope != ARRAY_KEY_SCOPE
         && let Some(with) = map.get(tt)
     {
         return match with {

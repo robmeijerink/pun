@@ -157,8 +157,8 @@ pub struct AnalysisArtifacts {
     /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
     pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
     pub expected_return_type: Option<TUnion>,
-    /// ArrayHandler's passed-to type: the value type an argument's parameter expects of the array literal analysed
-    /// next, whose closure items take their parameter types from its callables.
+    /// ArrayHandler's passed-to type: what an argument's parameter expects of the array literal analysed next, whose
+    /// closure items take their parameter types from the callables at their keys.
     pub(crate) array_passed_to_type: Option<TUnion>,
     /// A magic call's inline callbacks, by span, with the parameter types a provider's forwarded method gives them.
     pub(crate) callback_parameter_types: HashMap<Span, Vec<TUnion>>,

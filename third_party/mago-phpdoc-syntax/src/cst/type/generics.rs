@@ -2,6 +2,7 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax_core::cst::Sequence;
 
+use crate::cst::identifier::Identifier;
 use crate::cst::keyword::Keyword;
 use crate::cst::r#type::Type;
 
@@ -19,6 +20,27 @@ pub struct GenericParameterEntry<'arena> {
     pub variance: Option<GenericParameterVariance<'arena>>,
     pub inner: Type<'arena>,
     pub comma: Option<Span>,
+}
+
+/// `K of Bound` as a generic type's argument: the template that an array key declares for the array's value type.
+#[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct TemplateDeclarationType<'arena> {
+    pub name: Identifier<'arena>,
+    pub keyword: Keyword<'arena>,
+    pub bound: &'arena Type<'arena>,
+}
+
+impl HasSpan for TemplateDeclarationType<'_> {
+    fn span(&self) -> Span {
+        self.name.span().join(self.bound.span())
+    }
+}
+
+impl std::fmt::Display for TemplateDeclarationType<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {} {}", self.name, self.keyword, self.bound)
+    }
 }
 
 impl<'arena> GenericParameterVariance<'arena> {

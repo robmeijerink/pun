@@ -73,6 +73,12 @@ pub fn accepts_reasons(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Vec
         | T::Never(_)
         | T::ObjectShape(_) => vec![],
         _ if compound => accepted_by(a, b, strict, sm),
+        T::Array(key, item) if let Some(template) = key.declared_key_template() => merged(
+            super::key_template::entries(template, item, b)
+                .iter()
+                .flatten()
+                .map(|(expected, given)| rec(expected, given)),
+        ),
         T::Array(key, item) => match b {
             T::ConstArray(c) => merged(
                 c.keys
@@ -80,6 +86,10 @@ pub fn accepts_reasons(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Vec
                     .zip(&c.values)
                     .flat_map(|(k, v)| [rec(key, k), rec(item, v)]),
             ),
+            T::Array(k, _) if k.declared_key_template().is_some() => merged([
+                rec(item, &b.iterable_value_type()),
+                rec(key, &b.iterable_key_type()),
+            ]),
             T::Array(k, v) => merged([rec(item, v), rec(key, k)]),
             _ => vec![],
         },

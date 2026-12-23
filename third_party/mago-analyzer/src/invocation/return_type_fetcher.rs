@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
+use mago_codex::ttype::arrays_in_bound_form;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::object::TObject;
@@ -123,11 +124,41 @@ where
     A: Arena,
 {
     let identifier = invocation.target.get_function_like_identifier()?;
+    let bound = with_arrays_at_their_bound(context, artifacts, identifier, invocation);
+    let artifacts = bound.as_ref().unwrap_or(artifacts);
     if let Some(filtered) = super::array_filter::return_type(context, block_context, artifacts, invocation) {
         return Some(filtered);
     }
 
     fetch_function_like_provider_return_type(context, block_context, artifacts, identifier, invocation)
+}
+
+/// What a function returns has no template that the key of an argument declares: ArrayType's getIterableKeyType() and
+/// getIterableValueType() read `array<K of string, Box<K>>` as `array<string, Box<string>>`. `None` without one.
+fn with_arrays_at_their_bound<A>(
+    context: &Context<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    identifier: &FunctionLikeIdentifier,
+    invocation: &Invocation<'_, '_, '_>,
+) -> Option<AnalysisArtifacts>
+where
+    A: Arena,
+{
+    if !matches!(identifier, FunctionLikeIdentifier::Function(_)) {
+        return None;
+    }
+
+    let mut bound: Option<AnalysisArtifacts> = None;
+    for argument in invocation.arguments_source.iter_arguments().filter_map(|argument| argument.value()) {
+        if let Some(argument_type) = artifacts
+            .get_expression_type(argument)
+            .and_then(|argument_type| arrays_in_bound_form(argument_type, context.codebase))
+        {
+            bound.get_or_insert_with(|| artifacts.clone()).set_expression_type(argument, argument_type);
+        }
+    }
+
+    bound
 }
 
 /// Requests a custom return type for an explicit function-like identifier.

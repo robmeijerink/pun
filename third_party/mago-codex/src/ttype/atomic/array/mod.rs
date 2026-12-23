@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use mago_word::{Word, concat_word};
@@ -47,6 +48,18 @@ impl PartialEq for TArray {
 }
 
 impl TArray {
+    /// Pun: ArrayType::getBoundForm(), the array with the template its key declares standing for its bound.
+    #[must_use]
+    pub fn bound_form(&self, codebase: &CodebaseMetadata) -> Cow<'_, Self> {
+        match self {
+            Self::Keyed(array) => match array.at_key(None, codebase) {
+                Some(array) => Cow::Owned(Self::Keyed(array)),
+                None => Cow::Borrowed(self),
+            },
+            Self::List(_) => Cow::Borrowed(self),
+        }
+    }
+
     /// The callable conjunct belongs to this value, not to its declaration or its tuple view.
     #[must_use]
     pub fn callable(&self) -> Option<&TAtomic> {

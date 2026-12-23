@@ -73,7 +73,7 @@ fn iterable_walk(ty: &Type, out: &RefCell<Vec<String>>) {
             ty
         };
         let value = ty.iterable_value_type();
-        if value.is_implicit_mixed() {
+        if value.is_implicit_mixed() || matches!(value, Type::Error) {
             out.borrow_mut()
                 .push(format!("iterable type {}", ty.describe(Level::TypeOnly)));
         }

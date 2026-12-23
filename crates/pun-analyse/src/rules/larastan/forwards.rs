@@ -16,6 +16,7 @@ use mago_codex::ttype::expander::{StaticClassType, TypeExpansionOptions, expand_
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 
 const MODEL: &[u8] = b"Illuminate\\Database\\Eloquent\\Model";
@@ -1799,7 +1800,8 @@ pub(crate) fn late_builder(
                         TNamedObject::new_with_type_parameters(
                             mago_word::word("Illuminate\\Database\\Eloquent\\Relations\\Relation"),
                             Some(vec![mixed.clone(), mixed.clone(), mixed]),
-                        ),
+                        )
+                        .with_variances(Some(vec![Variance::Bivariant; 3])),
                     )))
                 });
             let mut relation =

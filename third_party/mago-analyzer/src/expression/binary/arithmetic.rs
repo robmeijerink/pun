@@ -1402,6 +1402,7 @@ fn compose_array_plus<A>(left: &TArray, right: &TArray, context: &Context<'_, '_
 where
     A: Arena,
 {
+    let (left, right) = (&*left.bound_form(context.codebase), &*right.bound_form(context.codebase));
     match (left, right) {
         (TArray::Keyed(left_keyed), TArray::Keyed(right_keyed)) => {
             return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed)))];

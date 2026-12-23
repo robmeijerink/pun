@@ -5840,3 +5840,14 @@ to exist where PHPStan reports `offsetAccess.notFound`.
 `invocation/return_type_fetcher.rs`: `call_user_func()` checks every method of `array{Base, 'exposed'|'hidden'}`, the
 one shape that two callable arrays now make, for its visibility.
 `crates/pun-analyse/tests/fixtures/coverage/array-shape-unions` covers it against PHPStan 2.3.5.
+
+## Templates declared by array keys
+
+An array literal passed to `array<K of string, Closure(Box<K>): mixed>` types each closure by its own key, as PHPStan
+2.4's ArrayHandler does (shipfastlabs/pun#298). `AnalysisArtifacts::array_passed_to_type` now holds the array type, and
+`expected_value_type()` in `invocation/arguments.rs` takes the item's key: a key outside the bound expects nothing.
+`utils/expression/array.rs` reads an offset of such an array with `TKeyedArray::at_key()`, and
+`invocation/template_inference.rs` infers from its bound form, as `ArrayType::inferTemplateTypes()` does. So do a write,
+`+`, a spread and the arguments a function's return type provider reads: what comes out of such an array has no
+template. An entry that `isset()` or `array_key_exists()` adds has the value type at its key.
+`crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1.

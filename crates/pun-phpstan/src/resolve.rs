@@ -8,8 +8,9 @@ use std::sync::Arc;
 use crate::phpdoc::{self, ConstExpr, Node, ShapeKey, TemplateTag};
 use crate::symbols;
 use crate::types::{
-    Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature, Subject, Template,
-    Type, contains_template, intersect, is_super_type_of, mixed, to_benevolent, union,
+    ARRAY_KEY_SCOPE, Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature,
+    Subject, Template, Type, contains_template, intersect, is_super_type_of, mixed, to_benevolent,
+    union, value_at,
 };
 use scoped_tls_hkt::scoped_thread_local;
 
@@ -397,6 +398,13 @@ pub fn resolve_in(node: &Node, scope: &dyn Scope) -> Type {
             resolved: Default::default(),
         })),
         Node::Array(item) => Type::array(mixed(), r(item)),
+        // only the key of an array declares a template, see key_template_array()
+        Node::TemplateDeclaration(..) => Type::Error,
+        Node::Generic { base, args }
+            if let [Node::TemplateDeclaration(name, bound), values @ ..] = args.as_slice() =>
+        {
+            key_template_array(base, name, bound, values, scope)
+        }
         Node::Generic { base, args } => generic(base, args, scope),
         Node::Callable {
             ident,
@@ -805,6 +813,50 @@ fn might_be_constant(name: &str) -> bool {
         && bytes.all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// `resolveDependentArrayTypeNode()`: `array<K of 'a'|'b', list<K>>`, whose key declares a template that its value type
+/// is written with.
+fn key_template_array(
+    base: &str,
+    name: &str,
+    bound: &Node,
+    values: &[Node],
+    scope: &dyn Scope,
+) -> Type {
+    let base = base.to_ascii_lowercase();
+    let [value] = values else {
+        return Type::Error;
+    };
+    let bound = resolve_in(bound, scope);
+    if !matches!(base.as_str(), "array" | "non-empty-array")
+        || matches!(value, Node::Projection(..) | Node::Star(_))
+        || !is_super_type_of(&Type::Union(vec![Type::Int, Type::String]), &bound).yes()
+    {
+        return Type::Error;
+    }
+    let template = Template {
+        name: name.to_string(),
+        scope: ARRAY_KEY_SCOPE.to_string(),
+        bound,
+        default: None,
+        argument: false,
+    };
+    let value = resolve_in(
+        value,
+        &WithTemplates {
+            outer: scope,
+            templates: std::slice::from_ref(&template),
+        },
+    );
+    let array = Type::Array(
+        Box::new(Type::Template(Box::new(template))),
+        Box::new(value),
+    );
+    if base == "non-empty-array" {
+        return intersect(vec![array, Type::Accessory(Accessory::NonEmptyArray)]);
+    }
+    array
+}
+
 fn generic(base: &str, args: &[Node], scope: &dyn Scope) -> Type {
     let lower = base.to_ascii_lowercase();
     if lower == "__template"
@@ -973,6 +1025,8 @@ fn offset_value(t: &Type, o: &Type) -> Option<Type> {
         Type::Array(k, v) => {
             if is_super_type_of(k, &key).no() {
                 Type::Error
+            } else if let Some(template) = k.declared_key_template() {
+                value_at(template, v, &key)
             } else {
                 (**v).clone()
             }

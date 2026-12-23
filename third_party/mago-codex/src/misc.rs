@@ -1,6 +1,10 @@
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::concat_word;
+use mago_word::empty_word;
+use mago_word::word;
+
+const ARRAY_KEY_SCOPE: &[u8] = b"array key";
 
 /// Represents a PHP variable identifier (e.g., `$foo`, `$this`).
 /// Wraps a `Word` which holds the interned name (including '$').
@@ -42,6 +46,25 @@ pub enum GenericParent {
 }
 
 impl GenericParent {
+    /// Pun: the scope of a template that an array key declares, `array<K of string, Box<K>>`. `outer` is the scope of
+    /// the template of the same name around the array, which the key's own hides.
+    #[must_use]
+    pub fn array_key(outer: Option<&Self>) -> Self {
+        let depth = match outer {
+            Some(Self::FunctionLike((scope, depth))) if scope.as_bytes() == ARRAY_KEY_SCOPE => {
+                concat_word!(depth.as_bytes(), b"'")
+            }
+            _ => empty_word(),
+        };
+
+        Self::FunctionLike((word(ARRAY_KEY_SCOPE), depth))
+    }
+
+    #[must_use]
+    pub fn is_array_key(&self) -> bool {
+        matches!(self, Self::FunctionLike((scope, _)) if scope.as_bytes() == ARRAY_KEY_SCOPE)
+    }
+
     /// Builds the identifier form of this scope using the raw interned bytes of every `Word`.
     ///
     /// Unlike the [`Display`](std::fmt::Display) impl, this never escapes, so a non-UTF-8

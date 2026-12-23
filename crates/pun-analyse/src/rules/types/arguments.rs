@@ -1,8 +1,8 @@
 use mago_span::Span;
 use pun_phpstan::symbols::ByRef;
 use pun_phpstan::types::{
-    Conditional, NeverKind, Subject, Template, TemplateMap, Type, infer_template_types, mixed,
-    recommended_level, resolve_template_types, union,
+    ARRAY_KEY_SCOPE, Conditional, NeverKind, Subject, Template, TemplateMap, Type,
+    infer_template_types, mixed, recommended_level, resolve_template_types, union,
 };
 
 use super::super::params::{Acceptor, ArgKind, Call, CallKind, Entry, ParamType};
@@ -113,7 +113,9 @@ pub(in super::super) fn is_late(t: &Type) -> bool {
 fn parameter_type(resolved: &[Option<Type>], p: usize, constructor: bool) -> Option<Type> {
     fn late(t: &Type, constructor: bool) -> bool {
         let found = std::cell::Cell::new(match t {
-            Type::Template(tt) => !tt.argument && (!constructor || is_callees(tt)),
+            Type::Template(tt) => {
+                !tt.argument && tt.scope != ARRAY_KEY_SCOPE && (!constructor || is_callees(tt))
+            }
             Type::Static(..) | Type::This(_) | Type::Conditional(_) => true,
             _ => false,
         });

@@ -424,7 +424,7 @@ fn reference(node: &Node, doc: &Doc, seen: &mut HashSet<String>) {
             }
         }
         Node::ObjectShape(items) => items.iter().for_each(|(_, _, n)| go(n)),
-        Node::Projection(_, n) => go(n),
+        Node::Projection(_, n) | Node::TemplateDeclaration(_, n) => go(n),
         Node::OffsetAccess(t, o) => [t, o].into_iter().for_each(|n| go(n)),
         Node::This | Node::Star(_) | Node::Const(_) => {}
     }
@@ -454,8 +454,12 @@ fn referenced(c: &Checker, node: &Node, templates: &[String], out: &mut Vec<Stri
         Node::Ident(name) => out.extend(class_name(c, name, templates)),
         Node::Generic { base, args } => {
             out.extend(class_name(c, base, templates));
+            let mut templates = templates.to_vec();
+            if let Some(Node::TemplateDeclaration(name, _)) = args.first() {
+                templates.push(name.clone());
+            }
             for a in args {
-                referenced(c, a, templates, out);
+                referenced(c, a, &templates, out);
             }
         }
         Node::Nullable(n) | Node::Array(n) => referenced(c, n, templates, out),
@@ -501,7 +505,9 @@ fn referenced(c: &Checker, node: &Node, templates: &[String], out: &mut Vec<Stri
                 referenced(c, n, templates, out);
             }
         }
-        Node::Projection(_, n) => referenced(c, n, templates, out),
+        Node::Projection(_, n) | Node::TemplateDeclaration(_, n) => {
+            referenced(c, n, templates, out);
+        }
         Node::OffsetAccess(t, o) => {
             referenced(c, t, templates, out);
             referenced(c, o, templates, out);

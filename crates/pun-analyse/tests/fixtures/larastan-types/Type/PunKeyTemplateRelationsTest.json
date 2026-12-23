@@ -1,0 +1,35 @@
+{
+    "test": "Type/PunKeyTemplateRelationsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-key-template-relations.php",
+            "declares": [
+                "punkeytemplaterelations\\author",
+                "punkeytemplaterelations\\loader",
+                "punkeytemplaterelations\\loads",
+                "punkeytemplaterelations\\post",
+                "punkeytemplaterelations\\tag"
+            ],
+            "asserts": [
+                53,
+                57,
+                63
+            ],
+            "errors": [
+                {
+                    "line": 61,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany<PunKeyTemplateRelations\\Tag, PunKeyTemplateRelations\\Post, Illuminate\\Database\\Eloquent\\Relations\\Pivot, string>::withTrashed()."
+                },
+                {
+                    "line": 64,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\Relation<*, *, *>::withTrashed()."
+                }
+            ]
+        }
+    ]
+}

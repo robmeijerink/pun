@@ -254,6 +254,14 @@ pub fn accepts_with(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
             _ if string => Tri::Maybe,
             _ => Tri::No,
         },
+        T::Array(key, item) if let Some(template) = key.declared_key_template() => {
+            match super::key_template::entries(template, item, b) {
+                Some(entries) => (entries.iter()).fold(Tri::Yes, |result, (expected, given)| {
+                    result.and(rec(expected, given))
+                }),
+                None => Tri::No,
+            }
+        }
         T::Array(key, item) => match b {
             T::ConstArray(c) => {
                 let mut result = Tri::Yes;
@@ -262,7 +270,12 @@ pub fn accepts_with(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
                 }
                 result
             }
-            T::Array(k, v) => rec(item, v).and(rec(key, k)),
+            T::Array(k, v) => match k.declared_key_template() {
+                Some(_) => {
+                    rec(item, &b.iterable_value_type()).and(rec(key, &b.iterable_key_type()))
+                }
+                None => rec(item, v).and(rec(key, k)),
+            },
             _ => Tri::No,
         },
         T::ConstArray(_) if compound && !matches!(b, T::Intersection(_)) => by(),

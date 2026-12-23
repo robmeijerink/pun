@@ -16567,6 +16567,16 @@
         "unsupported": false
       },
       {
+        "name": "arrayKey.shadowTemplate",
+        "tool": "phpstan",
+        "url": "https://phpstan.org/error-identifiers/arrayKey.shadowTemplate",
+        "rules": [
+          "analyse/phpdoc/property-type-mismatch"
+        ],
+        "note": "Merged with IncompatiblePropertyPhpDocTypeRule, callable.shadowTemplate, property.unresolvableType.",
+        "unsupported": false
+      },
+      {
         "name": "arrayUnpacking.nonIterable",
         "tool": "phpstan",
         "url": "https://phpstan.org/error-identifiers/arrayUnpacking.nonIterable",
@@ -17263,7 +17273,7 @@
         "rules": [
           "analyse/phpdoc/property-type-mismatch"
         ],
-        "note": "Merged with IncompatiblePropertyPhpDocTypeRule, property.unresolvableType.",
+        "note": "Merged with IncompatiblePropertyPhpDocTypeRule, arrayKey.shadowTemplate, property.unresolvableType.",
         "unsupported": false
       },
       {
@@ -24349,7 +24359,7 @@
         "rules": [
           "analyse/phpdoc/property-type-mismatch"
         ],
-        "note": "Merged with IncompatiblePropertyPhpDocTypeRule, callable.shadowTemplate.",
+        "note": "Merged with IncompatiblePropertyPhpDocTypeRule, arrayKey.shadowTemplate, callable.shadowTemplate.",
         "unsupported": false
       },
       {

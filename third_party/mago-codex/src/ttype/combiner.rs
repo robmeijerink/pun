@@ -193,6 +193,7 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         return types;
     }
 
+    let types = combine_key_templates(types, codebase);
     // An incoming callable absorbs its narrowed array/object alternatives at real-edge joins.
     // Keep distinct callable origins; only remove non-callable atomics proven to be subtypes.
     let mut types = types;
@@ -2163,6 +2164,55 @@ fn widen_known_items_with_params(
     }
 
     Some(items)
+}
+
+/// Pun: ArrayKeyTemplateHelper::unionEntryTypes(). Arrays whose keys declare the same template for the same value type
+/// keep it, any others stand for their bound forms. An entry that `isset()` found is one of the array's anyway.
+fn combine_key_templates(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata) -> Vec<TAtomic> {
+    let mut arrays = types.iter().filter_map(|atomic| match atomic {
+        TAtomic::Array(array) => Some(array),
+        _ => None,
+    });
+    let declared = |array: &TArray| match array {
+        TArray::Keyed(array) if array.declares_key_template() => array.parameters.clone(),
+        _ => None,
+    };
+    let Some(first) = arrays.next() else {
+        return types;
+    };
+    let first = declared(first);
+    let (mut others, mut declares, mut same) = (false, first.is_some(), true);
+    for array in arrays {
+        let parameters = declared(array);
+        others = true;
+        declares |= parameters.is_some();
+        same &= parameters == first;
+    }
+    if !others || !declares {
+        return types;
+    }
+
+    for atomic in &mut types {
+        let TAtomic::Array(TArray::Keyed(array)) = atomic else {
+            continue;
+        };
+        if !array.declares_key_template() {
+            continue;
+        }
+
+        if let Some(items) = array.known_items.as_mut() {
+            let offset = crate::ttype::flags::UnionFlags::TEMPLATE_KEY_OFFSET;
+            Arc::make_mut(items).retain(|_, (_, value)| !value.flags.contains(offset));
+            if items.is_empty() {
+                array.known_items = None;
+            }
+        }
+        if !same && let Some(bound) = array.at_key(None, codebase) {
+            *array = bound;
+        }
+    }
+
+    types
 }
 
 fn adjust_keyed_array_parameters(

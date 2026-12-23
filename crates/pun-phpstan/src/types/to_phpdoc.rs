@@ -83,6 +83,17 @@ pub(super) fn to_phpdoc_bytes(t: &Type) -> Vec<u8> {
         Type::EnumCase(class, case) if NAME_NODES.get() => description!("\\", class, "::", case),
         Type::Static(..) => "static".into(),
         Type::This(_) => "$this".into(),
+        Type::Array(key, item) if let Some(template) = key.declared_key_template() => {
+            description!(
+                "array<",
+                template.name,
+                " of ",
+                to_phpdoc_bytes(&template.bound),
+                ", ",
+                to_phpdoc_bytes(item),
+                ">"
+            )
+        }
         Type::Array(key, item) => {
             if key.is_plain_implicit_mixed() {
                 if item.is_plain_implicit_mixed() {

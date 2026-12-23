@@ -22,6 +22,7 @@ pub(super) const IDENTIFIERS: &[&str] = &[
     "property.phpDocType",
     "classConstant.unresolvableType",
     "classConstant.phpDocType",
+    "arrayKey.shadowTemplate",
     "callable.shadowTemplate",
 ];
 

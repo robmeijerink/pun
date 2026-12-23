@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::hash::BuildHasher;
 use std::hash::Hash;
@@ -11,10 +12,18 @@ use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
+use crate::metadata::CodebaseMetadata;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::combine_union_types;
+use crate::ttype::combiner::CombinerOptions;
+use crate::ttype::combiner::combine;
+use crate::ttype::comparator::ComparisonResult;
+use crate::ttype::comparator::union_comparator;
+use crate::ttype::template::TemplateResult;
+use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
 
 /// A keyed array's known items in insertion order, as PHPStan's ConstantArrayType keeps its keys: a new key goes
@@ -67,6 +76,73 @@ impl PartialEq for TKeyedArray {
 }
 
 impl TKeyedArray {
+    /// Pun: whether the key declares a template for the value type, `array<K of 'a'|'b', list<K>>` (PHPStan 2.4).
+    #[must_use]
+    pub fn declares_key_template(&self) -> bool {
+        self.parameters.as_ref().is_some_and(|(key, _)| {
+            key.types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::GenericParameter(template) if template.defining_entity.is_array_key()))
+        })
+    }
+
+    /// Pun: PHPStan 2.4's `ArrayKeyTemplateHelper::getValueType()`. This array without the template its key declares,
+    /// which stands for `offset` in the value type, or for its bound where `offset` is `None` or no such key.
+    /// `None` when the key declares no template.
+    #[must_use]
+    pub fn at_key(&self, offset: Option<&TUnion>, codebase: &CodebaseMetadata) -> Option<Self> {
+        let (key, value) = self.parameters.as_ref().filter(|_| self.declares_key_template())?;
+        let mut keys = Vec::new();
+        let mut value = Cow::Borrowed(&**value);
+        for atomic in key.types.iter() {
+            let TAtomic::GenericParameter(template) = atomic else {
+                keys.push(atomic.clone());
+                continue;
+            };
+            if !template.defining_entity.is_array_key() {
+                keys.push(atomic.clone());
+                continue;
+            }
+
+            let bound = &*template.constraint;
+            keys.extend(bound.types.iter().cloned());
+            let offset = offset.filter(|offset| {
+                union_comparator::is_contained_by(
+                    codebase,
+                    offset,
+                    bound,
+                    false,
+                    false,
+                    false,
+                    &mut ComparisonResult::new(),
+                )
+            });
+            // one value type for each of the constant keys
+            value = Cow::Owned(
+                (offset.unwrap_or(bound).types.iter())
+                    .map(|standin| {
+                        let mut templates = TemplateResult::default();
+                        templates.add_lower_bound(
+                            template.parameter_name,
+                            template.defining_entity,
+                            TUnion::from_atomic(standin.clone()),
+                        );
+                        inferred_type_replacer::replace(&value, &templates, codebase)
+                    })
+                    .reduce(|left, right| combine_union_types(&left, &right, codebase, CombinerOptions::default()))
+                    .unwrap_or_else(|| value.clone().into_owned()),
+            );
+        }
+
+        let mut array = self.clone();
+        array.parameters = Some((
+            Arc::new(TUnion::from_vec(combine(keys, codebase, CombinerOptions::default()))),
+            Arc::new(value.into_owned()),
+        ));
+
+        Some(array)
+    }
+
     /// The known items sorted by key: the order-independent form equality, hashing and ordering compare.
     fn sorted_items(&self) -> Option<Vec<(&ArrayKey, &(bool, TUnion))>> {
         self.known_items.as_deref().map(|items| {

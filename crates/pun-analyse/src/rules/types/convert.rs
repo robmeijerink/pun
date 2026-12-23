@@ -1279,6 +1279,7 @@ impl Checker<'_, '_> {
 
     fn template_scope(&self, parent: &GenericParent) -> String {
         match parent {
+            parent if parent.is_array_key() => pun_phpstan::types::ARRAY_KEY_SCOPE.to_string(),
             GenericParent::ClassLike(name) => {
                 format!("class {}", self.reflected_name(name.as_bytes()))
             }
@@ -1611,7 +1612,12 @@ impl Checker<'_, '_> {
                 Some((key, value)) if !key.is_never() && !k.is_constant_shape() => {
                     let mut keys = vec![self.to_phpstan(key)];
                     let mut values = vec![self.to_phpstan(value)];
+                    let declares_template = k.declares_key_template();
                     for (k, (_, v)) in k.known_items.iter().flat_map(|k| k.iter()) {
+                        if declares_template {
+                            // `array<K of string, Box<K>>&hasOffsetValue('one', Box<'one'>)`
+                            continue;
+                        }
                         // An entry `isset()` or `??` asserted on `array<TKey, V>` is one of the `TKey` keys:
                         // PHPStan's `array<TKey, V>&hasOffsetValue('kind', V)` (shipfastlabs/pun#255).
                         if !v.flags.contains(UnionFlags::TEMPLATE_KEY_OFFSET) {

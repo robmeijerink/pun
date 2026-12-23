@@ -27764,6 +27764,7 @@
       "upstream": [
         "IncompatiblePropertyPhpDocTypeRule",
         "PHPStan\\Rules\\PhpDoc\\IncompatiblePropertyPhpDocTypeRule",
+        "arrayKey.shadowTemplate",
         "callable.shadowTemplate",
         "property.unresolvableType"
       ],

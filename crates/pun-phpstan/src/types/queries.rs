@@ -743,7 +743,9 @@ impl Type {
                 Type::Union(vec![Type::ConstInt(0), Type::ConstInt(1)])
             }
             Type::Array(key, _) => {
-                if matches!(**key, Type::Mixed { .. }) {
+                if let Some(template) = key.declared_key_template() {
+                    template.bound.clone()
+                } else if matches!(**key, Type::Mixed { .. }) {
                     array_key()
                 } else {
                     (**key).clone()
@@ -783,6 +785,9 @@ impl Type {
                     ]),
                 ]),
             ]),
+            Type::Array(key, value) if let Some(template) = key.declared_key_template() => {
+                super::key_template::at_any_key(template, value)
+            }
             Type::Array(_, value) | Type::Iterable(_, value) => (**value).clone(),
             Type::ConstArray(a) => a.iterable_value_type(),
             Type::Intersection(types) => {

@@ -243,11 +243,20 @@ pub fn is_super_type_of(a: &Type, b: &Type) -> Tri {
                 _ => Tri::No,
             }
         }
-        T::Array(_, item) => match b {
+        T::Array(key, item) => match b {
             T::Array(..) | T::ConstArray(_) => {
-                let result = is_super_type_of(item, &b.iterable_value_type()).and(
-                    is_super_type_of(&a.iterable_key_type(), &b.iterable_key_type()),
-                );
+                let result = match key.declared_key_template() {
+                    Some(template) => super::key_template::entries(template, item, b)
+                        .iter()
+                        .flatten()
+                        .fold(Tri::Yes, |result, (expected, given)| {
+                            result.and(is_super_type_of(expected, given))
+                        }),
+                    None => is_super_type_of(item, &b.iterable_value_type()).and(is_super_type_of(
+                        &a.iterable_key_type(),
+                        &b.iterable_key_type(),
+                    )),
+                };
                 if result.no()
                     && matches!(b, T::ConstArray(_))
                     && !b.is_iterable_at_least_once().yes()
@@ -604,6 +613,10 @@ fn offset_value_relation(key: &Type, value: &Type, other: &Type, reverse: bool) 
             (Tri::Yes, v.as_ref().clone())
         }
         Type::Accessory(Accessory::HasOffsetValue(..)) => (Tri::Maybe, mixed()),
+        Type::Array(k, v) if let Some(template) = k.declared_key_template() => (
+            is_super_type_of(&template.bound, key).and(Tri::Maybe),
+            super::value_at(template, v, key),
+        ),
         Type::Array(k, v) => (is_super_type_of(k, key).and(Tri::Maybe), v.as_ref().clone()),
         Type::ConstArray(a) => {
             if let Some(i) = a.keys.iter().position(|k| k == key) {

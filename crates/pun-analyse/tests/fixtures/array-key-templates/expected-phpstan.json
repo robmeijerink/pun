@@ -1,0 +1,405 @@
+{
+    "files": {
+        "keys.php": {
+            "messages": [
+                {
+                    "message": "Dumped type: array<K of 'a'|'b', list<K>>",
+                    "line": 36,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<'a'>",
+                    "line": 37,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: 'a'|'b'",
+                    "line": 39,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<'a'|'b'>",
+                    "line": 40,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-array<K of string, KeyTemplates\\Box<K>>",
+                    "line": 47,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<'x'>",
+                    "line": 48,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-list<string>",
+                    "line": 49,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-list<KeyTemplates\\Box<string>>",
+                    "line": 50,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<'one'>",
+                    "line": 58,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: 'one'",
+                    "line": 59,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<'two'>",
+                    "line": 61,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<string>",
+                    "line": 62,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: mixed",
+                    "line": 64,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $handlers of method KeyTemplates\\Registry::handle() expects array<K of string, Closure(KeyTemplates\\Box<K>): mixed>, array{5: Closure(mixed): mixed} given.",
+                    "line": 64,
+                    "identifier": "argument.type",
+                    "tip": "Array key type string does not accept offset 5."
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<'one'>",
+                    "line": 65,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<0>",
+                    "line": 66,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<string>",
+                    "line": 67,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $lists of method KeyTemplates\\Registry::lists() expects array<K of 'a'|'b', list<K>>, array{a: array{'b'}} given.",
+                    "line": 69,
+                    "identifier": "argument.type",
+                    "tip": "Offset 'a' (list<'a'>) does not accept type array{'b'}."
+                },
+                {
+                    "message": "Parameter #1 $lists of method KeyTemplates\\Registry::lists() expects array<K of 'a'|'b', list<K>>, array{c: array{'c'}} given.",
+                    "line": 70,
+                    "identifier": "argument.type",
+                    "tip": "Array key type 'a'|'b' does not accept offset 'c'."
+                },
+                {
+                    "message": "Parameter #1 $boxes of method KeyTemplates\\Registry::boxes() expects non-empty-array<K of string, KeyTemplates\\Box<K>>, array{x: KeyTemplates\\Box<string>} given.",
+                    "line": 71,
+                    "identifier": "argument.type",
+                    "tip": "Offset 'x' (KeyTemplates\\Box<'x'>) does not accept type KeyTemplates\\Box<string>."
+                },
+                {
+                    "message": "Parameter #1 $boxes of method KeyTemplates\\Registry::boxes() expects non-empty-array<K of string, KeyTemplates\\Box<K>>, array{x: KeyTemplates\\Box<string>} given.",
+                    "line": 72,
+                    "identifier": "argument.type",
+                    "tip": "Offset 'x' (KeyTemplates\\Box<'x'>) does not accept type KeyTemplates\\Box<string>."
+                },
+                {
+                    "message": "Parameter #1 $boxes of method KeyTemplates\\Registry::boxes() expects non-empty-array<K of string, KeyTemplates\\Box<K>>, array{} given.",
+                    "line": 73,
+                    "identifier": "argument.type",
+                    "tip": "array{} is empty."
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $boundNotArrayKey with no value type specified in iterable type array.",
+                    "line": 84,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $inGenericObject with generic class KeyTemplates\\Box but does not specify its types: T",
+                    "line": 84,
+                    "identifier": "missingType.generics"
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $inIterable with no value type specified in iterable type iterable.",
+                    "line": 84,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $inList with no value type specified in iterable type array.",
+                    "line": 84,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $inValue with no value type specified in iterable type array<int, mixed>.",
+                    "line": 84,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Function KeyTemplates\\invalid() has parameter $withoutValue with no value type specified in iterable type array.",
+                    "line": 84,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $boundNotArrayKey contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $inGenericObject contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $inIterable contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $inList contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $inValue contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $withoutValue contains unresolvable type.",
+                    "line": 84,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $own template K of array<K of 'a'|'b', list<K>> shadows @template K for function KeyTemplates\\sameName.",
+                    "line": 92,
+                    "identifier": "arrayKey.shadowTemplate"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $nested template K of array<K of int, KeyTemplates\\Box<K>> shadows template K of array<K of string, array<K of int, KeyTemplates\\Box<K>>>.",
+                    "line": 98,
+                    "identifier": "arrayKey.shadowTemplate"
+                },
+                {
+                    "message": "Dumped type: KeyTemplates\\Box<1>",
+                    "line": 100,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<int>",
+                    "line": 106,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: 'outer'",
+                    "line": 111,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $relations of method KeyTemplates\\Registry::load() expects array<K of int|string, array<mixed>|(Closure(KeyTemplates\\Box<K>): mixed)|string>|string, array{one: 1} given.",
+                    "line": 113,
+                    "identifier": "argument.type",
+                    "tip": "Type #1 from the union: Offset 'one' (array<mixed>|(Closure(KeyTemplates\\Box<'one'>): mixed)|string) does not accept type 1."
+                }
+            ]
+        },
+        "reads.php": {
+            "messages": [
+                {
+                    "message": "Dumped type: KeyReads\\Box<'z'>",
+                    "line": 18,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-array<K of string, KeyReads\\Box<K>>&hasOffsetValue('z', KeyReads\\Box<'z'>)",
+                    "line": 19,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string",
+                    "line": 22,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>",
+                    "line": 23,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>|null",
+                    "line": 25,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, string>",
+                    "line": 26,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-array<string, KeyReads\\Box<string>>&hasOffsetValue('y', KeyReads\\Box<string>)",
+                    "line": 28,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>",
+                    "line": 29,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>",
+                    "line": 30,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 39,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 40,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $array (array<K of string, KeyReads\\Box<K>>) to function array_filter does not contain falsy values, the array will always stay the same.",
+                    "line": 40,
+                    "identifier": "arrayFilter.same",
+                    "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 41,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 42,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 43,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-array<string, 1|KeyReads\\Box<string>>&hasOffsetValue('x', 1|KeyReads\\Box<string>)",
+                    "line": 44,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, string>",
+                    "line": 45,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 46,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 47,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string|null",
+                    "line": 48,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string|null",
+                    "line": 49,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>|null",
+                    "line": 50,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>|null",
+                    "line": 51,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>|false",
+                    "line": 52,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<string>|false",
+                    "line": 53,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string|false",
+                    "line": 54,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, string>",
+                    "line": 55,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 56,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<non-empty-list<KeyReads\\Box<string>>>",
+                    "line": 57,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 58,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<'x', KeyReads\\Box<string>>",
+                    "line": 59,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string",
+                    "line": 60,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<K of string, KeyReads\\Box<K>>",
+                    "line": 67,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: non-empty-array<string, KeyReads\\Box<string>>",
+                    "line": 69,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: KeyReads\\Box<'x'>",
+                    "line": 76,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array<string, KeyReads\\Box<string>>",
+                    "line": 81,
+                    "identifier": "phpstan.dumpType"
+                }
+            ]
+        }
+    }
+}

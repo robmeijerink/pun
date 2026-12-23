@@ -622,11 +622,68 @@ pub(super) struct CallableContext {
 
 pub(super) fn generic_callables(ty: &Type, location: &str, cx: &CallableContext, out: &mut Found) {
     let cell = RefCell::new(std::mem::take(out));
-    walk_callables(ty, location, cx, &cell);
+    walk_callables(ty, location, cx, &[], &cell);
     *out = cell.into_inner();
 }
 
-fn walk_callables(ty: &Type, location: &str, cx: &CallableContext, out: &RefCell<Found>) {
+/// `checkDeclaredTemplates()`: the templates `names`, which the type `description` declares for itself, that shadow a
+/// template of the function or of the class.
+fn shadowed_templates(
+    names: &[&str],
+    (identifier, location, description): (&'static str, &str, &str),
+    cx: &CallableContext,
+    out: &mut Found,
+) {
+    let own = |name: &str| names.contains(&name);
+    if let Some((function, templates)) = &cx.function {
+        for name in templates.iter().filter(|n| own(n)) {
+            out.push(
+                identifier,
+                format!("PHPDoc tag {location} template {name} of {description} shadows @template {name} for {function}."),
+            );
+        }
+    }
+    if let Some((.., display, templates)) = &cx.class {
+        for name in templates.iter().filter(|n| own(n)) {
+            out.push(
+                identifier,
+                format!("PHPDoc tag {location} template {name} of {description} shadows @template {name} for class {display}."),
+            );
+        }
+    }
+}
+
+/// `keys`: the templates that the array keys around `ty` declare, each with the description of its array.
+fn walk_callables(
+    ty: &Type,
+    location: &str,
+    cx: &CallableContext,
+    keys: &[(String, String)],
+    out: &RefCell<Found>,
+) {
+    if let Type::Array(key, _) = ty
+        && let Some(template) = key.declared_key_template()
+    {
+        let (name, description) = (&template.name, ty.describe(Level::Precise));
+        let identifier = "arrayKey.shadowTemplate";
+        {
+            let out = &mut *out.borrow_mut();
+            shadowed_templates(&[name], (identifier, location, &description), cx, out);
+            if let Some((_, outer)) = keys.iter().rfind(|(n, _)| n == name) {
+                out.push(
+                    identifier,
+                    format!("PHPDoc tag {location} template {name} of {description} shadows template {name} of {outer}."),
+                );
+            }
+        }
+        let mut keys = keys.to_vec();
+        keys.push((name.clone(), description));
+        ty.traverse(&|inner| {
+            walk_callables(inner, location, cx, &keys, out);
+            inner.clone()
+        });
+        return;
+    }
     let sig = match ty {
         Type::Callable(Some(sig)) | Type::Closure(sig) => Some(sig),
         _ => None,
@@ -678,26 +735,12 @@ fn walk_callables(ty: &Type, location: &str, cx: &CallableContext, out: &RefCell
             &|name| has_global_alias(name),
             out,
         );
-        let own = |name: &str| sig.templates.iter().any(|t| t.name == name);
-        if let Some((function, templates)) = &cx.function {
-            for name in templates.iter().filter(|n| own(n)) {
-                out.push(
-                    "callable.shadowTemplate",
-                    format!("PHPDoc tag {location} template {name} of {description} shadows @template {name} for {function}."),
-                );
-            }
-        }
-        if let Some((.., display, templates)) = &cx.class {
-            for name in templates.iter().filter(|n| own(n)) {
-                out.push(
-                    "callable.shadowTemplate",
-                    format!("PHPDoc tag {location} template {name} of {description} shadows @template {name} for class {display}."),
-                );
-            }
-        }
+        let names: Vec<&str> = sig.templates.iter().map(|t| t.name.as_str()).collect();
+        let at = ("callable.shadowTemplate", location, description.as_str());
+        shadowed_templates(&names, at, cx, out);
     }
     ty.traverse(&|inner| {
-        walk_callables(inner, location, cx, out);
+        walk_callables(inner, location, cx, keys, out);
         inner.clone()
     });
 }

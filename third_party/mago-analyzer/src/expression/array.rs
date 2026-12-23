@@ -550,17 +550,18 @@ where
 
         // ArrayHandler passes a closure or array item the expected value type: a closure's parameters take its
         // callables' parameter types
-        if let Some(passed_to_type) = &passed_to_type {
-            match unwrap_expression(value) {
-                Expression::Closure(_) | Expression::ArrowFunction(_) => {
-                    artifacts.inferred_parameter_types =
-                        Some(crate::invocation::arguments::callable_parameter_types(context, passed_to_type));
-                }
-                Expression::Array(_) | Expression::LegacyArray(_) => {
-                    artifacts.array_passed_to_type =
-                        crate::invocation::arguments::expected_value_type(context, passed_to_type);
-                }
-                _ => {}
+        if let Some(passed_to_type) = &passed_to_type
+            && let value = unwrap_expression(value)
+            && let is_closure = matches!(value, Expression::Closure(_) | Expression::ArrowFunction(_))
+            && (is_closure || matches!(value, Expression::Array(_) | Expression::LegacyArray(_)))
+            && let Some(expected) =
+                crate::invocation::arguments::expected_value_type(context, passed_to_type, &key_type)
+        {
+            if is_closure {
+                artifacts.inferred_parameter_types =
+                    Some(crate::invocation::arguments::callable_parameter_types(context, &expected));
+            } else {
+                artifacts.array_passed_to_type = Some(expected);
             }
         }
 
@@ -1208,8 +1209,12 @@ fn handle_variadic_array_element<'arena, A>(
             continue;
         }
 
+        let bound_form = match atomic_type {
+            TAtomic::Array(array_type) => Some(array_type.bound_form(context.codebase)),
+            _ => None,
+        };
         let (key_type, value_type) = match atomic_type {
-            TAtomic::Array(array_type) => match array_type {
+            TAtomic::Array(array_type) => match bound_form.as_deref().unwrap_or(array_type) {
                 TArray::Keyed(keyed_data) => {
                     if let Some(known_items) = &keyed_data.known_items {
                         let mut int_values =

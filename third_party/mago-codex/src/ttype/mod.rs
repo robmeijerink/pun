@@ -2108,6 +2108,8 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
     }
     match array_type {
         TArray::Keyed(keyed_data) => {
+            let resolved = keyed_data.at_key(None, codebase);
+            let keyed_data = resolved.as_ref().unwrap_or(keyed_data);
             let mut key_types = vec![];
             let mut value_param;
 
@@ -2160,6 +2162,19 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
             (key_type, value_type)
         }
     }
+}
+
+/// Pun: `ty` with each array whose key declares a template in its bound form, `None` without one.
+#[must_use]
+pub fn arrays_in_bound_form(ty: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
+    let declares = |atomic: &TAtomic| matches!(atomic, TAtomic::Array(TArray::Keyed(array)) if array.declares_key_template());
+    ty.types.iter().any(declares).then(|| {
+        let types = ty.types.iter().map(|atomic| match atomic {
+            TAtomic::Array(array) => TAtomic::Array(array.bound_form(codebase).into_owned()),
+            atomic => atomic.clone(),
+        });
+        ty.clone_with_types(types.collect())
+    })
 }
 
 #[must_use]
@@ -2284,6 +2299,8 @@ pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadat
     }
     match array_type {
         TArray::Keyed(keyed_data) => {
+            let resolved = keyed_data.at_key(None, codebase);
+            let keyed_data = resolved.as_ref().unwrap_or(keyed_data);
             let mut value_param;
 
             if let Some((_, value_p)) = &keyed_data.parameters {

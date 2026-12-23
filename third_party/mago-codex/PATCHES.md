@@ -1842,3 +1842,14 @@ or one outside its bound gives `mixed`, where PHPStan has an `ErrorType`. It ret
 `ttype/expander.rs` expands the arguments before it enters the alias, so `Pair<int, Pair<bool, float>>` is no cycle.
 `ttype/template/inferred_type_replacer.rs` replaces templates in the arguments, as in `list<Single<T>>`.
 `crates/pun-analyse/tests/generic_type_aliases.rs` covers it against PHPStan 2.4.1.
+
+## Templates declared by array keys
+
+PHPStan 2.4's `array<K of string, Box<K>>` (phpstan-src 90b17f01, shipfastlabs/pun#298). `ttype/builder.rs` makes the key
+a `TGenericParameter` whose defining entity is `GenericParent::array_key()`, which no function's or class's template
+map holds, so only the array itself resolves it. A declaration anywhere else, or one whose bound is no array key, is an
+unsupported type. `TKeyedArray::at_key()` puts a key, or the bound, in the template's place as
+`ArrayKeyTemplateHelper::getValueType()` does, and `get_array_parameters()` and `get_array_value_parameter()` read the
+array at its bound. `TArray::bound_form()` is `ArrayType::getBoundForm()`. `ttype/combiner.rs` keeps the template only in a
+union of arrays that declare the same one, as `unionEntryTypes()` does.
+`crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1.

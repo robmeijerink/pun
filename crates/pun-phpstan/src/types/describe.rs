@@ -141,6 +141,9 @@ impl Type {
             Type::Wildcard => "*".into(),
             Type::Projection(c, t) => description!(variance_name(*c), " ", t.describe_bytes(level)),
             Type::OffsetAccess(..) => to_phpdoc_bytes(self),
+            Type::Array(key, item) if let Some(template) = key.declared_key_template() => {
+                describe_key_template("array", template, item, level)
+            }
             Type::Array(key, item) => {
                 let mixed_key = key.is_plain_implicit_mixed();
                 let mixed_item = item.is_plain_implicit_mixed();
@@ -216,6 +219,7 @@ impl Type {
                     ")"
                 )
             }
+            Type::Template(t) if t.scope == super::ARRAY_KEY_SCOPE => t.name.as_bytes().to_vec(),
             Type::Template(t) => {
                 let mut basic = t.name.as_bytes().to_vec();
                 if !t.bound.is_implicit_or_explicit_plain_mixed() {
@@ -592,6 +596,15 @@ fn describe_intersection_itself(this: &Type, types: &[Type], level: Level) -> Ve
         }
         if is_list || is_array {
             match t {
+                Type::Array(key, value) if let Some(template) = key.declared_key_template() => {
+                    let name = if is_non_empty_array {
+                        "non-empty-array"
+                    } else {
+                        "array"
+                    };
+                    described.push((i, describe_key_template(name, template, value, level)));
+                    continue;
+                }
                 Type::Array(key, value) => {
                     if is_list {
                         let inner = if value.is_plain_implicit_mixed() {
@@ -736,4 +749,27 @@ pub(super) fn print_templates(sig: &Signature) -> Vec<u8> {
         .map(|t| description!(t.name, " of ", to_phpdoc_bytes(&t.bound)))
         .collect();
     description!("<", tags.join(b", ".as_slice()), ">")
+}
+
+/// ArrayType's `getKeyTemplateDeclaration()`: `array<K of 'a'|'b', list<K>>`.
+fn describe_key_template(
+    name: &str,
+    template: &super::Template,
+    item: &Type,
+    level: Level,
+) -> Vec<u8> {
+    let bound = match level {
+        Level::TypeOnly => Level::Value,
+        level => level,
+    };
+    description!(
+        name,
+        "<",
+        template.name,
+        " of ",
+        template.bound.describe_bytes(bound),
+        ", ",
+        item.describe_bytes(level),
+        ">"
+    )
 }

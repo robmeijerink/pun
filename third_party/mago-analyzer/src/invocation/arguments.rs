@@ -10,6 +10,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
@@ -144,13 +145,25 @@ pub(crate) fn callable_parameter_types<A: Arena>(
 }
 
 /// ArrayHandler::getExpectedArrayType() and getExpectedValueType(): the value type the array members of a passed-to
-/// type expect of an array literal's items, `None` without an array member.
-pub(crate) fn expected_value_type<A: Arena>(context: &Context<'_, '_, A>, passed_to_type: &TUnion) -> Option<TUnion> {
+/// type expect of an array literal's item at `key`, `None` without an array member. Only an array whose key declares
+/// a template tells the keys apart.
+pub(crate) fn expected_value_type<A: Arena>(
+    context: &Context<'_, '_, A>,
+    passed_to_type: &TUnion,
+    key: &TUnion,
+) -> Option<TUnion> {
     passed_to_type
         .types
         .iter()
         .filter(|atomic| matches!(atomic, TAtomic::Array(_) | TAtomic::Iterable(_)))
-        .filter_map(|atomic| get_iterable_value_parameter(atomic, context.codebase))
+        .filter_map(|atomic| match atomic {
+            TAtomic::Array(TArray::Keyed(array)) if array.declares_key_template() => {
+                let array = array.at_key(Some(key), context.codebase)?;
+                let (bound, value) = array.parameters.as_ref()?;
+                can_expression_types_be_identical(context.codebase, key, bound, false, false).then(|| (**value).clone())
+            }
+            _ => get_iterable_value_parameter(atomic, context.codebase),
+        })
         .reduce(|left, right| add_union_type(left, &right, context.codebase, CombinerOptions::default()))
 }
 
@@ -212,9 +225,7 @@ where
         None => (None, None),
     };
     // ArgumentsHandler passes an array literal its parameter's type (enterPassedToType())
-    let passed_to_type = closure_parameter_type
-        .filter(|_| is_array_literal)
-        .and_then(|parameter_type| expected_value_type(context, parameter_type));
+    let passed_to_type = closure_parameter_type.filter(|_| is_array_literal).cloned();
     let passed_to_type = std::mem::replace(&mut artifacts.array_passed_to_type, passed_to_type);
 
     let inferred_parameter_types = std::mem::replace(&mut artifacts.inferred_parameter_types, inferred_parameter_types);

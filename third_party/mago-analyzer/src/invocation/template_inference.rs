@@ -478,8 +478,10 @@ fn infer_templates_from_input_and_container_types<A>(
     for container_atomic_part in &generic_container_parts {
         match container_atomic_part {
             TAtomic::Array(container_array) => {
+                let container_array = &*container_array.bound_form(context.codebase);
                 for input_atomic in residual_input_type.types.as_ref() {
                     if let TAtomic::Array(input_array) = input_atomic {
+                        let input_array = &*input_array.bound_form(context.codebase);
                         // ArrayType::inferTemplateTypes() includes empty arrays: both iterable
                         // parameters are never, explicitly so (ConstantArrayType::getIterableKeyType()
                         // and getIterableValueType() are `new NeverType(true)`), which no unresolvable

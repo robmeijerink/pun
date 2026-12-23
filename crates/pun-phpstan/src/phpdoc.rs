@@ -285,6 +285,8 @@ pub enum Node {
     },
     Array(Box<Node>),
     OffsetAccess(Box<Node>, Box<Node>),
+    /// `K of Bound` in a generic type's arguments: the template an array key declares.
+    TemplateDeclaration(String, Box<Node>),
     Generic {
         base: String,
         args: Vec<Node>,
@@ -769,6 +771,8 @@ fn parse_generic(t: &mut Tokens, base: String) -> R<Node> {
             args.push(Node::Projection(false, Box::new(parse_type(t)?)));
         } else if t.try_consume_value("covariant") {
             args.push(Node::Projection(true, Box::new(parse_type(t)?)));
+        } else if let Some(declaration) = try_parse_template_declaration(t)? {
+            args.push(declaration);
         } else {
             args.push(parse_type(t)?);
         }
@@ -776,6 +780,23 @@ fn parse_generic(t: &mut Tokens, base: String) -> R<Node> {
     }
     t.consume(Tok::CloseAngle)?;
     Ok(Node::Generic { base, args })
+}
+
+/// The template a generic type argument declares, `K of Bound`; `None` leaves the tokens for another argument.
+fn try_parse_template_declaration(t: &mut Tokens) -> R<Option<Node>> {
+    if !t.is(Tok::Ident) {
+        return Ok(None);
+    }
+    let name = t.value().to_string();
+    t.push();
+    t.next();
+    if !t.try_consume_value("of") && !t.try_consume_value("as") {
+        t.rollback();
+        return Ok(None);
+    }
+    t.drop_save();
+    let bound = parse_type(t)?;
+    Ok(Some(Node::TemplateDeclaration(name, Box::new(bound))))
 }
 
 fn parse_template(t: &mut Tokens, description: bool) -> R<TemplateTag> {

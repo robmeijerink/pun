@@ -6,6 +6,8 @@ use crate::cst::r#type::GenericParameterEntry;
 use crate::cst::r#type::GenericParameterVariance;
 use crate::cst::r#type::GenericParameters;
 use crate::cst::r#type::SingleGenericParameter;
+use crate::cst::r#type::TemplateDeclarationType;
+use crate::cst::r#type::Type;
 use crate::error::ParseError;
 use crate::parser::PHPDocParser;
 use crate::token::TokenKind;
@@ -53,13 +55,31 @@ where
         Ok(SingleGenericParameter { less_than, entry, greater_than })
     }
 
+    /// TypeParser::tryParseTemplateDeclaration(): `K of Bound`, or any other type.
+    fn parse_generic_parameter_type(&mut self) -> Result<Type<'arena>, ParseError> {
+        let declares_template = self.stream.is_at(TokenKind::Identifier)
+            && self
+                .stream
+                .lookahead(1)
+                .is_some_and(|token| matches!(token.value, b"of" | b"as"));
+        if !declares_template {
+            return self.parse_type();
+        }
+
+        let name = self.parse_identifier()?;
+        let keyword = self.parse_keyword()?;
+        let bound = self.parse_type()?;
+
+        Ok(Type::TemplateDeclaration(TemplateDeclarationType { name, keyword, bound: self.alloc(bound) }))
+    }
+
     pub(crate) fn parse_generic_parameters(&mut self) -> Result<GenericParameters<'arena>, ParseError> {
         let less_than = self.stream.eat_span(TokenKind::LeftAngleBracket)?;
         let mut entries = self.new_vec::<GenericParameterEntry<'arena>>();
 
         loop {
             let variance = self.parse_optional_generic_parameter_variance()?;
-            let inner = self.parse_type()?;
+            let inner = self.parse_generic_parameter_type()?;
             let comma = if self.stream.is_at(TokenKind::Comma) { Some(self.stream.consume_span()?) } else { None };
             let has_comma = comma.is_some();
             entries.push(GenericParameterEntry { variance, inner, comma });

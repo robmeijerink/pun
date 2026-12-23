@@ -40,3 +40,10 @@ type, `@phpstan-type Name<T of Bound, U = T> ...`, as phpdoc-parser 2.4's `parse
 use the `@method` tag's template list (`parse_method_templates()`), so `TypeAliasTagValue` is unchanged for an alias
 without templates. `crates/pun-analyse/tests/generic_type_aliases.rs` covers it against PHPStan 2.4.1
 (shipfastlabs/pun#308).
+
+## Templates declared by array keys
+
+`cst/type/generics.rs`, `cst/type/mod.rs` and `parser/internal/type/generics.rs`: an argument of a generic type may
+declare a template, `array<K of string, Box<K>>`, as phpdoc-parser 2.4's `tryParseTemplateDeclaration()` reads it. It is
+`Type::TemplateDeclaration`, a type of its own as upstream's `TemplateDeclarationTypeNode` is.
+`crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1 (shipfastlabs/pun#298).

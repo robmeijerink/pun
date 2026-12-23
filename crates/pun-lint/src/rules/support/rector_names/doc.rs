@@ -855,7 +855,8 @@ fn walk(node: &mut Node, parent_template: bool, f: &mut dyn FnMut(&mut String, b
             walk(base, false, f);
             walk(offset, false, f);
         }
-        Node::This | Node::Star(_) | Node::Const(_) => {}
+        // the pinned Rector's phpdoc-parser 2.3 has no templates on array keys either
+        Node::This | Node::Star(_) | Node::Const(_) | Node::TemplateDeclaration(..) => {}
     }
 }
 

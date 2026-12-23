@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -6,6 +7,7 @@ use mago_allocator::Arena;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
+use mago_codex::ttype::arrays_in_bound_form;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -480,6 +482,12 @@ where
         }));
     }
 
+    if let TAtomic::Array(array) = &atomic_type
+        && let Cow::Owned(array) = array.bound_form(context.codebase)
+    {
+        atomic_type = TAtomic::Array(array);
+    }
+
     if key_values.is_empty() {
         let Some((array_key_type, array_value_type)) = get_iterable_parameters(&atomic_type, context.codebase) else {
             return atomic_type;
@@ -819,6 +827,9 @@ fn update_array_assignment_child_type<'ctx, A>(
 where
     A: Arena,
 {
+    if let Some(bound) = arrays_in_bound_form(&root_type, context.codebase) {
+        root_type = bound;
+    }
     let mut collection_types = Vec::new();
     let mut extended_shapes = Vec::new();
 

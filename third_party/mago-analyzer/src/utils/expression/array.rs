@@ -1241,6 +1241,8 @@ where
     let TAtomic::Array(TArray::Keyed(keyed_array)) = keyed_array else {
         return get_never();
     };
+    let resolved = keyed_array.at_key(Some(index_type), context.codebase);
+    let keyed_array = resolved.as_ref().unwrap_or(keyed_array);
 
     let has_value_parameter = keyed_array.get_generic_parameters().is_some();
     if let Some(known_items) = keyed_array.get_known_items()

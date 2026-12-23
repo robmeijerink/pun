@@ -44,6 +44,7 @@ use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::error::TypeError;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::shared::MIXED_CALLABLE_ATOMIC;
+use crate::misc::GenericParent;
 use crate::ttype::template::GenericTemplate;
 use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
@@ -1513,6 +1514,36 @@ fn get_array_type<'src>(
 ) -> Result<TAtomic, TypeError> {
     if key.is_some() && value.is_none() {
         std::mem::swap(&mut key, &mut value);
+    }
+
+    // TypeNodeResolver::resolveDependentArrayTypeNode()
+    if let Some(declared @ Type::TemplateDeclaration(TemplateDeclarationType { name, bound, .. })) = key {
+        let bound = get_union_from_type(bound, scope, type_context, classname)?;
+        let is_key = bound.types.iter().all(|atomic| atomic.is_int() || atomic.is_any_string() || atomic.is_array_key());
+        if !is_key {
+            return Err(TypeError::UnsupportedType(declared.to_string(), declared.span()));
+        }
+
+        let name = word(name.value);
+        let outer = type_context.get_template_definition(name).and_then(|definitions| definitions.first());
+        let entity = GenericParent::array_key(outer.map(|definition| &definition.defining_entity));
+        let context = type_context
+            .clone()
+            .with_template_definition(name, vec![GenericTemplate::new(entity, bound.clone())]);
+        let template = TGenericParameter {
+            parameter_name: name,
+            constraint: Arc::new(bound),
+            defining_entity: entity,
+            intersection_types: None,
+        };
+        let value = value.map_or_else(|| Ok(get_mixed()), |v| get_union_from_type(v, scope, &context, classname))?;
+        let mut array = TKeyedArray::new_with_parameters(
+            Arc::new(TUnion::from_atomic(TAtomic::GenericParameter(template))),
+            Arc::new(value),
+        );
+        array.non_empty = non_empty;
+
+        return Ok(TAtomic::Array(TArray::Keyed(array)));
     }
 
     let mut array = TKeyedArray::new_with_parameters(

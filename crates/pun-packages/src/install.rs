@@ -253,7 +253,7 @@ pub fn install(
         Ok(())
     };
     let quiet_pre_dump = unheard(manifest, &packages, "pre-autoload-dump");
-    write_repository(&project, &packages, !o.no_dev, env)?;
+    write_repository(&project, &packages, lock, !o.no_dev, env)?;
     link_bins(&packages, &project.dirs, &mut report)?;
     let repository: Vec<String> = (repository_order(&packages, &before, &todo).into_iter())
         .map(|i| packages[i].name())
@@ -848,6 +848,7 @@ fn download(
 fn write_repository(
     project: &Project,
     packages: &[Installed],
+    lock: &Lock,
     dev_mode: bool,
     env: Env,
 ) -> Result<()> {
@@ -860,9 +861,18 @@ fn write_repository(
         installed_json(packages, vendor, dev_mode).as_bytes(),
     )?;
     let root_pkg = root(project.manifest, &project.dir, env);
+    let inline = (lock.settings.get("aliases").and_then(Value::as_array)).map_or(&[][..], |a| a);
     write_if_changed(
         Path::new(&format!("{repo}/installed.php")),
-        installed_php(&root_pkg, packages, vendor, &project.dir_str, dev_mode).as_bytes(),
+        installed_php(
+            &root_pkg,
+            packages,
+            inline,
+            vendor,
+            &project.dir_str,
+            dev_mode,
+        )
+        .as_bytes(),
     )?;
     write_if_changed(
         Path::new(&format!("{repo}/InstalledVersions.php")),

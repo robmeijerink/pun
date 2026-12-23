@@ -1,0 +1,101 @@
+{
+    "name": "acme/app",
+    "version": "dev-main",
+    "extra": {
+        "branch-alias": {
+            "dev-main": "3.x-dev"
+        }
+    },
+    "replace": {
+        "acme/rooted": "self.version"
+    },
+    "require": {
+        "a/branch": "dev-main as 2.0.10",
+        "a/plain": "1.0.0 as 1.5.0",
+        "a/unaliased": "dev-main",
+        "a/default": "dev-main",
+        "a/same": "dev-main as 5.x-dev"
+    },
+    "require-dev": {
+        "a/dev": "dev-main as 9.0"
+    },
+    "minimum-stability": "dev",
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                {
+                    "name": "a/branch",
+                    "version": "dev-main",
+                    "type": "metapackage",
+                    "extra": {
+                        "branch-alias": {
+                            "dev-main": "2.x-dev"
+                        }
+                    },
+                    "replace": {
+                        "r/self": "self.version",
+                        "r/fixed": "1.0"
+                    },
+                    "provide": {
+                        "p/self": "self.version"
+                    }
+                },
+                {
+                    "name": "a/plain",
+                    "version": "1.0.0",
+                    "type": "metapackage",
+                    "replace": {
+                        "r/plain": "self.version"
+                    }
+                },
+                {
+                    "name": "a/unaliased",
+                    "version": "dev-main",
+                    "type": "metapackage",
+                    "extra": {
+                        "branch-alias": {
+                            "dev-main": "4.x-dev"
+                        }
+                    },
+                    "replace": {
+                        "r/un": "self.version"
+                    }
+                },
+                {
+                    "name": "a/default",
+                    "version": "dev-main",
+                    "type": "metapackage",
+                    "default-branch": true,
+                    "replace": {
+                        "r/def": "self.version"
+                    }
+                },
+                {
+                    "name": "a/dev",
+                    "version": "dev-main",
+                    "type": "metapackage",
+                    "replace": {
+                        "r/dev": "self.version"
+                    }
+                },
+                {
+                    "name": "a/same",
+                    "version": "dev-main",
+                    "type": "metapackage",
+                    "extra": {
+                        "branch-alias": {
+                            "dev-main": "5.x-dev"
+                        }
+                    },
+                    "replace": {
+                        "r/same": "self.version"
+                    }
+                }
+            ]
+        },
+        {
+            "packagist.org": false
+        }
+    ]
+}

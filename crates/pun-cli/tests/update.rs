@@ -59,6 +59,20 @@ fn update_writes_composers_lock() {
     assert!(err.contains("no composer.json in "), "{err}");
 }
 
+/// `dev-main as 1.0` and a branch alias are versions `InstalledVersions::satisfies` knows a package by, and what the
+/// package replaces or provides as `self.version` has them too. aliases-installed.php is Composer 2.11.2's.
+#[test]
+fn installed_versions_lists_aliases_as_composer() {
+    let d = common::scratch("update", "aliases");
+    std::fs::write(d.join("composer.json"), expected("aliases.json")).unwrap();
+    let (out, err, code) = pun(&d, &["update", "--no-audit"]);
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert_eq!(
+        read(&d, "vendor/composer/installed.php"),
+        expected("aliases-installed.php")
+    );
+}
+
 #[test]
 fn remove_matches_composer() {
     let d = fixture("remove");

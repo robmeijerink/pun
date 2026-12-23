@@ -345,6 +345,8 @@ enum Php {
     Path(Option<String>),
 }
 
+/// installed.php, as Composer's `FilesystemRepository` writes it; `inline` is the lock's `aliases`, the versions the
+/// root's `dev-main as 1.0` requirements name.
 #[expect(
     clippy::too_many_lines,
     reason = "long; to be split (code audit: functions over 100 lines)"
@@ -352,6 +354,7 @@ enum Php {
 pub fn installed_php(
     root: &Root,
     packages: &[Installed],
+    inline: &[Value],
     vendor: &str,
     base: &str,
     dev_mode: bool,
@@ -384,14 +387,25 @@ pub fn installed_php(
             },
         );
     };
+    // Each package with the versions it goes by: its own, its branch alias's and its inline alias's.
+    let mut sources: Vec<(&Map<String, Value>, bool, Vec<String>)> = vec![];
     for p in packages {
         let pretty = p.package.version();
         let normalized = normalize(pretty).unwrap_or_else(|_| pretty.to_string());
         let kind = p.package.kind().unwrap_or("library");
         let path = p.path.as_ref().map(|path| shortest(&repo, path, true));
-        let aliases = branch_alias(&p.package).map(|a| a.1).into_iter().collect();
+        let name = p.name();
+        let mut aliases: Vec<String> = branch_alias(&p.package).map(|a| a.1).into_iter().collect();
+        for alias in inline.iter().filter(|a| a["package"] == name.as_str()) {
+            let alias = alias["alias"].as_str().unwrap_or_default();
+            if !aliases.iter().any(|a| a == alias) {
+                aliases.push(alias.into());
+            }
+        }
+        let known = [vec![pretty.to_string()], aliases.clone()].concat();
+        sources.push((&p.package.0, p.dev, known));
         add(
-            p.name(),
+            name,
             pretty,
             &normalized,
             reference(p.package.reference()),
@@ -411,12 +425,9 @@ pub fn installed_php(
         root.aliases.clone(),
         false,
     );
-    let links = (packages.iter())
-        .map(|p| (&p.package.0, p.dev, p.package.version().to_string()))
-        .collect::<Vec<_>>();
-    let mut sources: Vec<(&Map<String, Value>, bool, String)> = links;
-    sources.push((&root.links, false, root.pretty_version.clone()));
-    for (package, dev, pretty) in sources {
+    let known = [vec![root.pretty_version.clone()], root.aliases.clone()].concat();
+    sources.push((&root.links, false, known));
+    for (package, dev, known) in sources {
         for (kind, replaced) in [("replace", true), ("provide", false)] {
             for (target, constraint) in package
                 .get(kind)
@@ -435,18 +446,20 @@ pub fn installed_php(
                     Some(_) => {}
                 }
                 let constraint = constraint.as_str().unwrap_or_default();
-                let value = if constraint == "self.version" {
-                    pretty.clone()
+                let values = if constraint == "self.version" {
+                    known.clone()
                 } else {
-                    constraint.to_string()
+                    vec![constraint.to_string()]
                 };
                 let list = if replaced {
                     &mut entry.replaced
                 } else {
                     &mut entry.provided
                 };
-                if !list.contains(&value) {
-                    list.push(value);
+                for value in values {
+                    if !list.contains(&value) {
+                        list.push(value);
+                    }
                 }
             }
         }
@@ -738,7 +751,7 @@ mod tests {
             links: Map::new(),
         };
         assert_eq!(
-            installed_php(&root, &packages, "/p/vendor", "/p", true),
+            installed_php(&root, &packages, &[], "/p/vendor", "/p", true),
             include_str!("../tests/fixtures/installed.php")
         );
         let elsewhere = [installed(
@@ -746,7 +759,7 @@ mod tests {
             Some("/opt/far"),
             false,
         )];
-        let php = installed_php(&root, &elsewhere, "/p/vendor", "/p", true);
+        let php = installed_php(&root, &elsewhere, &[], "/p/vendor", "/p", true);
         assert!(
             php.contains("            'install_path' => '/opt/far',\n"),
             "{php}"

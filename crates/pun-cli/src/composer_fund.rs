@@ -88,7 +88,7 @@ pub(crate) fn run(a: &FundArgs, globals: &Globals) -> Result<Exit> {
                     (vendor.clone(), Value::Object(links))
                 })
                 .collect();
-            let _ = writeln!(out, "{}", Value::Object(json));
+            let _ = writeln!(out, "{}", crate::composer::php_json(&Value::Object(json)));
         }
         "text" if fundings.is_empty() => {
             let _ = writeln!(

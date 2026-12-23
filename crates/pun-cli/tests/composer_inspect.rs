@@ -370,18 +370,7 @@ fn check(case: &Value, pun: &Outcome) {
     }
 }
 
-/// An empty list as an empty map, all the way down.
-fn walk(v: &mut Value) {
-    match v {
-        Value::Array(a) if a.is_empty() => *v = Value::Object(serde_json::Map::new()),
-        Value::Array(a) => a.iter_mut().for_each(walk),
-        Value::Object(m) => m.values_mut().for_each(walk),
-        _ => {}
-    }
-}
-
-/// Composer encodes an empty map as `[]`; Pun as `{}`. check-platform-reqs reports the version of the PHP that ran,
-/// which differs from machine to machine.
+/// check-platform-reqs reports the version of the PHP that ran, which differs from machine to machine.
 fn normalize(command: &str, mut v: Value) -> Value {
     if matches!(command, "show" | "info" | "outdated") {
         // Pun shows a license by its identifier; Composer adds the SPDX name and link. A list's `release-age` is
@@ -423,7 +412,6 @@ fn normalize(command: &str, mut v: Value) -> Value {
             }
         }
     }
-    walk(&mut v);
     v
 }
 

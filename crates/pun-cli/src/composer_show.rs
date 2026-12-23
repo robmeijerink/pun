@@ -449,7 +449,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 .any(|v| std::ptr::eq(v.package, package.package));
         let details = details(&cx, &package, &versions, installed, newest.as_ref());
         if json {
-            println!("{}", Value::Object(details));
+            println!("{}", crate::composer::php_json(&Value::Object(details)));
         } else {
             print_details(&details);
         }
@@ -625,7 +625,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 rows.into_iter().map(Value::Object).collect(),
             );
         }
-        println!("{}", Value::Object(out));
+        println!("{}", crate::composer::php_json(&Value::Object(out)));
     } else {
         print_rows(&rows, write_latest, a.outdated, a.direct);
     }
@@ -1014,7 +1014,10 @@ fn requirements(package: &Package, index: &TreeIndex, branch: &[&str]) -> Vec<Va
 
 fn print_trees(trees: &[Value], json: bool) {
     if json {
-        println!("{}", json!({ "installed": trees }));
+        println!(
+            "{}",
+            crate::composer::php_json(&json!({ "installed": trees }))
+        );
         return;
     }
     let mut out = String::new();

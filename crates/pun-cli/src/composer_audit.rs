@@ -253,9 +253,11 @@ fn requires(project: &Project, dev: bool) -> Vec<String> {
 #[expect(clippy::too_many_lines, reason = "one report, section by section")]
 pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
     if format == "json" {
+        let report = serde_json::to_value(report).expect("a report serializes");
         println!(
             "{}",
-            serde_json::to_string_pretty(report).expect("a report serializes")
+            serde_json::to_string_pretty(&crate::composer::php_json(&report))
+                .expect("a value serializes")
         );
         return;
     }

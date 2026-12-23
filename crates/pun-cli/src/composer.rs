@@ -148,6 +148,12 @@ impl Common {
     }
 }
 
+/// A JSON value as Composer's `JsonFile::encode` gets it from PHP's arrays: an object without keys, or with the keys
+/// 0, 1, … in order, is a list.
+pub(crate) fn php_json(value: &Value) -> Value {
+    pun_packages::manifest_edit::Php::assoc(value).to_value()
+}
+
 /// `SHELL_VERBOSITY`, which Symfony's `Application::configureIO` starts from.
 fn shell_verbosity() -> i32 {
     i32::from(pun_packages::scripts::shell_verbosity(

@@ -308,6 +308,9 @@ enum ComposerCmd {
     DumpAutoload(DumpArgs),
     /// Create a project from a package, as `composer create-project` does.
     CreateProject(crate::create_project::CreateProjectArgs),
+    /// Empty Composer's cache (or with --gc, garbage-collect it), as `composer clear-cache` does.
+    #[command(visible_aliases = ["clearcache", "cc"])]
+    ClearCache(crate::composer_clear_cache::ClearCacheArgs),
     /// Run a script from composer.json, as `composer run-script` does; a script also runs as `pun composer <script>`.
     #[command(visible_alias = "run")]
     RunScript(RunArgs),
@@ -529,6 +532,7 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Reinstall(r) => crate::composer_reinstall::run(&r, &globals),
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
+        ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
         ComposerCmd::Other(args) => {
             let name = args.first().map_or("", String::as_str);
             let parsed = ScriptCommand::read(&args);

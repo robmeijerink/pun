@@ -1,0 +1,43 @@
+---
+title: pun composer clear-cache
+description: Empty Composer's cache, or garbage-collect it.
+sidebar:
+  label: clear-cache
+---
+
+Empty Composer's package cache and Pun's own package caches, or with `--gc` only take out what is old, as `composer clear-cache` does.
+
+## Usage
+
+```bash
+pun composer clear-cache [--gc]
+```
+
+```bash
+pun composer clear-cache
+pun composer cc --gc
+```
+
+`clearcache` and `cc` are aliases, as in Composer.
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--gc` | Only collect the garbage, as Composer does: the downloads older than `cache-files-ttl`, then the least recently used ones while the cache is over `cache-files-maxsize`; the repository metadata and the VCS mirrors older than `cache-ttl`. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Empties Composer's cache as Composer does: `cache-vcs-dir`, `cache-repo-dir`, `cache-files-dir`, then `cache-dir` itself, from the project's config (`COMPOSER_CACHE_DIR` wins, as in Composer). Without a project, or with a composer.json Composer refuses for its schema or its fields, the global config's, as Composer's `tryComposer` does. JSON Composer can't read stops it, as it stops every command. A cache that is turned off (`--no-cache`, or a path through `/dev/null`), missing, or not writable is left alone, saying so; `cache-read-only` leaves every cache but the VCS mirrors alone.
+- `--gc` keeps dot files and VCS directories, as Composer's does, and leaves `cache-dir` itself out.
+- A full clear also empties Pun's own package caches, in `$PUN_CACHE_DIR`: the repository metadata Pun read from Composer's cache, and the package store. A project keeps working: its `vendor/` holds hard links, clones or copies of the store's files, never links to it. The next install that needs a package downloads it again.
+- Leaves Pun's other caches as they are: the install and autoload records, which check their own inputs, the result cache of `format`, `lint` and `analyse`, PHP's compiled code, the tools of `pun x` and the FrankenPHP of `pun serve`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The caches were cleared, or left alone where they are off, missing or not writable. |
+| 2 | Another error. |

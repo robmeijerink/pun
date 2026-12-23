@@ -2,6 +2,7 @@ pub mod audit;
 pub mod autoload;
 pub mod bins;
 pub mod classmap;
+pub mod clear_cache;
 pub mod composer_config;
 pub mod constraint;
 pub mod env;

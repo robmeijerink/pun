@@ -288,3 +288,6 @@ tests/Type/data/throw.php
 # a template bound to an `object{...}` shape infers a model from its migration columns only in the argument check: the
 # call's return type comes from Mago's comparator, which sees `@property` tags and declared properties but not columns
 tests/Type/data/pun-object-shapes.php:108
+# Larastan asks the booted app for a facade's root. Pun runs no PHP, so a facade whose accessor it can't read, or whose
+# class or key it has no binding for, keeps its calls unchecked: the app may bind it at run time
+tests/Type/data/pun-unknown-facade-roots.php

@@ -73,6 +73,7 @@ Pun doesn't run every PHPStan or Larastan check yet. The [rule reference](/docs/
 - Pun doesn't run PHP, so it finds macros by reading `X::macro()` and `X::mixin()` calls in your bootstrap files, `app/Providers`, Laravel and package service providers, and analysed files.
 - It misses macros with computed names, mixins that aren't `new ClassName()`, mixin classes it can't find, and macros registered by other vendor files.
 - A closure macro without a native return type is `mixed`.
+- A facade without `@method` tags takes the methods of the class its `getFacadeAccessor()` returns: a `Foo::class` or a container key. Pun doesn't know the class of a computed accessor, or of a key or interface that your own service providers bind, so it leaves those calls unchecked.
 - Class aliases from service providers, dynamic config, `AliasLoader` calls, custom bootstrap, config, cache or vendor paths, and real-time `Facades\...` classes are not supported.
 - Method forwarding to container services through an alias is not supported.
 

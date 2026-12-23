@@ -1079,6 +1079,7 @@ fn facade_mixin(
     }
     let k = codebase.get_class_like(class)?;
     for mixin in &k.mixins {
+        let root = depth == 0 && mixin.span == k.span;
         for t in mixin.type_union.types.iter() {
             let TAtomic::Object(TObject::Named(named)) = t else {
                 continue;
@@ -1093,6 +1094,9 @@ fn facade_mixin(
                 )
             };
             let deeper = || {
+                if root {
+                    return None;
+                }
                 facade_mixin(
                     context,
                     named.name.as_bytes(),
@@ -1135,11 +1139,50 @@ pub(crate) fn facade_root_lacks(
         return false;
     }
     let facade = String::from_utf8_lossy(class.original_name.as_bytes());
-    larastan
-        .macros
-        .facade_root(&larastan.app, &facade)
+    facade_root(class)
+        .map(|root| String::from_utf8_lossy(root.as_bytes()).into_owned())
+        .or_else(|| larastan.macros.facade_root(&larastan.app, &facade))
         .and_then(|root| c.codebase.get_class_like(root.as_bytes()))
         .is_some_and(|root| super::super::members::method(c, root, method).is_none())
+}
+
+/// The root that larastan/app.rs `facade_mixins()` found: a mixin with the facade's own span, for its native methods
+/// only.
+pub(crate) fn facade_root(
+    facade: &mago_codex::metadata::class_like::ClassLikeMetadata,
+) -> Option<mago_word::Word> {
+    let mut own = facade.mixins.iter().filter(|m| m.span == facade.span);
+    match own.next()?.type_union.types.as_ref() {
+        [TAtomic::Object(TObject::Named(root))] => Some(root.name),
+        _ => None,
+    }
+}
+
+/// What a root's method that returns `static` returns on its facade: the facade, where a `@mixin` gives the root.
+fn static_of_facade(codebase: &CodebaseMetadata, class: &[u8], method: &[u8]) -> Option<TUnion> {
+    let facade = codebase.get_class_like(class)?;
+    let root = facade_root(facade)?;
+    let returned = codebase
+        .get_declaring_method(root.as_bytes(), method)?
+        .return_type_metadata
+        .as_ref()?;
+    let returns_static = returned
+        .type_union
+        .types
+        .iter()
+        .any(|t| matches!(t, TAtomic::Object(TObject::Named(n)) if n.is_this || n.is_static));
+    let lower = mago_word::ascii_lowercase_word(method);
+    let tagged = std::iter::once(&facade.name)
+        .chain(&facade.all_parent_classes)
+        .filter_map(|k| codebase.get_class_like(k.as_bytes()))
+        .any(|k| k.static_pseudo_methods.contains(&lower) || k.pseudo_methods.contains(&lower));
+    // the `@mixin` tags come before the root
+    let mixed_in = facade.mixins.first().is_some_and(|m| m.span != facade.span);
+    if !returns_static || tagged || mixed_in {
+        return None;
+    }
+    let facade = TNamedObject::new(facade.original_name);
+    method_type(codebase, root.as_bytes(), &facade, method, None)
 }
 
 pub(crate) fn facade_mixin_method<'a>(
@@ -1154,13 +1197,16 @@ pub(crate) fn facade_mixin_method<'a>(
     class
         .mixins
         .iter()
-        .flat_map(|m| m.type_union.types.iter())
-        .find_map(|t| {
+        .flat_map(|m| m.type_union.types.iter().map(move |t| (m, t)))
+        .find_map(|(m, t)| {
             let TAtomic::Object(TObject::Named(named)) = t else {
                 return None;
             };
             let k = c.codebase.get_class_like(named.name.as_bytes())?;
             let own = super::super::members::method(c, k, method);
+            if depth == 0 && m.span == class.span {
+                return own;
+            }
             let deeper = || {
                 super::super::members::annotation_method(c, k, method)
                     .or_else(|| facade_mixin_method(c, k, method, depth + 1))
@@ -1263,6 +1309,8 @@ pub(crate) fn method_type(
     let options = TypeExpansionOptions {
         self_class: Some(metadata.name),
         static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
+        // a facade that takes the `static` of its root
+        allow_mixin_static_rebind: true,
         ..Default::default()
     };
     let mut templates = object_templates(codebase, class, object, method)?;
@@ -1649,6 +1697,9 @@ impl mago_analyzer::plugin::ExpressionHook for ScopeStaticCalls {
             return Ok(());
         };
         let Some(m) = codebase.get_declaring_method(class.as_bytes(), method.value) else {
+            if let Some(ty) = static_of_facade(codebase, class.as_bytes(), method.value) {
+                context.set_expression_type(expr, ty);
+            }
             return Ok(());
         };
         let scope = m

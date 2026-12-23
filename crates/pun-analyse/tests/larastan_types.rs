@@ -53,6 +53,10 @@
 //! Type/PunPaginatorThroughTest.json (`through()` on the paginators, whose `@return $this` reads its
 //! `@phpstan-this-out`) has its assertions and errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a
 //! Laravel 13 app.
+//! Type/PunFacadeRootsTest.json (static calls on facades that only have a `getFacadeAccessor()`, typed by the class it
+//! returns, beside facades with `@method` and `@mixin` tags, a container key, a bound contract, an inherited accessor
+//! and roots Pun can't know) has its assertions and errors from PHPStan 2.4.1 with Larastan 3.16.0 at level 8 in a
+//! Laravel 13.49 app.
 //! Type/PunRequestValidateMacroTest.json (`Request::validate()`, a macro FoundationServiceProvider registers that
 //! the class also declares with `@method array validate()`: the macro's untyped closure wins, so the call is `mixed`)
 //! has its assertions and errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13 app.

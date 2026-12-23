@@ -485,6 +485,10 @@ pub(super) fn check_static_method<'arena>(
             && let Some(mixin) = super::larastan::facade_mixin_method(c, class, name.value, 0)
         {
             let subject = format!("{}::{}()", mixin.declaring_display(c), mixin.name());
+            let visibility = mixin.visibility();
+            if !can_call(c, scope_class, &mixin.declaring_name(), visibility) {
+                report_hidden(c, name, &mixin, "static method");
+            }
             let counts = params::count(&call.argument_list);
             let first_level = c.is_top_level(call.span());
             params::check(
@@ -590,17 +594,7 @@ pub(super) fn check_static_method<'arena>(
     let kind = if is_static { "static method" } else { "method" };
     let visibility = method.visibility();
     if !checked && !can_call(c, scope_class, &method.declaring_name(), visibility) {
-        let v = super::restricted(visibility);
-        c.report(
-            name,
-            if visibility.is_private() {
-                "staticMethod.private"
-            } else {
-                "staticMethod.protected"
-            },
-            format!("Call to {v} {kind} {declared}() of class {declaring}."),
-            None,
-        );
+        report_hidden(c, name, &method, kind);
     }
     if !checked && method.is_abstract() && !is_static_keyword {
         if call.is_none() {
@@ -683,6 +677,22 @@ pub(super) fn check_static_method<'arena>(
             void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
+    );
+}
+
+fn report_hidden(c: &mut Checker, name: &LocalIdentifier, method: &members::Method, kind: &str) {
+    let visibility = method.visibility();
+    let v = super::restricted(visibility);
+    let (declared, declaring) = (method.name(), method.declaring_display(c));
+    c.report(
+        name,
+        if visibility.is_private() {
+            "staticMethod.private"
+        } else {
+            "staticMethod.protected"
+        },
+        format!("Call to {v} {kind} {declared}() of class {declaring}."),
+        None,
     );
 }
 

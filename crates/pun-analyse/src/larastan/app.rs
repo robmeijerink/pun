@@ -1,8 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use mago_allocator::LocalArena;
-use mago_database::file::FileType;
+use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::reference::TReference;
+use mago_database::file::{FileId, FileType};
 use mago_names::ResolvedNames;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
@@ -52,6 +57,52 @@ impl Value {
             _ => Value::Unknown,
         }
     }
+}
+
+const FACADE: &[u8] = b"Illuminate\\Support\\Facades\\Facade";
+
+/// The class and its parents, nearest first, before the codebase is populated.
+fn ancestry<'a>(
+    metadata: &'a CodebaseMetadata,
+    k: &'a ClassLikeMetadata,
+) -> Vec<&'a ClassLikeMetadata> {
+    let mut out = vec![k];
+    while let Some(parent) = (out[out.len() - 1].direct_parent_class)
+        .and_then(|parent| metadata.get_class_like(parent.as_bytes()))
+        && !out.iter().any(|k| k.name == parent.name)
+    {
+        out.push(parent);
+    }
+    out
+}
+
+/// Whether `Container::build()` makes an unbound class: it has every constructor argument a default, or a class it can
+/// make in turn.
+fn makes(app: &App, metadata: &CodebaseMetadata, class: &ClassLikeMetadata, depth: usize) -> bool {
+    if !class.kind.is_class() || class.flags.is_abstract() || depth > 8 {
+        return false;
+    }
+    let constructor = (ancestry(metadata, class).iter())
+        .find_map(|k| metadata.get_method(k.name.as_bytes(), b"__construct"));
+    constructor.is_none_or(|constructor| {
+        constructor.parameters.iter().all(|parameter| {
+            if parameter.flags.has_default() || parameter.flags.is_variadic() {
+                return true;
+            }
+            let ty = parameter.get_type_declaration_metadata();
+            let Some([atomic]) = ty.map(|ty| ty.type_union.types.as_ref()) else {
+                return false;
+            };
+            let name = match atomic {
+                TAtomic::Object(TObject::Named(object)) => object.name,
+                TAtomic::Reference(TReference::Symbol { name, .. }) => *name,
+                _ => return false,
+            };
+            app.resolve(&name.as_str_lossy()).is_some()
+                || (metadata.get_class_like(name.as_bytes()))
+                    .is_some_and(|class| makes(app, metadata, class, depth + 1))
+        })
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -157,6 +208,56 @@ impl App {
                     k.mixins
                         .push(TypeMetadata::new(TUnion::from_atomic(object), k.span));
                 }
+            }
+        }
+    }
+
+    /// FacadesMethodsExtension: a facade has the native methods of its root, the object that the container makes for
+    /// `getFacadeAccessor()`. A facade whose root Pun can't tell, or the container can't make, stays without.
+    pub(crate) fn facade_mixins(&self, project: &crate::Project, metadata: &mut CodebaseMetadata) {
+        use mago_codex::metadata::ttype::TypeMetadata;
+        use mago_codex::ttype::atomic::object::named::TNamedObject;
+        use mago_codex::ttype::union::TUnion;
+        let facades: Vec<_> = (metadata.class_likes.iter())
+            .map(|(key, k)| (*key, ancestry(metadata, k)))
+            .filter(|(_, ancestry)| {
+                ancestry
+                    .iter()
+                    .skip(1)
+                    .any(|k| k.original_name.as_bytes().eq_ignore_ascii_case(FACADE))
+            })
+            .collect();
+        let declaring: HashSet<FileId> = (facades.iter())
+            .flat_map(|(_, ancestry)| ancestry.iter().map(|k| k.span.file_id))
+            .collect();
+        let files = (project.analysed.iter())
+            .chain(&project.scanned)
+            .chain(project.autoloaded.iter().map(|a| &a.path))
+            .filter(|path| declaring.contains(&FileId::new(path.to_string_lossy().as_bytes())))
+            .cloned()
+            .collect();
+        let accessors = super::macros::accessors(files);
+        let mut roots = Vec::new();
+        for (key, ancestry) in &facades {
+            // the method nearest to the facade is the one that runs, whether Pun can read it or not
+            let Some(accessor) = (ancestry.iter())
+                .find(|k| k.methods.contains(&mago_word::word(b"getfacadeaccessor")))
+                .and_then(|k| accessors.get(&k.original_name.as_str_lossy().to_ascii_lowercase()))
+            else {
+                continue;
+            };
+            let bound = self.resolve(accessor);
+            if let Some(root) = metadata.get_class_like(bound.unwrap_or(accessor).as_bytes())
+                && (bound.is_some() || makes(self, metadata, root, 0))
+            {
+                roots.push((*key, root.original_name));
+            }
+        }
+        for (key, root) in roots {
+            if let Some(k) = metadata.class_likes.get_mut(&key) {
+                let object = TAtomic::Object(TObject::Named(TNamedObject::new(root)));
+                k.mixins
+                    .push(TypeMetadata::new(TUnion::from_atomic(object), k.span));
             }
         }
     }

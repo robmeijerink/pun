@@ -501,6 +501,15 @@ pub(crate) fn registrations(files: Vec<PathBuf>) -> Vec<(String, String, Definit
     reader.registrations
 }
 
+/// The class or container key that the `getFacadeAccessor()` of each class in `files` returns, by its lowercased name.
+pub(crate) fn accessors(files: Vec<PathBuf>) -> HashMap<String, String> {
+    let mut reader = Reader::default();
+    for path in files {
+        reader.read(&path);
+    }
+    reader.accessors
+}
+
 impl Reader {
     /// Reads `files`, and the files they include, once each.
     fn read_all(&mut self, mut files: Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {

@@ -1,0 +1,141 @@
+{
+    "test": "Type/PunFacadeRootsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-facade-roots.php",
+            "declares": [
+                "punfacaderoots\\aliased",
+                "punfacaderoots\\badge",
+                "punfacaderoots\\badgeregistry",
+                "punfacaderoots\\badges",
+                "punfacaderoots\\basebadges",
+                "punfacaderoots\\bound",
+                "punfacaderoots\\calls",
+                "punfacaderoots\\documented",
+                "punfacaderoots\\inherited",
+                "punfacaderoots\\mixedin",
+                "punfacaderoots\\taggedregistry",
+                "punfacaderoots\\taggedroot"
+            ],
+            "asserts": [
+                127,
+                128,
+                129,
+                130,
+                131,
+                132,
+                133,
+                138,
+                139,
+                140,
+                145,
+                146,
+                147
+            ],
+            "errors": [
+                {
+                    "line": 145,
+                    "identifier": "staticMethod.protected",
+                    "message": "Call to protected static method guarded() of class PunFacadeRoots\\BadgeRegistry.",
+                    "tip": null
+                },
+                {
+                    "line": 146,
+                    "identifier": "staticMethod.private",
+                    "message": "Call to private static method hidden() of class PunFacadeRoots\\BadgeRegistry.",
+                    "tip": null
+                },
+                {
+                    "line": 147,
+                    "identifier": "staticMethod.protected",
+                    "message": "Call to protected static method guarded() of class PunFacadeRoots\\BadgeRegistry.",
+                    "tip": null
+                },
+                {
+                    "line": 152,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $name of static method PunFacadeRoots\\BadgeRegistry::find() expects string, int given.",
+                    "tip": null
+                },
+                {
+                    "line": 153,
+                    "identifier": "arguments.count",
+                    "message": "Static method PunFacadeRoots\\BadgeRegistry::find() invoked with 0 parameters, 1 required.",
+                    "tip": null
+                },
+                {
+                    "line": 154,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunFacadeRoots\\Badges::missing().",
+                    "tip": null
+                },
+                {
+                    "line": 155,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunFacadeRoots\\Inherited::missing().",
+                    "tip": null
+                },
+                {
+                    "line": 156,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunFacadeRoots\\Aliased::missing().",
+                    "tip": null
+                },
+                {
+                    "line": 157,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunFacadeRoots\\TaggedRoot::tagged().",
+                    "tip": null
+                }
+            ]
+        },
+        {
+            "file": "tests/Type/data/pun-unknown-facade-roots.php",
+            "declares": [
+                "pununknownfacaderoots\\badgeregistry",
+                "pununknownfacaderoots\\calls",
+                "pununknownfacaderoots\\computed",
+                "pununknownfacaderoots\\contract",
+                "pununknownfacaderoots\\failing",
+                "pununknownfacaderoots\\unbound",
+                "pununknownfacaderoots\\unbuildable",
+                "pununknownfacaderoots\\unknownalias"
+            ],
+            "asserts": [
+                106,
+                107,
+                108,
+                109
+            ],
+            "errors": [
+                {
+                    "line": 106,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunUnknownFacadeRoots\\Unbound::describe().",
+                    "tip": null
+                },
+                {
+                    "line": 107,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunUnknownFacadeRoots\\Failing::size().",
+                    "tip": null
+                },
+                {
+                    "line": 108,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunUnknownFacadeRoots\\UnknownAlias::anything().",
+                    "tip": null
+                },
+                {
+                    "line": 109,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunUnknownFacadeRoots\\Computed::missing().",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

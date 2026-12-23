@@ -325,10 +325,12 @@ impl crate::AnalyseExtension for Larastan {
 
     fn prepare_codebase(
         &self,
-        _: &crate::Project,
+        project: &crate::Project,
         codebase: &mut mago_codex::metadata::CodebaseMetadata,
     ) {
-        crate::larastan::app::App::load(&self.root).contract_mixins(codebase);
+        let app = crate::larastan::app::App::load(&self.root);
+        app.contract_mixins(codebase);
+        app.facade_mixins(project, codebase);
         crate::larastan::types::generic_eloquent_builders(codebase);
     }
 

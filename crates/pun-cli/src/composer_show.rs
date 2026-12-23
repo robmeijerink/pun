@@ -337,8 +337,17 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             bail!("You cannot use --self together with a package name");
         }
         (Kind::Installed, vec![root_view])
-    } else if a.platform {
+    } else if a.platform && a.package.is_some() {
         let repo = owned.insert(platform_repo()?);
+        (Kind::Platform, repo.packages().collect())
+    } else if a.platform {
+        // The list holds the packages config.platform disables too; a package asked for by name is never one.
+        let detected = platform::detect_with_disabled(
+            &php_binary(),
+            overrides,
+            crate::composer::pun_cache().as_deref(),
+        )?;
+        let repo = owned.insert(Repo::of(detected, Origin::Platform)?);
         (Kind::Platform, repo.packages().collect())
     } else if a.locked {
         let Some(lock) = &cx.project.lock else {
@@ -585,7 +594,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 row.insert("latest-status".into(), "up-to-date".into());
             }
         }
-        if write_description && p.package.origin != Origin::Platform {
+        if write_description {
             row.insert("description".into(), p.description().into());
         }
         if a.path && !a.name_only {

@@ -21,8 +21,8 @@ foreach ($loaded as $name) {
     if ($name === 'standard' || $name === 'Core') continue;
     $out['ext'][] = [$name, phpversion($name) ?: '0'];
 }
-$lib = function ($name, $version, $replaces = [], $provides = []) use (&$out) {
-    if ($version !== null) $out['lib'][] = [$name, (string) $version, array_values($replaces), array_values($provides)];
+$lib = function ($name, $version, $description = null, $replaces = [], $provides = []) use (&$out) {
+    if ($version !== null) $out['lib'][] = [$name, (string) $version, array_values($replaces), array_values($provides), $description];
 };
 $c = fn ($n) => defined($n) ? constant($n) : null;
 $info = function ($e) { ob_start(); (new ReflectionExtension($e))->info(); return (string) ob_get_clean(); };
@@ -40,8 +40,8 @@ foreach ($loaded as $name) {
     switch ($name) {
         case 'amqp':
             $i = $info($name);
-            if ($g = $m('/^librabbitmq version => (?<v>.+)$/im', $i)) $lib($name.'-librabbitmq', $g['v']);
-            if ($g = $m('/^AMQP protocol version => (?<v>.+)$/im', $i)) $lib($name.'-protocol', str_replace('-', '.', $g['v']));
+            if ($g = $m('/^librabbitmq version => (?<v>.+)$/im', $i)) $lib($name.'-librabbitmq', $g['v'], 'AMQP librabbitmq version');
+            if ($g = $m('/^AMQP protocol version => (?<v>.+)$/im', $i)) $lib($name.'-protocol', str_replace('-', '.', $g['v']), 'AMQP protocol version');
             break;
         case 'bz2':
             if ($g = $m('/^BZip2 Version => (?<v>.*),/im', $info($name))) $lib($name, $g['v']);
@@ -53,97 +53,97 @@ foreach ($loaded as $name) {
                 $l = strtolower($g['l']);
                 if ($l === 'openssl') {
                     $v = $openssl($g['v'], $fips);
-                    $lib($name.'-openssl'.($fips ? '-fips' : ''), $v, [], $fips ? ['curl-openssl'] : []);
+                    $lib($name.'-openssl'.($fips ? '-fips' : ''), $v, 'curl OpenSSL version ('.$v.')', [], $fips ? ['curl-openssl'] : []);
                 } else {
                     if (str_starts_with($l, '(securetransport)') && ($s = $m('{^\(securetransport\) ([a-z0-9]+)}', $l))) {
                         [$short, $ssl] = ['securetransport', 'curl-'.$s[1]];
                     } else {
                         [$short, $ssl] = [$l, 'curl-openssl'];
                     }
-                    $lib($name.'-'.$short, $g['v'], [$ssl]);
+                    $lib($name.'-'.$short, $g['v'], 'curl '.$l.' version ('.$g['v'].')', [$ssl]);
                 }
             }
-            if ($g = $m('{^libSSH Version => (?<l>[^\r\n/]+)/(?<v>.+?)(?:/.*)?$}im', $i)) $lib($name.'-'.strtolower($g['l']), $g['v']);
-            if ($g = $m('{^ZLib Version => (?<v>.+)$}im', $i)) $lib($name.'-zlib', $g['v']);
+            if ($g = $m('{^libSSH Version => (?<l>[^\r\n/]+)/(?<v>.+?)(?:/.*)?$}im', $i)) $lib($name.'-'.strtolower($g['l']), $g['v'], 'curl '.$g['l'].' version');
+            if ($g = $m('{^ZLib Version => (?<v>.+)$}im', $i)) $lib($name.'-zlib', $g['v'], 'curl zlib version');
             break;
         case 'date':
             $i = $info($name);
-            if ($g = $m('/^timelib version => (?<v>.+)$/im', $i)) $lib($name.'-timelib', $g['v']);
+            if ($g = $m('/^timelib version => (?<v>.+)$/im', $i)) $lib($name.'-timelib', $g['v'], 'date timelib version');
             if (($s = $m('/^Timezone Database => (?<s>internal|external)$/im', $i))
                 && ($g = $m('/^"Olson" Timezone Database Version => (?<v>.+?)(?:\.system)?$/im', $i))) {
-                if ($s['s'] === 'external' && in_array('timezonedb', $loaded, true)) $lib('timezonedb-zoneinfo', $g['v'], [$name.'-zoneinfo']);
-                else $lib($name.'-zoneinfo', $g['v']);
+                if ($s['s'] === 'external' && in_array('timezonedb', $loaded, true)) $lib('timezonedb-zoneinfo', $g['v'], 'zoneinfo ("Olson") database for date (replaced by timezonedb)', [$name.'-zoneinfo']);
+                else $lib($name.'-zoneinfo', $g['v'], 'zoneinfo ("Olson") database for date');
             }
             break;
         case 'fileinfo':
-            if ($g = $m('/^libmagic => (?<v>.+)$/im', $info($name))) $lib($name.'-libmagic', $g['v']);
+            if ($g = $m('/^libmagic => (?<v>.+)$/im', $info($name))) $lib($name.'-libmagic', $g['v'], 'fileinfo libmagic version');
             break;
         case 'gd':
             $lib($name, $c('GD_VERSION'));
             $i = $info($name);
-            if (($g = $m('/^libJPEG Version => (?<v>.+?)(?: compatible)?$/im', $i)) && ($j = $m('/^(?<a>\d+)(?<b>[a-z]*)$/', $g['v']))) $lib($name.'-libjpeg', $j['a'].'.'.$alpha($j['b']));
-            if ($g = $m('/^libPNG Version => (?<v>.+)$/im', $i)) $lib($name.'-libpng', $g['v']);
-            if ($g = $m('/^FreeType Version => (?<v>.+)$/im', $i)) $lib($name.'-freetype', $g['v']);
-            if ($g = $m('/^libXpm Version => (?<v>\d+)$/im', $i)) $lib($name.'-libxpm', $id((int) $g['v']));
+            if (($g = $m('/^libJPEG Version => (?<v>.+?)(?: compatible)?$/im', $i)) && ($j = $m('/^(?<a>\d+)(?<b>[a-z]*)$/', $g['v']))) $lib($name.'-libjpeg', $j['a'].'.'.$alpha($j['b']), 'libjpeg version for gd');
+            if ($g = $m('/^libPNG Version => (?<v>.+)$/im', $i)) $lib($name.'-libpng', $g['v'], 'libpng version for gd');
+            if ($g = $m('/^FreeType Version => (?<v>.+)$/im', $i)) $lib($name.'-freetype', $g['v'], 'freetype version for gd');
+            if ($g = $m('/^libXpm Version => (?<v>\d+)$/im', $i)) $lib($name.'-libxpm', $id((int) $g['v']), 'libxpm version for gd');
             break;
         case 'gmp': $lib($name, $c('GMP_VERSION')); break;
         case 'iconv': $lib($name, $c('ICONV_VERSION')); break;
         case 'intl':
             $i = $info($name);
-            if (defined('INTL_ICU_VERSION')) $lib('icu', INTL_ICU_VERSION);
-            elseif ($g = $m('/^ICU version => (?<v>.+)$/im', $i)) $lib('icu', $g['v']);
-            if (($g = $m('/^ICU TZData version => (?<v>.*)$/im', $i)) && ($z = $m('/^(?<y>\d{4})(?<r>[a-z]*)$/', $g['v']))) $lib('icu-zoneinfo', $z['y'].'.'.$alpha($z['r']));
-            if (class_exists('ResourceBundle') && ($b = ResourceBundle::create('root', 'ICUDATA', false)) !== null) $lib('icu-cldr', $b->get('Version'));
-            if (class_exists('IntlChar')) $lib('icu-unicode', implode('.', array_slice(IntlChar::getUnicodeVersion(), 0, 3)));
+            if (defined('INTL_ICU_VERSION')) $lib('icu', INTL_ICU_VERSION, 'The ICU unicode and globalization support library');
+            elseif ($g = $m('/^ICU version => (?<v>.+)$/im', $i)) $lib('icu', $g['v'], 'The ICU unicode and globalization support library');
+            if (($g = $m('/^ICU TZData version => (?<v>.*)$/im', $i)) && ($z = $m('/^(?<y>\d{4})(?<r>[a-z]*)$/', $g['v']))) $lib('icu-zoneinfo', $z['y'].'.'.$alpha($z['r']), 'zoneinfo ("Olson") database for icu');
+            if (class_exists('ResourceBundle') && ($b = ResourceBundle::create('root', 'ICUDATA', false)) !== null) $lib('icu-cldr', $b->get('Version'), 'ICU CLDR project version');
+            if (class_exists('IntlChar')) $lib('icu-unicode', implode('.', array_slice(IntlChar::getUnicodeVersion(), 0, 3)), 'ICU unicode version');
             break;
         case 'imagick':
             $v = (new Imagick())->getVersion();
-            if ($g = $m('/^ImageMagick (?<v>[\d.]+)(?:-(?<p>\d+))?/', $v['versionString'])) $lib($name.'-imagemagick', $g['v'].(isset($g['p']) ? '.'.$g['p'] : ''), ['imagick']);
+            if ($g = $m('/^ImageMagick (?<v>[\d.]+)(?:-(?<p>\d+))?/', $v['versionString'])) $lib($name.'-imagemagick', $g['v'].(isset($g['p']) ? '.'.$g['p'] : ''), null, ['imagick']);
             break;
         case 'ldap':
             $i = $info($name);
-            if (($g = $m('/^Vendor Version => (?<v>\d+)$/im', $i)) && ($n = $m('/^Vendor Name => (?<n>.+)$/im', $i))) $lib($name.'-'.strtolower($n['n']), $id((int) $g['v']));
+            if (($g = $m('/^Vendor Version => (?<v>\d+)$/im', $i)) && ($n = $m('/^Vendor Name => (?<n>.+)$/im', $i))) $lib($name.'-'.strtolower($n['n']), $id((int) $g['v']), $n['n'].' version of ldap');
             break;
         case 'libxml':
-            $lib($name, $c('LIBXML_DOTTED_VERSION'), [], array_map(fn ($e) => $e.'-libxml', array_intersect($loaded, ['dom', 'simplexml', 'xml', 'xmlreader', 'xmlwriter'])));
+            $lib($name, $c('LIBXML_DOTTED_VERSION'), 'libxml library version', [], array_map(fn ($e) => $e.'-libxml', array_intersect($loaded, ['dom', 'simplexml', 'xml', 'xmlreader', 'xmlwriter'])));
             break;
         case 'mbstring':
             $i = $info($name);
-            if ($g = $m('/^libmbfl version => (?<v>.+)$/im', $i)) $lib($name.'-libmbfl', $g['v']);
-            if (PHP_VERSION_ID < 80600 && defined('MB_ONIGURUMA_VERSION')) $lib($name.'-oniguruma', MB_ONIGURUMA_VERSION);
-            elseif ($g = $m('/^(?:oniguruma|Multibyte regex \(oniguruma\)) version => (?<v>.+)$/im', $i)) $lib($name.'-oniguruma', $g['v']);
+            if ($g = $m('/^libmbfl version => (?<v>.+)$/im', $i)) $lib($name.'-libmbfl', $g['v'], 'mbstring libmbfl version');
+            if (PHP_VERSION_ID < 80600 && defined('MB_ONIGURUMA_VERSION')) $lib($name.'-oniguruma', MB_ONIGURUMA_VERSION, 'mbstring oniguruma version');
+            elseif ($g = $m('/^(?:oniguruma|Multibyte regex \(oniguruma\)) version => (?<v>.+)$/im', $i)) $lib($name.'-oniguruma', $g['v'], 'mbstring oniguruma version');
             break;
         case 'memcached':
-            if ($g = $m('/^libmemcached version => (?<v>.+)$/im', $info($name))) $lib($name.'-libmemcached', $g['v']);
+            if ($g = $m('/^libmemcached version => (?<v>.+)$/im', $info($name))) $lib($name.'-libmemcached', $g['v'], 'libmemcached version');
             break;
         case 'openssl':
             if ($g = $m('{^(?:OpenSSL|LibreSSL)?\s*(?<v>\S+)}i', OPENSSL_VERSION_TEXT)) {
                 $v = $openssl($g['v'], $fips);
-                $lib($name.($fips ? '-fips' : ''), $v, [], $fips ? [$name] : []);
+                $lib($name.($fips ? '-fips' : ''), $v, OPENSSL_VERSION_TEXT, [], $fips ? [$name] : []);
             }
             break;
         case 'pcre':
             $lib($name, preg_replace('{^(\S+).*}', '$1', PCRE_VERSION));
-            if ($g = $m('/^PCRE Unicode Version => (?<v>.+)$/im', $info($name))) $lib($name.'-unicode', $g['v']);
+            if ($g = $m('/^PCRE Unicode Version => (?<v>.+)$/im', $info($name))) $lib($name.'-unicode', $g['v'], 'PCRE Unicode version support');
             break;
         case 'mysqlnd': case 'pdo_mysql':
-            if ($g = $m('/^(?:Client API version|Version) => mysqlnd (?<v>.+?) /mi', $info($name))) $lib($name.'-mysqlnd', $g['v']);
+            if ($g = $m('/^(?:Client API version|Version) => mysqlnd (?<v>.+?) /mi', $info($name))) $lib($name.'-mysqlnd', $g['v'], 'mysqlnd library version for '.$name);
             break;
         case 'mongodb':
             $i = $info($name);
-            if ($g = $m('/^libmongoc bundled version => (?<v>.+)$/im', $i)) $lib($name.'-libmongoc', $g['v']);
-            if ($g = $m('/^libbson bundled version => (?<v>.+)$/im', $i)) $lib($name.'-libbson', $g['v']);
+            if ($g = $m('/^libmongoc bundled version => (?<v>.+)$/im', $i)) $lib($name.'-libmongoc', $g['v'], 'libmongoc version of mongodb');
+            if ($g = $m('/^libbson bundled version => (?<v>.+)$/im', $i)) $lib($name.'-libbson', $g['v'], 'libbson version of mongodb');
             break;
         case 'pgsql':
-            if (defined('PGSQL_LIBPQ_VERSION')) { $lib('pgsql-libpq', PGSQL_LIBPQ_VERSION); break; }
+            if (defined('PGSQL_LIBPQ_VERSION')) { $lib('pgsql-libpq', PGSQL_LIBPQ_VERSION, 'libpq for pgsql'); break; }
         case 'pdo_pgsql':
-            if ($g = $m('/^PostgreSQL\(libpq\) Version => (?<v>.*)$/im', $info($name))) $lib($name.'-libpq', $g['v']);
+            if ($g = $m('/^PostgreSQL\(libpq\) Version => (?<v>.*)$/im', $info($name))) $lib($name.'-libpq', $g['v'], 'libpq for '.$name);
             break;
         case 'pq':
-            if ($g = $m('/^libpq => (?<c>.+) => (?<v>.+)$/im', $info($name))) $lib($name.'-libpq', $g['v']);
+            if ($g = $m('/^libpq => (?<c>.+) => (?<v>.+)$/im', $info($name))) $lib($name.'-libpq', $g['v'], 'libpq for '.$name);
             break;
         case 'rdkafka':
-            if (defined('RD_KAFKA_VERSION')) { $k = RD_KAFKA_VERSION; $lib($name.'-librdkafka', sprintf('%d.%d.%d', ($k & 0x7F000000) >> 24, ($k & 0x00FF0000) >> 16, ($k & 0x0000FF00) >> 8)); }
+            if (defined('RD_KAFKA_VERSION')) { $k = RD_KAFKA_VERSION; $lib($name.'-librdkafka', sprintf('%d.%d.%d', ($k & 0x7F000000) >> 24, ($k & 0x00FF0000) >> 16, ($k & 0x0000FF00) >> 8), 'librdkafka for '.$name); }
             break;
         case 'libsodium': case 'sodium': $lib('libsodium', $c('SODIUM_LIBRARY_VERSION')); break;
         case 'sqlite3': case 'pdo_sqlite':
@@ -153,14 +153,14 @@ foreach ($loaded as $name) {
             if ($g = $m('/^libssh2 version => (?<v>.+)$/im', $info($name))) $lib($name.'-libssh2', $g['v']);
             break;
         case 'xsl':
-            $lib('libxslt', $c('LIBXSLT_DOTTED_VERSION'), ['xsl']);
-            if ($g = $m('/^libxslt compiled against libxml Version => (?<v>.+)$/im', $info('xsl'))) $lib('libxslt-libxml', $g['v']);
+            $lib('libxslt', $c('LIBXSLT_DOTTED_VERSION'), null, ['xsl']);
+            if ($g = $m('/^libxslt compiled against libxml Version => (?<v>.+)$/im', $info('xsl'))) $lib('libxslt-libxml', $g['v'], 'libxml version libxslt is compiled against');
             break;
         case 'yaml':
-            if ($g = $m('/^LibYAML Version => (?<v>.+)$/im', $info('yaml'))) $lib($name.'-libyaml', $g['v']);
+            if ($g = $m('/^LibYAML Version => (?<v>.+)$/im', $info('yaml'))) $lib($name.'-libyaml', $g['v'], 'libyaml version of yaml');
             break;
         case 'zip':
-            if (defined('ZipArchive::LIBZIP_VERSION')) $lib($name.'-libzip', ZipArchive::LIBZIP_VERSION, ['zip']);
+            if (defined('ZipArchive::LIBZIP_VERSION')) $lib($name.'-libzip', ZipArchive::LIBZIP_VERSION, null, ['zip']);
             break;
         case 'zlib':
             if (defined('ZLIB_VERSION')) $lib($name, ZLIB_VERSION);
@@ -185,10 +185,11 @@ fn first(re: &Regex, s: &str) -> Option<String> {
     Some(String::from_utf8_lossy(c.get(1)?.as_bytes()).into_owned())
 }
 
-fn package(name: &str, version: &str) -> Map<String, Value> {
+fn package(name: &str, version: &str, description: &str) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("name".into(), name.into());
     m.insert("version".into(), version.into());
+    m.insert("description".into(), description.into());
     m
 }
 
@@ -198,6 +199,18 @@ pub fn detect(
     cache: Option<&Path>,
 ) -> Result<Vec<Map<String, Value>>> {
     from_probe(&probe_cached(php, cache)?, overrides)
+}
+
+/// `detect`, and after its packages those `config.platform` turns off (`false`), as `show --platform` lists them
+/// (`PlatformRepository::getDisabledPackages`): at the version detected, said to be disabled.
+pub fn detect_with_disabled(
+    php: &str,
+    overrides: Option<&Map<String, Value>>,
+    cache: Option<&Path>,
+) -> Result<Vec<Map<String, Value>>> {
+    let (mut packages, disabled) = split(&probe_cached(php, cache)?, overrides)?;
+    packages.extend(disabled);
+    Ok(packages)
 }
 
 /// What `php` reports about itself, as JSON.
@@ -223,11 +236,13 @@ pub fn probe_cached(php: &str, cache: Option<&Path>) -> Result<Value> {
     };
     let resolved = which(php).unwrap_or_else(|| PathBuf::from(php));
     let env = |k: &str| std::env::var(k).unwrap_or_default();
+    // The probe's own text too: a probe that reads more makes the files of an older one useless.
     let key = format!(
-        "{}\0{}\0{}",
+        "{}\0{}\0{}\0{}",
         resolved.display(),
         env("PHPRC"),
-        env("PHP_INI_SCAN_DIR")
+        env("PHP_INI_SCAN_DIR"),
+        sha1(PROBE.as_bytes())
     );
     let file = cache
         .join("php")
@@ -299,25 +314,49 @@ pub fn from_probe(
     probe: &Value,
     overrides: Option<&Map<String, Value>>,
 ) -> Result<Vec<Map<String, Value>>> {
+    Ok(split(probe, overrides)?.0)
+}
+
+/// The platform's packages, and those `config.platform` disables.
+type Split = (Vec<Map<String, Value>>, Vec<Map<String, Value>>);
+
+fn split(probe: &Value, overrides: Option<&Map<String, Value>>) -> Result<Split> {
+    apply(detected(probe), overrides)
+}
+
+/// The packages `PlatformRepository` finds: Composer's, PHP's, the extensions and the libraries the probe reports.
+fn detected(probe: &Value) -> Vec<Map<String, Value>> {
     let mut detected = vec![
-        package("composer", COMPOSER),
-        package("composer-plugin-api", PLUGIN_API),
-        package("composer-runtime-api", RUNTIME_API),
+        package("composer", COMPOSER, "Composer package"),
+        package("composer-plugin-api", PLUGIN_API, "The Composer Plugin API"),
+        package(
+            "composer-runtime-api",
+            RUNTIME_API,
+            "The Composer Runtime API",
+        ),
     ];
     let php_version = probe["php"].as_str().unwrap_or("0");
     let php_version = match normalize(php_version) {
         Ok(_) => php_version.to_string(),
         Err(_) => first(&PHP_BASE, php_version).unwrap_or_else(|| "0".into()),
     };
-    detected.push(package("php", &php_version));
-    for (flag, name) in [
-        ("debug", "php-debug"),
-        ("zts", "php-zts"),
-        ("bits64", "php-64bit"),
-        ("ipv6", "php-ipv6"),
+    detected.push(package("php", &php_version, "The PHP interpreter"));
+    for (flag, name, description) in [
+        (
+            "debug",
+            "php-debug",
+            "The PHP interpreter, with debugging symbols",
+        ),
+        (
+            "zts",
+            "php-zts",
+            "The PHP interpreter, with Zend Thread Safety",
+        ),
+        ("bits64", "php-64bit", "The PHP interpreter, 64bit"),
+        ("ipv6", "php-ipv6", "The PHP interpreter, with IPv6 support"),
     ] {
         if probe[flag] == Value::Bool(true) {
-            detected.push(package(name, &php_version));
+            detected.push(package(name, &php_version, description));
         }
     }
     for ext in probe["ext"].as_array().into_iter().flatten() {
@@ -325,13 +364,18 @@ pub fn from_probe(
             ext[0].as_str().unwrap_or_default(),
             ext[1].as_str().unwrap_or("0"),
         );
-        let version = match normalize(version) {
-            Ok(_) => version.to_string(),
-            Err(_) => first(&LEADING, version).unwrap_or_else(|| "0".into()),
+        // `addExtension`: a version Composer can't read is cut to its leading numbers, and said in full.
+        let (shown, extra) = match normalize(version) {
+            Ok(_) => (version.to_string(), String::new()),
+            Err(_) => (
+                first(&LEADING, version).unwrap_or_else(|| "0".into()),
+                format!(" (actual version: {version})"),
+            ),
         };
         let mut p = package(
             &format!("ext-{}", name.to_ascii_lowercase().replace(' ', "-")),
-            &version,
+            &shown,
+            &format!("The {name} PHP extension{extra}"),
         );
         p.insert("type".into(), "php-ext".into());
         if name == "uuid" {
@@ -341,11 +385,11 @@ pub fn from_probe(
     }
     let mut seen = vec![];
     for lib in probe["lib"].as_array().into_iter().flatten() {
-        let (name, version) = (
+        let (short, version) = (
             lib[0].as_str().unwrap_or_default(),
             lib[1].as_str().unwrap_or_default(),
         );
-        let name = format!("lib-{name}");
+        let name = format!("lib-{short}");
         if normalize(version).is_err()
             || !crate::version::is_platform(&name)
             || seen.contains(&name)
@@ -353,7 +397,11 @@ pub fn from_probe(
             continue;
         }
         seen.push(name.clone());
-        let mut p = package(&name, version);
+        let description = match lib[4].as_str() {
+            Some(d) => d.to_string(),
+            None => format!("The {short} library"),
+        };
+        let mut p = package(&name, version, &description);
         for (key, i) in [("replace", 2), ("provide", 3)] {
             let links: Map<String, Value> = (lib[i].as_array().into_iter().flatten())
                 .filter_map(Value::as_str)
@@ -370,39 +418,86 @@ pub fn from_probe(
         }
         detected.push(p);
     }
+    detected
+}
+
+/// `config.platform` over the `detected` packages: each override first, then the detected packages it leaves, and
+/// apart from them those it disables.
+fn apply(
+    detected: Vec<Map<String, Value>>,
+    overrides: Option<&Map<String, Value>>,
+) -> Result<Split> {
     let overrides = overrides.cloned().unwrap_or_default();
     let mut out = vec![];
-    for (name, version) in &overrides {
-        let name = name.to_ascii_lowercase();
+    for (key, version) in &overrides {
+        let name = key.to_ascii_lowercase();
         if !crate::version::is_platform(&name) {
             bail!("Invalid platform package name in config.platform: {name}");
         }
         if let Some(v) = version.as_str() {
             normalize(v).with_context(|| format!("config.platform.{name}"))?;
-            out.push(overridden(&name, v));
+            // The package keeps the name as config.platform spells it.
+            out.push(overridden(key, v));
         }
     }
-    let php_override = overrides.get("php").and_then(Value::as_str);
-    for p in detected {
+    let php_override = (overrides.iter())
+        .find(|(k, _)| k.eq_ignore_ascii_case("php"))
+        .and_then(|(_, v)| v.as_str());
+    let mut disabled = vec![];
+    for mut p in detected {
         let name = p["name"].as_str().unwrap_or_default().to_string();
         if overrides.keys().any(|k| k.eq_ignore_ascii_case(&name)) {
+            let same = |o: &&mut Map<String, Value>| {
+                o["name"]
+                    .as_str()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(&name))
+            };
+            if let Some(o) = out.iter_mut().find(same) {
+                compared(o, &p);
+            } else {
+                // `false`: `addDisabledPackage`.
+                let description = p["description"].as_str().unwrap_or_default();
+                let description = format!("{description}. Package disabled via config.platform");
+                p.insert("description".into(), description.into());
+                p.insert("extra".into(), json!({"config.platform": true}));
+                disabled.push(p);
+            }
             continue;
         }
         if let Some(v) = php_override
             && name.starts_with("php-")
         {
-            out.push(overridden(&name, v));
+            let mut o = overridden(&name, v);
+            compared(&mut o, &p);
+            out.push(o);
             continue;
         }
         out.push(p);
     }
-    Ok(out)
+    Ok((out, disabled))
 }
 
 fn overridden(name: &str, version: &str) -> Map<String, Value> {
-    let mut p = package(name, version);
+    let mut p = package(name, version, "Package overridden via config.platform");
     p.insert("extra".into(), json!({"config.platform": true}));
     p
+}
+
+/// `PlatformRepository::addPackage` on a detected package that `config.platform` overrides: the overriding package's
+/// description says how the two versions compare.
+fn compared(overriding: &mut Map<String, Value>, detected: &Map<String, Value>) {
+    let version = |p: &Map<String, Value>| p["version"].as_str().unwrap_or_default().to_string();
+    let (theirs, ours) = (version(detected), version(overriding));
+    let actual = if normalize(&theirs).ok() == normalize(&ours).ok() {
+        "same as actual".to_string()
+    } else {
+        format!("actual: {theirs}")
+    };
+    let description = format!(
+        "{}, {actual}",
+        overriding["description"].as_str().unwrap_or_default()
+    );
+    overriding.insert("description".into(), description.into());
 }
 
 #[cfg(test)]
@@ -465,6 +560,71 @@ mod tests {
         assert!(from_probe(&probe, json!({"laravel/x": "1"}).as_object()).is_err());
     }
 
+    /// The descriptions Composer 2.11.2's `PlatformRepository` gives (as `show --platform` prints them, checked against
+    /// the pinned composer.phar on this machine's PHP with and without config.platform): its own for Composer and PHP,
+    /// an extension's with a version it can't read said in full, a library's from the probe or "The x library", and an
+    /// overriding package's with how the actual version compares. A disabled package is kept apart, said disabled,
+    /// and an override keeps the name as config.platform spells it.
+    #[test]
+    fn describes_packages_as_composer() {
+        let probe = json!({"php": "8.5.12", "bits64": true, "ipv6": true, "debug": false, "zts": false,
+            "ext": [["Zend OPcache", "8.5.12"], ["odd", "1.2.3-weird7"], ["json", "8.5.12"]],
+            "lib": [["curl-zlib", "1.3.1", [], [], "curl zlib version"], ["gmp", "6.3.0", [], [], null]]});
+        let description = |list: &[Map<String, Value>], name: &str| {
+            let p = list.iter().find(|p| p["name"] == name).unwrap();
+            p["description"].as_str().unwrap().to_string()
+        };
+        let (got, disabled) = split(&probe, None).unwrap();
+        assert!(disabled.is_empty());
+        for (name, want) in [
+            ("composer", "Composer package"),
+            ("composer-plugin-api", "The Composer Plugin API"),
+            ("composer-runtime-api", "The Composer Runtime API"),
+            ("php", "The PHP interpreter"),
+            ("php-64bit", "The PHP interpreter, 64bit"),
+            ("php-ipv6", "The PHP interpreter, with IPv6 support"),
+            ("ext-zend-opcache", "The Zend OPcache PHP extension"),
+            (
+                "ext-odd",
+                "The odd PHP extension (actual version: 1.2.3-weird7)",
+            ),
+            ("lib-curl-zlib", "curl zlib version"),
+            ("lib-gmp", "The gmp library"),
+        ] {
+            assert_eq!(description(&got, name), want, "{name}");
+        }
+        let overrides = json!({"PHP": "8.4.1", "ext-json": false, "ext-gone": "1.0", "Ext-Odd": "1.2.3",
+            "lib-gmp": "6.3.0"});
+        let (got, disabled) = split(&probe, overrides.as_object()).unwrap();
+        for (name, want) in [
+            (
+                "PHP",
+                "Package overridden via config.platform, actual: 8.5.12",
+            ),
+            (
+                "php-64bit",
+                "Package overridden via config.platform, actual: 8.5.12",
+            ),
+            ("ext-gone", "Package overridden via config.platform"),
+            (
+                "Ext-Odd",
+                "Package overridden via config.platform, same as actual",
+            ),
+            (
+                "lib-gmp",
+                "Package overridden via config.platform, same as actual",
+            ),
+        ] {
+            assert_eq!(description(&got, name), want, "{name}");
+        }
+        assert!(!names(&got).iter().any(|n| n.starts_with("ext-json")));
+        assert_eq!(names(&disabled), ["ext-json 8.5.12"]);
+        assert_eq!(
+            description(&disabled, "ext-json"),
+            "The json PHP extension. Package disabled via config.platform"
+        );
+    }
+
     /// The cached probe is reused until one of its inputs changes, and a directory PHP is told to scan for ini files
     /// that doesn't exist yet is an input too: creating it re-probes.
     #[test]
@@ -510,6 +670,18 @@ mod tests {
             names(&got)
         );
         assert!(detect("/nonexistent/php", None, None).is_err());
+        // A package config.platform turns off comes after the others, at its detected version (json is always
+        // there), and the probe gives a library without a description of its own Composer's.
+        let all =
+            detect_with_disabled("php", json!({"ext-json": false}).as_object(), None).unwrap();
+        let last = all.last().unwrap();
+        assert_eq!(last["name"], "ext-json");
+        assert_eq!(
+            last["description"],
+            "The json PHP extension. Package disabled via config.platform"
+        );
+        let pcre = all.iter().find(|p| p["name"] == "lib-pcre").unwrap();
+        assert_eq!(pcre["description"], "The pcre library");
         assert_eq!(
             detect("false", None, None).unwrap_err().to_string(),
             "false failed to report the platform: "

@@ -468,3 +468,43 @@ fn show_leaves_what_a_package_lacks_empty() {
     assert_eq!(value("homepage"), Some(""), "{details}");
     assert_eq!(value("path"), Some("null"), "{details}");
 }
+
+/// `show --platform` as Composer 2.11.2 shows a package config.platform turns off (checked against the pinned
+/// composer.phar; json is in every PHP): in the list, at the version PHP has, said to be disabled; asked for by name
+/// it is not found. The packages Composer describes itself keep its words.
+#[test]
+fn show_platform_lists_disabled_packages() {
+    let dir = scratch("inspect", "platform-disabled");
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "version": "1.0.0", "config": {"platform": {"ext-json": false}}}"#,
+    )
+    .unwrap();
+    let show = |args: &[&str]| {
+        common::clean_env(&mut Command::new(PUN), &["PATH"])
+            .args(["composer", "show"])
+            .args(args)
+            .current_dir(&dir)
+            .env("PUN_AGENT", "0")
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .output()
+            .unwrap()
+    };
+    let out = show(&["-p", "--format=json"]);
+    let list: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let platform = list["platform"].as_array().unwrap();
+    let json = platform.iter().find(|p| p["name"] == "ext-json").unwrap();
+    assert_eq!(
+        json["description"],
+        "The json PHP extension. Package disabled via config.platform"
+    );
+    let php = platform.iter().find(|p| p["name"] == "php").unwrap();
+    assert_eq!(php["description"], "The PHP interpreter");
+    let out = show(&["-p", "ext-json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains(
+        "Package \"ext-json\" not found, try using --available (-a) to show all available packages."
+    ));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

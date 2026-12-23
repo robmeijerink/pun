@@ -33,6 +33,7 @@ pub(crate) const IDENTIFIERS: &[&str] = &[
     "typeAlias.invalidName",
     "typeAlias.invalidType",
     "typeAlias.notFound",
+    "typeAlias.shadowTemplate",
     "typeAlias.trait",
     "typeAlias.unresolvableType",
     "generics.notGeneric",

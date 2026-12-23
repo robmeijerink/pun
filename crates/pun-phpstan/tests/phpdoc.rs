@@ -26,7 +26,9 @@ fn phpdoc_parser_tags() {
                         TagValue::Invalid(value, e) => {
                             (Value::from(value), Value::from(e.message()))
                         }
-                        TagValue::TypeAlias(_, Err(e)) => (Value::Null, Value::from(e.message())),
+                        TagValue::TypeAlias(_, _, Err(e)) => {
+                            (Value::Null, Value::from(e.message()))
+                        }
                         _ => (Value::Null, Value::Null),
                     };
                     serde_json::json!([tag.name, tag.line, value, message])

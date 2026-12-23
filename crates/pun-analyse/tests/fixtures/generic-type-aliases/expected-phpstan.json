@@ -1,0 +1,175 @@
+{
+    "files": {
+        "aliases.php": {
+            "messages": [
+                {
+                    "message": "Dumped type: array{value: array{value: int}}",
+                    "line": 45,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array{int, int}",
+                    "line": 46,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: array{int, int}",
+                    "line": 47,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<array{value: string}>",
+                    "line": 48,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<int>",
+                    "line": 49,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::invalid() has parameter $bare with no value type specified in iterable type array.",
+                    "line": 59,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::invalid() has parameter $outsideBound with no value type specified in iterable type array.",
+                    "line": 59,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::invalid() has parameter $outsideDependentBound with no value type specified in iterable type array.",
+                    "line": 59,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::invalid() has parameter $tooFew with no value type specified in iterable type array.",
+                    "line": 59,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::invalid() has parameter $tooMany with no value type specified in iterable type array.",
+                    "line": 59,
+                    "identifier": "missingType.iterableValue",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $bare contains unresolvable type.",
+                    "line": 59,
+                    "identifier": "parameter.unresolvableType",
+                    "tip": "Type alias Single<T> takes 1 type argument, 0 given."
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $outsideBound contains unresolvable type.",
+                    "line": 59,
+                    "identifier": "parameter.unresolvableType",
+                    "tip": "Type GenericAliases\\Book in type alias Numbers<N> is not subtype of the bound int|string of its parameter N."
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $outsideDependentBound contains unresolvable type.",
+                    "line": 59,
+                    "identifier": "parameter.unresolvableType",
+                    "tip": "Type string in type alias Bounded<A, B> is not subtype of the bound int of its parameter B."
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $tooFew contains unresolvable type.",
+                    "line": 59,
+                    "identifier": "parameter.unresolvableType",
+                    "tip": "Type alias PairWithDefault<A, B> takes 1 to 2 type arguments, 0 given."
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $tooMany contains unresolvable type.",
+                    "line": 59,
+                    "identifier": "parameter.unresolvableType",
+                    "tip": "Type alias Single<T> takes 1 type argument, 2 given."
+                },
+                {
+                    "message": "Method GenericAliases\\Finder::wrong() should return array{value: int} but returns array{value: 'a'}.",
+                    "line": 76,
+                    "identifier": "return.type",
+                    "tip": "Offset 'value' (int) does not accept type string."
+                },
+                {
+                    "message": "Dumped type: array{value: bool}",
+                    "line": 92,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<int>",
+                    "line": 93,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "PHPDoc tag @phpstan-type Shadows<T> template T shadows @template T for class GenericAliases\\Holder.",
+                    "line": 102,
+                    "identifier": "typeAlias.shadowTemplate"
+                },
+                {
+                    "message": "Dumped type: array{T (class GenericAliases\\Holder, argument), int}",
+                    "line": 107,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "PHPDoc tag @phpstan-type has invalid value (Unclosed<T array{T}): Unexpected token \"array\", expected '>' at offset 32 on line 2",
+                    "line": 112,
+                    "identifier": "phpDoc.parseError"
+                },
+                {
+                    "message": "PHPDoc tag @phpstan-type has invalid value (Missing<> int): Unexpected token \">\", expected type at offset 66 on line 3",
+                    "line": 113,
+                    "identifier": "phpDoc.parseError"
+                },
+                {
+                    "message": "PHPDoc tag @phpstan-type NoBody has invalid value: Unexpected token \"\\n \", expected type at offset 98 on line 4",
+                    "line": 114,
+                    "identifier": "phpDoc.parseError"
+                },
+                {
+                    "message": "Dumped type: GenericAliases\\Book",
+                    "line": 120,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Unable to resolve the template type TItem in call to method GenericAliases\\Finder::among()",
+                    "line": 121,
+                    "identifier": "argument.templateType",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+                },
+                {
+                    "message": "Parameter #1 $types of method GenericAliases\\Finder::among() expects array<int, string>|string, array<int, int> given.",
+                    "line": 122,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Unable to resolve the template type TItem in call to method GenericAliases\\Finder::among()",
+                    "line": 122,
+                    "identifier": "argument.templateType",
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+                },
+                {
+                    "message": "Dumped type: 1.5",
+                    "line": 123,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $single of method GenericAliases\\Importer::run() expects array{value: bool}, array{value: 1} given.",
+                    "line": 125,
+                    "identifier": "argument.type",
+                    "tip": "Offset 'value' (bool) does not accept type int."
+                },
+                {
+                    "message": "Parameter #2 $numbers of method GenericAliases\\Importer::run() expects list<int>, array{'a'} given.",
+                    "line": 126,
+                    "identifier": "argument.type"
+                }
+            ]
+        },
+        "issue.php": {
+            "messages": []
+        }
+    }
+}

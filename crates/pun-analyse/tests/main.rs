@@ -140,6 +140,7 @@ mod function_callable;
 mod function_checks;
 mod generic_defaults;
 mod generic_property_description;
+mod generic_type_aliases;
 mod generic_union_unset;
 mod immediate_interfaces;
 mod in_array_assigned_result;

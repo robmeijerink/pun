@@ -6,7 +6,7 @@ use mago_names::scope::NamespaceScope;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 use pun_phpstan::phpdoc::{self, Node};
-use pun_phpstan::resolve::{Scope, resolve_in};
+use pun_phpstan::resolve::{GenericAlias, Scope, resolve_in};
 use pun_phpstan::types::Type;
 
 pub(super) fn tags(doc: &[u8]) -> Vec<(String, Vec<u8>)> {
@@ -594,6 +594,7 @@ pub(crate) struct NameScope {
     pub class: Option<String>,
     pub parent: Option<String>,
     pub templates: HashMap<String, Type>,
+    pub aliases: HashMap<String, Arc<GenericAlias>>,
 }
 
 impl Scope for NameScope {
@@ -624,6 +625,9 @@ impl Scope for NameScope {
     }
     fn template(&self, name: &str) -> Option<Type> {
         self.templates.get(name).cloned()
+    }
+    fn generic_alias(&self, name: &str) -> Option<Arc<GenericAlias>> {
+        self.aliases.get(name).cloned()
     }
     fn has_use_alias(&self, name: &str) -> bool {
         self.names

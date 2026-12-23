@@ -1,13 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::symbol::SymbolKind;
 use mago_span::Span;
-use pun_phpstan::phpdoc::{self, Node, TagValue};
-use pun_phpstan::resolve::{Scope, resolve_in};
+use pun_phpstan::phpdoc::{self, Node, TagValue, TemplateTag};
+use pun_phpstan::resolve::{GenericAlias, Scope, resolve_in};
 use pun_phpstan::symbols;
 use pun_phpstan::types::{Level, NeverKind, Type};
 
@@ -18,6 +19,7 @@ use super::{Checker, DISCOVERING_SYMBOLS_TIP, missing_types};
 #[derive(Clone)]
 struct AliasTag {
     name: String,
+    templates: Vec<TemplateTag>,
     node: Option<Node>,
 }
 
@@ -113,9 +115,10 @@ fn alias_doc(c: &Checker, k: &ClassLikeMetadata, scope: NameScope) -> Option<Ali
     let mut aliases = Vec::new();
     for kind in ["@phan-type", "@psalm-type", "@phpstan-type"] {
         for tag in phpdoc.iter().filter(|t| t.name == kind) {
-            if let TagValue::TypeAlias(name, ty) = &tag.value {
+            if let TagValue::TypeAlias(name, templates, ty) = &tag.value {
                 let tag = AliasTag {
                     name: name.clone(),
+                    templates: templates.clone(),
                     node: ty.as_ref().ok().cloned(),
                 };
                 upsert(&mut aliases, |a: &AliasTag| &a.name, tag);
@@ -150,12 +153,30 @@ enum Alias {
 
 struct Circular;
 
+#[derive(Clone)]
+struct Resolved {
+    alias: Arc<GenericAlias>,
+    circular: bool,
+}
+
+impl AliasTag {
+    fn resolve(&self, scope: &dyn Scope) -> Arc<GenericAlias> {
+        let mixed = Node::Ident("mixed".to_string());
+        Arc::new(GenericAlias::new(
+            &self.name,
+            &self.templates,
+            self.node.as_ref().unwrap_or(&mixed),
+            scope,
+        ))
+    }
+}
+
 struct Resolver<'c, 'a, 'arena> {
     c: &'c Checker<'a, 'arena>,
     docs: RefCell<HashMap<String, Option<Rc<AliasDoc>>>>,
     aliases: RefCell<HashMap<String, Vec<(String, Alias)>>>,
     resolving_imports: RefCell<HashSet<String>>,
-    resolved: RefCell<HashMap<String, (Type, bool)>>,
+    resolved: RefCell<HashMap<String, Resolved>>,
     in_process: RefCell<HashSet<String>>,
     throwing: Cell<bool>,
     circular: Cell<bool>,
@@ -251,34 +272,32 @@ impl<'c, 'a, 'arena> Resolver<'c, 'a, 'arena> {
         Ok(merged)
     }
 
-    fn resolve_alias(&self, alias: &Alias) -> Result<Type, Circular> {
+    fn resolve_alias(&self, alias: &Alias) -> Result<Arc<GenericAlias>, Circular> {
         let Alias::Defined { doc, tag } = alias else {
             self.circular.set(true);
-            return Ok(Type::Error);
+            return Ok(Arc::new(GenericAlias::error()));
         };
-        let Some(node) = &tag.node else {
-            return Ok(Type::Mixed { explicit: true });
-        };
-        let ty = resolve_in(node, &self.scope(doc, false));
+        let alias = tag.resolve(&self.scope(doc, false));
         if self.throwing.replace(false) {
             return Err(Circular);
         }
-        Ok(ty)
+        Ok(alias)
     }
 
-    fn local(&self, name: &str, class: &str, names: &HashSet<String>) -> Option<Type> {
+    fn local(&self, name: &str, class: &str, names: &HashSet<String>) -> Option<Arc<GenericAlias>> {
+        let error = || Some(Arc::new(GenericAlias::error()));
         if self.throwing.get() {
-            return Some(Type::Error);
+            return error();
         }
         if !names.contains(name) {
             return None;
         }
         let key = format!("{}::{name}", class.to_ascii_lowercase());
-        if let Some((ty, circular)) = self.resolved.borrow().get(&key) {
-            if *circular {
+        if let Some(resolved) = self.resolved.borrow().get(&key) {
+            if resolved.circular {
                 self.circular.set(true);
             }
-            return Some(ty.clone());
+            return Some(resolved.alias.clone());
         }
         let (_, alias) = self
             .type_aliases(class)
@@ -286,19 +305,25 @@ impl<'c, 'a, 'arena> Resolver<'c, 'a, 'arena> {
             .find(|(n, _)| n == name)?;
         if !self.in_process.borrow_mut().insert(key.clone()) {
             self.throwing.set(true);
-            return Some(Type::Error);
+            return error();
         }
         let before = self.circular.replace(false);
         let resolved = match self.resolve_alias(&alias) {
-            Ok(ty) => (ty, self.circular.get()),
-            Err(Circular) => (Type::Error, true),
+            Ok(alias) => Resolved {
+                alias,
+                circular: self.circular.get(),
+            },
+            Err(Circular) => Resolved {
+                alias: Arc::new(GenericAlias::error()),
+                circular: true,
+            },
         };
-        self.circular.set(before || resolved.1);
+        self.circular.set(before || resolved.circular);
         self.resolved
             .borrow_mut()
             .insert(key.clone(), resolved.clone());
         self.in_process.borrow_mut().remove(&key);
-        Some(resolved.0)
+        Some(resolved.alias)
     }
 
     fn scope<'r>(&'r self, doc: &'r AliasDoc, bypass: bool) -> AliasScope<'r, 'c, 'a, 'arena> {
@@ -327,7 +352,7 @@ pub(super) fn class_aliases(
     c: &Checker,
     k: &ClassLikeMetadata,
     using: Option<&ClassLikeMetadata>,
-) -> Vec<(String, Type)> {
+) -> Vec<(String, Arc<GenericAlias>)> {
     if c.resolving_aliases.swap(true, Relaxed) {
         return Vec::new();
     }
@@ -383,13 +408,17 @@ impl Scope for AliasScope<'_, '_, '_, '_> {
         self.doc.scope.constant_names(name)
     }
     fn template(&self, name: &str) -> Option<Type> {
-        let alias = (!self.bypass)
+        self.generic_alias(name)
+            .map(|alias| alias.apply(&[]))
+            .or_else(|| self.doc.scope.template(name))
+    }
+    fn generic_alias(&self, name: &str) -> Option<Arc<GenericAlias>> {
+        (!self.bypass)
             .then(|| {
                 self.resolver
                     .local(name, &self.doc.alias_class, &self.names)
             })
-            .flatten();
-        alias.or_else(|| self.doc.scope.template(name))
+            .flatten()
     }
 }
 
@@ -529,35 +558,49 @@ fn definition_context(r: &Resolver, k: &ClassLikeMetadata, display: &str, out: &
             ));
             continue;
         }
-        let ty = fresh(r, &doc, tag);
-        if let Some(found) = error_type(&ty.0, ty.1, name) {
-            out.push(found);
-            continue;
-        }
+        let (alias, circular) = fresh(r, &doc, tag);
+        let ty = alias.body();
         let kind = match k.kind {
             SymbolKind::Interface => "Interface",
             SymbolKind::Trait => "Trait",
             SymbolKind::Enum => "Enum",
             _ => "Class",
         };
+        // the alias's own parameter wins in its body, like a method's template over the class's
+        for template in &tag.templates {
+            if let Some(shadowed @ Type::Template(_)) = doc.scope.template(&template.name) {
+                out.push((
+                    "typeAlias.shadowTemplate",
+                    format!(
+                        "PHPDoc tag @phpstan-type {} template {} shadows @template {} for {} {display}.",
+                        alias.described(),
+                        template.name,
+                        shadowed.describe(Level::TypeOnly),
+                        kind.to_ascii_lowercase(),
+                    ),
+                    None,
+                ));
+            }
+        }
+        if let Some(found) = error_type(ty, circular, name) {
+            out.push(found);
+            continue;
+        }
         let subject = format!("{kind} {display}");
         out.extend(missing_types::parameter(
             r.c,
-            &ty.0,
+            ty,
             &subject,
             &format!("type alias {name}"),
         ));
     }
 }
 
-fn fresh(r: &Resolver, doc: &AliasDoc, tag: &AliasTag) -> (Type, bool) {
+fn fresh(r: &Resolver, doc: &AliasDoc, tag: &AliasTag) -> (Arc<GenericAlias>, bool) {
     r.take_circular();
-    let Some(node) = &tag.node else {
-        return (Type::Mixed { explicit: true }, false);
-    };
-    let ty = resolve_in(node, &r.scope(doc, false));
+    let alias = tag.resolve(&r.scope(doc, false));
     let circular = r.take_circular();
-    (ty, circular)
+    (alias, circular)
 }
 
 fn valid_name(r: &Resolver, doc: &AliasDoc, name: &str) -> bool {
@@ -597,11 +640,12 @@ fn error_type(ty: &Type, circular: bool, name: &str) -> Option<Found> {
 fn use_context(r: &Resolver, doc: &AliasDoc, out: &mut Vec<Found>) {
     for tag in &doc.aliases {
         let name = &tag.name;
-        let (ty, circular) = fresh(r, doc, tag);
-        if error_type(&ty, circular, name).is_some() {
+        let (alias, circular) = fresh(r, doc, tag);
+        let ty = alias.body();
+        if error_type(ty, circular, name).is_some() {
             continue;
         }
-        for class in referenced_classes(&ty) {
+        for class in referenced_classes(ty) {
             match symbols::lookup(&class) {
                 None => out.push((
                     "class.notFound",
@@ -617,7 +661,7 @@ fn use_context(r: &Resolver, doc: &AliasDoc, out: &mut Vec<Found>) {
             }
         }
         let mut unresolvable = false;
-        each(&ty, &mut |t| {
+        each(ty, &mut |t| {
             unresolvable |= matches!(t, Type::Never(NeverKind::Implicit));
         });
         if unresolvable {
@@ -628,7 +672,7 @@ fn use_context(r: &Resolver, doc: &AliasDoc, out: &mut Vec<Found>) {
             ));
         }
         let mut generics = Vec::new();
-        each(&ty, &mut |t| {
+        each(ty, &mut |t| {
             if let Type::Object(class, args, _) = t
                 && !args.is_empty()
             {

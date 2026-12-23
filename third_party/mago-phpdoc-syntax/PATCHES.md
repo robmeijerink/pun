@@ -32,3 +32,11 @@ remains because the upstream lexer unit tests use it. Sibling Mago dependencies 
   type at an `&` followed by `)`, `,` or `=`, so `\Closure(string, ?array<string, mixed>&=): bool` takes its second
   argument by reference without Pun's patch. The file is upstream's.
   `crates/pun-analyse/tests/closure_by_ref_parameters.rs` still covers it against PHPStan 2.3.5 (shipfastlabs/pun#265).
+
+## Type alias templates
+
+`parser/internal/tag/type_alias.rs` and `cst/tag/type_alias.rs`: a type alias declares templates between its name and its
+type, `@phpstan-type Name<T of Bound, U = T> ...`, as phpdoc-parser 2.4's `parseTypeAliasTagValue()` reads them. They
+use the `@method` tag's template list (`parse_method_templates()`), so `TypeAliasTagValue` is unchanged for an alias
+without templates. `crates/pun-analyse/tests/generic_type_aliases.rs` covers it against PHPStan 2.4.1
+(shipfastlabs/pun#308).

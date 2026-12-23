@@ -27667,6 +27667,7 @@
         "typeAlias.invalidName",
         "typeAlias.invalidType",
         "typeAlias.notFound",
+        "typeAlias.shadowTemplate",
         "typeAlias.trait",
         "typeAlias.unresolvableType"
       ],

@@ -499,6 +499,33 @@ fn global_type_aliases() {
     assert!(!has_global_alias("PunAlias"));
 }
 
+/// PHPStan 2.4.1's `dumpType()` with these `typeAliases`; `mixed` there is the *ERROR* of a parameter.
+#[test]
+fn global_type_aliases_with_parameters() {
+    let aliases: Vec<(String, String)> = [
+        ("PunPair<A of int|string, B = A>", "array{A, B}"),
+        ("PunBox<T>", "array{value: T}"),
+        ("PunPlain", "list<int>"),
+    ]
+    .map(|(name, ty)| (name.to_string(), ty.to_string()))
+    .to_vec();
+    for (input, expected) in [
+        ("PunPair<int>", "array{int, int}"),
+        ("PunPair<int, bool>", "array{int, bool}"),
+        ("PunBox<PunBox<int>>", "array{value: array{value: int}}"),
+        ("PunPlain", "list<int>"),
+        ("PunPair<bool>", "*ERROR*"),
+        ("PunBox<int, int>", "*ERROR*"),
+        ("PunBox", "*ERROR*"),
+    ] {
+        let got = with_type_aliases(&aliases, || {
+            assert!(has_global_alias("PunPair") && !has_global_alias("PunPai"));
+            resolve_in(&phpdoc::parse(input).unwrap(), &InNamespace).describe(Level::Precise)
+        });
+        assert_eq!(got, expected, "{input}");
+    }
+}
+
 #[test]
 fn project_function_names_are_callable() {
     let callable = |s: &str| Type::ConstString(s.as_bytes().to_vec()).is_callable();

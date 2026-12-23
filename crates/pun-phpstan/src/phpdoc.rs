@@ -807,6 +807,43 @@ fn parse_template(t: &mut Tokens, description: bool) -> R<TemplateTag> {
     })
 }
 
+fn parse_template_types(t: &mut Tokens) -> R<Vec<TemplateTag>> {
+    t.consume(Tok::OpenAngle)?;
+    let mut templates = Vec::new();
+    let mut first = true;
+    while first || t.try_consume(Tok::Comma) {
+        t.skip_nl();
+        if !first && t.is(Tok::CloseAngle) {
+            break;
+        }
+        first = false;
+        templates.push(parse_template(t, false)?);
+        t.skip_nl();
+    }
+    t.consume(Tok::CloseAngle)?;
+    Ok(templates)
+}
+
+/// The `Name` or `Name<T of Bound>` that declares a type alias.
+fn parse_alias_name(t: &mut Tokens) -> R<(String, Vec<TemplateTag>)> {
+    let name = t.value().to_string();
+    t.consume(Tok::Ident)?;
+    let templates = if t.is(Tok::OpenAngle) {
+        parse_template_types(t)?
+    } else {
+        Vec::new()
+    };
+    Ok((name, templates))
+}
+
+/// A key of the `typeAliases` parameter: UsefulTypeAliasResolver's `getGlobalTypeAliasNames()`.
+pub fn parse_alias_key(key: &str) -> R<(String, Vec<TemplateTag>)> {
+    let mut t = Tokens::new(key.as_bytes());
+    let declared = parse_alias_name(&mut t)?;
+    t.consume(Tok::End)?;
+    Ok(declared)
+}
+
 fn try_parse_callable(t: &mut Tokens, ident: &str, templates: bool) -> Option<Node> {
     t.push();
     match parse_callable(t, ident, templates) {
@@ -822,21 +859,11 @@ fn try_parse_callable(t: &mut Tokens, ident: &str, templates: bool) -> Option<No
 }
 
 fn parse_callable(t: &mut Tokens, ident: &str, templates: bool) -> R<Node> {
-    let mut tags = Vec::new();
-    if templates {
-        t.consume(Tok::OpenAngle)?;
-        let mut first = true;
-        while first || t.try_consume(Tok::Comma) {
-            t.skip_nl();
-            if !first && t.is(Tok::CloseAngle) {
-                break;
-            }
-            first = false;
-            tags.push(parse_template(t, false)?);
-            t.skip_nl();
-        }
-        t.consume(Tok::CloseAngle)?;
-    }
+    let tags = if templates {
+        parse_template_types(t)?
+    } else {
+        Vec::new()
+    };
     t.consume(Tok::OpenParen)?;
     t.skip_nl();
     let mut params = Vec::new();
@@ -1242,7 +1269,7 @@ pub enum TagValue {
     },
     Template(TemplateTag),
     Extends(Node),
-    TypeAlias(String, Result<Node, ParseError>),
+    TypeAlias(String, Vec<TemplateTag>, Result<Node, ParseError>),
     TypeAliasImport(String, String, Option<String>),
     Assert {
         ty: Node,
@@ -1566,8 +1593,7 @@ fn tag_value(t: &mut Tokens, tag: &str) -> R<TagValue> {
             TagValue::Extends(ty)
         }
         "@phpstan-type" | "@psalm-type" | "@phan-type" => {
-            let alias = t.value().to_string();
-            t.consume(Tok::Ident)?;
+            let (alias, templates) = parse_alias_name(t)?;
             t.try_consume(Tok::Equal);
             let ty = parse_type(t).and_then(|ty| {
                 if !t.is_any(&[Tok::ClosePhpdoc, Tok::Eol]) {
@@ -1578,7 +1604,7 @@ fn tag_value(t: &mut Tokens, tag: &str) -> R<TagValue> {
             if ty.is_err() {
                 parse_optional_description(t, false)?;
             }
-            TagValue::TypeAlias(alias, ty)
+            TagValue::TypeAlias(alias, templates, ty)
         }
         "@phpstan-import-type" | "@psalm-import-type" => {
             let alias = t.value().to_string();

@@ -282,7 +282,8 @@ pub(in super::super) fn late_parameter_type(
     pun_phpstan::resolve::resolve_late(&t)
 }
 
-fn unresolvable(t: &Type) -> Option<Vec<String>> {
+/// UnresolvableTypeHelper::getUnresolvableType(): the reasons of the unresolvable types in `t`, `None` without one.
+pub(in super::super) fn unresolvable(t: &Type) -> Option<Vec<String>> {
     fn visit(t: &Type, found: &std::cell::Cell<bool>, reasons: &std::cell::RefCell<Vec<String>>) {
         if t == &Type::Error || t == &Type::Never(NeverKind::Implicit) {
             found.set(true);
@@ -303,6 +304,20 @@ fn unresolvable(t: &Type) -> Option<Vec<String>> {
     let reasons = std::cell::RefCell::new(Vec::new());
     visit(t, &found, &reasons);
     found.get().then(|| reasons.into_inner())
+}
+
+/// What `RuleErrorBuilder::addTip()` makes of the reasons.
+pub(in super::super) fn tip(reasons: &[String]) -> Option<String> {
+    match reasons {
+        [] => None,
+        [one] => Some(one.clone()),
+        all => Some(
+            all.iter()
+                .map(|r| format!("• {r}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    }
 }
 
 fn property_reflections(
@@ -533,16 +548,7 @@ pub(in super::super) fn arguments(
                 .into_iter()
                 .map(|r| r.replace("<fg=cyan>", "").replace("</>", ""))
                 .collect();
-            let tip = match reasons.as_slice() {
-                [] => None,
-                [one] => Some(one.clone()),
-                all => Some(
-                    all.iter()
-                        .map(|r| format!("• {r}"))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                ),
-            };
+            let tip = tip(&reasons);
             c.report(
                 e.span,
                 "argument.unresolvableType",

@@ -526,15 +526,23 @@ pub fn get_union_from_type(
                 && let ReferenceKind::Identifier(identifier) = &reference_type.kind
             {
                 let reference_name_atom = word(identifier.value);
+                let alias = |class_name, alias_name| {
+                    let arguments = (reference_type.parameters.iter())
+                        .flat_map(|parameters| &parameters.entries)
+                        .map(|entry| get_union_from_type(&entry.inner, scope, type_context, classname))
+                        .collect::<Result<Vec<_>, _>>()?;
+
+                    Ok(wrap_atomic(TAtomic::Alias(TAlias::new(class_name, alias_name).with_arguments(arguments))))
+                };
 
                 if let Some((source_class, original_name)) = type_context.get_imported_type_alias(reference_name_atom) {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(*source_class, *original_name))));
+                    return alias(*source_class, *original_name);
                 }
 
                 if type_context.has_type_alias(reference_name_atom)
                     && let Some(class_name) = classname
                 {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(class_name, reference_name_atom))));
+                    return alias(class_name, reference_name_atom);
                 }
             }
 

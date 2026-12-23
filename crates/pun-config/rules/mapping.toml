@@ -4648,6 +4648,7 @@ YieldTypeRule = { class = "PHPStan\\Rules\\Generators\\YieldTypeRule", pun = "an
 "typeAlias.invalidName" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.invalidName", level = "0", options = "none", status = "decided" }
 "typeAlias.invalidType" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.invalidType", level = "0", options = "none", status = "decided" }
 "typeAlias.notFound" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.notFound", level = "0", options = "none", status = "decided" }
+"typeAlias.shadowTemplate" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.shadowTemplate", level = "0", options = "none", status = "decided" }
 "typeAlias.trait" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.trait", level = "0", options = "none", status = "decided" }
 "typeAlias.unresolvableType" = { pun = "analyse/phpdoc/invalid-type-alias", variant = "typeAlias.unresolvableType", level = "0", options = "none", status = "decided" }
 "unaryOp.invalid" = { pun = "analyse/types/invalid-unary-operand", variant = "unaryOp.invalid", level = "2", options = "none", status = "decided" }

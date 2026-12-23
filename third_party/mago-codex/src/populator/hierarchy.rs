@@ -683,6 +683,18 @@ pub fn populate_class_like_types(
         );
     }
 
+    for (_, template) in metadata.type_alias_templates.values_mut().flatten() {
+        for union in std::iter::once(&mut template.constraint).chain(&mut template.default) {
+            populate_union_type(
+                union,
+                codebase_symbols,
+                Some(&class_like_reference_source),
+                symbol_references,
+                force_repopulation,
+            );
+        }
+    }
+
     let declared_mixins = metadata.declared_mixin_count();
     for (index, mixin_type) in metadata.mixins.iter_mut().enumerate() {
         if force_repopulation || mixin_type.type_union.needs_population() {

@@ -775,6 +775,7 @@ fn class_like(c: &Checker, l: &ClassLike) -> Found {
         class: Some(l.name.to_string()),
         parent: parent.clone(),
         templates: Default::default(),
+        aliases: Default::default(),
     };
     for t in &parsed.templates {
         scope.templates.insert(

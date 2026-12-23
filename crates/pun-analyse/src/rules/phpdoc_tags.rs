@@ -129,7 +129,7 @@ pub(super) fn node(c: &mut Checker, at: Span) {
         let name = &tag.name;
         if !name.starts_with("@phan-") && !name.starts_with("@psalm-") {
             let message = match &tag.value {
-                TagValue::TypeAlias(alias, Err(e)) => Some(format!(
+                TagValue::TypeAlias(alias, _, Err(e)) => Some(format!(
                     "PHPDoc tag {name} {alias} has invalid value: {}",
                     e.message()
                 )),

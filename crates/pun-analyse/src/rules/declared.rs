@@ -50,6 +50,7 @@ pub(super) fn scope_at(c: &Checker, span: Span, class: Option<&ClassLikeMetadata
         class: class.map(original_name),
         parent: class.and_then(|k| parent_name(c.codebase, k)),
         templates: HashMap::new(),
+        aliases: HashMap::new(),
     };
     if let Some(k) = class {
         for t in class_templates(c, k) {
@@ -65,10 +66,14 @@ pub(super) fn scope_at(c: &Checker, span: Span, class: Option<&ClassLikeMetadata
                     && t.span.start.offset <= span.start.offset
                     && span.end.offset <= t.span.end.offset
             });
-        scope.templates.extend(match owner {
+        let aliases = match owner {
             Some(t) => super::type_aliases::class_aliases(c, t, Some(k)),
             None => super::type_aliases::class_aliases(c, k, None),
-        });
+        };
+        for (name, alias) in aliases {
+            scope.templates.insert(name.clone(), alias.apply(&[]));
+            scope.aliases.insert(name, alias);
+        }
     }
     scope
 }
@@ -140,6 +145,7 @@ pub(super) fn class_templates(c: &Checker, k: &ClassLikeMetadata) -> Vec<Templat
         class: Some(original_name(k)),
         parent: parent_name(c.codebase, k),
         templates: HashMap::new(),
+        aliases: HashMap::new(),
     };
     templates(doc, &scope, &format!("class {}", original_name(k)))
 }
@@ -2121,6 +2127,7 @@ impl<'c, 'a, 'arena> Classes<'c, 'a, 'arena> {
                 class: Some(original_name(k)),
                 parent: parent_name(c.codebase, k),
                 templates: HashMap::new(),
+                aliases: HashMap::new(),
             };
             for t in own {
                 scope

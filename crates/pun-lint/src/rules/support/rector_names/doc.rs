@@ -94,7 +94,9 @@ impl Other {
                     walk(ty, false, f);
                 }
             }
-            phpdoc::TagValue::TypeAlias(_, Ok(ty)) | phpdoc::TagValue::Assert { ty, .. } => {
+            phpdoc::TagValue::Assert { ty, .. } => walk(ty, false, f),
+            // the pinned Rector's phpdoc-parser 2.3 has no alias templates: the tag's type is invalid there
+            phpdoc::TagValue::TypeAlias(_, templates, Ok(ty)) if templates.is_empty() => {
                 walk(ty, false, f);
             }
             phpdoc::TagValue::TypeAliasImport(_, from, _) => f(from, false),
@@ -154,7 +156,9 @@ impl Other {
                     },
                 )
             }
-            phpdoc::TagValue::TypeAlias(alias, Ok(t)) => format!("{alias} {}", ty(t)?),
+            phpdoc::TagValue::TypeAlias(alias, templates, Ok(t)) if templates.is_empty() => {
+                format!("{alias} {}", ty(t)?)
+            }
             phpdoc::TagValue::TypeAliasImport(alias, from, as_) => match as_ {
                 Some(as_) => format!("{alias} from {from} as {as_}"),
                 None => format!("{alias} from {from}"),

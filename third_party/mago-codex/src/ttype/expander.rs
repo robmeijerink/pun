@@ -2037,8 +2037,16 @@ fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpan
         return TUnion::from_atomic(TAtomic::Alias(alias.clone()));
     }
 
-    let Some(mut expanded_union) = alias.resolve(codebase).cloned() else {
-        return TUnion::from_atomic(TAtomic::Alias(alias.clone()));
+    // `Pair<int, Pair<bool, float>>` names the alias in its own argument, which is no cycle
+    let mut alias = Cow::Borrowed(alias);
+    if alias.has_arguments() {
+        for argument in alias.to_mut().get_arguments_mut() {
+            expand_union(codebase, argument, options);
+        }
+    }
+
+    let Some(mut expanded_union) = alias.resolve(codebase).map(Cow::into_owned) else {
+        return TUnion::from_atomic(TAtomic::Alias(alias.into_owned()));
     };
 
     let _guard = AliasExpansionGuard::new(class_name, alias_name);

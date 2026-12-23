@@ -1830,3 +1830,15 @@ literal table. That last `non-empty-array` is PHPStan's `oversized-array`, whose
 combination, as `ConstantArrayType::getIterableValueType()` joins them. Joining the rows of a literal table one by one
 would reduce the same shapes again for every row.
 `crates/pun-analyse/tests/fixtures/coverage/array-shape-unions` covers both against PHPStan 2.3.5.
+
+## Generic type aliases
+
+PHPStan 2.4's `@phpstan-type Name<T of Bound> ...` (phpstan-src#7287, shipfastlabs/pun#308). `scanner/class_like.rs`
+records an alias's templates in `ClassLikeMetadata::type_alias_templates`, each with a defining entity of its own
+(`class::alias`), so the body tells them from the class's templates of the same name. `ttype/builder.rs` keeps the
+arguments of `Name<int>` in `TAlias` instead of dropping them, and `TAlias::resolve()` replaces the templates in the
+body, as `TypeAlias::resolveWithArguments()` does: a missing argument takes the default, and a wrong number of arguments
+or one outside its bound gives `mixed`, where PHPStan has an `ErrorType`. It returns a `Cow` for that.
+`ttype/expander.rs` expands the arguments before it enters the alias, so `Pair<int, Pair<bool, float>>` is no cycle.
+`ttype/template/inferred_type_replacer.rs` replaces templates in the arguments, as in `list<Single<T>>`.
+`crates/pun-analyse/tests/generic_type_aliases.rs` covers it against PHPStan 2.4.1.

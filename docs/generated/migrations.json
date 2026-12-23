@@ -26129,7 +26129,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.duplicate, typeAlias.invalidName and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.duplicate, typeAlias.invalidName and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26139,7 +26139,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.invalidName and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.invalidName and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26149,7 +26149,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26159,7 +26159,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26169,7 +26169,17 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
+        "unsupported": false
+      },
+      {
+        "name": "typeAlias.shadowTemplate",
+        "tool": "phpstan",
+        "url": "https://phpstan.org/error-identifiers/typeAlias.shadowTemplate",
+        "rules": [
+          "analyse/phpdoc/invalid-type-alias"
+        ],
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26179,7 +26189,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {
@@ -26189,7 +26199,7 @@
         "rules": [
           "analyse/phpdoc/invalid-type-alias"
         ],
-        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 4 others (see the rule's Replaces section).",
+        "note": "Merged with LocalTypeAliasesRule, typeAlias.circular, typeAlias.duplicate and 5 others (see the rule's Replaces section).",
         "unsupported": false
       },
       {

@@ -807,10 +807,25 @@ fn templates(
         let inherited = super::declared::with_classes(c, || {
             let inherited = RefCell::new(HashSet::new());
             let types = super::declared::codex_params(c, method, Some(class));
-            for (p, ty) in params.iter().zip(&types) {
+            // `reference()` reads a tag as it is written, without the types its aliases stand for
+            let aliased = !super::declared::scope_at(c, at, Some(class))
+                .aliases
+                .is_empty();
+            for (p, ty) in params.iter().zip(types) {
                 let name = String::from_utf8_lossy(&p.variable.name[1..]);
                 if !doc.params.contains_key(name.as_ref()) {
-                    reference_type(ty, &inherited);
+                    reference_type(&ty, &inherited);
+                } else if aliased {
+                    let native = p
+                        .hint
+                        .as_ref()
+                        .map_or_else(pun_phpstan::types::mixed, |hint| {
+                            super::declared::native(c, hint, Some(class))
+                        });
+                    reference_type(
+                        &pun_phpstan::types::decide_type(native, Some(ty)),
+                        &inherited,
+                    );
                 }
             }
             if doc.ret.is_none() {

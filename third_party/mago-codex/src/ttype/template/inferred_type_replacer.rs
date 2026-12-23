@@ -496,6 +496,11 @@ fn replace_atomic(
                 }
             }
         },
+        TAtomic::Alias(alias) => {
+            for argument in alias.get_arguments_mut() {
+                *argument = replace_with_polarity(argument, template_result, codebase, polarity);
+            }
+        }
         TAtomic::Iterable(iterable) => {
             let key_type = iterable.get_key_type_mut();
             *key_type = replace_with_polarity(key_type, template_result, codebase, polarity);

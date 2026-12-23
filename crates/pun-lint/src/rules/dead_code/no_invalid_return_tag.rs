@@ -138,7 +138,7 @@ fn class_type_aliases(ctx: &crate::Context<'_>, ancestors: &[Node<'_, '_>]) -> V
     };
     (tags(doc.text_all()).unwrap_or_default().into_iter())
         .filter_map(|t| match t.value {
-            TagValue::TypeAlias(name, _)
+            TagValue::TypeAlias(name, ..)
                 if matches!(
                     t.name.as_str(),
                     "@phan-type" | "@psalm-type" | "@phpstan-type"

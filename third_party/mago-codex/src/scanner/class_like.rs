@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_word::Word;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use mago_names::kind::NameKind;
@@ -31,6 +32,7 @@ use mago_syntax::cst::TraitUseSpecification;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
+use mago_word::concat_word;
 use mago_word::word;
 
 use crate::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
@@ -610,8 +612,31 @@ where
             };
 
             let alias_name = word(type_alias.alias.value);
-            match get_type_metadata_from_type(type_alias.r#type, Some(original_name), &type_context, scope) {
+            let mut alias_context = Cow::Borrowed(&type_context);
+            let mut alias_templates = Vec::new();
+            for entry in type_alias.templates.iter().flat_map(|templates| &templates.entries) {
+                let template = &entry.template;
+                let resolve = |r#type| {
+                    builder::get_union_from_type(r#type, scope, &alias_context, Some(original_name))
+                        .unwrap_or_else(|_| get_mixed())
+                };
+                let entity = GenericParent::ClassLike(concat_word!(name.as_bytes(), b"::", alias_name.as_bytes()));
+                let bound = template.bound.map_or_else(get_mixed, |bound| resolve(bound.r#type));
+                let default = template.default.map(|default| resolve(default.r#type));
+                let definition = GenericTemplate::new(entity, bound).with_default(default);
+                let template_name = word(template.name.value);
+
+                alias_context = Cow::Owned(
+                    alias_context.into_owned().with_template_definition(template_name, vec![definition.clone()]),
+                );
+                alias_templates.push((template_name, definition));
+            }
+
+            match get_type_metadata_from_type(type_alias.r#type, Some(original_name), &alias_context, scope) {
                 Ok(type_metadata) => {
+                    if !alias_templates.is_empty() {
+                        class_like_metadata.type_alias_templates.insert(alias_name, alias_templates);
+                    }
                     class_like_metadata.type_aliases.insert(alias_name, type_metadata);
                 }
                 Err(typing_error) => {

@@ -3,10 +3,11 @@ use std::collections::HashMap;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
 use pun_phpstan::resolve::resolve_late;
-use pun_phpstan::types::{Level, NeverKind, Type, is_super_type_of, mixed};
+use pun_phpstan::types::{Level, Type, is_super_type_of, mixed};
 
 use super::doc::{Doc, NameScope};
 use super::facts::DocEntry;
+use super::types::{tip, unresolvable};
 use super::{Checker, declared, generics};
 
 pub(super) const IDENTIFIERS: &[&str] = &[
@@ -30,14 +31,6 @@ fn report(c: &mut Checker, at: Span, errors: Errors) {
     for (identifier, message, tip) in errors {
         c.report(at, identifier, message, tip.as_deref());
     }
-}
-
-fn unresolvable(t: &Type) -> bool {
-    let mut found = false;
-    super::type_aliases::each(t, &mut |t| {
-        found |= matches!(t, Type::Error | Type::Never(NeverKind::Implicit));
-    });
-    found
 }
 
 fn generic(t: &Type, what: &str, errors: &mut Errors) {
@@ -170,11 +163,12 @@ fn check(entry: &DocEntry, scope: &NameScope, native: &Native) -> Errors {
         };
         let non_object =
             tag == "@param-closure-this" && is_super_type_of(&Type::ObjectWithoutClass, &ty).no();
-        if non_object || unresolvable(&ty) {
+        let reasons = unresolvable(&ty);
+        if non_object || reasons.is_some() {
             errors.push((
                 "parameter.unresolvableType",
                 format!("PHPDoc tag {tag} for parameter ${name} contains unresolvable type."),
-                None,
+                tip(&reasons.unwrap_or_default()),
             ));
             continue;
         }
@@ -232,11 +226,11 @@ fn check(entry: &DocEntry, scope: &NameScope, native: &Native) -> Errors {
         .return_type(scope)
         .filter(|t| !invalid_return && !late(&resolve_late(t)))
     {
-        if unresolvable(&ret) {
+        if let Some(reasons) = unresolvable(&ret) {
             errors.push((
                 "return.unresolvableType",
                 "PHPDoc tag @return contains unresolvable type.".into(),
-                None,
+                tip(&reasons),
             ));
         } else {
             generic(&ret, "PHPDoc tag @return", &mut errors);
@@ -503,11 +497,11 @@ fn property_check(
 ) -> Errors {
     let mut errors = Errors::new();
     let what = format!("{description} for property {class}::${name}");
-    if unresolvable(phpdoc) {
+    if let Some(reasons) = unresolvable(phpdoc) {
         errors.push((
             "property.unresolvableType",
             format!("{what} contains unresolvable type."),
-            None,
+            tip(&reasons),
         ));
     }
     if let Some(native) = native {
@@ -547,11 +541,11 @@ pub(super) fn class_constant(c: &mut Checker, k: &ClassLikeConstant) {
                 return None;
             }
             let mut errors = Errors::new();
-            if unresolvable(&phpdoc) {
+            if let Some(reasons) = unresolvable(&phpdoc) {
                 errors.push((
                     "classConstant.unresolvableType",
                     format!("PHPDoc tag @var for constant {name_of}::{constant} contains unresolvable type."),
-                    None,
+                    tip(&reasons),
                 ));
             } else if let Some(native) = native {
                 let what = format!("PHPDoc tag @var for constant {display}::{constant}");

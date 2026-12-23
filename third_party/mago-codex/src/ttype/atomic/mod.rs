@@ -975,6 +975,11 @@ pub fn populate_atomic_type(
                 populate!(union item_type);
             }
         }
+        TAtomic::Alias(alias) => {
+            for argument in alias.get_arguments_mut() {
+                populate!(union argument);
+            }
+        }
         TAtomic::Iterable(iterable) => {
             populate!(union iterable.get_key_type_mut());
 

@@ -3,11 +3,13 @@
 //! syntax that `scripts/export-phpstan-symbols.php` writes: `__template<T, 'scope', BOUND[, DEFAULT]>`, `*ERROR*`,
 //! `*NEVER*` (PHPStan's own `__benevolent<…>` is handled the way PHPStan does).
 
-use crate::phpdoc::{self, ConstExpr, Node, ShapeKey};
+use std::sync::Arc;
+
+use crate::phpdoc::{self, ConstExpr, Node, ShapeKey, TemplateTag};
 use crate::symbols;
 use crate::types::{
-    Accessory, Conditional, NeverKind, Param, ShapeBuilder, Signature, Subject, Template, Type,
-    contains_template, intersect, is_super_type_of, mixed, to_benevolent, union,
+    Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature, Subject, Template,
+    Type, contains_template, intersect, is_super_type_of, mixed, to_benevolent, union,
 };
 use scoped_tls_hkt::scoped_thread_local;
 
@@ -38,22 +40,161 @@ pub(crate) fn type_node(name: &str, args: &[Type]) -> Option<Type> {
         .flatten()
 }
 
-pub fn has_global_alias(name: &str) -> bool {
-    GLOBAL_ALIASES.with(|g| g.borrow().0.iter().any(|(n, _)| n == name))
+/// Whether a `typeAliases` key, a name or PHPStan 2.4's `Name<T of Bound>`, declares the alias `name`.
+fn declares_alias(key: &str, name: &str) -> bool {
+    key.split('<').next().unwrap_or_default().trim() == name
 }
 
-fn global_alias(name: &str) -> Option<Type> {
-    let definition = GLOBAL_ALIASES.with(|g| {
+pub fn has_global_alias(name: &str) -> bool {
+    GLOBAL_ALIASES.with(|g| g.borrow().0.iter().any(|(n, _)| declares_alias(n, name)))
+}
+
+fn global_alias(name: &str, args: &[Type]) -> Option<Type> {
+    let (key, definition) = GLOBAL_ALIASES.with(|g| {
         let g = g.borrow();
-        g.0.iter().find(|(n, _)| n == name).map(|(_, t)| t.clone())
+        g.0.iter().find(|(n, _)| declares_alias(n, name)).cloned()
     })?;
+    let templates = match key == name {
+        true => Vec::new(),
+        false => phpdoc::parse_alias_key(&key).ok()?.1,
+    };
+    if templates.is_empty() && !args.is_empty() {
+        return None;
+    }
     if GLOBAL_ALIASES.with(|g| g.borrow().1.iter().any(|n| n == name)) {
         return Some(Type::Error);
     }
     GLOBAL_ALIASES.with(|g| g.borrow_mut().1.push(name.to_string()));
-    let ty = resolve_str(&definition, None);
+    let ty = match phpdoc::parse(&definition) {
+        Ok(node) => GenericAlias::new(name, &templates, &node, &ClassOnly(None)).apply(args),
+        Err(_) => Type::Error,
+    };
     GLOBAL_ALIASES.with(|g| g.borrow_mut().1.pop());
     Some(ty)
+}
+
+/// PHPStan 2.4's TypeAlias with parameters, `@phpstan-type Name<T of Bound> ...`: in `body` they are templates of
+/// the alias's own scope, which `apply()` replaces with the arguments of `Name<int>`.
+#[derive(Debug)]
+pub struct GenericAlias {
+    described: String,
+    parameters: Vec<Template>,
+    body: Type,
+}
+
+impl GenericAlias {
+    pub fn new(name: &str, templates: &[TemplateTag], body: &Node, scope: &dyn Scope) -> Self {
+        let names: Vec<&str> = templates.iter().map(|t| t.name.as_str()).collect();
+        let described = format!("{name}<{}>", names.join(", "));
+        let mut parameters: Vec<Template> = Vec::new();
+        for t in templates {
+            // a bound or a default may refer to the parameters before it
+            let scope = WithTemplates {
+                outer: scope,
+                templates: &parameters,
+            };
+            let parameter = Template {
+                name: t.name.clone(),
+                scope: described.clone(),
+                bound: (t.bound.as_ref()).map_or_else(explicit_mixed, |b| resolve_in(b, &scope)),
+                default: t.default.as_ref().map(|d| resolve_in(d, &scope)),
+                argument: false,
+            };
+            parameters.push(parameter);
+        }
+        let body = resolve_in(
+            body,
+            &WithTemplates {
+                outer: scope,
+                templates: &parameters,
+            },
+        );
+        Self {
+            described,
+            parameters,
+            body,
+        }
+    }
+
+    /// An alias that can't be resolved, like one that refers to itself.
+    pub fn error() -> Self {
+        Self {
+            described: String::new(),
+            parameters: Vec::new(),
+            body: Type::Error,
+        }
+    }
+
+    /// `Name<T, U>`, as PHPStan's messages write the alias.
+    pub fn described(&self) -> &str {
+        &self.described
+    }
+
+    /// The body with the parameters as its templates.
+    pub fn body(&self) -> &Type {
+        &self.body
+    }
+
+    pub fn is_generic(&self) -> bool {
+        !self.parameters.is_empty()
+    }
+
+    /// `resolveWithArguments()`: arguments that don't fit the parameters make an error type that says why.
+    pub fn apply(&self, args: &[Type]) -> Type {
+        let (count, most) = (args.len(), self.parameters.len());
+        let required = self
+            .parameters
+            .iter()
+            .filter(|p| p.default.is_none())
+            .count();
+        if count < required || count > most {
+            let takes = match (required == most, required) {
+                (true, 1) => "1 type argument".to_string(),
+                (true, _) => format!("{required} type arguments"),
+                _ => format!("{required} to {most} type arguments"),
+            };
+            return Type::Error.with_unresolvable_reason(format!(
+                "Type alias {} takes {takes}, {count} given.",
+                self.described
+            ));
+        }
+        let mut map: Vec<(&str, Type)> = Vec::new();
+        for (i, parameter) in self.parameters.iter().enumerate() {
+            let argument = match (args.get(i), &parameter.default) {
+                (Some(argument), _) => {
+                    let bound = self.substitute(&parameter.bound, &map);
+                    if !is_super_type_of(&bound, argument).yes() {
+                        return Type::Error.with_unresolvable_reason(format!(
+                            "Type {} in type alias {} is not subtype of the bound {} of its parameter {}.",
+                            argument.describe(Level::Value),
+                            self.described,
+                            bound.describe(Level::Value),
+                            parameter.name
+                        ));
+                    }
+                    argument.clone()
+                }
+                (None, default) => {
+                    self.substitute(default.as_ref().unwrap_or(&parameter.bound), &map)
+                }
+            };
+            map.push((&parameter.name, argument));
+        }
+        self.substitute(&self.body, &map)
+    }
+
+    fn substitute(&self, ty: &Type, map: &[(&str, Type)]) -> Type {
+        if let Type::Template(t) = ty
+            && t.scope == self.described
+            && let Some((_, argument)) = map.iter().find(|(name, _)| *name == t.name)
+        {
+            return argument.clone();
+        }
+        if map.is_empty() {
+            return ty.clone();
+        }
+        ty.traverse(&|inner| self.substitute(inner, map))
+    }
 }
 
 pub fn resolve_str(input: &str, class: Option<&str>) -> Type {
@@ -87,6 +228,9 @@ pub trait Scope {
     fn template(&self, _name: &str) -> Option<Type> {
         None
     }
+    fn generic_alias(&self, _name: &str) -> Option<Arc<GenericAlias>> {
+        None
+    }
     fn has_use_alias(&self, _name: &str) -> bool {
         false
     }
@@ -118,6 +262,9 @@ impl Scope for WithTemplates<'_> {
             Some(t) => Some(Type::Template(Box::new(t.clone()))),
             None => self.outer.template(name),
         }
+    }
+    fn generic_alias(&self, name: &str) -> Option<Arc<GenericAlias>> {
+        self.outer.generic_alias(name)
     }
     fn has_use_alias(&self, name: &str) -> bool {
         self.outer.has_use_alias(name)
@@ -614,7 +761,7 @@ fn identifier(name: &str, scope: &dyn Scope) -> Type {
             _ => {}
         }
     }
-    if let Some(alias) = global_alias(name) {
+    if let Some(alias) = global_alias(name, &[]) {
         return alias;
     }
     if let Some(template) = scope.template(name) {
@@ -685,6 +832,12 @@ fn generic(base: &str, args: &[Node], scope: &dyn Scope) -> Type {
         })
         .collect();
     if let Some(t) = type_node(base, &types) {
+        return t;
+    }
+    if let Some(t) = global_alias(base, &types).or_else(|| {
+        let alias = scope.generic_alias(base)?;
+        alias.is_generic().then(|| alias.apply(&types))
+    }) {
         return t;
     }
     match lower.as_str() {

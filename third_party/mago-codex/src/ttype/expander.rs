@@ -49,6 +49,7 @@ use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
 use crate::ttype::builder::open_shape_from_intersection;
+use crate::ttype::combine_union_types;
 use crate::ttype::combiner;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
@@ -349,6 +350,19 @@ pub fn builder_of(codebase: &CodebaseMetadata, named: &mut TNamedObject, options
 fn expand_union_inner(codebase: &CodebaseMetadata, return_type: &mut TUnion, options: &TypeExpansionOptions) {
     let mut never_kind = return_type.never_kind().unwrap_or_default();
     let mut types = std::mem::take(&mut return_type.types).into_owned();
+    // A type that is one conditional is what it resolves to, a benevolent union included
+    if let [TAtomic::Conditional(conditional)] = types.as_slice()
+        && is_conditional_resolvable(conditional, options)
+    {
+        let resolved = resolve_conditional(conditional, codebase, options);
+        if resolved.ignore_nullable_issues() && resolved.ignore_falsable_issues() {
+            return_type.set_ignore_nullable_issues(true);
+            return_type.set_ignore_falsable_issues(true);
+        }
+        return_type.types = Cow::Owned(expanded_types(resolved, &mut never_kind));
+        return_type.set_never_kind(never_kind);
+        return;
+    }
     if options.preserve_initializer_union_order {
         let mut expanded = Vec::new();
         for mut atomic in types {
@@ -578,9 +592,7 @@ pub(crate) fn expand_atomic(
             }
         }
         TAtomic::Conditional(conditional) => {
-            if (options.preserve_parameter_dependencies && contains_parameter_variable(conditional))
-                || (options.preserve_template_conditionals && conditional.subject.has_template_types())
-            {
+            if !is_conditional_resolvable(conditional, options) {
                 expand_shared_union(codebase, &mut conditional.subject, options);
                 expand_shared_union(codebase, &mut conditional.target, options);
                 expand_shared_union(codebase, &mut conditional.then, options);
@@ -589,20 +601,7 @@ pub(crate) fn expand_atomic(
             }
 
             *skip_key = true;
-
-            let (holds, fails) = evaluate_conditional(conditional, codebase, options);
-
-            if holds {
-                let mut then = (*conditional.then).clone();
-                expand_union(codebase, &mut then, options);
-                new_return_type_parts.extend(expanded_types(then, never_kind));
-            }
-
-            if fails {
-                let mut otherwise = (*conditional.otherwise).clone();
-                expand_union(codebase, &mut otherwise, options);
-                new_return_type_parts.extend(expanded_types(otherwise, never_kind));
-            }
+            new_return_type_parts.extend(expanded_types(resolve_conditional(conditional, codebase, options), never_kind));
         }
         TAtomic::Alias(alias) => {
             *skip_key = true;
@@ -642,6 +641,37 @@ pub(crate) fn expand_atomic(
             expand_shared_union(codebase, &mut iterable.value_type, options);
         }
         _ => {}
+    }
+}
+
+fn is_conditional_resolvable(conditional: &TConditional, options: &TypeExpansionOptions) -> bool {
+    !(options.preserve_parameter_dependencies && contains_parameter_variable(conditional))
+        && !(options.preserve_template_conditionals && conditional.subject.has_template_types())
+}
+
+/// ConditionalType::getResult(): the branch the condition picks, or TypeCombinator::union() of both, which is benevolent
+/// when one of them is a benevolent union that holds the other (`int` and `(int|string)`).
+fn resolve_conditional(
+    conditional: &TConditional,
+    codebase: &CodebaseMetadata,
+    options: &TypeExpansionOptions,
+) -> TUnion {
+    let (holds, fails) = evaluate_conditional(conditional, codebase, options);
+    let branch = |branch: &TUnion| {
+        let mut branch = branch.clone();
+        expand_union(codebase, &mut branch, options);
+        branch
+    };
+
+    match (holds, fails) {
+        (true, false) => branch(&conditional.then),
+        (false, _) => branch(&conditional.otherwise),
+        (true, true) => combine_union_types(
+            &branch(&conditional.then),
+            &branch(&conditional.otherwise),
+            codebase,
+            combiner::CombinerOptions::default(),
+        ),
     }
 }
 

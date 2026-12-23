@@ -1,0 +1,35 @@
+{
+    "test": "Type/PunCollectionMergeKeysTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-collection-merge-keys.php",
+            "declares": [
+                "puncollectionmergekeys\\attachment",
+                "puncollectionmergekeys\\branch",
+                "puncollectionmergekeys\\findfiles",
+                "puncollectionmergekeys\\strict"
+            ],
+            "asserts": [
+                28,
+                30,
+                46,
+                48,
+                53,
+                68,
+                69,
+                74
+            ],
+            "errors": [
+                {
+                    "line": 76,
+                    "identifier": "return.type",
+                    "message": "Function PunCollectionMergeKeys\\strict() should return Illuminate\\Support\\Collection<int, PunCollectionMergeKeys\\Attachment> but returns Illuminate\\Support\\Collection<int|string, PunCollectionMergeKeys\\Attachment>.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

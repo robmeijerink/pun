@@ -1794,3 +1794,14 @@ PHPStan's `TemplateTypeHelper::resolveTemplateTypes()` falls back to the bound o
 without arguments still reads its bound, as does a function's template inferred from `mixed`, and a template bounded
 by `array-key` stays `array-key`.
 `crates/pun-analyse/tests/fixtures/coverage/mixed-template-argument` covers these cases against PHPStan 2.3.5.
+
+## An undecided conditional type keeps a benevolent branch
+
+`ttype/expander.rs`: `resolve_conditional()` combines both branches of a conditional type that is not decided with
+`combine_union_types()`, as PHPStan's `ConditionalType::getResult()` does with `TypeCombinator::union()`, and
+`expand_union_inner()` keeps the benevolent flags of a type that is one conditional. The branches used to be added as
+plain members, so Larastan's `Collection::merge()`, which returns
+`static<(array<TKey, mixed> is array<int, mixed> ? int : TKey), ...>`, turned the benevolent `(int|string)` key of
+`collect()` into a strict `int|string` that no longer satisfied `Collection<int, Model>` (shipfastlabs/pun#158).
+`crates/pun-analyse/tests/fixtures/larastan-types` (`pun-collection-merge-keys.php`) covers it against PHPStan 2.3.5
+with Larastan.

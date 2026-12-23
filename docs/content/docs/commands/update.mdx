@@ -42,7 +42,7 @@ Update also takes every [`pun install`](/docs/commands/install#options) option.
 
 ## What happens
 
-- Reads Packagist and the `composer`, `package`, `path`, `vcs`, `git`, `github` and `gitlab` repositories in `composer.json`.
+- Reads Packagist and the `composer`, `package`, `path`, `vcs`, `git`, `github` and `gitlab` repositories in `composer.json`. As in Composer, a `composer` repository, its metadata and its dist archives may also be at a `file://` URL or a path on the disk.
 - Doesn't read `svn`, `hg`, `fossil`, `perforce`, `bitbucket`, `forgejo` or `artifact` repositories. An update that names packages (`pun update vendor/a`, `pun require`, `pun remove`) keeps the packages locked from such a repository at their locked version, and fails only if it would change one. A full update fails.
 - Picks the newest versions that fit `composer.json` and this PHP.
 - Writes `composer.lock`, then runs `pun install`. A lock whose content doesn't change is not written again.

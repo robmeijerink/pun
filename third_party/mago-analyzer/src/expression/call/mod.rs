@@ -453,6 +453,7 @@ where
         resulting_type,
         &mut applied,
     );
+    artifacts.set_remembered_call(call_span, !applied.is_empty());
     if !applied.is_empty() && artifacts.tracks_native_types() {
         artifacts.native_method_call_assertions.insert(call_span, (applied, declared_mixed_return));
     }

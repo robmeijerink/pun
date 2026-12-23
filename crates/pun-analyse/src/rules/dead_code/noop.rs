@@ -139,7 +139,7 @@ fn method_effects(c: &Checker, m: &Method) -> Effects {
     }
 }
 
-fn class_of<'a>(c: &Checker<'a, '_>, e: &Expression) -> Option<&'a ClassLikeMetadata> {
+pub(super) fn class_of<'a>(c: &Checker<'a, '_>, e: &Expression) -> Option<&'a ClassLikeMetadata> {
     match unparen(e) {
         Expression::Variable(Variable::Direct(v)) if v.name == b"$this" => c.class_scope(),
         Expression::Self_(_) | Expression::Static(_) => c.class_scope(),

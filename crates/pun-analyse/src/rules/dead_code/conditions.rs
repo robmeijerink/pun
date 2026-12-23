@@ -15,6 +15,7 @@ use mago_syntax::cst::*;
 use mago_syntax::walker::MutWalker;
 
 use super::super::Checker;
+use super::super::conditional_return::has_template;
 use super::super::members;
 use super::super::types::flow::unparen;
 use super::finally;
@@ -461,10 +462,84 @@ impl Checker<'_, '_> {
 
     fn deferred(&self, e: &Expression) -> bool {
         match unparen(e) {
-            Expression::Call(Call::Function(f)) => self.owned_function(f),
-            Expression::Call(Call::Method(m)) => self.asserting(m.object, &m.method),
-            Expression::Call(Call::StaticMethod(m)) => self.asserting(m.class, &m.method),
+            Expression::Call(Call::Function(f)) => {
+                self.owned_function(f)
+                    && !(self.has_specified_argument(&f.argument_list)
+                        && self.function_decision(f, CheckTypes::Full) == Some(Verdict::Undecided))
+            }
+            Expression::Call(Call::Method(m)) => {
+                self.asserting(m.object, &m.method, &m.argument_list)
+            }
+            Expression::Call(Call::StaticMethod(m)) => {
+                self.asserting(m.class, &m.method, &m.argument_list)
+            }
             _ => false,
+        }
+    }
+
+    fn has_specified_argument(&self, args: &ArgumentList) -> bool {
+        args.arguments.iter().any(|a| self.is_specified(a.value()))
+    }
+
+    /// ImpossibleCheckTypeHelper::isSpecified(): the scope holds a type of its own for the checked expression, as after
+    /// an earlier condition on the same `$this->find($key)` or `$a['k']`. The check then decides nothing, whatever that
+    /// type is. A variable is not such an expression.
+    fn is_specified(&self, e: &Expression) -> bool {
+        match unparen(e) {
+            Expression::Variable(_) => false,
+            Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Not(_)) => {
+                self.is_specified(u.operand)
+            }
+            Expression::Binary(b) => self.is_specified(b.lhs) || self.is_specified(b.rhs),
+            Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
+                self.is_narrowed_property(e)
+            }
+            e => self.defined.get(&e.span()) == Some(&Tri::Yes),
+        }
+    }
+
+    /// Mago keeps the type of a property it only read beside the narrowed and assigned ones, so a property holds a type
+    /// of its own here when that is not the declared one.
+    fn is_narrowed_property(&self, e: &Expression) -> bool {
+        super::super::declared::with_classes(self, || {
+            self.phpstan_type(e)
+                .zip(self.declared_type(e))
+                .is_some_and(|(read, declared)| !is_super_type_of(&read, &declared).yes())
+        })
+    }
+
+    fn declared_type(&self, e: &Expression) -> Option<Type> {
+        match unparen(e) {
+            Expression::Access(Access::Property(PropertyAccess {
+                object,
+                property: ClassLikeMemberSelector::Identifier(name),
+                ..
+            })) => {
+                let holder = self.phpstan_type(object)?;
+                let declared = self
+                    .object_property(&holder, &String::from_utf8_lossy(name.value))
+                    .found?
+                    .readable_type;
+                // the read type has the holder's type arguments in place of the templates
+                let replaced = matches!(&holder, Type::Object(_, args, _) if !args.is_empty())
+                    && has_template(&declared);
+                (!replaced).then_some(declared)
+            }
+            Expression::Access(Access::StaticProperty(StaticPropertyAccess {
+                class,
+                property: Variable::Direct(name),
+                ..
+            })) => {
+                let (_, origin, property) =
+                    self.declared_property(noop::class_of(self, class)?, name.name)?;
+                Some(super::super::declared::property_of(
+                    self,
+                    origin,
+                    property,
+                    &name.name[1..],
+                ))
+            }
+            _ => None,
         }
     }
 
@@ -547,6 +622,10 @@ impl Checker<'_, '_> {
                     Argument::Named(a) if name.as_bytes()[1..] == *a.name.value => Some(a.value),
                     _ => None,
                 })?;
+            if self.is_specified(arg) {
+                all = all.filter(|all| !all);
+                continue;
+            }
             let given = types.map(self).get(&arg.span())?;
             for assertion in assertions {
                 let (Assertion::IsType(a) | Assertion::IsNotType(a)) = assertion else {
@@ -585,8 +664,14 @@ impl Checker<'_, '_> {
         Some(all.into())
     }
 
-    fn asserting(&self, on: &Expression, method: &ClassLikeMemberSelector) -> bool {
-        matches!(self.method_target(on, method), Some(members::Method::User { f, .. }) if asserts(f))
+    fn asserting(
+        &self,
+        on: &Expression,
+        method: &ClassLikeMemberSelector,
+        args: &ArgumentList,
+    ) -> bool {
+        matches!(self.method_target(on, method), Some(members::Method::User { f, .. })
+            if asserts(f) && !(self.has_specified_argument(args) && self.asserted(f, args).is_none()))
     }
 
     fn constant_condition(
@@ -1108,7 +1193,10 @@ fn method_report(
         ),
         _ => return,
     };
-    let value = c.exact(span).or(asserted);
+    let value = c
+        .exact(span)
+        .filter(|_| !c.has_specified_argument(args))
+        .or(asserted);
     impossible_check(
         c,
         span,
@@ -1401,6 +1489,7 @@ impl Checker<'_, '_> {
             noop::Function::User(function) => {
                 let asserted = self.asserted_with(function, args, types);
                 match types {
+                    CheckTypes::Full if self.has_specified_argument(args) => asserted,
                     CheckTypes::Full => Some(
                         self.exact(call.span())
                             .or(asserted.and_then(Verdict::always))
@@ -1430,6 +1519,10 @@ impl Checker<'_, '_> {
                 .get(i)
                 .and_then(|a| types.argument(self, a.value()))
         };
+        let specified = args
+            .arguments
+            .first()
+            .is_some_and(|a| self.is_specified(a.value()));
         Some(Verdict::from(match name {
             "in_array" => {
                 let needle = arg(0)?;
@@ -1447,6 +1540,7 @@ impl Checker<'_, '_> {
                 });
             }
             "method_exists" => self.method_exists(arg(0)?, arg(1)?),
+            "property_exists" if specified => None,
             "property_exists" => self.property_exists(arg(0)?, arg(1)?),
             "class_exists" | "interface_exists" | "trait_exists" | "enum_exists" => {
                 let strings = constant_strings(&arg(0)?);
@@ -1464,6 +1558,7 @@ impl Checker<'_, '_> {
                 };
                 (!strings.is_empty() && strings.iter().all(wrong_kind)).then_some(false)
             }
+            _ if specified => None,
             _ => {
                 let mixed = || Box::new(pun_phpstan::types::mixed());
                 let sure = match name {
@@ -1570,6 +1665,9 @@ impl Checker<'_, '_> {
     ) -> Option<Verdict> {
         let left = unparen(args.arguments.first()?.value());
         let right = unparen(args.arguments.get(1)?.value());
+        if self.is_specified(left) {
+            return Some(Verdict::Undecided);
+        }
         let elements = match right {
             Expression::Array(a) => Some(&a.elements),
             Expression::LegacyArray(a) => Some(&a.elements),

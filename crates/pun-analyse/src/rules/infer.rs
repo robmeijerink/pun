@@ -482,6 +482,13 @@ fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
             })
             .collect();
     }
+    // a call holds an expression type only as a remembered one, so the definedness of its span is that answer
+    found.defined.extend(
+        artifacts
+            .remembered_calls
+            .into_iter()
+            .map(|call| (call, Tri::Yes)),
+    );
     Inferred {
         types,
         defined: found.defined,

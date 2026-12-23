@@ -157,6 +157,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
 
         // rememberPossiblyImpureFunctionValues: the call's type as an earlier condition on the same call narrowed it
         if let Some(id) = get_remembered_function_call_id(self, context.resolved_names, context.codebase) {
+            artifacts.set_remembered_call(self.span(), false);
             if let Some(assertions) = block_context.stable_method_call_assertions.get(&id).cloned()
                 && let Some(narrowed) = artifacts.get_expression_type(&self.span()).cloned()
             {
@@ -169,6 +170,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
                         .any(|function| name.as_bytes().eq_ignore_ascii_case(function))
                 });
                 if !(file_check && narrowed.is_false()) {
+                    artifacts.set_remembered_call(self.span(), true);
                     artifacts.set_resolved_expression_type(&self.span(), narrowed);
                 }
             }

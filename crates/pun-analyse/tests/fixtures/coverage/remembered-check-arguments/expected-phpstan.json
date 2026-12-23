@@ -1,0 +1,131 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "checks.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 52,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_array() with null will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 137,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_string() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 144,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_string() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 169,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_string() with string will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 209,
+   "identifier": "match.alwaysTrue",
+   "message": "Match arm comparison between true and true is always true.",
+   "tip": "Remove remaining cases below this one and this error will disappear too."
+  },
+  {
+   "file": "checks.php",
+   "line": 221,
+   "identifier": "match.alwaysFalse",
+   "message": "Match arm comparison between true and false is always false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 237,
+   "identifier": "booleanNot.alwaysTrue",
+   "message": "Negated boolean expression is always true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 242,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_bool() with bool will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 265,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function isText() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 265,
+   "identifier": "method.alreadyNarrowedType",
+   "message": "Call to method RememberedCheckArguments\\Node::isText() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 265,
+   "identifier": "staticMethod.alreadyNarrowedType",
+   "message": "Call to static method RememberedCheckArguments\\Node::isSharedText() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 278,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function assertText() with string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 293,
+   "identifier": "function.impossibleType",
+   "message": "Call to function in_array() with arguments 'a'|'b', array{'c'} and true will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 302,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between null and null will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 321,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function method_exists() with RememberedCheckArguments\\Node and 'get' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 346,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_string() with string will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 365,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_string() with string will always evaluate to true.",
+   "tip": null
+  }
+ ]
+}

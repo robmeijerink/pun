@@ -208,6 +208,9 @@ pub struct AnalysisArtifacts {
     /// target declares no native return (or `mixed`). The native lane consumes them right after the call:
     /// MutatingScope::addTypeToExpression() specifies the native type of the narrowed call too.
     pub(crate) native_method_call_assertions: HashMap<Span, (Vec<AssertionSet>, bool)>,
+    /// Pun: the calls whose type an earlier condition on the same call narrowed: PHPStan's `Scope::hasExpressionType()`
+    /// answers yes for them.
+    pub remembered_calls: HashSet<Span>,
     pub(crate) editor: Option<EditorArtifacts>,
     pub(crate) variable_definedness: HashMap<(u32, u32), WordMap<VariableDefinedness>>,
     pub(crate) variable_throw_scopes: HashMap<(Span, VariableThrowKind), WordMap<VariableScope>>,
@@ -278,6 +281,7 @@ impl AnalysisArtifacts {
             template_arguments: crate::template_arguments::Observed::default(),
             late_expression_types: HashMap::default(),
             native_method_call_assertions: HashMap::default(),
+            remembered_calls: HashSet::default(),
             editor: None,
             variable_definedness: HashMap::default(),
             variable_throw_scopes: HashMap::default(),
@@ -483,7 +487,16 @@ impl AnalysisArtifacts {
         );
     }
 
+    pub(crate) fn set_remembered_call(&mut self, call: Span, remembered: bool) {
+        if remembered {
+            self.remembered_calls.insert(call);
+        } else {
+            self.remembered_calls.remove(&call);
+        }
+    }
+
     pub(crate) fn transfer_call_terminations(&mut self, child: &mut Self) {
+        self.remembered_calls.extend(child.remembered_calls.drain());
         for (range, terminates) in child.call_terminations.drain() {
             self.call_termination_checkpoints.insert(&mut self.call_terminations, range, terminates);
         }

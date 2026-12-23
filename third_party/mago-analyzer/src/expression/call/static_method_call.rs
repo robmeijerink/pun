@@ -296,6 +296,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         }
 
         if let Some(id) = remembered_id {
+            artifacts.set_remembered_call(self.span(), block_context.stable_method_call_assertions.contains_key(&id));
             if let Some(assertions) = block_context.stable_method_call_assertions.get(&id).cloned()
                 && let Some(return_type) = artifacts.get_expression_type(&self.span()).cloned()
             {

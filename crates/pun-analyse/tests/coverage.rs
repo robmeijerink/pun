@@ -82,7 +82,11 @@ fn check(dir: &Path, neon: &str) -> Result<(), String> {
         .into_iter()
         .map(|e| {
             let file = e.file.strip_prefix(&prefix).unwrap_or(&e.file).to_string();
-            (file, e.line, e.identifier, e.message, e.tip)
+            // PHPStan's JSON output has the tip without its console tags
+            let tip = e
+                .tip
+                .map(|tip| tip.replace("<fg=cyan>", "").replace("</>", ""));
+            (file, e.line, e.identifier, e.message, tip)
         })
         .collect();
     got.sort();

@@ -5865,3 +5865,13 @@ the value template from them: `add_union_type()` keeps the flags of either input
 `['a' => __('Item'), 'b' => 1]` gave the benevolent `(1|array|string)` where PHPStan has the plain `1|array|string`.
 Type/PunBenevolentArrayValuesTest.json in pun-analyse's larastan-types fixtures checks both against PHPStan 2.4.1 with
 Larastan 3.16.0.
+
+## Calls an earlier condition narrowed
+
+`artifacts.rs` adds `AnalysisArtifacts::remembered_calls`, the spans of the function, method and static method calls
+whose type comes from an earlier condition on the same call; `expression/call/mod.rs`, `function_call.rs` and
+`static_method_call.rs` set it where they apply that condition's assertions. PHPStan's `Scope::hasExpressionType()`
+answers yes for these calls, and `ImpossibleCheckTypeHelper::isSpecified()` then lets a type check on one decide
+nothing, so `is_array($this->find($key))` after an earlier `if (is_array($this->find($key)))` is not reported
+(shipfastlabs/pun#261). `crates/pun-analyse/tests/fixtures/coverage/remembered-check-arguments` covers it against
+PHPStan 2.3.5.

@@ -88,7 +88,7 @@ fn conditionals(t: &Type, out: &RefCell<Vec<Conditional>>) {
     });
 }
 
-fn has_template(t: &Type) -> bool {
+pub(super) fn has_template(t: &Type) -> bool {
     if matches!(t, Type::Template(_)) {
         return true;
     }

@@ -455,7 +455,12 @@ pub(crate) fn check_env(env: Env) -> Result<()> {
             "Invalid value for COMPOSER_AUDIT_ABANDONED: {v}. Expected one of ignore, report, fail."
         );
     }
-    // `Factory::loadComposerAuthEnv`: set, it must decode, and `json_decode` gives null for what it can't.
+    check_auth_env(env)
+}
+
+/// `Factory::loadComposerAuthEnv`, which `Factory::createConfig` runs: `COMPOSER_AUTH`, when set, must decode, and
+/// `json_decode` gives null for what it can't.
+pub(crate) fn check_auth_env(env: Env) -> Result<()> {
     if let Some(v) = env("COMPOSER_AUTH").filter(|v| !v.is_empty())
         && serde_json::from_str::<Value>(&v).map_or(true, |data| data.is_null())
     {
@@ -469,7 +474,7 @@ pub(crate) fn check_env(env: Env) -> Result<()> {
 /// `Factory::createConfig`: unless `htaccess-protect` is off (`COMPOSER_HTACCESS_PROTECT`, else the global
 /// config), Composer puts a `Deny from all` .htaccess in its home, cache and data directories when they have none,
 /// in case the home is served by a web server. Best effort, as Composer's.
-fn protect_dirs(env: Env) {
+pub(crate) fn protect_dirs(env: Env) {
     let Some((home, cache)) = composer_dirs() else {
         return;
     };

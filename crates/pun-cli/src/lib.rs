@@ -51,7 +51,7 @@ mod workspace;
 mod x;
 mod x_manage;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use pun_config::Options;
 use run::{LintOpts, Stage};
@@ -492,7 +492,9 @@ fn run() -> ExitCode {
     if let Some(result) = composer::version(&args) {
         return result.unwrap_or_else(|e| report::fail(e, &other)).into();
     }
-    composer_verb(&mut args);
+    if let Err(e) = composer_verb(&mut args) {
+        return report::fail(e, &other).into();
+    }
     let matches = command().get_matches_from(args);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Some((_, sub)) = matches.subcommand() {
@@ -591,7 +593,7 @@ fn run() -> ExitCode {
 
 /// `pun composer install` (and `update`, `require`, `remove` and their aliases) is the top-level command: the
 /// command's name moves to the front, so the options given before it are the command's own.
-fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
+fn composer_verb(args: &mut Vec<std::ffi::OsString>) -> Result<()> {
     const VERBS: [&str; 10] = [
         "install",
         "i",
@@ -605,7 +607,7 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
         "uninstall",
     ];
     if args.get(1).is_none_or(|a| a != "composer") {
-        return;
+        return Ok(());
     }
     let mut at = 2;
     let mut dir = None;
@@ -635,7 +637,7 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
             let command = composer::find(name, &known).ok()?.command.clone();
             let runs = composer::composer_command(&command).is_none()
                 || VERBS.contains(&command.as_str())
-                || ["help", "list"].contains(&command.as_str())
+                || ["help", "list", "global"].contains(&command.as_str())
                 || (<Cli as clap::CommandFactory>::command().find_subcommand("composer"))
                     .is_some_and(|c| c.find_subcommand(&command).is_some());
             runs.then_some(command)
@@ -655,6 +657,11 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
         let exact = composer::composer_command(&word).map(|_| word.clone());
         match exact.or_else(|| resolve(&word)).as_deref() {
             Some("help" | "list") if stops() => args[at] = "list".into(),
+            // `global <command>`: the command, run in Composer's home.
+            Some("global") if (at + 1..args.len()).any(|i| positional(&args[i])) => {
+                global(args, at)?;
+                return composer_verb(args);
+            }
             // `help <command>`: the command's own help; without one, `pun composer`'s.
             Some("help") => {
                 let target = (at + 1..args.len()).find(|&i| {
@@ -691,6 +698,50 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
         let verb = args.remove(at);
         args[1] = verb;
     }
+    Ok(())
+}
+
+/// A word that isn't an option.
+fn positional(arg: &std::ffi::OsStr) -> bool {
+    arg.to_str()
+        .is_some_and(|a| !a.starts_with('-') || a == "-")
+}
+
+/// `GlobalCommand::prepareSubcommandInput`: the command after `global` (at `at`) runs in Composer's home, made when
+/// missing, on its composer.json whatever `COMPOSER` says. Composer then runs the rest again, so a `-d` still names
+/// the directory the command runs in; only the word `global` goes (Composer's regex also takes a later `g…` word,
+/// such as a directory `gl` in a path, which Pun doesn't).
+fn global(args: &mut Vec<std::ffi::OsString>, at: usize) -> Result<()> {
+    pun_packages::env::set("COMPOSER", None);
+    // `GlobalCommand` reads the config (`Factory::createConfig`) before it changes directory: that needs a home,
+    // protects the home, cache and data directories, then refuses a malformed COMPOSER_AUTH.
+    let Some((home, _)) = pun_packages::fetch::composer_dirs() else {
+        bail!(
+            "The HOME or COMPOSER_HOME environment variable must be set for composer to run correctly"
+        );
+    };
+    let env = |k: &str| pun_packages::env::var(k);
+    crate::install::protect_dirs(&env);
+    crate::install::check_auth_env(&env)?;
+    // `Filesystem::ensureDirectoryExists`, whose own message is empty under Composer's error handler.
+    if home.exists() && !home.is_dir() {
+        bail!("{} exists and is not a directory.", home.display());
+    }
+    if std::fs::create_dir_all(&home).is_err() {
+        bail!(
+            "{} does not exist and could not be created:",
+            home.display()
+        );
+    }
+    std::env::set_current_dir(&home).map_err(|_| {
+        anyhow::anyhow!("Could not switch to home directory \"{}\"", home.display())
+    })?;
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    if !args[..end].iter().any(|a| a == "-q" || a == "--quiet") {
+        eprintln!("Changed current directory to {}", home.display());
+    }
+    args.remove(at);
+    Ok(())
 }
 
 /// `pun lint` / `pun check`: a `pun format` run over other rules; without `--fix` nothing is written.

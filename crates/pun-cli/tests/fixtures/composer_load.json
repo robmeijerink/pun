@@ -182,6 +182,12 @@
    "bump",
    "--dry-run"
   ],
+  "global": [
+   "composer",
+   "global",
+   "config",
+   "cache-dir"
+  ],
   "install": [
    "install",
    "--dry-run"
@@ -390,6 +396,11 @@
   {
    "root": "valid",
    "command": "bump",
+   "exit": 0
+  },
+  {
+   "root": "valid",
+   "command": "global",
    "exit": 0
   },
   {
@@ -669,6 +680,11 @@
   },
   {
    "root": "valid-no-name",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "valid-no-name",
    "command": "install",
    "exit": 0
   },
@@ -1051,6 +1067,11 @@
   },
   {
    "root": "json-syntax",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "json-syntax",
    "command": "install",
    "exit": 1,
    "message": [
@@ -1509,6 +1530,11 @@
     "^",
     "Expected one of: 'STRING', 'NUMBER', 'NULL', 'TRUE', 'FALSE', '{', '['"
    ]
+  },
+  {
+   "root": "json-empty",
+   "command": "global",
+   "exit": 0
   },
   {
    "root": "json-empty",
@@ -1909,6 +1935,11 @@
   },
   {
    "root": "json-list",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "json-list",
    "command": "install",
    "exit": 1,
    "message": [
@@ -2257,6 +2288,11 @@
     "\"./composer.json\" does not match the expected JSON schema:",
     " - name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"
    ]
+  },
+  {
+   "root": "schema-name",
+   "command": "global",
+   "exit": 0
   },
   {
    "root": "schema-name",
@@ -2610,6 +2646,11 @@
     "\"./composer.json\" does not match the expected JSON schema:",
     " - require : String value found, but an object is required"
    ]
+  },
+  {
+   "root": "schema-type",
+   "command": "global",
+   "exit": 0
   },
   {
    "root": "schema-type",
@@ -2965,6 +3006,11 @@
   },
   {
    "root": "schema-custom-file",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "schema-custom-file",
    "command": "install",
    "exit": 1,
    "message": [
@@ -3318,6 +3364,11 @@
   },
   {
    "root": "name-uppercase",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "name-uppercase",
    "command": "install",
    "exit": 1,
    "message": [
@@ -3654,6 +3705,11 @@
   },
   {
    "root": "replace-uppercase",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "replace-uppercase",
    "command": "install",
    "exit": 1,
    "message": [
@@ -4007,6 +4063,11 @@
   },
   {
    "root": "link-name",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "link-name",
    "command": "install",
    "exit": 1,
    "message": [
@@ -4377,6 +4438,11 @@
   },
   {
    "root": "require-constraint",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "require-constraint",
    "command": "install",
    "exit": 1,
    "message": [
@@ -4756,6 +4822,11 @@
   },
   {
    "root": "conflict-constraint",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "conflict-constraint",
    "command": "install",
    "exit": 1,
    "message": [
@@ -5135,6 +5206,11 @@
   },
   {
    "root": "require-dev-constraint",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "require-dev-constraint",
    "command": "install",
    "exit": 1,
    "message": [
@@ -5514,6 +5590,11 @@
   },
   {
    "root": "alias",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "alias",
    "command": "install",
    "exit": 1,
    "message": [
@@ -5893,6 +5974,11 @@
   },
   {
    "root": "requires-itself",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "requires-itself",
    "command": "install",
    "exit": 1,
    "message": [
@@ -6272,6 +6358,11 @@
   },
   {
    "root": "version",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "version",
    "command": "install",
    "exit": 1,
    "message": [
@@ -6625,6 +6716,11 @@
   },
   {
    "root": "root-version-env",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env",
    "command": "install",
    "exit": 1,
    "message": [
@@ -6978,6 +7074,11 @@
   },
   {
    "root": "root-version-env-dev",
+   "command": "global",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env-dev",
    "command": "install",
    "exit": 1,
    "message": [
@@ -7320,6 +7421,14 @@
   },
   {
    "root": "auth-env",
+   "command": "global",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env",
    "command": "install",
    "exit": 1,
    "message": [
@@ -7637,6 +7746,14 @@
   {
    "root": "auth-env-null",
    "command": "bump",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env-null",
+   "command": "global",
    "exit": 1,
    "message": [
     "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"

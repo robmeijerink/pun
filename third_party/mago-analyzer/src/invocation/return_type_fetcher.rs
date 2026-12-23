@@ -5,6 +5,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::NeverKind;
@@ -63,7 +64,9 @@ where
     // Forwarding uses the callback's scope-aware acceptor too, not its inaccessible generic R bound.
     let declared = if forwarded
         && parameters.get(&word("$callback")).is_some_and(|callback| {
-            callback.types.iter().any(|atomic| is_callable_method_inaccessible(context, block_context, atomic))
+            split_array_callables(&callback.types)
+                .iter()
+                .any(|atomic| is_callable_method_inaccessible(context, block_context, atomic))
         })
     {
         get_mixed()

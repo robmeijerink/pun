@@ -1,10 +1,9 @@
 /// Flags representing various properties of a type union.
 ///
-/// This replaces 9 individual boolean fields with a compact 16-bit representation,
-/// reducing memory usage from 9 bytes to 2 bytes per TUnion instance.
+/// This replaces individual boolean fields with a compact 32-bit representation.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct UnionFlags(u16);
+pub struct UnionFlags(u32);
 
 impl UnionFlags {
     /// Indicates the union had a template type at some point.
@@ -41,6 +40,9 @@ impl UnionFlags {
     /// Pun: on a known entry of a template-keyed array, the entry was asserted by `isset()`, `??` or
     /// `array_key_exists()`, so its key is one of the template's keys (PHPStan's `hasOffsetValue()`).
     pub const TEMPLATE_KEY_OFFSET: UnionFlags = UnionFlags(1 << 15);
+    /// Pun: the value type of an array that stands for too many array shapes (PHPStan's `oversized-array`), read as a
+    /// benevolent union at an offset.
+    pub const OVERSIZED_ARRAY_VALUE: UnionFlags = UnionFlags(1 << 16);
 }
 
 impl UnionFlags {

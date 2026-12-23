@@ -51,6 +51,7 @@ use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::array_comparator::is_array_contained_by_array;
 use crate::ttype::comparator::atomic_comparator;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::flags::UnionFlags;
 use crate::ttype::get_arraykey;
 use crate::ttype::is_atomic_intersection_contained_by;
 use crate::ttype::template::variance::Variance;
@@ -85,6 +86,9 @@ pub struct CombinerOptions {
     pub overwrite_empty_array: bool,
     /// When true, an empty array makes the keys of array shapes optional instead of staying apart.
     pub fold_empty_array: bool,
+    /// When true, array shapes join into one shape whose keys are optional where a member lacks them, as PHPStan's
+    /// MutatingScope::generalizeWith() joins the passes of a loop.
+    pub merge_array_shapes: bool,
     /// Maximum number of sealed arrays to track before generalizing.
     pub array_combination_threshold: u16,
     /// Maximum number of literal strings to track before generalizing to string.
@@ -98,6 +102,7 @@ impl Default for CombinerOptions {
         Self {
             overwrite_empty_array: false,
             fold_empty_array: false,
+            merge_array_shapes: false,
             array_combination_threshold: DEFAULT_ARRAY_COMBINATION_THRESHOLD,
             string_combination_threshold: DEFAULT_STRING_COMBINATION_THRESHOLD,
             integer_combination_threshold: DEFAULT_INTEGER_COMBINATION_THRESHOLD,
@@ -297,6 +302,9 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         types.iter().any(|atomic| atomic.is_array() && atomic != first)
     });
     let mut combination = TypeCombination::new();
+    let reduced_shapes = reduce_array_shapes(&mut types, codebase, options);
+    let are_shapes_reduced = reduced_shapes.is_some();
+    combination.sealed_arrays = reduced_shapes.unwrap_or_default();
 
     for mut atomic in types {
         if normalize_array_keys
@@ -336,7 +344,9 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         _ => {}
     }
 
-    finalize_sealed_arrays(&mut combination.sealed_arrays, codebase);
+    if !are_shapes_reduced {
+        finalize_sealed_arrays(&mut combination.sealed_arrays, codebase);
+    }
 
     let is_falsy_mixed = combination.flags.falsy_mixed().unwrap_or(false);
     let is_truthy_mixed = combination.flags.truthy_mixed().unwrap_or(false);
@@ -585,6 +595,379 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
     }
 
     absorbed
+}
+
+/// ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT, the number of values TypeCombinator::optimizeConstantArrays() keeps.
+const ARRAY_COUNT_LIMIT: usize = 256;
+
+/// A sealed array with known items, a list's under integer keys.
+struct ArrayShape {
+    items: Arc<KnownItems>,
+    /// ConstantArrayType::isList() is yes: the keys are `0`, `1`, ... in that order, with none of them missing.
+    is_list: bool,
+    non_empty: bool,
+    known_non_list: bool,
+}
+
+impl ArrayShape {
+    fn new(array: &TArray) -> Option<Self> {
+        if !array.is_sealed() || !array.has_known_items() {
+            return None;
+        }
+
+        Some(match array {
+            TArray::List(list) => Self {
+                items: Arc::new(
+                    list.known_elements
+                        .iter()
+                        .flat_map(|elements| elements.iter())
+                        .map(|(index, entry)| (ArrayKey::Integer(*index as i64), entry.clone()))
+                        .collect(),
+                ),
+                is_list: true,
+                non_empty: list.non_empty,
+                known_non_list: false,
+            },
+            TArray::Keyed(keyed) => {
+                let items = keyed.known_items.clone()?;
+                let has_list_keys =
+                    items.keys().enumerate().all(|(index, key)| key.get_integer() == i64::try_from(index).ok());
+                // inferIsListFromShape(): `array{0?: int, 1?: int}` may hold the key 1 alone
+                let is_last_optional = items.values().rev().skip(1).all(|(optional, _)| !optional);
+
+                Self {
+                    items,
+                    is_list: has_list_keys && is_last_optional,
+                    non_empty: keyed.non_empty,
+                    known_non_list: keyed.known_non_list,
+                }
+            }
+        })
+    }
+
+    fn into_array(self) -> TArray {
+        if !self.is_list {
+            return TArray::Keyed(TKeyedArray {
+                known_items: Some(self.items),
+                parameters: None,
+                non_empty: self.non_empty,
+                known_non_list: self.known_non_list,
+                callable: None,
+            });
+        }
+
+        let elements = Arc::unwrap_or_clone(self.items)
+            .into_iter()
+            .filter_map(|(key, entry)| Some((usize::try_from(key.get_integer()?).ok()?, entry)))
+            .collect();
+
+        let mut list = TList::from_known_elements(elements);
+        list.non_empty |= self.non_empty;
+
+        TArray::List(list)
+    }
+
+    fn is_non_empty_list(&self) -> bool {
+        self.is_list && (self.non_empty || self.items.values().any(|(optional, _)| !optional))
+    }
+
+    /// TypeCombinator::getConstantScalarValuesByKey(), of the literal integers and strings.
+    fn get_literals(&self) -> Vec<(ArrayKey, Option<ArrayKey>)> {
+        self.items
+            .iter()
+            .map(|(key, (_, value))| {
+                let literal = match value.types.as_ref() {
+                    [TAtomic::Scalar(TScalar::Integer(integer))] => integer.get_literal_value().map(ArrayKey::Integer),
+                    [TAtomic::Scalar(TScalar::String(string))] => {
+                        string.get_known_literal_atom().map(ArrayKey::String)
+                    }
+                    _ => None,
+                };
+                (*key, literal)
+            })
+            .collect()
+    }
+
+    /// The keys, optional or not, and whether they are a list's.
+    fn signature(&self) -> (bool, Vec<(ArrayKey, bool)>) {
+        (self.is_list, self.items.iter().map(|(key, (optional, _))| (*key, *optional)).collect())
+    }
+
+    /// ConstantArrayType::legacyIsKeysSupersetOf(): this shape has every key of `other` and at most one more required
+    /// key, and the values at the shared keys can be equal; with the same keys, two or more, one value may differ.
+    /// TypeCombinator::reduceArrays() also merges two shapes of one same key whose values make a single type.
+    fn is_keys_superset_of(&self, other: &Self, codebase: &CodebaseMetadata, options: CombinerOptions) -> bool {
+        if self.items.len() < other.items.len()
+            || !other.items.keys().all(|key| self.items.contains_key(key))
+            || self.items.iter().filter(|(key, (optional, _))| !optional && !other.items.contains_key(*key)).count() > 1
+        {
+            return false;
+        }
+
+        let mut unrelated_value_allowed = self.items.len() == other.items.len() && self.items.len() >= 2;
+        for (key, (_, other_value)) in other.items.iter() {
+            let value = &self.items[key].1;
+            if can_values_be_equal(value, other_value, codebase) {
+                continue;
+            }
+            if self.items.len() == 1 {
+                return combine_union_types(value, other_value, codebase, options.nested()).types.len() == 1;
+            }
+            if !unrelated_value_allowed {
+                return false;
+            }
+            unrelated_value_allowed = false;
+        }
+
+        true
+    }
+
+    /// ConstantArrayType::mergeWith(): the keys and their order are this shape's; one `other` may lack is optional.
+    fn merge_with(&self, other: &Self, codebase: &CodebaseMetadata, options: CombinerOptions) -> Self {
+        let items = self.items.iter().map(|(key, (optional, value))| {
+            let entry = match other.items.get(key) {
+                Some((other_optional, other_value)) => (
+                    *optional || *other_optional,
+                    combine_union_types(value, other_value, codebase, options.nested()),
+                ),
+                None => (true, value.clone()),
+            };
+            (*key, entry)
+        });
+
+        Self {
+            items: Arc::new(items.collect()),
+            is_list: self.is_list && other.is_list,
+            non_empty: self.non_empty && other.non_empty,
+            known_non_list: self.known_non_list && other.known_non_list,
+        }
+    }
+}
+
+/// TypeCombinator::haveDisjointConstantScalarValues(): two shapes that is_keys_superset_of() rejects either way, found
+/// without comparing types, since a literal table has thousands of such pairs. Every row of it holds the same keys in
+/// the same order; any other pair is left to the comparison.
+fn have_disjoint_literals(left: &[(ArrayKey, Option<ArrayKey>)], right: &[(ArrayKey, Option<ArrayKey>)]) -> bool {
+    left.len() == right.len()
+        && left.len() >= 2
+        && left
+            .iter()
+            .zip(right)
+            .filter(|((left_key, left), (right_key, right))| {
+                left_key == right_key && left.is_some() && right.is_some() && left != right
+            })
+            .nth(1)
+            .is_some()
+}
+
+fn can_values_be_equal(left: &TUnion, right: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    left == right
+        || left.types.iter().any(|left| {
+            right.types.iter().any(|right| match (get_shape_entries(left), get_shape_entries(right)) {
+                (Some(left), Some(right)) => can_shapes_be_equal(&left, &right, codebase),
+                _ => atomic_comparator::can_be_identical(codebase, left, right, false, false),
+            })
+        })
+}
+
+type ShapeEntry<'shape> = (ArrayKey, &'shape (bool, TUnion));
+
+/// The items of a sealed array with known items.
+fn get_shape_entries(atomic: &TAtomic) -> Option<Vec<ShapeEntry<'_>>> {
+    match atomic {
+        TAtomic::Array(array) if !array.is_sealed() => None,
+        TAtomic::Array(TArray::List(list)) => Some(
+            list.known_elements
+                .as_ref()?
+                .iter()
+                .map(|(index, entry)| (ArrayKey::Integer(*index as i64), entry))
+                .collect(),
+        ),
+        TAtomic::Array(TArray::Keyed(keyed)) => {
+            Some(keyed.known_items.as_ref()?.iter().map(|(key, entry)| (*key, entry)).collect())
+        }
+        _ => None,
+    }
+}
+
+/// ConstantArrayType::isSuperTypeOf() is not `no`: neither shape requires a key the other lacks, and the values at the
+/// shared keys can be equal.
+fn can_shapes_be_equal(left: &[ShapeEntry<'_>], right: &[ShapeEntry<'_>], codebase: &CodebaseMetadata) -> bool {
+    let fits = |entries: &[ShapeEntry<'_>], others: &[ShapeEntry<'_>], compare: bool| {
+        entries.iter().enumerate().all(|(index, (key, (optional, value)))| {
+            let other = others
+                .get(index)
+                .filter(|(other_key, _)| other_key == key)
+                .or_else(|| others.iter().find(|(other_key, _)| other_key == key));
+
+            match other {
+                Some((_, (_, other_value))) => !compare || can_values_be_equal(value, other_value, codebase),
+                None => *optional,
+            }
+        })
+    };
+
+    fits(right, left, false) && fits(left, right, true)
+}
+
+/// Pun: PHPStan's TypeCombinator::reduceArrays() for a union whose arrays are all array shapes. It takes the shapes out
+/// of `types` and merges only a pair of which one covers the other's keys and values, so
+/// `array{id: string, a: int}|array{id: string, b: int}` stays a union instead of making `a` and `b` optional.
+/// `None` leaves the arrays in `types` to the general combination: a union with an array of unknown keys, one whose
+/// empty array has to be folded into the shapes, and one that joins the passes of a loop.
+fn reduce_array_shapes(
+    types: &mut Vec<TAtomic>,
+    codebase: &CodebaseMetadata,
+    options: CombinerOptions,
+) -> Option<Vec<TArray>> {
+    if options.merge_array_shapes {
+        return None;
+    }
+
+    let mut shapes = Vec::new();
+    for atomic in types.iter() {
+        let TAtomic::Array(array) = atomic else { continue };
+        if !array.is_empty() {
+            shapes.push(Some(ArrayShape::new(array)?));
+        } else if options.fold_empty_array && !options.overwrite_empty_array {
+            return None;
+        }
+    }
+    if shapes.len() < 2 {
+        return None;
+    }
+
+    let mut literals: Vec<_> = shapes.iter().flatten().map(|shape| Some(shape.get_literals())).collect();
+    for i in 0..shapes.len() {
+        for j in (i + 1)..shapes.len() {
+            let Some(left) = &shapes[i] else { break };
+            let Some(right) = &shapes[j] else { continue };
+            if let (Some(left), Some(right)) = (&literals[i], &literals[j])
+                && have_disjoint_literals(left, right)
+            {
+                continue;
+            }
+            // reduceArrays() tries the later shape first; the analyzer joins branches in the opposite order
+            if left.is_keys_superset_of(right, codebase, options) {
+                shapes[i] = Some(left.merge_with(right, codebase, options));
+                literals[i] = None;
+                shapes[j] = None;
+            } else if right.items.len() > left.items.len() && right.is_keys_superset_of(left, codebase, options) {
+                shapes[j] = Some(right.merge_with(left, codebase, options));
+                literals[j] = None;
+                shapes[i] = None;
+            }
+        }
+    }
+
+    types.retain(|atomic| !matches!(atomic, TAtomic::Array(array) if !array.is_empty()));
+
+    let mut shapes: Vec<ArrayShape> = shapes.into_iter().flatten().collect();
+    // keyed shapes go by size, as in finalize_sealed_arrays(): narrowing a nested offset relies on it
+    if !shapes.iter().any(|shape| shape.is_list) {
+        shapes.sort_by_key(|shape| shape.items.len());
+    }
+    let mut arrays = Vec::new();
+    // the end of reduceArrays(): lists of several lengths, as a loop that appends makes them, keep their values only
+    let mut lists = shapes.iter().filter(|shape| shape.is_non_empty_list());
+    if lists.clone().map(count_shape_values).sum::<usize>() > ARRAY_COUNT_LIMIT
+        && let Some(first) = lists.next()
+        && lists.any(|list| list.signature() != first.signature())
+    {
+        let lists = shapes.iter().filter(|shape| shape.is_non_empty_list());
+        let values = lists.flat_map(|list| list.items.values()).flat_map(|(_, value)| value.types.iter().cloned());
+        let value = TUnion::from_vec(combine(values.collect(), codebase, options.nested()));
+        arrays.push(TArray::List(TList::new_non_empty(Arc::new(value))));
+        shapes.retain(|shape| !shape.is_non_empty_list());
+    }
+
+    let is_oversized = |shapes: &[ArrayShape]| shapes.iter().map(count_shape_values).sum::<usize>() > ARRAY_COUNT_LIMIT;
+    if is_oversized(&shapes) {
+        shapes = merge_shapes_with_same_keys(shapes, codebase, options);
+    }
+    if is_oversized(&shapes) {
+        arrays.push(generalize_array_shapes(&shapes, codebase, options));
+    } else {
+        arrays.extend(shapes.into_iter().map(ArrayShape::into_array));
+    }
+
+    Some(arrays)
+}
+
+/// TypeCombinator::countConstantArrayValueTypes(): the values of the shape and of the shapes nested in it.
+fn count_shape_values(shape: &ArrayShape) -> usize {
+    fn nested((_, value): &(bool, TUnion)) -> usize {
+        let arrays = value.types.iter().filter_map(|atomic| match atomic {
+            TAtomic::Array(TArray::List(list)) => {
+                list.known_elements.as_ref().map(|elements| elements.values().map(nested).sum::<usize>())
+            }
+            TAtomic::Array(TArray::Keyed(keyed)) => {
+                keyed.known_items.as_ref().map(|items| items.values().map(nested).sum::<usize>())
+            }
+            _ => None,
+        });
+
+        1 + arrays.sum::<usize>()
+    }
+
+    shape.items.values().map(nested).sum()
+}
+
+/// TypeCombinator::optimizeConstantArrays(), the first stage: the shapes with one signature merge into one.
+fn merge_shapes_with_same_keys(
+    shapes: Vec<ArrayShape>,
+    codebase: &CodebaseMetadata,
+    options: CombinerOptions,
+) -> Vec<ArrayShape> {
+    let mut groups: indexmap::IndexMap<_, ArrayShape> = indexmap::IndexMap::new();
+    for shape in shapes {
+        let signature = shape.signature();
+        let merged = match groups.get(&signature) {
+            Some(group) => group.merge_with(&shape, codebase, options),
+            None => shape,
+        };
+        groups.insert(signature, merged);
+    }
+
+    groups.into_values().collect()
+}
+
+/// TypeCombinator::optimizeConstantArrays(), the second stage: a non-empty array or list of the shapes' keys and values
+/// without their literals. It is an `oversized-array`, whose offsets read as benevolent unions.
+fn generalize_array_shapes(shapes: &[ArrayShape], codebase: &CodebaseMetadata, options: CombinerOptions) -> TArray {
+    // ConstantStringType::generalize() keeps `literal-string`, which widen_literals() drops
+    let generalize = |atomic: TAtomic| match atomic {
+        TAtomic::Array(_) => atomic,
+        TAtomic::Scalar(TScalar::String(string)) if string.literal.is_some() => {
+            TAtomic::Scalar(TScalar::String(string.with_unspecified_literal()))
+        }
+        _ => {
+            let mut union = TUnion::from_atomic(atomic);
+            union.widen_literals();
+            union.get_single_owned()
+        }
+    };
+    let union = |types: Vec<TAtomic>| {
+        TUnion::from_vec(combine(types.into_iter().map(generalize).collect(), codebase, options.nested()))
+    };
+    let entries = || shapes.iter().flat_map(|shape| shape.items.iter());
+    let mut value = union(entries().flat_map(|(_, (_, value))| value.types.iter().cloned()).collect());
+    value.flags.insert(UnionFlags::OVERSIZED_ARRAY_VALUE);
+    let value = Arc::new(value);
+
+    if shapes.iter().all(|shape| shape.is_list) {
+        return TArray::List(TList::new_non_empty(value));
+    }
+
+    let key = Arc::new(union(entries().map(|(key, _)| key.to_atomic()).collect()));
+
+    TArray::Keyed(TKeyedArray {
+        known_items: None,
+        parameters: Some((key, value)),
+        non_empty: true,
+        known_non_list: false,
+        callable: None,
+    })
 }
 
 fn finalize_sealed_arrays(arrays: &mut Vec<TArray>, codebase: &CodebaseMetadata) {

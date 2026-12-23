@@ -1805,3 +1805,28 @@ plain members, so Larastan's `Collection::merge()`, which returns
 `collect()` into a strict `int|string` that no longer satisfied `Collection<int, Model>` (shipfastlabs/pun#158).
 `crates/pun-analyse/tests/fixtures/larastan-types` (`pun-collection-merge-keys.php`) covers it against PHPStan 2.3.5
 with Larastan.
+
+## A union of array shapes keeps its members
+
+`ttype/combiner.rs`: `reduce_array_shapes()` takes the arrays out of a union whose arrays are all sealed shapes before
+the general combination, which folds keyed shapes into one with optional keys: `array{id: string, a: int}` and
+`array{id: string, b: int}` made `array{id: string, a?: int, b?: int}`, which neither accepts (shipfastlabs/pun#248).
+It ports PHPStan's `TypeCombinator::reduceArrays()` and `ConstantArrayType::legacyIsKeysSupersetOf()`: a pair merges
+only when one shape has every key of the other, at most one more required key, and values that can be equal (one may
+differ when both have the same two or more keys), or when both have one same key and their values make a single type.
+As in `reduceArrays()` and `optimizeConstantArrays()`, above 256 values non-empty lists of several lengths become one
+list, then shapes with the same keys merge, then the rest becomes a `non-empty-array` without literals. A union with
+an array of unknown keys, an unsealed shape or an empty array to fold keeps the general combination, and so does one
+with `CombinerOptions::merge_array_shapes`, which mago-analyzer sets where a loop joins the shapes of its passes.
+`have_disjoint_literals()` is `haveDisjointConstantScalarValues()`: it skips the type comparison for two rows of a
+literal table. That last `non-empty-array` is PHPStan's `oversized-array`, whose offsets read as benevolent unions:
+`UnionFlags::OVERSIZED_ARRAY_VALUE` marks its value type, and mago-analyzer's
+`get_array_target_type_given_index()` makes the union it reads benevolent. `UnionFlags` is 32 bits wide for it.
+
+`ttype/comparator/atomic_comparator.rs` `strings_can_be_identical()`: a literal string equals a `numeric-string` or a
+`non-falsy-string` only when it is one, so `array{'a', 'x'}` and `array{numeric-string, 'y'}` stay apart.
+
+`ttype/mod.rs` `combine_item_types()`: the values of a shape or a list, when they are all arrays, join in one
+combination, as `ConstantArrayType::getIterableValueType()` joins them. Joining the rows of a literal table one by one
+would reduce the same shapes again for every row.
+`crates/pun-analyse/tests/fixtures/coverage/array-shape-unions` covers both against PHPStan 2.3.5.

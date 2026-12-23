@@ -36,6 +36,7 @@ use mago_codex::ttype::comparator::union_comparator::is_contained_by;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
+use mago_codex::ttype::flags::UnionFlags;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_error;
@@ -770,6 +771,12 @@ where
             }
             if array_like_type.ignore_falsable_issues() {
                 value_type.set_ignore_falsable_issues(true);
+            }
+            if value_type.flags.contains(UnionFlags::OVERSIZED_ARRAY_VALUE) {
+                let is_union = !value_type.is_single();
+                value_type.flags.set(UnionFlags::OVERSIZED_ARRAY_VALUE, false);
+                value_type.set_ignore_nullable_issues(is_union);
+                value_type.set_ignore_falsable_issues(is_union);
             }
 
             if is_array_like_nullsafe {

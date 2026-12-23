@@ -589,6 +589,7 @@ impl Settings {
         CombinerOptions {
             overwrite_empty_array: false,
             fold_empty_array: false,
+            merge_array_shapes: false,
             array_combination_threshold: self.array_combination_threshold,
             string_combination_threshold: self.string_combination_threshold,
             integer_combination_threshold: self.integer_combination_threshold,

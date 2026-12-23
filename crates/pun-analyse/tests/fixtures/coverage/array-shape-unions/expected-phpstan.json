@@ -1,0 +1,250 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "shapes.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, a: int}|array{id: string, b: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, a: int}|array{id: string, b: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, array{id: string, a: int}|array{id: string, b: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, b: int, c: int}|array{id: string}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, b?: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, b?: int, c?: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 97,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{t: 'a'|'b', x: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 111,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{t: 'a', x: int}|array{t: 'b', x: string}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 125,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{t: 'a', x: int}|array{t: 'b'}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 139,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{a: bool}|array{b: int}|array{b: string}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 153,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{a?: int, id: string}|array{b?: int, id: string}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 167,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, a: int, b?: int}|array{id: string, c: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 181,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, a: int}|array{id: string, b: int|string}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 195,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{0: int, 1?: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 209,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{int, int, int}|array{int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 223,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{int, string}|array{string, int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 237,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, n: array{a: int, x: int}|array{b: int, x: int}}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 251,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array<string, int|string>>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 265,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{}|array{id: string, a: int}|array{id: string, b: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 279,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{int, int|string}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 295,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0?: int|string, 1?: int}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 296,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 298,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list{0?: int|string, 1?: int}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 310,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{0: int, a?: int}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 341,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: 1, c: 'c'}|array{id: int<2, max>, a: 'a', b: 'b'}|array{id: int<min, 0>, c: 'c', d: 'd'}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 364,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{mode: 'a', quiet?: true, level?: 0|3, why?: 'q', verbose?: true}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 366,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'why' might not exist on array{mode: 'a', quiet: true, level?: 0|3, why?: 'q', verbose?: true}.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 381,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{mode: 'a', quiet: true, level: 0, why: 'q'}|array{mode: 'a', verbose: true, level: 3}|array{mode: 'a'}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 390,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{id: 1, b: 2}|array{id: int, a: int}",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 410,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<array{id: string, k0: int, j0: int}|array{id: string, k10: int, j10: int}|array{id: string, k11: int, j11: int}|array{id: string, k12: int, j12: int}|array{id: string, k13: int, j13: int}|array{id: string, k14: int, j14: int}|array{id: string, k15: int, j15: int}|array{id: string, k16: int, j16: int}|array{id: string, k17: int, j17: int}|array{id: string, k18: int, j18: int}|array{id: string, k19: int, j19: int}|array{id: string, k1: int, j1: int}|array{id: string, k20: int, j20: int}|array{id: string, k21: int, j21: int}|array{id: string, k22: int, j22: int}|array{id: string, k23: int, j23: int}|array{id: string, k24: int, j24: int}|array{id: string, k25: int, j25: int}|array{id: string, k26: int, j26: int}|array{id: string, k27: int, j27: int}|array{id: string, k28: int, j28: int}|array{id: string, k29: int, j29: int}|array{id: string, k2: int, j2: int}|array{id: string, k30: int, j30: int}|array{id: string, k31: int, j31: int}|array{id: string, k32: int, j32: int}|array{id: string, k33: int, j33: int}|array{id: string, k34: int, j34: int}|array{id: string, k35: int, j35: int}|array{id: string, k36: int, j36: int}|array{id: string, k37: int, j37: int}|array{id: string, k38: int, j38: int}|array{id: string, k39: int, j39: int}|array{id: string, k3: int, j3: int}|array{id: string, k40: int, j40: int}|array{id: string, k41: int, j41: int}|array{id: string, k42: int, j42: int}|array{id: string, k43: int, j43: int}|array{id: string, k44: int, j44: int}|array{id: string, k45: int, j45: int}|array{id: string, k46: int, j46: int}|array{id: string, k47: int, j47: int}|array{id: string, k48: int, j48: int}|array{id: string, k49: int, j49: int}|array{id: string, k4: int, j4: int}|array{id: string, k50: int, j50: int}|array{id: string, k51: int, j51: int}|array{id: string, k52: int, j52: int}|array{id: string, k53: int, j53: int}|array{id: string, k54: int, j54: int}|array{id: string, k55: int, j55: int}|array{id: string, k56: int, j56: int}|array{id: string, k57: int, j57: int}|array{id: string, k58: int, j58: int}|array{id: string, k59: int, j59: int}|array{id: string, k5: int, j5: int}|array{id: string, k60: int, j60: int}|array{id: string, k61: int, j61: int}|array{id: string, k62: int, j62: int}|array{id: string, k63: int, j63: int}|array{id: string, k64: int, j64: int}|array{id: string, k65: int, j65: int}|array{id: string, k66: int, j66: int}|array{id: string, k67: int, j67: int}|array{id: string, k68: int, j68: int}|array{id: string, k69: int, j69: int}|array{id: string, k6: int, j6: int}|array{id: string, k70: int, j70: int}|array{id: string, k71: int, j71: int}|array{id: string, k72: int, j72: int}|array{id: string, k73: int, j73: int}|array{id: string, k74: int, j74: int}|array{id: string, k75: int, j75: int}|array{id: string, k76: int, j76: int}|array{id: string, k77: int, j77: int}|array{id: string, k78: int, j78: int}|array{id: string, k79: int, j79: int}|array{id: string, k7: int, j7: int}|array{id: string, k80: int, j80: int}|array{id: string, k81: int, j81: int}|array{id: string, k82: int, j82: int}|array{id: string, k83: int, j83: int}|array{id: string, k84: int, j84: int}|array{id: string, k8: int, j8: int}|array{id: string, k9: int, j9: int}>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 430,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (int|string)",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 433,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: literal-string&lowercase-string&non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 434,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of method ArrayShapeUnions\\Limit86::show() expects string, int|string given.",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 462,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-list<'A'|'a'|'B'|'b'|'C'|'c'|'D'|'d'|'E'|'e'|'F'|'f'|'G'|'g'|'H'|'h'|'I'|'i'|'J'|'j'|'K'|'k'|'L'|'l'|'M'|'m'|'N'|'n'|'O'|'o'|'P'|'p'|'Q'|'q'|'R'|'r'|'S'|'s'|'T'|'t'|'U'|'u'|'V'|'v'|'w'>",
+   "tip": null
+  },
+  {
+   "file": "shapes.php",
+   "line": 484,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<0, max>",
+   "tip": null
+  }
+ ]
+}

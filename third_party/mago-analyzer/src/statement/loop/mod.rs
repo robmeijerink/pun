@@ -3307,6 +3307,13 @@ fn combine_loop_types(
         return combine_union_types_preserving_array_shapes(left, right, codebase, options);
     }
 
+    let has_shape = |union: &TUnion| {
+        union.types.iter().any(
+            |atomic| matches!(atomic, TAtomic::Array(array) if array.is_sealed() && array.has_known_items()),
+        )
+    };
+    let options = CombinerOptions { merge_array_shapes: has_shape(left) && has_shape(right), ..options };
+
     combine_union_types(left, right, codebase, options)
 }
 

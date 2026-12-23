@@ -5824,3 +5824,19 @@ bound to the receiver's own arguments, where Mago bound them to `mixed` and the 
 bound. `$this->map(fn ($item) => $item)` in `Sub<T> extends Base<T>` types `$item` as `T`, as PHPStan does, and not as
 `T`'s bound. mago-codex's "A class's `mixed` template argument stays `mixed`" needs it.
 `crates/pun-analyse/tests/fixtures/coverage/mixed-template-argument` covers it against PHPStan 2.3.5.
+
+## A loop joins the array shapes of its passes into one
+
+`statement/loop/mod.rs` `combine_loop_types()` sets `CombinerOptions::merge_array_shapes` when both passes hold array
+shapes, so a variable that gains keys in a loop is one shape with optional keys, as `MutatingScope::generalizeType()`
+builds it, while the shapes of branches stay apart (mago-codex's "A union of array shapes keeps its members",
+shipfastlabs/pun#248). Without it, `$options['why']` after a loop that writes `quiet` and `why` together would be known
+to exist where PHPStan reports `offsetAccess.notFound`.
+
+`utils/expression/array.rs` `get_array_target_type_given_index()`: an offset of an array whose value type has
+`UnionFlags::OVERSIZED_ARRAY_VALUE` reads as a benevolent union, as `IntersectionType::getOffsetValueType()` reads an
+`oversized-array`.
+
+`invocation/return_type_fetcher.rs`: `call_user_func()` checks every method of `array{Base, 'exposed'|'hidden'}`, the
+one shape that two callable arrays now make, for its visibility.
+`crates/pun-analyse/tests/fixtures/coverage/array-shape-unions` covers it against PHPStan 2.3.5.

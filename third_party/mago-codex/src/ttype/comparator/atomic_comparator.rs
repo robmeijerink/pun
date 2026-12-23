@@ -40,6 +40,7 @@ use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_specialized_template_type;
 use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
+use crate::utils::str_is_numeric;
 
 use super::iterable_comparator;
 
@@ -1222,7 +1223,10 @@ fn strings_can_be_identical(lhs: &TString, rhs: &TString) -> bool {
     };
 
     if let Some((value, constraints)) = literal_value {
-        if constraints.is_non_empty && value.is_empty() {
+        if constraints.is_non_empty && value.is_empty()
+            || constraints.is_truthy && matches!(value, b"" | b"0")
+            || constraints.is_numeric && !str_is_numeric(value)
+        {
             return false;
         }
 

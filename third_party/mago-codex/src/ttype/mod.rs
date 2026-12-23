@@ -2077,6 +2077,30 @@ fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, me
     }
 }
 
+/// ConstantArrayType::getIterableValueType(): `value` joined with the item types of an array. The rows of a literal
+/// table join at once, as PHPStan joins them: folding hundreds of array shapes one by one would reduce the same shapes
+/// over and over.
+fn combine_item_types<'item>(
+    value: TUnion,
+    items: impl Iterator<Item = &'item TUnion>,
+    codebase: &CodebaseMetadata,
+) -> TUnion {
+    let options = combiner::CombinerOptions::default();
+    let items: Vec<&TUnion> = items.collect();
+    if value.is_never()
+        && items.len() > 2
+        && items.iter().all(|item| item.flags == items[0].flags && item.types.iter().all(TAtomic::is_array))
+    {
+        let types = items.iter().flat_map(|item| item.types.iter().cloned()).collect();
+        let mut rows = TUnion::from_vec(combiner::combine(types, codebase, options));
+        rows.flags = items[0].flags;
+
+        return rows;
+    }
+
+    items.into_iter().fold(value, |value, item| combine_union_types(item, &value, codebase, options))
+}
+
 #[must_use]
 pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) -> (TUnion, TUnion) {
     if let Some(view) = array_type.callable_array_view(codebase) {
@@ -2096,11 +2120,9 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
             }
 
             if let Some(known_items) = &keyed_data.known_items {
-                for (key, (_, item_type)) in known_items.iter() {
-                    key_types.push(key.to_atomic());
-                    value_param =
-                        add_union_type(value_param, item_type, codebase, combiner::CombinerOptions::default());
-                }
+                key_types.extend(known_items.keys().map(ArrayKey::to_atomic));
+                let items = known_items.values().map(|(_, item_type)| item_type);
+                value_param = combine_item_types(value_param, items, codebase);
             }
 
             if key_types.is_empty() {
@@ -2117,12 +2139,10 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
             let mut value_type = (*list_data.element_type).clone();
 
             if let Some(known_elements) = &list_data.known_elements {
-                for (key_idx, (_, element_type)) in known_elements.iter() {
-                    key_types.push(TAtomic::Scalar(TScalar::literal_int(*key_idx as i64)));
-
-                    value_type =
-                        combine_union_types(element_type, &value_type, codebase, combiner::CombinerOptions::default());
-                }
+                key_types
+                    .extend(known_elements.keys().map(|index| TAtomic::Scalar(TScalar::literal_int(*index as i64))));
+                let items = known_elements.values().map(|(_, element_type)| element_type);
+                value_type = combine_item_types(value_type, items, codebase);
             }
 
             // the known elements' keys, and every other index only when the list has more elements
@@ -2273,10 +2293,8 @@ pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadat
             }
 
             if let Some(known_items) = &keyed_data.known_items {
-                for (_, item_type) in known_items.values() {
-                    value_param =
-                        combine_union_types(item_type, &value_param, codebase, combiner::CombinerOptions::default());
-                }
+                let items = known_items.values().map(|(_, item_type)| item_type);
+                value_param = combine_item_types(value_param, items, codebase);
             }
 
             value_param
@@ -2285,10 +2303,8 @@ pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadat
             let mut value_param = (*list_data.element_type).clone();
 
             if let Some(known_elements) = &list_data.known_elements {
-                for (_, element_type) in known_elements.values() {
-                    value_param =
-                        combine_union_types(element_type, &value_param, codebase, combiner::CombinerOptions::default());
-                }
+                let items = known_elements.values().map(|(_, element_type)| element_type);
+                value_param = combine_item_types(value_param, items, codebase);
             }
 
             value_param

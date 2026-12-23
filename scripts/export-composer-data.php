@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * The data `composer validate` 2.11.2 checks a composer.json against, from .oracle/composer/composer.phar:
  * - crates/pun-packages/assets/spdx.json: the SPDX license list (composer/spdx-licenses), as
- *   {licenses: {identifier: deprecated}, exceptions: [identifier]}, in the bundled files' order;
+ *   {licenses: {identifier: deprecated}, exceptions: [identifier], names: {identifier: name}}, in the bundled files'
+ *   order;
  * - crates/pun-packages/assets/composer-schema.json: Composer's JSON schema (res/composer-schema.json), as shipped.
  *
  *   php scripts/export-composer-data.php
@@ -20,6 +21,7 @@ $exceptions = json_decode(file_get_contents($phar.'spdx-exceptions.json'), true,
 $out = [
     'licenses' => array_map(static fn (array $license): bool => $license[2], $licenses),
     'exceptions' => array_keys($exceptions),
+    'names' => array_map(static fn (array $license): string => $license[0], $licenses),
 ];
 file_put_contents(
     $root.'/crates/pun-packages/assets/spdx.json',

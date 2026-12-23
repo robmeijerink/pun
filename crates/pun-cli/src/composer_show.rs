@@ -1096,7 +1096,17 @@ fn details(
         "versions".into(),
         versions.iter().map(|v| v.0.clone()).collect(),
     );
-    let licenses = p.licenses();
+    // `appendLicenses`: a license the SPDX list knows with its name and link.
+    let licenses: Vec<Value> = (p.licenses().into_iter())
+        .map(|id| match pun_packages::validate::spdx_license(id) {
+            Some((name, spdx)) => json!({
+                "name": name,
+                "osi": id,
+                "url": format!("https://spdx.org/licenses/{spdx}.html#licenseText"),
+            }),
+            None => id.into(),
+        })
+        .collect();
     if !licenses.is_empty() {
         out.insert("licenses".into(), licenses.into());
     }

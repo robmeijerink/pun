@@ -373,15 +373,7 @@ fn check(case: &Value, pun: &Outcome) {
 /// check-platform-reqs reports the version of the PHP that ran, which differs from machine to machine.
 fn normalize(command: &str, mut v: Value) -> Value {
     if matches!(command, "show" | "info" | "outdated") {
-        // Pun shows a license by its identifier; Composer adds the SPDX name and link. A list's `release-age` is
-        // relative to today, so only whether it is there and empty counts.
-        if let Some(licenses) = v.get_mut("licenses").and_then(Value::as_array_mut) {
-            for l in licenses {
-                if let Some(id) = l.get("osi").cloned() {
-                    *l = id;
-                }
-            }
-        }
+        // A list's `release-age` is relative to today, so only whether it is there and empty counts.
         for list in v.as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
             for row in list.as_array_mut().into_iter().flatten() {
                 if let Some(age) = row.get_mut("release-age").filter(|a| *a != "") {

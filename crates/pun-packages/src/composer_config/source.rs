@@ -2,7 +2,7 @@
 //! manipulator can't) into the decoded file, which is then written again whole.
 
 use super::{encode_pretty, entries};
-use crate::error::{Context, Result, bail};
+use crate::error::{Context, Error, Result, bail};
 use crate::manifest_edit::{Manipulator, Php};
 use pcre2::bytes::Regex;
 use serde_json::Value;
@@ -14,6 +14,8 @@ const PER_HOST: &str = r"^(bitbucket-oauth|github-oauth|gitlab-oauth|gitlab-toke
 /// A JSON file settings are written to: composer.json or config.json, or an auth file (`auth`).
 pub(super) struct Source {
     pub(super) path: PathBuf,
+    /// The file as Composer names it in its errors (`./composer.json`, `./auth.json`).
+    pub(super) shown: String,
     pub(super) auth: bool,
 }
 
@@ -143,13 +145,33 @@ impl Source {
         ))
     }
 
+    /// Writes `text` over the file (`new` when there is none yet), then checks it as `manipulateJson` does: a file the
+    /// schema as shipped refuses gets its old contents back (a new one the skeleton it started from).
     fn write(&self, text: &str, new: bool) -> Result<()> {
+        let (before, _) = self.contents()?;
         if new {
             write_new(&self.path, text)
         } else {
             std::fs::write(&self.path, text).map_err(Into::into)
         }
-        .with_context(|| format!("can't write {}", self.path.display()))
+        .with_context(|| format!("can't write {}", self.path.display()))?;
+        let errors = crate::validate::schema_errors(&crate::validate::parse_json(
+            text.as_bytes(),
+            Some(&self.shown),
+        )?);
+        if errors.is_empty() {
+            return Ok(());
+        }
+        std::fs::write(&self.path, before)
+            .with_context(|| format!("can't write {}", self.path.display()))?;
+        Err(Error::msg(format!(
+            "\"{}\" does not match the expected JSON schema",
+            self.shown
+        )))
+        .context(format!(
+            "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json). \n{}",
+            errors.join("\n")
+        ))
     }
 
     /// `manipulateJson`: `edit` with the manipulator, else `fallback` on the decoded file, written again whole.
@@ -179,19 +201,19 @@ impl Source {
         self.write(&encode_pretty(&config, &indent), new)
     }
 
-    /// `addConfigSetting`: in an auth file through `addSubNode`, which manages any auth setting that is an object;
-    /// for one that isn't, Composer's rewritten file fails its schema check, and Composer puts the file back.
+    /// `addConfigSetting`: in an auth file through `addSubNode`, which manages any auth setting that is an object.
+    /// For one that isn't, Composer's fallback gets the arguments `addSubNode` was given (the setting, the host, the
+    /// value), takes the host for the value, and writes `config.<setting>`, which the schema refuses.
     pub(super) fn add_config_setting(&self, name: &str, value: &Php) -> Result<()> {
         if self.auth {
-            let (text, new) = self.contents()?;
-            let mut manipulator = Manipulator::new(&text);
             let (main, rest) = name.split_once('.').expect("an auth setting has a host");
-            if !manipulator.add_sub_node(main, rest, value, true) {
-                bail!(
-                    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json)."
-                );
-            }
-            return self.write(&manipulator.text(), new);
+            return self.manipulate(
+                |m| m.add_sub_node(main, rest, value, true),
+                |config| {
+                    child(config, "config").set(main, Php::Scalar(Value::from(rest)));
+                    Ok(())
+                },
+            );
         }
         let per_host = Regex::new(PER_HOST)
             .expect("valid pattern")
@@ -330,13 +352,13 @@ impl Source {
     }
 }
 
-/// Composer's error for a file it can't decode.
+/// The file as `JsonFile::read` decodes it, with Composer's error (and jsonlint's description) for one it can't.
 pub(super) fn read(path: &std::path::Path, shown: &str) -> Result<Php> {
     let text = std::fs::read(path).with_context(|| format!("can't read {}", path.display()))?;
-    match serde_json::from_slice::<Value>(&text) {
-        Ok(value) => Ok(Php::assoc(&value)),
-        Err(_) => bail!("\"{shown}\" does not contain valid JSON"),
-    }
+    Ok(Php::assoc(&crate::validate::parse_json(
+        &text,
+        Some(shown),
+    )?))
 }
 
 /// A new file with `text`, readable by its owner only: created with mode 0600 (Composer chmods it so after writing),
@@ -374,6 +396,62 @@ mod tests {
                 std::fs::read_to_string(&file).unwrap()
             ),
             (0o600, "{\n}\n".to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Composer 2.11.2's `manipulateJson` after a write the schema as shipped refuses (the errors are its own output,
+    /// as the CLI's tests/fixtures/config.json records them): the old contents go back, a new file gets the skeleton it
+    /// started from, and the error lists the schema's errors. An auth setting `addSubNode` can't write takes Composer's
+    /// fallback, which writes `config.<setting>` with the host as the value.
+    #[test]
+    fn refused_writes_are_put_back() {
+        let dir = std::env::temp_dir().join(format!("pun-config-schema-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let revert = "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json). ";
+        let composer = dir.join("composer.json");
+        let source = |path: &Path, shown: &str, auth: bool| Source {
+            path: path.to_path_buf(),
+            shown: shown.into(),
+            auth,
+        };
+        for (before, after) in [
+            (
+                Some("{\"name\": \"acme/app\"}\n"),
+                "{\"name\": \"acme/app\"}\n",
+            ),
+            (None, "{\n    \"config\": {\n    }\n}\n"),
+        ] {
+            let _ = std::fs::remove_file(&composer);
+            if let Some(before) = before {
+                std::fs::write(&composer, before).unwrap();
+            }
+            let error = source(&composer, "./composer.json", false)
+                .add_config_setting("autoloader-suffix", &Php::Scalar(Value::Null))
+                .unwrap_err();
+            assert_eq!(
+                format!("{error:#}"),
+                format!(
+                    "{revert}\nconfig.autoloader-suffix : NULL value found, but a string is required: \"./composer.json\" does not match the expected JSON schema"
+                )
+            );
+            assert_eq!(std::fs::read_to_string(&composer).unwrap(), after);
+        }
+        let auth = dir.join("auth.json");
+        std::fs::write(&auth, "{\n    \"github-oauth\": []\n}\n").unwrap();
+        let error = source(&auth, "./auth.json", true)
+            .add_config_setting("github-oauth.github.com", &Php::Scalar(Value::from("t")))
+            .unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            format!(
+                "{revert}\nconfig.github-oauth : String value found, but an object is required: \"./auth.json\" does not match the expected JSON schema"
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(&auth).unwrap(),
+            "{\n    \"github-oauth\": []\n}\n"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

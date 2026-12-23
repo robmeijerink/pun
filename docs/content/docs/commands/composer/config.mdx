@@ -34,7 +34,7 @@ pun composer config --list --source
 | `-j`, `--json` | Read the value as JSON (`extra.*`, `policy.*.ignore`, `audit.ignore`, repositories). |
 | `-m`, `--merge` | Merge the JSON value with the current one. |
 | `--append` | Add a repository last, not first. |
-| `-e`, `--editor`, `-a`, `--auth` | Taken, as in Composer, but Pun opens no editor: `--editor` exits 2. |
+| `-e`, `--editor` | Open the file in an editor, as Composer does; `-a`, `--auth` opens the auth file. |
 | `--no-plugins` | Taken, as in Composer. This command runs no plugins. |
 
 It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
@@ -44,15 +44,14 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Reads a setting as Composer does: from composer.json, the global `config.json` and `auth.json`, `COMPOSER_AUTH` and the `COMPOSER_*` variables, then Composer's defaults; `--list` shows them all.
 - Writes config settings (each with Composer's check of its value), root properties (`name`, `description`, `minimum-stability`, `keywords`, `license`, …), `extra.*`, `suggest.*`, `scripts.*`, repositories, policies and credentials (`github-oauth`, `gitlab-token`, `http-basic`, `bearer`, …, into `auth.json`, readable by its owner only).
 - Edits the file as Composer's `JsonManipulator` does, keeping its indentation and layout, byte for byte; where it can't, it rewrites the file as Composer does.
-
-## Limitations
-
-- `config` doesn't open an editor (`--editor`) and exits 2.
-- `config` doesn't check the file it wrote against Composer's schema, as Composer does (which puts the old file back when it doesn't hold); for a value that isn't JSON, it gives only the first line of Composer's message.
+- Checks the file it wrote against Composer's schema, as Composer does: when the schema refuses it, `config` puts the old contents back and prints the schema's errors.
+- A file, or a `--json` value, that isn't JSON gets Composer's message, which shows where the JSON breaks. A `COMPOSER_AUTH` that isn't JSON stops the command, as in Composer.
+- Doesn't load the project, as Composer doesn't: it works with a composer.json that other commands refuse for its schema or its root package.
+- `--editor` opens the file (with `--auth`, the auth file beside it; with `-g`, the global `config.json`) in `EDITOR`, else in the first of `editor`, `vim`, `vi`, `nano`, `pico` and `ed` on the `PATH`, and exits 0, as Composer does.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The setting was shown or written. |
-| 2 | `--editor`, or another error. |
+| 2 | An error. |

@@ -19,7 +19,7 @@ pub(crate) struct ConfigArgs {
     /// Use the global config.json (in `COMPOSER_HOME`).
     #[arg(short = 'g', long)]
     global: bool,
-    /// Open an editor (Pun doesn't).
+    /// Open the config file (or with --auth the auth file) in an editor: `EDITOR`, else vim, vi, nano, ….
     #[arg(short = 'e', long)]
     editor: bool,
     /// The auth file (only used with --editor).
@@ -92,6 +92,7 @@ pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> 
     let options = Options {
         global: a.global,
         editor: a.editor,
+        auth: a.auth,
         file: a.file.clone(),
         unset: a.unset,
         list: a.list,

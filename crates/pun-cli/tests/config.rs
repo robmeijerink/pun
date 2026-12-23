@@ -15,19 +15,6 @@ use std::process::Command;
 
 const FIXTURE: &str = include_str!("fixtures/config.json");
 
-/// Composer follows the first line with lines Pun gives once it shares `validate`'s ports (context/PLAN.md §3):
-/// jsonlint's description of a JSON error, or the schema's errors behind "Failed to update …, reverting to the
-/// original content". Only that first line is asked for.
-const FIRST_LINE_ONLY: &[&str] = &[
-    "set-extra-invalid-json",
-    "set-repository-one-value",
-    "fallback-auth",
-];
-
-/// Composer checks the file it wrote against its schema, and puts the old one back when it doesn't hold, which Pun does
-/// once it shares `validate`'s port of the schema (context/PLAN.md §3).
-const NEEDS_THE_SCHEMA: &[&str] = &["set-suffix-null"];
-
 struct Outcome {
     exit: Option<i32>,
     stdout: String,
@@ -185,16 +172,10 @@ fn config_matches_composer() {
     let cases = fixture["cases"].as_array().unwrap();
     let mut failures = vec![];
     for case in cases {
-        if NEEDS_THE_SCHEMA.contains(&case["name"].as_str().unwrap()) {
-            continue;
-        }
         let got = run(case);
         let output = match case.get("message").and_then(Value::as_array) {
             Some(message) => {
-                let mut lines: Vec<&str> = message.iter().map(|l| l.as_str().unwrap()).collect();
-                if FIRST_LINE_ONLY.contains(&case["name"].as_str().unwrap()) {
-                    lines.truncate(1);
-                }
+                let lines: Vec<&str> = message.iter().map(|l| l.as_str().unwrap()).collect();
                 run_error_difference(&lines, &got)
             }
             None => result_difference(case, &got),
@@ -220,32 +201,62 @@ fn config_matches_composer() {
     );
 }
 
-/// Composer's `--editor` opens an editor on the file; Pun doesn't, and says so (a run error), leaving it as it was.
+/// `config --editor` as Composer 2.11.2 runs it (the files an `EDITOR` gets are those the pinned composer.phar gave
+/// it): composer.json, the auth file beside it with `--auth`, the global config.json with `-g`; without `EDITOR`, the
+/// first of Composer's editors on the `PATH`. The editor's own exit code changes nothing; nothing else is written.
 #[test]
-fn config_refuses_the_editor() {
+fn editor_opens_the_file_as_composer() {
     let dir = scratch("config", "editor");
-    let user = scratch("config", "editor-user");
-    std::fs::write(
-        dir.join("composer.json"),
-        "{\n    \"name\": \"acme/app\"\n}\n",
-    )
-    .unwrap();
-    let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
-        .args(["composer", "config", "--editor"])
-        .current_dir(&dir)
-        .env("PUN_AGENT", "0")
-        .env("HOME", &user)
-        .env("COMPOSER_HOME", user.join(".composer"))
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let after = std::fs::read_to_string(dir.join("composer.json")).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
-    std::fs::remove_dir_all(&user).unwrap();
-    assert_eq!(out.status.code(), Some(2), "{stderr}");
-    assert!(
-        stderr.contains("doesn't open an editor (--editor)"),
-        "{stderr}"
+    let (bin, home) = (dir.join("bin"), dir.join("home"));
+    std::fs::create_dir_all(&bin).unwrap();
+    let log = dir.join("edited.log");
+    let editor = |name: &str| {
+        let script = bin.join(name);
+        let text = format!(
+            "#!/bin/sh\necho \"{name} $@\" >> '{}'\nexit 3\n",
+            log.display()
+        );
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        script
+    };
+    let project = dir.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("composer.json"), "{\"name\": \"acme/app\"}\n").unwrap();
+    let config = |args: &[&str], editor: Option<&Path>| {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &[])
+            .args(["composer", "config"])
+            .args(args)
+            .current_dir(&project)
+            .env("PUN_AGENT", "0")
+            .env("PATH", &bin)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", &home);
+        if let Some(editor) = editor {
+            command.env("EDITOR", editor);
+        }
+        command.output().unwrap().status.code()
+    };
+    let fake = editor("my editor");
+    for args in [&["--editor"][..], &["-e", "--auth"], &["-e", "-g"]] {
+        assert_eq!(config(args, Some(&fake)), Some(0), "{args:?}");
+    }
+    editor("vi");
+    editor("nano");
+    assert_eq!(config(&["-e"], None), Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        format!(
+            "my editor ./composer.json\nmy editor ./auth.json\nmy editor {}/config.json\nvi ./composer.json\n",
+            home.display()
+        )
     );
-    assert_eq!(after, "{\n    \"name\": \"acme/app\"\n}\n");
+    let mut left: Vec<String> = (std::fs::read_dir(&project).unwrap())
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["composer.json"]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

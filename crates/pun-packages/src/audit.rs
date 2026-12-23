@@ -8,7 +8,8 @@ use crate::error::{Error, Result, bail};
 use crate::fetch::Fetcher;
 use crate::lock::LockedPackage;
 use crate::resolver::composer_repo::{ComposerRepository, Raw};
-use crate::version::{branch_alias, is_platform, name_matches, normalize};
+use crate::resolver::filters::date;
+use crate::version::{branch_alias, is_platform, name_matches, normalize, stability_of};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -63,6 +64,15 @@ struct List {
     sources: Vec<String>,
 }
 
+/// The cooldown policy's audit side (`CooldownPolicyConfig`): its period, what the audit does with an installed
+/// package still in it, and the packages its `ignore` leaves out of audits.
+#[derive(Debug, Clone)]
+struct Cooldown {
+    period: Option<i64>,
+    audit: Mode,
+    ignore: Vec<Rule>,
+}
+
 /// The audit side of Composer's `PolicyConfig` (`PolicyConfig::fromConfig` and the audit command's options).
 #[derive(Debug, Clone)]
 pub struct Policy {
@@ -76,6 +86,7 @@ pub struct Policy {
     /// `abandoned->getFlatIgnoreForOperation('audit')`: package name patterns.
     ignore_abandoned: Vec<String>,
     lists: Vec<List>,
+    cooldown: Cooldown,
     /// `ignoreUnreachable->audit`.
     pub ignore_unreachable: bool,
 }
@@ -282,6 +293,11 @@ impl Policy {
                 abandoned: Mode::Ignore,
                 ignore_abandoned: vec![],
                 lists: vec![],
+                cooldown: Cooldown {
+                    period: None,
+                    audit: Mode::Ignore,
+                    ignore: vec![],
+                },
                 ignore_unreachable: true,
             });
         }
@@ -379,6 +395,41 @@ impl Policy {
                 ))
             })?;
         }
+
+        // `CooldownPolicyConfig::fromRawConfig`: off when `false`, unless COMPOSER_POLICY_COOLDOWN_PERIOD sets a
+        // period; its `audit` is `ignore` unless set.
+        let period_env = env("COMPOSER_POLICY_COOLDOWN_PERIOD").filter(|v| !v.is_empty());
+        let cooldown = match get("cooldown") {
+            Some(Value::Bool(false)) if period_env.is_none() => Cooldown {
+                period: None,
+                audit: Mode::Ignore,
+                ignore: vec![],
+            },
+            c => {
+                let c = c
+                    .filter(|c| c.is_object() || c.is_array())
+                    .unwrap_or(&empty);
+                let mut period = crate::resolver::filters::duration(c.get("period"))?;
+                if let Some(p) = &period_env {
+                    period = crate::resolver::filters::duration(Some(&Value::String(p.clone())))
+                        .map_err(|_| {
+                            Error::msg(format!(
+                                "Invalid value for COMPOSER_POLICY_COOLDOWN_PERIOD: {p}. Use formats like '7 days', '24 hours', or an integer number of seconds."
+                            ))
+                        })?;
+                }
+                let audit = match c.get("audit").and_then(Value::as_str) {
+                    None | Some("ignore") => Mode::Ignore,
+                    Some("fail") => Mode::Fail,
+                    Some(_) => Mode::Report,
+                };
+                Cooldown {
+                    period,
+                    audit,
+                    ignore: ignore_map(c.get("ignore"))?,
+                }
+            }
+        };
 
         // Filter lists: malware, then the custom ones.
         let mut lists = vec![];
@@ -481,6 +532,7 @@ impl Policy {
             abandoned,
             ignore_abandoned,
             lists,
+            cooldown,
             ignore_unreachable,
         })
     }
@@ -770,6 +822,9 @@ pub struct Report {
     /// Each package that matched a filter list, with its entries.
     #[serde(serialize_with = "pairs")]
     pub filter: Vec<(String, Vec<Entry>)>,
+    /// Each installed package still in the cooldown period, by name.
+    #[serde(serialize_with = "pairs")]
+    pub cooldown: Vec<(String, CooldownEntry)>,
     /// Whether the audit fails: an advisory not ignored, or abandoned packages or filtered ones whose policy fails.
     #[serde(skip)]
     pub failed: bool,
@@ -779,6 +834,22 @@ pub struct Report {
     /// The filter entries in lists that fail the audit.
     #[serde(skip)]
     pub filtered_failing: usize,
+    /// Whether the packages in the cooldown fail the audit (`policy.cooldown.audit` is `fail`).
+    #[serde(skip)]
+    pub cooldown_fail: bool,
+}
+
+/// A package `CooldownAuditor::collect` finds still in the cooldown period.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CooldownEntry {
+    pub pretty_version: String,
+    /// When it was published (`published-time`, else `time`), as ATOM.
+    pub release_date: String,
+    /// `formatTimeUntilAvailable`: how long until the period ends.
+    pub available_in: String,
+    /// `published-time` or `time`: where the date came from.
+    pub source: &'static str,
 }
 
 fn pairs<S: serde::Serializer, T: Serialize>(
@@ -835,7 +906,7 @@ fn add_version<'a>(list: &mut Vec<(&'a str, Vec<&'a str>)>, name: &'a str, versi
     }
 }
 
-/// Runs `Auditor::audit` (without the cooldown) on `packages` against `repositories`.
+/// Runs `Auditor::audit` on `packages` against `repositories`.
 #[expect(clippy::too_many_lines, reason = "one PHP method, ported in order")]
 pub fn audit(
     fetcher: &Fetcher,
@@ -1097,7 +1168,279 @@ pub fn audit(
         }
     }
 
-    report.failed =
-        !report.advisories.is_empty() || report.abandoned_fail || report.filtered_failing > 0;
+    // `CooldownAuditor::collect`, at now.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or((0, false), |d| {
+            (
+                i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
+                d.subsec_nanos() > 0,
+            )
+        });
+    if policy.cooldown.audit != Mode::Ignore {
+        report.cooldown = cooldown(&policy.cooldown, packages, now);
+        report.cooldown_fail = policy.cooldown.audit == Mode::Fail && !report.cooldown.is_empty();
+    }
+
+    report.failed = !report.advisories.is_empty()
+        || report.abandoned_fail
+        || report.filtered_failing > 0
+        || report.cooldown_fail;
     Ok(report)
+}
+
+/// `CooldownAuditor::collect`: each package (an alias as its package) published less than the period before `now`,
+/// but for platform packages, dev versions and those the cooldown's `ignore` leaves out of audits; by name, with its
+/// version, its date (`published-time`, else `time`) and how long until the period ends.
+fn cooldown(
+    config: &Cooldown,
+    packages: &[Audited],
+    (now, fraction): (i64, bool),
+) -> Vec<(String, CooldownEntry)> {
+    let Some(period) = config.period.filter(|p| *p > 0) else {
+        return vec![];
+    };
+    let mut out = vec![];
+    for p in packages.iter().filter(|p| !p.alias) {
+        let exact = Constraint::exact(&p.version);
+        let dev = stability_of(&p.version) == "dev";
+        let ignored = (config.ignore.iter()).any(|r| {
+            r.on_audit && name_matches(&r.pattern, &p.name) && r.constraint.matches(&exact)
+        });
+        if is_platform(&p.name) || dev || ignored {
+            continue;
+        }
+        let published = p
+            .package
+            .get("published-time")
+            .filter(|v| date(v).is_some());
+        let Some((source, value)) = (published.map(|v| ("published-time", v)))
+            .or_else(|| p.package.get("time").map(|v| ("time", v)))
+        else {
+            continue;
+        };
+        let Some(at) = date(value) else {
+            continue;
+        };
+        if at <= now - period {
+            continue;
+        }
+        out.push((
+            p.name.clone(),
+            CooldownEntry {
+                pretty_version: p.package.version().to_string(),
+                release_date: atom(value, at),
+                available_in: available_in(at + period, now, fraction),
+                source,
+            },
+        ));
+    }
+    out
+}
+
+/// A package's date as `DateTime::format(DATE_ATOM)` writes it: in the zone its text gives, UTC for a timestamp.
+fn atom(value: &Value, at: i64) -> String {
+    let text = value
+        .as_str()
+        .filter(|t| !t.bytes().all(|b| b.is_ascii_digit()));
+    match text.map(rfc3339) {
+        Some(written) if written.len() == 25 && written.as_bytes()[10] == b'T' => written,
+        _ => {
+            let (year, month, day, hour, minute, second) = crate::php::civil(at);
+            format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}+00:00")
+        }
+    }
+}
+
+/// `CooldownPolicyConfig::formatTimeUntilAvailable` (the long form): the days and hours from `now` to `available`,
+/// or the minutes when neither, else "less than a minute". PHP's now has a `fraction` of a second where the dates
+/// have none: timelib counts the days in whole seconds, but the hours and minutes a second short.
+fn available_in(available: i64, now: i64, fraction: bool) -> String {
+    let days = crate::php::date_diff(now, available).days;
+    let diff = crate::php::date_diff(now + i64::from(fraction), available);
+    let unit = |n: i64, one: &str| format!("{n} {one}{}", if n > 1 { "s" } else { "" });
+    let mut parts = vec![];
+    if days > 0 {
+        parts.push(unit(days, "day"));
+    }
+    if diff.h > 0 {
+        parts.push(unit(diff.h, "hour"));
+    }
+    if parts.is_empty() && diff.i > 0 {
+        parts.push(unit(diff.i, "minute"));
+    }
+    if parts.is_empty() {
+        "less than a minute".into()
+    } else {
+        parts.join(" ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Composer 2.11.2's `formatTimeUntilAvailable` for a week's cooldown at 2025-12-23 10:00 UTC (expected values
+    /// from its code run in PHP 8.5 with that `now`, without and with a fraction of a second): whole days, hours,
+    /// minutes, and the days counted in whole seconds while the hours fall a second short.
+    #[test]
+    fn available_in_as_composer() {
+        let at = |s: &str| crate::resolver::filters::timestamp(s).unwrap();
+        let now = at("2025-12-23T10:00:00+00:00");
+        for (published, fraction, want) in [
+            ("2025-12-21T10:00:00+00:00", false, "5 days"),
+            ("2025-12-21T10:00:00+00:00", true, "5 days 23 hours"),
+            ("2025-12-16T10:30:00+00:00", true, "29 minutes"),
+            ("2025-12-16T09:59:30+00:00", false, "less than a minute"),
+            ("2025-12-18T12:00:00+02:00", true, "2 days 23 hours"),
+        ] {
+            let got = available_in(at(published) + 604_800, now, fraction);
+            assert_eq!(got, want, "{published} {fraction}");
+        }
+    }
+
+    /// Composer 2.11.2's `CooldownAuditor::collect` with a century's cooldown at 2026-12-23 12:00 UTC (the packages,
+    /// dates and sources of the `cooldown-report` case in tests/fixtures/audit.json, recorded from the pinned
+    /// composer.phar; `availableIn` from its `formatTimeUntilAvailable` run in PHP at that time): the `ignore` rule
+    /// leaves acme/old out, `on-audit: false` keeps acme/test in, `published-time` comes before `time`, a timestamp
+    /// is UTC, an old package, a dev version and one without a date or with one it can't read are passed over.
+    #[test]
+    fn cooldown_collects_as_composer() {
+        let policy = json!({"cooldown": {"period": "36500 days", "audit": "report",
+            "ignore": {"acme/old": "accepted", "acme/test": {"on-audit": false}}}});
+        let policy = Policy::from_config(&json!({}), &policy, &|_| None).unwrap();
+        let package = |name: &str, version: &str, extra: Value| {
+            let mut p = json!({"name": name, "version": version});
+            p.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            LockedPackage(p.as_object().unwrap().clone())
+        };
+        let packages = [
+            package(
+                "acme/web",
+                "1.1.0",
+                json!({"time": "2026-12-20T10:00:00+00:00"}),
+            ),
+            package(
+                "acme/log",
+                "2.5.0",
+                json!({"time": "1900-01-01T00:00:00+00:00", "published-time": "2026-12-21 10:00:00"}),
+            ),
+            package("acme/util", "4.0.0", json!({"time": "1797000000"})),
+            package(
+                "acme/old",
+                "1.0.0",
+                json!({"time": "2026-12-19T08:00:00+02:00"}),
+            ),
+            package(
+                "acme/gone",
+                "2.0.0",
+                json!({"time": "1900-06-01T00:00:00+00:00"}),
+            ),
+            package("acme/evil", "1.0.0", json!({})),
+            package(
+                "acme/test",
+                "8.0.0",
+                json!({"time": "2026-12-22T00:00:00+00:00"}),
+            ),
+            package(
+                "acme/dev-only",
+                "dev-main",
+                json!({"time": "2026-12-22T00:00:00+00:00"}),
+            ),
+            package("acme/odd", "1.0.0", json!({"time": "soon"})),
+        ];
+        let refs: Vec<&LockedPackage> = packages.iter().collect();
+        let now = crate::resolver::filters::timestamp("2026-12-23T12:00:00+00:00").unwrap();
+        let got: Vec<(String, [String; 4])> =
+            cooldown(&policy.cooldown, &Audited::all(&refs), (now, false))
+                .into_iter()
+                .map(|(n, e)| {
+                    (
+                        n,
+                        [
+                            e.pretty_version,
+                            e.release_date,
+                            e.available_in,
+                            e.source.into(),
+                        ],
+                    )
+                })
+                .collect();
+        let row = |n: &str, v: &str, d: &str, a: &str, s: &str| {
+            (n.to_string(), [v, d, a, s].map(String::from))
+        };
+        assert_eq!(
+            got,
+            [
+                row(
+                    "acme/web",
+                    "1.1.0",
+                    "2026-12-20T10:00:00+00:00",
+                    "36496 days 22 hours",
+                    "time"
+                ),
+                row(
+                    "acme/log",
+                    "2.5.0",
+                    "2026-12-21T10:00:00+00:00",
+                    "36497 days 22 hours",
+                    "published-time"
+                ),
+                row(
+                    "acme/util",
+                    "4.0.0",
+                    "2026-12-11T14:40:00+00:00",
+                    "36488 days 2 hours",
+                    "time"
+                ),
+                row(
+                    "acme/test",
+                    "8.0.0",
+                    "2026-12-22T00:00:00+00:00",
+                    "36498 days 12 hours",
+                    "time"
+                ),
+            ]
+        );
+    }
+
+    /// `CooldownPolicyConfig::fromRawConfig`'s audit side (messages from the pinned composer.phar): `audit` is
+    /// `ignore` unless set; `false` turns the policy off unless `COMPOSER_POLICY_COOLDOWN_PERIOD` gives a period, which
+    /// must be one Composer reads.
+    #[test]
+    fn cooldown_config_as_composer() {
+        let read = |policy: Value, period: Option<&str>| {
+            let env = move |k: &str| {
+                (k == "COMPOSER_POLICY_COOLDOWN_PERIOD")
+                    .then(|| period.map(String::from))
+                    .flatten()
+            };
+            Policy::from_config(&json!({}), &policy, &env).map(|p| p.cooldown)
+        };
+        let c = read(json!({"cooldown": {"period": "1 day"}}), None).unwrap();
+        assert_eq!((c.period, c.audit), (Some(86400), Mode::Ignore));
+        let c = read(
+            json!({"cooldown": {"period": "1 day", "audit": "fail"}}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(c.audit, Mode::Fail);
+        let c = read(json!({"cooldown": false}), None).unwrap();
+        assert_eq!((c.period, c.audit), (None, Mode::Ignore));
+        let c = read(json!({"cooldown": false}), Some("2 days")).unwrap();
+        assert_eq!(c.period, Some(172_800));
+        // Without a period there is no cooldown (`hasCooldown`), not even for a package dated after now.
+        let c = read(json!({"cooldown": {"audit": "report"}}), None).unwrap();
+        let ahead =
+            json!({"name": "acme/new", "version": "1.0.0", "time": "2999-01-01T00:00:00+00:00"});
+        let ahead = LockedPackage(ahead.as_object().unwrap().clone());
+        assert!(cooldown(&c, &Audited::all(&[&ahead]), (0, false)).is_empty());
+        assert_eq!(
+            read(json!({}), Some("soon")).unwrap_err().to_string(),
+            "Invalid value for COMPOSER_POLICY_COOLDOWN_PERIOD: soon. Use formats like '7 days', '24 hours', or an integer number of seconds."
+        );
+    }
 }

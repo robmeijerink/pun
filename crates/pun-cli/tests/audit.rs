@@ -3,8 +3,9 @@
 //! serves from the fixture: its packages.json (with a security-advisories API and a malware filter list), the
 //! per-package files, and the advisories its API answers for the names it is asked about. Pun's `--format=json` must
 //! hold the same data as Composer's (the advisory IDs by package, the ignored ones with their reasons, the abandoned
-//! packages with their replacements, the filter matches, the count of unreachable repositories) and exit the same
-//! way, except where Composer stops with an exception: that is a run error, exit 2, with Composer's message.
+//! packages with their replacements, the filter matches, the count of unreachable repositories, the packages in the
+//! cooldown, and which top-level values are lists) and exit the same way, except where Composer stops with an
+//! exception: that is a run error, exit 2, with Composer's message.
 
 mod common;
 
@@ -95,10 +96,44 @@ fn summarize(report: &Value) -> Value {
     json!({
         "advisories": by_package("advisories", &|a| a["advisoryId"].clone()),
         "ignored": by_package("ignored-advisories", &|a| json!([a["advisoryId"], a.get("ignoreReason").cloned().unwrap_or(Value::Null)])),
-        "abandoned": report.get("abandoned").cloned().unwrap_or(json!({})),
+        // Python's `report.get("abandoned") or {}`: an empty list (PHP's empty array) as an empty map.
+        "abandoned": match report.get("abandoned") {
+            Some(Value::Object(m)) => Value::Object(m.clone()),
+            _ => json!({}),
+        },
         "filter": by_package("filter", &|e| json!([e["listName"], e.get("id").cloned().unwrap_or(Value::Null)])),
         "unreachable": report.get("unreachable-repositories").and_then(Value::as_array).map_or(0, Vec::len),
+        "cooldown": (report.get("cooldown").and_then(Value::as_object).into_iter().flatten())
+            .map(|(name, p)| (name.clone(), json!([p["prettyVersion"], p["releaseDate"], p["source"]])))
+            .collect::<Map<String, Value>>(),
+        "shape": (report.as_object().into_iter().flatten())
+            .map(|(k, v)| (k.clone(), Value::from(if v.is_array() { "list" } else { "map" })))
+            .collect::<Map<String, Value>>(),
     })
+}
+
+/// The case's project, its repository at `port`: its files, and a directory for each installed package but the
+/// case's `missing` ones.
+fn project(case: &Value, port: u16) -> (std::path::PathBuf, Value) {
+    let dir = scratch("audit", case["name"].as_str().unwrap());
+    let case: Value =
+        serde_json::from_str(&case.to_string().replace("{port}", &port.to_string())).unwrap();
+    for (path, content) in case["files"].as_object().unwrap() {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, serde_json::to_string_pretty(content).unwrap()).unwrap();
+    }
+    let missing: Vec<&str> = (case["missing"].as_array().unwrap().iter())
+        .map(|m| m.as_str().unwrap())
+        .collect();
+    let installed = &case["files"]["vendor/composer/installed.json"]["packages"];
+    for p in installed.as_array().into_iter().flatten() {
+        let package = p["name"].as_str().unwrap();
+        if !missing.contains(&package) {
+            std::fs::create_dir_all(dir.join("vendor").join(package)).unwrap();
+        }
+    }
+    (dir, case)
 }
 
 #[test]
@@ -111,24 +146,7 @@ fn audit_matches_composer() {
     let mut failures = vec![];
     for case in fixture["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
-        let dir = scratch("audit", name);
-        let case: Value =
-            serde_json::from_str(&case.to_string().replace("{port}", &port.to_string())).unwrap();
-        for (path, content) in case["files"].as_object().unwrap() {
-            let file = dir.join(path);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, serde_json::to_string_pretty(content).unwrap()).unwrap();
-        }
-        let missing: Vec<&str> = (case["missing"].as_array().unwrap().iter())
-            .map(|m| m.as_str().unwrap())
-            .collect();
-        let installed = &case["files"]["vendor/composer/installed.json"]["packages"];
-        for p in installed.as_array().into_iter().flatten() {
-            let package = p["name"].as_str().unwrap();
-            if !missing.contains(&package) {
-                std::fs::create_dir_all(dir.join("vendor").join(package)).unwrap();
-            }
-        }
+        let (dir, case) = project(case, port);
         let args: Vec<&str> = (case["args"].as_array().unwrap().iter())
             .map(|a| a.as_str().unwrap())
             .collect();
@@ -285,4 +303,63 @@ fn install_and_update_audit_as_composer() {
         (Some(5), Some(found))
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Pun's own report of the packages in the cooldown, with Composer's exit codes (0 when the policy reports them, 1
+/// when it fails on them): a line for each with its version, date and the time left, a note when the date is the
+/// package's own `time`, and under `--format=summary` the count alone.
+#[test]
+fn cooldown_report() {
+    let fixture: Value = serde_json::from_str(CASES).unwrap();
+    let port = serve(
+        fixture["files"].as_object().unwrap().clone(),
+        fixture["advisories"].as_object().unwrap().clone(),
+    );
+    let case = |name: &str| {
+        (fixture["cases"].as_array().unwrap().iter())
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    for (name, exit) in [("cooldown-only-report", 0), ("cooldown-only-fail", 1)] {
+        let (dir, _) = project(&case(name), port);
+        let audit = |format: &str| {
+            let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+                .args(["composer", "audit", "--format", format])
+                .current_dir(&dir)
+                .env("PUN_AGENT", "0")
+                .env("HOME", &dir)
+                .env("COMPOSER_HOME", dir.join(".home"))
+                .output()
+                .unwrap();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+            )
+        };
+        let (code, plain) = audit("plain");
+        assert_eq!(code, Some(exit), "{name}: {plain}");
+        assert!(
+            plain.contains("1 package still in the cooldown period of policy.cooldown"),
+            "{name}: {plain}"
+        );
+        assert!(
+            plain.contains(
+                "   acme/util  4.0.0  published 2026-12-11T14:40:00+00:00 · available in "
+            ),
+            "{name}: {plain}"
+        );
+        assert!(
+            plain.contains("the repository gives no published-time"),
+            "{name}: {plain}"
+        );
+        let (code, summary) = audit("summary");
+        assert_eq!(code, Some(exit), "{name}: {summary}");
+        assert!(
+            summary.contains("1 package still in the cooldown period"),
+            "{name}: {summary}"
+        );
+        assert!(!summary.contains("acme/util"), "{name}: {summary}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

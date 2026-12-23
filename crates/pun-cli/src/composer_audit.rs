@@ -419,6 +419,34 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
             }
         }
     }
+    if !report.cooldown.is_empty() {
+        let (role, glyph) = if report.cooldown_fail {
+            (Role::Error, look.glyph("✖", "x"))
+        } else {
+            (Role::Warning, look.glyph("⚠", "!"))
+        };
+        _ = writeln!(
+            out,
+            " {} {} still in the cooldown period of policy.cooldown",
+            look.paint(role, glyph),
+            plural(report.cooldown.len(), "package", "packages")
+        );
+        if !summary {
+            for (name, e) in &report.cooldown {
+                _ = writeln!(
+                    out,
+                    "   {name}  {}  published {} · available in {}",
+                    e.pretty_version, e.release_date, e.available_in
+                );
+                if e.source == "time" {
+                    _ = writeln!(
+                        out,
+                        "     the date is the package's own `time`: the repository gives no published-time"
+                    );
+                }
+            }
+        }
+    }
     print!("{out}");
     if !report.unreachable.is_empty() {
         eprintln!(

@@ -621,7 +621,7 @@ fn merge_policy(current: Value, val: &Value) -> Value {
 
 /// A release date as Composer's `Package::prepareDateString` reads it: a JSON integer or a string of digits is a Unix
 /// timestamp, any other string a date.
-fn date(v: &Value) -> Option<i64> {
+pub(crate) fn date(v: &Value) -> Option<i64> {
     let text = match v {
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.clone(),

@@ -64,7 +64,7 @@ Pun publishes no benchmark figures: the docs, README and homepage say it is fast
 - `pun-cli` builds the `pun` binary. The crate holds Pint-identical reporters, the compact output for coding agents (`agent.rs`), `--watch`, and the interactive `migrate`.
 - `pun-phpstan` ports PHPStan's config, ignore, and type-string behavior. Its built-in symbols are in `data/symbols.json`. `pun-analyse` builds `pun analyse` on `pun-phpstan` and Mago's analyzer.
 - `pun-harness` is local tooling. It regenerates `context/reports/scoreboard.md`.
-- Release: a tag runs cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`), which builds the four archives `composer/bin/pun` downloads (Linux musl and macOS, x86_64 and arm64). `.gitattributes` export-ignores every top-level path except the Composer package; add each new top-level path there. Every crate has `publish = false`.
+- Release: `.github/workflows/build-archives.yml` builds the four archives `composer/bin/pun` downloads (Linux musl and macOS, x86_64 and arm64) before the tag exists. The tag runs cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`), which reuses and publishes them. `.gitattributes` export-ignores every top-level path except the Composer package; add each new top-level path there. Every crate has `publish = false`.
 - The commands divide the work like this. `format` changes layout only. `lint` applies code rules, including PHP-CS-Fixer's risky fixers. `analyse` reports type errors. `check` runs all three in one pass.
 - The Mago crates are pinned to `=1.62.0`. Bump them together. Four of them (mago-analyzer, mago-codex, mago-syntax, mago-phpdoc-syntax) are vendored and patched in `third_party/`; each has a PATCHES.md, and a bump re-applies those patches.
 - `crates/pun-blade` (native Blade, `[format] blade = "native"`) uses oxc's formatters from git, pinned to one rev in the root `Cargo.toml` (with a `[patch.crates-io]` for `oxc_allocator`). `oxc_formatter_css` is vendored and patched in `third_party/` with a PATCHES.md. Check a change against Prettier with prettier-plugin-blade: `cargo test -p punphp-fixers --test blade native_blade` runs the golden files.
@@ -129,14 +129,15 @@ The only author is Pushpak Chhajed <pushpak1300@gmail.com>. Do not add `Co-autho
 
 ## Releases
 
-Release only when Pushpak asks. Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml` (cargo-dist), which builds the four archives, attests them, and publishes the GitHub release that `pun self-update`, `docs/public/install` and `composer/bin/pun` download. Packagist reads the same tag as the Composer package's version. A suffix such as `-beta.1` makes it a pre-release.
+Release only when Pushpak asks. Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml` (cargo-dist), which takes the four archives built in step 4, attests them, and publishes the GitHub release that `pun self-update`, `docs/public/install` and `composer/bin/pun` download. Packagist reads the same tag as the Composer package's version and lists it at once, so the archives must exist before the tag. A suffix such as `-beta.1` makes it a pre-release.
 
 1. Check that CI passed on the commit you release.
 2. Set the version in two places: `version` under `[workspace.package]` in `Cargo.toml`, and `PUN_VERSION` in `composer/bin/pun` (`tests/composer.rs` checks that they match). Run `cargo build -p punphp` so `Cargo.lock` follows, and check `target/debug/pun --version`.
 3. Commit the three files as `chore(release): version X.Y.Z` and push it to `origin/main`.
-4. Tag that commit with a lightweight tag, `git tag vX.Y.Z`, and push only the tag: `git push origin vX.Y.Z`.
-5. Watch the Release workflow (`gh run watch`). When it finishes, `gh release view vX.Y.Z` lists the four `punphp-<target>.tar.gz` archives, their `.sha256` files, `sha256.sum` and `dist-manifest.json`.
-6. Check the installed binary: `curl -fsSL https://punphp.com/install | sh -s -- vX.Y.Z`, then `pun --version`.
+4. Build that commit's archives with `gh workflow run build-archives.yml --ref main`, and wait until the run succeeds. If GitHub has no macOS runner and cancels a job, run `gh run rerun <id> --failed`. If main moved in the meantime, the run built another commit: check its commit with `gh run view <id> --json headSha`.
+5. Tag that commit with a lightweight tag, `git tag vX.Y.Z`, and push only the tag: `git push origin vX.Y.Z`. Don't tag before step 4 succeeded: the tag's run would build the archives itself, and `composer require` would fail until it finished.
+6. Watch the Release workflow (`gh run watch`). When it finishes, `gh release view vX.Y.Z` lists the four `punphp-<target>.tar.gz` archives, their `.sha256` files, `sha256.sum` and `dist-manifest.json`.
+7. Check the installed binary: `curl -fsSL https://punphp.com/install | sh -s -- vX.Y.Z`, then `pun --version`.
 
 Never move or delete a published tag. If a release is broken, fix it on main and release the next patch version.
 

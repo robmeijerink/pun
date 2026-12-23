@@ -37,8 +37,10 @@ Pun ships two ways. No crate, npm package or Homebrew tap is published.
   named one. The installer puts `punx` beside `pun`. It checks the `.sha256` and, when `gh` is signed in, the GitHub
   artifact attestation. `pun self-update` replaces the binary and verifies it the same way.
 
-cargo-dist builds four archives on a tag push, for Linux (musl) and macOS on x86_64 and arm64. `dist-workspace.toml`
-turns off dist's installers and the source tarball.
+`build-archives.yml` builds four archives before the tag exists, for Linux (musl) and macOS on x86_64 and arm64, because
+Packagist lists a version as soon as it is tagged. The tag's cargo-dist run reuses the archives of its commit, attests
+them and publishes the release. The attestation has to come from the tag, since every released `pun self-update` checks
+for that. `dist-workspace.toml` turns off dist's installers and the source tarball.
 
 **Build.** Packagist picks up every tag through the GitHub hook. After that, check the Composer install on Linux and
 macOS and the installer on macOS (../PLAN.md §3 Step 5). Publish 1.0 after ../PLAN.md §3 Step 4.

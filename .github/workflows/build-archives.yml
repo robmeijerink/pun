@@ -1,0 +1,131 @@
+# Builds the four archives of a release. Packagist lists a version as soon as its tag exists, so they are built before
+# the tag (AGENTS.md "Releases"):
+#
+# 1. `gh workflow run build-archives.yml --ref main` builds them from the release commit.
+# 2. The tag's Release run (dist-workspace.toml `local-artifacts-jobs`) calls this workflow, which finds that run by its
+#    commit and hands over its archives. Without such a run it builds them itself.
+#
+# Release attests the archives, because Pun only accepts an attestation made from the tag.
+
+name: Build archives
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  find:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find a finished build of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_TAG: ${{ inputs.plan && fromJson(inputs.plan).announcement_tag || '' }}
+        run: |
+          tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ -n "$PLAN_TAG" ] && [ "$PLAN_TAG" != "$tag" ]; then
+            echo "::error::the tag is $PLAN_TAG, but Cargo.toml says $tag"; exit 1
+          fi
+          # Only a run started by hand on main: a pull request can't start one.
+          run=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-archives.yml/runs" \
+            -f event=workflow_dispatch -f branch=main -f status=success -f head_sha="$GITHUB_SHA" \
+            --jq '.workflow_runs[0].id // empty')
+          echo "$tag at $GITHUB_SHA: ${run:-no finished build yet}"
+          { echo "tag=$tag"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+
+  reuse:
+    needs: find
+    if: needs.find.outputs.run != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          run-id: ${{ needs.find.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: artifacts-build-local*
+          path: archives
+          merge-multiple: true
+      - name: Check the four archives
+        working-directory: archives
+        run: |
+          for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-musl}; do
+            sha256sum -c "punphp-$target.tar.gz.sha256"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: artifacts-build-local
+          path: archives/
+          if-no-files-found: error
+
+  build:
+    needs: find
+    if: needs.find.outputs.run == ''
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-15 }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-22.04-arm }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-22.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust toolchain the workspace needs
+        run: |
+          rustup toolchain install 1.100 --profile minimal --no-self-update
+          rustup default 1.100
+      - name: Install dist
+        run: |
+          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v$version/cargo-dist-installer.sh" | sh
+      - name: Install musl
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build the archive
+        env:
+          TAG: ${{ needs.find.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+          PCRE2_SYS_STATIC: "1"
+        run: |
+          dist build --tag="$TAG" --artifacts=local --target="$TARGET" --print=linkage --output-format=json > dist-manifest.json
+          cp dist-manifest.json "target/distrib/$TARGET-dist-manifest.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: artifacts-build-local-${{ matrix.target }}
+          path: |
+            target/distrib/punphp-${{ matrix.target }}.tar.gz
+            target/distrib/punphp-${{ matrix.target }}.tar.gz.sha256
+            target/distrib/${{ matrix.target }}-dist-manifest.json
+          if-no-files-found: error

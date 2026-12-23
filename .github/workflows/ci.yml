@@ -128,7 +128,7 @@ jobs:
 
   # The other jobs run on Linux, but the release also builds macOS archives (dist-workspace.toml), so code behind
   # cfg(target_os = "macos") compiles here first: v0.2.2's macOS build failed after it was tagged. Rust 1.100, as the
-  # release (.github/build-setup.yml). macos-15 is arm64; x86_64 is checked as a cross target.
+  # release (build-archives.yml). macos-15 is arm64; x86_64 is checked as a cross target.
   macos:
     runs-on: macos-15
     timeout-minutes: 45

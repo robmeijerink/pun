@@ -19,7 +19,9 @@ github-attestations-filters = [
 targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-musl", "x86_64-apple-darwin", "x86_64-unknown-linux-musl"]
 unix-archive = ".tar.gz"
 source-tarball = false
-github-build-setup = "../build-setup.yml"
+# Our own job builds the archives before the tag exists, and the tag's run reuses them.
+build-local-artifacts = false
+local-artifacts-jobs = ["./build-archives"]
 # After the GitHub release is out, publish ghcr.io/shipfastlabs/pun from its binaries.
 post-announce-jobs = ["./publish-docker"]
 
@@ -33,4 +35,5 @@ post-announce-jobs = ["./publish-docker"]
 aarch64-apple-darwin = "macos-15"
 
 [dist.github-custom-job-permissions]
+"build-archives" = { actions = "read", contents = "read" }
 "publish-docker" = { contents = "read", packages = "write", id-token = "write", attestations = "write" }

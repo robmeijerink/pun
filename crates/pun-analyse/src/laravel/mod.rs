@@ -886,8 +886,29 @@ fn is_named(atomic: &TAtomic, class: &str) -> bool {
     matches!(atomic, TAtomic::Object(TObject::Named(n)) if n.name.as_bytes().eq_ignore_ascii_case(class.as_bytes()))
 }
 
-struct ModelAttributes {
-    models: std::sync::Arc<Models>,
+pub(crate) struct ModelAttributes {
+    pub(crate) models: std::sync::Arc<Models>,
+}
+
+/// An enum's `name` or `value`: one literal for each of its cases, or for its one case.
+pub(crate) fn enum_property(
+    codebase: &CodebaseMetadata,
+    e: &mago_codex::ttype::atomic::object::r#enum::TEnum,
+    name: &str,
+) -> Option<Vec<TAtomic>> {
+    use mago_codex::ttype::atomic::scalar::TScalar;
+    let class = codebase.get_class_like(e.name.as_bytes())?;
+    let cases: Vec<_> = match e.case {
+        Some(case) => class.enum_cases.get(&case).into_iter().collect(),
+        None => class.enum_cases.values().collect(),
+    };
+    (cases.into_iter())
+        .map(|case| match name {
+            "name" => Some(TAtomic::Scalar(TScalar::literal_string(case.name))),
+            "value" => case.value_type.clone(),
+            _ => None,
+        })
+        .collect()
 }
 
 impl Provider for ModelAttributes {
@@ -902,7 +923,7 @@ impl Provider for ModelAttributes {
 }
 
 impl ModelAttributes {
-    fn property(
+    pub(crate) fn property(
         &self,
         codebase: &CodebaseMetadata,
         object: &TNamedObject,
@@ -1066,18 +1087,7 @@ impl ModelAttributes {
                     let TAtomic::Object(TObject::Enum(e)) = atomic else {
                         return None;
                     };
-                    let class = codebase.get_class_like(e.name.as_bytes())?;
-                    let cases: Vec<_> = match e.case {
-                        Some(case) => class.enum_cases.get(&case).into_iter().collect(),
-                        None => class.enum_cases.values().collect(),
-                    };
-                    for case in cases {
-                        types.push(match name {
-                            "name" => TAtomic::Scalar(TScalar::literal_string(case.name)),
-                            "value" => case.value_type.clone()?,
-                            _ => return None,
-                        });
-                    }
+                    types.extend(enum_property(codebase, e, name)?);
                 }
                 if types.is_empty() {
                     return None;

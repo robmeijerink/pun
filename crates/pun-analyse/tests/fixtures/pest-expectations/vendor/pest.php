@@ -171,6 +171,42 @@ namespace Pest\Expectations {
     final class HigherOrderExpectation
     {
         /**
+         * @return self<TOriginalValue, TValue>
+         */
+        public function not(): self
+        {
+            return $this;
+        }
+
+        /**
+         * @template TExpectValue
+         *
+         * @param  TExpectValue  $value
+         * @return Expectation<TExpectValue>
+         */
+        public function and(mixed $value): Expectation
+        {
+            return new Expectation($value);
+        }
+
+        /**
+         * @return self<TOriginalValue, array<int|string, mixed>|bool|float|int|string|null>
+         */
+        public function json(): self
+        {
+            return $this;
+        }
+
+        /**
+         * @param  array<int, mixed>  $arguments
+         * @return self<TOriginalValue, mixed>
+         */
+        public function __call(string $name, array $arguments): self
+        {
+            return $this;
+        }
+
+        /**
          * @return self<TOriginalValue, mixed>
          */
         public function __get(string $name): self

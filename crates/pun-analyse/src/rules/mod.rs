@@ -138,6 +138,7 @@ pub(crate) use facts::Facts;
 pub(crate) use identifiers::IDENTIFIERS;
 pub(crate) use larastan::finish as larastan_finish;
 pub(crate) use larastan::late_builder;
+pub(crate) use larastan::method_type;
 pub use larastan::{Larastan, LarastanSwitches};
 pub(crate) use named_argument::is_call_record as is_named_argument_call;
 pub(crate) use named_argument::resolve as renamed_named_arguments;

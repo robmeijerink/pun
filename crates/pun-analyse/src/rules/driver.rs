@@ -202,6 +202,9 @@ impl Checks {
         let mut pest = project.pest.clone();
         if let Some(p) = &mut pest {
             crate::AnalyseExtension::load(p, project, codebase);
+            if let Some(l) = &larastan {
+                p.models = l.models.clone();
+            }
         }
         let mut switches = Switches::empty();
         switches.set(

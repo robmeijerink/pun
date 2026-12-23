@@ -15,11 +15,12 @@
 //! the union of the types assigned to it in the file's `beforeEach()` closures, when the class doesn't declare it.
 //! `beforeEach()` is analysed before the tests that follow it, so a test reads what its hooks assigned.
 //!
-//! `Expectations` ports the class of an assertion on `expect()` and of `->not`, and `has_expectation_property()` the
-//! properties an expectation has.
+//! `Expect` ports the type of `expect()`, `Expectations` the class of an assertion on it, of `->not` and of a
+//! higher-order expectation (`expect($user)->name->toBe('Nuno')`), and `has_expectation_property()` the properties an
+//! expectation has.
 //!
 //! Not ported: a `beforeEach()` that comes after the tests that read its properties, or in `tests/Pest.php`, and the
-//! plugin's rules, its other `expect()` types and the narrowing of the expectation's value.
+//! plugin's rules and the narrowing of the expectation's value.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -34,14 +35,19 @@ use mago_analyzer::plugin::{
 };
 use mago_analyzer::settings::Settings;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::{StaticClassType, TypeExpansionOptions, expand_union};
+use mago_codex::ttype::template::{TemplateResult, inferred_type_replacer};
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::{
-    combine_union_types, get_explicit_mixed, get_mixed, get_string, wrap_atomic,
+    combine_union_types, get_bool, get_explicit_mixed, get_float, get_int, get_mixed, get_null,
+    get_specialized_template_type, get_string, wrap_atomic,
 };
 use mago_database::file::{File, FileType};
 use mago_names::ResolvedNames;
@@ -57,6 +63,8 @@ use pun_phpstan::types::Type;
 use pun_phpstan::{Array, Value};
 
 use crate::Project;
+use crate::laravel::{ModelAttributes, Models, enum_property};
+use crate::rules::method_type;
 
 /// The class `$this` is when no binding covers a file.
 const DEFAULT_TEST_CASE: &str = "PHPUnit\\Framework\\TestCase";
@@ -124,6 +132,8 @@ pub(crate) struct TestCase {
 pub struct Pest {
     root: PathBuf,
     bindings: Arc<Bindings>,
+    /// The attributes of the models, with the Laravel extension on: what a higher-order expectation reads of one.
+    pub(crate) models: Arc<Models>,
 }
 
 impl Pest {
@@ -133,6 +143,7 @@ impl Pest {
         Some(Pest {
             root: root.to_path_buf(),
             bindings: Arc::default(),
+            models: Arc::default(),
         })
     }
 }
@@ -429,6 +440,44 @@ impl FunctionReturnTypeProvider for ClosureThis {
     }
 }
 
+/// `PestFunctionReturnTypeExtension`: `expect($value)` is on the type of `$value`, without the `null` of its PHPDoc.
+struct Expect;
+
+impl Provider for Expect {
+    fn meta() -> &'static ProviderMeta
+    where
+        Self: Sized,
+    {
+        static META: ProviderMeta = ProviderMeta::new(
+            "pest-expect",
+            "Pest expect()",
+            "Types Pest's expect() as the expectation on its argument",
+        );
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for Expect {
+    fn targets() -> FunctionTarget
+    where
+        Self: Sized,
+    {
+        FunctionTarget::Exact(b"expect")
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        let value = match invocation.get_argument(0, &[b"value"]) {
+            Some(value) => context.get_expression_type(value)?.clone(),
+            None => get_null(),
+        };
+        Some(object(EXPECTATION, vec![value]))
+    }
+}
+
 /// The property `$this->name` names, when the expression is one.
 fn this_property<'a>(expression: &'a Expression<'_>) -> Option<&'a [u8]> {
     let Expression::Access(Access::Property(access)) = expression else {
@@ -627,11 +676,21 @@ pub(crate) fn has_expectation_property(
     }
 }
 
+/// Whether `class` is the expectation on a value, or the one on a property or a method of a value.
+pub(crate) fn is_expectation(codebase: &CodebaseMetadata, class: &[u8]) -> bool {
+    [EXPECTATION, HIGHER_ORDER]
+        .iter()
+        .any(|expectation| codebase.is_instance_of(class, expectation.as_bytes()))
+}
+
 /// The types of an `expect()` chain that Pest's own PHPDoc loses. Pest declares `Pest\Mixins\Expectation` as what an
 /// assertion (`toBe()`) returns, and that class has no `__get()`, so without the extension `->not` after it is
 /// undefined. `ExpectationMethodReturnTypeExtension` and `OppositeExpectationMethodReturnTypeExtension` return the
-/// `Pest\Expectation` it was called on, and `HigherOrderExpectationTypeExtension` types `->not` on an expectation.
-struct Expectations;
+/// `Pest\Expectation` it was called on, and `HigherOrderExpectationTypeExtension` types `->not` on an expectation, and
+/// a property or a method of its value as a `HigherOrderExpectation` on both.
+struct Expectations {
+    models: ModelAttributes,
+}
 
 impl Provider for Expectations {
     fn meta() -> &'static ProviderMeta
@@ -654,16 +713,134 @@ fn single_object(ty: Option<&TUnion>) -> Option<&TNamedObject> {
     }
 }
 
-/// `$type->getTemplateType($class, 'TValue')` of an expectation.
+fn object(class: &str, parameters: Vec<TUnion>) -> TUnion {
+    let object = TNamedObject::new_with_type_parameters(word(class.as_bytes()), Some(parameters));
+    wrap_atomic(TAtomic::Object(TObject::Named(object)))
+}
+
+/// `$type->getTemplateType($class, 'TValue')` of an expectation, whose last parameter it is.
 fn expectation_value(expectation: &TNamedObject) -> TUnion {
-    let value = expectation.type_parameters.as_ref().and_then(|t| t.first());
+    let value = expectation.type_parameters.as_ref().and_then(|t| t.last());
     (value.filter(|value| !value.is_mixed()).cloned()).unwrap_or_else(get_explicit_mixed)
 }
 
+/// Whether one of a value's types has a member, and the member's type.
+enum Member {
+    No,
+    Maybe,
+    Yes(TUnion),
+}
+
+/// The member's type in the value's types that have it: `mixed` when it only may exist, `None` when it can't.
+fn member_of(
+    codebase: &CodebaseMetadata,
+    value: &TUnion,
+    member: impl Fn(&TAtomic) -> Member,
+) -> Option<TUnion> {
+    let mut found: Option<TUnion> = None;
+    let mut maybe = false;
+    for atomic in value.types.iter() {
+        match member(atomic) {
+            Member::No => {}
+            Member::Maybe => maybe = true,
+            Member::Yes(ty) => {
+                found = Some(match found {
+                    Some(found) => {
+                        combine_union_types(&found, &ty, codebase, CombinerOptions::default())
+                    }
+                    None => ty,
+                });
+            }
+        }
+    }
+    found.or_else(|| maybe.then(get_mixed))
+}
+
+impl Expectations {
+    /// `HigherOrderExpectationTypeExtension::resolvePropertyType()`.
+    fn property(&self, codebase: &CodebaseMetadata, value: &TUnion, name: &str) -> Option<TUnion> {
+        member_of(codebase, value, |atomic| match atomic {
+            TAtomic::Object(TObject::Enum(e)) => enum_property(codebase, e, name)
+                .map_or(Member::No, |cases| Member::Yes(TUnion::from_vec(cases))),
+            TAtomic::Object(TObject::Named(object)) => {
+                if let Some(ty) = self.object_property(codebase, object, name) {
+                    return Member::Yes(ty);
+                }
+                // ObjectType::hasProperty(): a subclass or `__get()` may add it
+                let class = object.name.as_bytes();
+                let sealed = codebase.is_enum_or_final_class(class)
+                    && codebase.get_declaring_method(class, b"__get").is_none();
+                if sealed { Member::No } else { Member::Maybe }
+            }
+            TAtomic::Object(_) | TAtomic::Mixed(_) | TAtomic::GenericParameter(_) => Member::Maybe,
+            _ => Member::No,
+        })
+    }
+
+    fn object_property(
+        &self,
+        codebase: &CodebaseMetadata,
+        object: &TNamedObject,
+        name: &str,
+    ) -> Option<TUnion> {
+        let class = object.name.as_bytes();
+        let property = format!("${name}");
+        let magic = codebase.get_declaring_magic_property(class, property.as_bytes());
+        let ty = match magic.and_then(|magic| magic.type_metadata.as_ref()) {
+            Some(ty) => ty.type_union.clone(),
+            None => self.models.property(codebase, object, name)?,
+        };
+        let metadata = codebase.get_class_like(class)?;
+        let owner = codebase
+            .get_declaring_property_class(class, property.as_bytes())
+            .and_then(|owner| codebase.get_class_like(owner.as_bytes()))
+            .unwrap_or(metadata);
+        let mut templates = TemplateResult::default();
+        for template in owner.template_types.keys() {
+            let parameters = object.type_parameters.as_deref();
+            if let Some(ty) =
+                get_specialized_template_type(codebase, *template, owner.name, metadata, parameters)
+            {
+                templates.add_lower_bound(*template, GenericParent::ClassLike(owner.name), ty);
+            }
+        }
+        Some(inferred_type_replacer::replace(&ty, &templates, codebase))
+    }
+}
+
+/// `HigherOrderExpectationTypeExtension::resolveMethodReturnType()`, without the arguments of the call.
+fn method_return_type(codebase: &CodebaseMetadata, value: &TUnion, method: &[u8]) -> TUnion {
+    let returned = member_of(codebase, value, |atomic| match atomic {
+        TAtomic::Object(TObject::Named(object)) => {
+            let class = object.name.as_bytes();
+            method_type(codebase, class, object, method, None).map_or(Member::Maybe, Member::Yes)
+        }
+        _ => Member::No,
+    });
+    match returned {
+        Some(ty) if ty.is_void() => get_null(),
+        ty => ty.unwrap_or_else(get_mixed),
+    }
+}
+
+/// `ExpectationJsonTypeResolver::decodedType()`.
+fn decoded_json() -> TUnion {
+    let [mut key, string] = [get_int(), get_string()];
+    key.types.to_mut().extend(string.types.into_owned());
+    let array = TKeyedArray::new_with_parameters(Arc::new(key), Arc::new(get_mixed()));
+    let scalars = [get_bool(), get_float(), get_int(), get_string(), get_null()];
+    TUnion::from_vec(
+        std::iter::once(TAtomic::Array(TArray::Keyed(array)))
+            .chain(scalars.into_iter().flat_map(|ty| ty.types.into_owned()))
+            .collect(),
+    )
+}
+
 fn expectation_type(
+    expectations: &Expectations,
     expr: &Expression<'_>,
     context: &HookContext<'_, '_>,
-) -> Option<(&'static str, TUnion)> {
+) -> Option<TUnion> {
     let codebase = context.codebase();
     let is = |object: &TNamedObject, class: &str| {
         codebase.is_instance_of(object.name.as_bytes(), class.as_bytes())
@@ -674,19 +851,67 @@ fn expectation_type(
                 return None;
             };
             let receiver = single_object(context.get_expression_type(call.object))?;
-            let asserts = (is(receiver, EXPECTATION) || is(receiver, OPPOSITE))
-                && !codebase.method_exists(receiver.name.as_bytes(), method.value)
-                && codebase.method_exists(ASSERTIONS.as_bytes(), method.value);
-            asserts.then(|| (EXPECTATION, expectation_value(receiver)))
-        }
-        Expression::Access(Access::Property(access)) => {
-            if !matches!(&access.property, ClassLikeMemberSelector::Identifier(id) if id.value == b"not")
-            {
+            let class = receiver.name.as_bytes();
+            let asserts = codebase.method_exists(ASSERTIONS.as_bytes(), method.value);
+            let value = expectation_value(receiver);
+            if is(receiver, HIGHER_ORDER) {
+                let original = receiver.type_parameters.as_ref()?.first()?.clone();
+                let value = match method.value {
+                    b"and" => {
+                        let argument = call.argument_list.arguments.first()?.value();
+                        let argument = context.get_expression_type(argument)?.clone();
+                        return Some(object(EXPECTATION, vec![argument]));
+                    }
+                    b"json" => decoded_json(),
+                    method if codebase.method_exists(class, method) => return None,
+                    method if asserts || codebase.method_exists(EXPECTATION.as_bytes(), method) => {
+                        expectation_value(single_object(Some(&original))?)
+                    }
+                    method => method_return_type(codebase, &value, method),
+                };
+                return Some(object(HIGHER_ORDER, vec![original, value]));
+            }
+            if codebase.method_exists(class, method.value) {
                 return None;
             }
+            if asserts {
+                return (is(receiver, EXPECTATION) || is(receiver, OPPOSITE))
+                    .then(|| object(EXPECTATION, vec![value]));
+            }
+            is(receiver, EXPECTATION).then(|| {
+                let returned = method_return_type(codebase, &value, method.value);
+                object(
+                    HIGHER_ORDER,
+                    vec![object(EXPECTATION, vec![value]), returned],
+                )
+            })
+        }
+        Expression::Access(Access::Property(access)) => {
+            let ClassLikeMemberSelector::Identifier(property) = &access.property else {
+                return None;
+            };
             let receiver = single_object(context.get_expression_type(access.object))?;
+            if property.value != b"not" {
+                let name = std::str::from_utf8(property.value).ok()?;
+                let value = expectation_value(receiver);
+                let original = if is(receiver, HIGHER_ORDER) {
+                    receiver.type_parameters.as_ref()?.first()?.clone()
+                } else if is(receiver, EXPECTATION)
+                    && !KNOWN_PROPERTIES.contains(&format!("${name}").as_bytes())
+                {
+                    object(EXPECTATION, vec![value.clone()])
+                } else {
+                    return None;
+                };
+                let property = expectations.property(codebase, &value, name)?;
+                return Some(object(HIGHER_ORDER, vec![original, property]));
+            }
             if is(receiver, EXPECTATION) {
-                return Some((OPPOSITE, expectation_value(receiver)));
+                return Some(object(OPPOSITE, vec![expectation_value(receiver)]));
+            }
+            if is(receiver, HIGHER_ORDER) {
+                // a final class without dynamic properties has none of its `@mixin`'s, only `__get()`
+                return Some(get_mixed());
             }
             // extractTValueFromArchExpectationChain()
             is(receiver, ARCH).then(|| {
@@ -699,7 +924,7 @@ fn expectation_type(
                     }
                     _ => None,
                 };
-                (OPPOSITE, value.unwrap_or_else(get_string))
+                object(OPPOSITE, vec![value.unwrap_or_else(get_string)])
             })
         }
         _ => None,
@@ -712,10 +937,8 @@ impl ExpressionHook for Expectations {
         expr: &Expression<'_>,
         context: &mut HookContext<'_, '_>,
     ) -> HookResult<()> {
-        if let Some((class, value)) = expectation_type(expr, context) {
-            let name = word(class.as_bytes());
-            let object = TNamedObject::new_with_type_parameters(name, Some(vec![value]));
-            context.set_expression_type(expr, wrap_atomic(TAtomic::Object(TObject::Named(object))));
+        if let Some(ty) = expectation_type(self, expr, context) {
+            context.set_expression_type(expr, ty);
         }
         Ok(())
     }
@@ -748,7 +971,12 @@ impl crate::AnalyseExtension for Pest {
             found: OnceLock::new(),
         });
         registry.register_function_provider(ClosureThis(Arc::clone(&test_case)));
-        registry.register_expression_hook(Expectations);
+        registry.register_function_provider(Expect);
+        registry.register_expression_hook(Expectations {
+            models: ModelAttributes {
+                models: Arc::clone(&self.models),
+            },
+        });
         registry.register_expression_hook(TestCaseMembers {
             test_case,
             hooks: Mutex::default(),

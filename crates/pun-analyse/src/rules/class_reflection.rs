@@ -89,10 +89,19 @@ impl ClassReflectionExtension for crate::Pest {
         &self,
         c: &Checker,
         phase: MethodPhase,
-        _: &Type,
+        receiver: &Type,
         class: &ClassLikeMetadata,
         name: &[u8],
     ) -> Option<MethodAnswer> {
+        // HigherOrderExpectationMethodIgnoreExtension: `expect($user)->isAdmin()` calls the value's method
+        if phase == MethodPhase::Last
+            && crate::pest::is_expectation(c.codebase, class.name.as_bytes())
+            && let Type::Object(_, arguments, _) = receiver
+            && let Some(value) = arguments.last()
+            && c.has_method(value, name).yes()
+        {
+            return Some(MethodAnswer::Exists(None));
+        }
         let case = c.pest_test_case.as_ref()?;
         let bound = (phase == MethodPhase::BeforeMixins)
             .then(|| case.trait_with_method(c.codebase, class.name.as_bytes(), name))??;

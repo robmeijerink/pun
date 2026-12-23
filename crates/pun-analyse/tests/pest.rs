@@ -6,22 +6,34 @@
 //! expected-phpstan.json is PHPStan 2.3.5's output at level 9 with pest-plugin-phpstan 5.4.1's extension.neon, on the
 //! fixture's tests with the real pestphp/pest 5.3.4 and its PHPUnit; Pun reads their declarations from the trimmed
 //! pest/vendor/pest.php. tests/fixtures/pest-expectations is the same for `ExpectationMethodReturnTypeExtension` and
-//! `OppositeExpectationMethodReturnTypeExtension`, with and without the extension.
+//! `OppositeExpectationMethodReturnTypeExtension`, with and without the extension. tests/fixtures/pest-higher-order is
+//! for `HigherOrderExpectationTypeExtension` and `HigherOrderExpectationMethodIgnoreExtension`: PHPStan 2.4.1's output
+//! at level 10 with pest-plugin-phpstan 5.4.1 and, for the model's attributes, Larastan 3.16.0.
 
 use std::path::Path;
 
-use pun_analyse::{Project, run};
+use pun_analyse::{Larastan, Project, run};
 use pun_phpstan::{Array, Key, Value as Parameter};
 use serde_json::Value;
 
 type Found = Vec<(String, i64, String, String)>;
 
 fn analyse(fixture: &str, paths: &[&str], extension: bool) -> Found {
+    analyse_with(fixture, paths, extension, 9, |_, _| {})
+}
+
+fn analyse_with(
+    fixture: &str,
+    paths: &[&str],
+    extension: bool,
+    level: i64,
+    configure: impl FnOnce(&Path, &mut Project),
+) -> Found {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let root = fixtures.join(fixture);
     let path = |p: &str| Parameter::str(root.join(p).to_string_lossy().into_owned());
     let mut parameters = Array::new();
-    parameters.set(Key::from("level"), Parameter::Int(9));
+    parameters.set(Key::from("level"), Parameter::Int(level));
     parameters.set(
         Key::from("fileExtensions"),
         Parameter::Array(Array::list([Parameter::str("php")])),
@@ -45,7 +57,8 @@ fn analyse(fixture: &str, paths: &[&str], extension: bool) -> Found {
         pest.set(Key::from("closureThis"), Parameter::Bool(true));
         parameters.set(Key::from("pest"), Parameter::Array(pest));
     }
-    let project = Project::from_config(&root, &parameters);
+    let mut project = Project::from_config(&root, &parameters);
+    configure(&root, &mut project);
     let prefix = format!("{}/", root.display());
     let mut got: Found = run(&project)
         .unwrap()
@@ -120,4 +133,27 @@ fn without_the_extension_an_assertion_returns_the_mixin_without_its_properties()
         "fixtures/pest-expectations/expected-phpstan-without-extension.json"
     ));
     assert_eq!(analyse("pest-expectations", &["tests"], false), want);
+}
+
+/// pestphp/pest-plugin-phpstan reports `->seo->index` of an array at level 10 too: it types properties of objects only.
+#[test]
+fn a_higher_order_expectation_is_on_the_property_or_method_of_the_value() {
+    let want = expected(include_str!(
+        "fixtures/pest-higher-order/expected-phpstan.json"
+    ));
+    let got = analyse_with(
+        "pest-higher-order",
+        &["tests"],
+        true,
+        10,
+        |root, project| {
+            let mut larastan = Larastan::new(root);
+            larastan.migration_directories = vec![root.join("database/migrations")];
+            project.larastan = Some(larastan);
+            project
+                .scanned
+                .push(root.join("../laravel/stubs/laravel.php"));
+        },
+    );
+    assert_eq!(got, want);
 }

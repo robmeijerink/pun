@@ -19,15 +19,16 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 const COMPOSER: &str = "2.11.2";
 const COMPOSER_SHA256: &str = "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028";
 
-/// The pinned composer.phar in Composer's cache (`cache`), downloaded and checked the first time. Without a cache it
-/// goes in the host's own directory (`private`), not a shared one where another account could swap it after the
-/// check.
-fn phar(cache: Option<&Path>, private: &Path) -> Result<PathBuf> {
+/// The pinned composer.phar in Composer's cache (`cache`), downloaded and checked the first time, right after
+/// `announce`. Without a cache it goes in the host's own directory (`private`), not a shared one where another account
+/// could swap it after the check.
+fn phar(cache: Option<&Path>, private: &Path, announce: impl FnOnce()) -> Result<PathBuf> {
     let dir = cache.map_or_else(|| private.to_path_buf(), |c| c.join("pun"));
     let path = dir.join(format!("composer-{COMPOSER}.phar"));
     if std::fs::read(&path).is_ok_and(|b| sha256(&b) == COMPOSER_SHA256) {
         return Ok(path);
     }
+    announce();
     let url = format!("https://getcomposer.org/download/{COMPOSER}/composer.phar");
     let fetched = Fetcher::new(None, Auth::default(), true).get(&url);
     let bytes = fetched.context(format!(
@@ -41,6 +42,15 @@ fn phar(cache: Option<&Path>, private: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// The line pun prints before it downloads Composer, naming the plugins that need it.
+fn downloading(plugins: &[String]) -> String {
+    let names = match plugins {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => plugins.join(", "),
+    };
+    format!("Downloading Composer {COMPOSER} to run {names}")
+}
+
 /// A running plugin host.
 struct Host {
     child: Child,
@@ -52,10 +62,26 @@ struct Host {
 }
 
 impl Host {
-    /// Starts the host; `late` when this command installed the plugins (see the host's header).
-    fn start(root: &Path, php: &str, cache: Option<&Path>, late: bool) -> Result<Host> {
+    /// Starts the host for `plugins`; `late` when this command installed them (see the host's header). Says so when it
+    /// downloads Composer first, unless `quiet`.
+    #[expect(
+        clippy::print_stderr,
+        reason = "the line before Composer's download goes to stderr, beside the scripts' echo"
+    )]
+    fn start(
+        root: &Path,
+        php: &str,
+        cache: Option<&Path>,
+        late: bool,
+        plugins: &[String],
+        quiet: bool,
+    ) -> Result<Host> {
         let helper = Helper::new("plugin-host.php", include_str!("../assets/plugin-host.php"))?;
-        let phar = phar(cache, helper.dir())?;
+        let phar = phar(cache, helper.dir(), || {
+            if !quiet {
+                eprintln!("{}", downloading(plugins));
+            }
+        })?;
         let nanos = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
             .map_or(0, |d| d.as_nanos());
         let token = format!("\u{1e}pun-plugin-host-{}-{nanos}:", std::process::id());
@@ -122,10 +148,10 @@ impl Drop for Host {
     }
 }
 
-/// The plugins the host has to run: allowed `composer-plugin` packages in installed.json that pun doesn't run
+/// The plugins the host has to run, by name: allowed `composer-plugin` packages in installed.json that pun doesn't run
 /// itself.
 /// installed.json is read for the two fields it needs, not into maps: it runs before every command's first event.
-fn needs_host(vendor: &Path, config: &Map<String, Value>) -> bool {
+fn hosted_plugins(vendor: &Path, config: &Map<String, Value>) -> Vec<String> {
     #[derive(serde::Deserialize)]
     struct Entry {
         name: String,
@@ -137,12 +163,15 @@ fn needs_host(vendor: &Path, config: &Map<String, Value>) -> bool {
         packages: Vec<Entry>,
     }
     let Ok(bytes) = std::fs::read(vendor.join("composer/installed.json")) else {
-        return false;
+        return vec![];
     };
     let entries = (serde_json::from_slice::<Repository>(&bytes).map(|r| r.packages))
         .or_else(|_| serde_json::from_slice::<Vec<Entry>>(&bytes))
         .unwrap_or_default();
-    (entries.iter()).any(|e| hosted(&e.name, e.kind.as_deref(), config))
+    (entries.into_iter())
+        .filter(|e| hosted(&e.name, e.kind.as_deref(), config))
+        .map(|e| e.name)
+        .collect()
 }
 
 /// Whether the package is an allowed plugin that only the host can run.
@@ -179,15 +208,19 @@ fn installed_state(vendor: &Path) -> Option<(std::time::SystemTime, u64)> {
 
 impl Plugins {
     /// The host for the plugins installed now: started when the first one is installed, told when they change.
-    fn host(&mut self, php: &str) -> Result<Option<&mut Host>> {
+    fn host(&mut self, php: &str, quiet: bool) -> Result<Option<&mut Host>> {
         let state = installed_state(&self.vendor);
         if state != self.seen {
             self.seen = state;
             if let Some(host) = &mut self.host {
                 host.request(&json!({"op": "sync"}))?;
-            } else if needs_host(&self.vendor, &self.config) {
-                let late = state != self.initial;
-                self.host = Some(Host::start(&self.root, php, self.cache.as_deref(), late)?);
+            } else {
+                let plugins = hosted_plugins(&self.vendor, &self.config);
+                if !plugins.is_empty() {
+                    let late = state != self.initial;
+                    let cache = self.cache.as_deref();
+                    self.host = Some(Host::start(&self.root, php, cache, late, &plugins, quiet)?);
+                }
             }
         }
         Ok(self.host.as_mut())
@@ -247,7 +280,7 @@ impl Dispatcher {
     pub fn dispatch_script(&mut self, event: &str, args: &[String]) -> Result<()> {
         let dev = self.scripts.dev_mode;
         let mut host = match &mut self.plugins {
-            Some(p) => p.host(&self.scripts.php)?,
+            Some(p) => p.host(&self.scripts.php, self.scripts.quiet)?,
             None => None,
         };
         let phase = |host: &mut Option<&mut Host>, phase: &str| -> Result<()> {
@@ -270,24 +303,46 @@ impl Dispatcher {
 mod tests {
     use super::*;
 
-    /// Both shapes of installed.json Composer reads (2's `{"packages": [...]}` and 1's list), and none at all.
+    /// Both shapes of installed.json Composer reads (2's `{"packages": [...]}` and 1's list), and none at all: the
+    /// allowed plugins, without a library or a plugin `allow-plugins` doesn't allow.
     #[test]
-    fn needs_the_host_for_an_allowed_plugin_in_either_shape() {
+    fn hosts_the_allowed_plugins_in_either_shape() {
         let vendor = std::env::temp_dir().join(format!("pun-needs-host-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&vendor);
         let config = serde_json::json!({"allow-plugins": {"acme/*": true}});
         let config = config.as_object().unwrap();
-        assert!(!needs_host(&vendor, config));
+        assert!(hosted_plugins(&vendor, config).is_empty());
         std::fs::create_dir_all(vendor.join("composer")).unwrap();
-        let entry = r#"{"name": "acme/plugin", "type": "composer-plugin"}"#;
+        let entries = [
+            r#"{"name": "acme/plugin", "type": "composer-plugin"}"#,
+            r#"{"name": "acme/library", "type": "library"}"#,
+            r#"{"name": "other/plugin", "type": "composer-plugin"}"#,
+        ]
+        .join(", ");
         for json in [
-            format!(r#"{{"packages": [{entry}]}}"#),
-            format!("[{entry}]"),
+            format!(r#"{{"packages": [{entries}]}}"#),
+            format!("[{entries}]"),
         ] {
             std::fs::write(vendor.join("composer/installed.json"), json).unwrap();
-            assert!(needs_host(&vendor, config));
-            assert!(!needs_host(&vendor, &Map::new()));
+            assert_eq!(hosted_plugins(&vendor, config), ["acme/plugin"]);
+            assert!(hosted_plugins(&vendor, &Map::new()).is_empty());
         }
         std::fs::remove_dir_all(&vendor).unwrap();
+    }
+
+    /// The line before Composer's download names two plugins with "and", and more with commas before it.
+    #[test]
+    fn names_the_plugins_it_downloads_composer_for() {
+        let line = |names: &[&str]| {
+            downloading(&names.iter().map(ToString::to_string).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            line(&["acme/a", "acme/b"]),
+            "Downloading Composer 2.11.2 to run acme/a and acme/b"
+        );
+        assert_eq!(
+            line(&["acme/a", "acme/b", "acme/c"]),
+            "Downloading Composer 2.11.2 to run acme/a, acme/b and acme/c"
+        );
     }
 }

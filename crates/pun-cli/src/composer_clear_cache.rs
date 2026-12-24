@@ -55,24 +55,34 @@ pub(crate) fn run(a: &ClearCacheArgs, globals: &Globals) -> Result<Exit> {
     if !a.gc
         && let Some(cache) = crate::composer::pun_cache()
     {
-        // Never while an install links from the store, or a resolution keeps metadata: wait for them.
-        let _lock = pun_packages::store::lock_caches(&cache, true, || {
-            eprintln!("Waiting for the other pun commands using Pun's package caches");
-        });
-        for (what, dir) in [
-            ("repository metadata", "metadata"),
-            ("package store", "store"),
-        ] {
-            let dir = cache.join(dir);
-            if dir.is_dir() {
-                let at = said.len() - 1;
-                said.insert(
-                    at,
-                    format!("Clearing cache (Pun's {what}): {}", dir.display()),
-                );
-                std::fs::remove_dir_all(&dir)?;
+        // Never while an install links from the store, or a resolution keeps metadata: wait for them, unless this
+        // runs under the pun command that holds them (as its script or plugin), which waits for this one.
+        let above = pun_packages::store::held_above(&cache);
+        let lock = pun_packages::store::lock_caches(&cache, true, || {
+            if !above {
+                eprintln!("Waiting for the other pun commands using Pun's package caches");
             }
+            !above
+        });
+        let mut lines = vec![];
+        if let Ok(_lock) = lock {
+            for (what, dir) in [
+                ("repository metadata", "metadata"),
+                ("package store", "store"),
+            ] {
+                let dir = cache.join(dir);
+                if dir.is_dir() {
+                    lines.push(format!("Clearing cache (Pun's {what}): {}", dir.display()));
+                    std::fs::remove_dir_all(&dir)?;
+                }
+            }
+        } else {
+            lines.push(
+                "Leaving Pun's package caches as they are: the pun command running this one uses them".into(),
+            );
         }
+        let at = said.len() - 1;
+        said.splice(at..at, lines);
     }
     for line in said {
         eprintln!("{line}");

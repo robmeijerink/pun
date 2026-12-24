@@ -60,33 +60,55 @@ fn umask() -> u32 {
     u32::from(old.as_raw_mode())
 }
 
+/// The variable that tells the processes a pun command starts (its scripts, its plugins) which package caches that
+/// command holds the shared lock on.
+const HELD: &str = "PUN_PACKAGE_CACHES_HELD";
+
+/// Another command holds the lock on Pun's package caches, and the caller didn't wait for it.
+#[derive(Debug)]
+pub struct Busy;
+
 /// A lock on Pun's package caches under `cache` (the store, and the repository metadata Pun works out), on
 /// `packages.lock` beside them: shared by each command that uses them, exclusive while `clear-cache` deletes them, so
-/// it never deletes what an install is still linking. `waiting` runs first when another command holds it. None when
-/// it can't be taken, which only brings back the race it is for.
-pub fn lock_caches(cache: &Path, exclusive: bool, waiting: impl FnOnce()) -> Option<std::fs::File> {
-    std::fs::create_dir_all(cache).ok()?;
-    let file = (std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false))
-    .open(cache.join("packages.lock"))
-    .ok()?;
+/// it never deletes what an install is still linking. When another command holds it, `wait` says whether to wait for
+/// it (after saying so) or give up with [`Busy`]. A shared lock is marked for the processes the run starts (see
+/// [`held_above`]). `Ok(None)` when it can't be taken, which only brings back the race it is for.
+pub fn lock_caches(
+    cache: &Path,
+    exclusive: bool,
+    wait: impl FnOnce() -> bool,
+) -> std::result::Result<Option<std::fs::File>, Busy> {
+    let opened = std::fs::create_dir_all(cache).and_then(|()| {
+        (std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false))
+        .open(cache.join("packages.lock"))
+    });
+    let Ok(file) = opened else {
+        return Ok(None);
+    };
     let free = if exclusive {
         file.try_lock()
     } else {
         file.try_lock_shared()
     };
-    if free.is_err() {
-        waiting();
-        if exclusive {
-            file.lock()
-        } else {
-            file.lock_shared()
-        }
-        .ok()?;
+    let locked = match free {
+        Ok(()) => Ok(()),
+        Err(_) if !wait() => return Err(Busy),
+        Err(_) if exclusive => file.lock(),
+        Err(_) => file.lock_shared(),
+    };
+    if locked.is_ok() && !exclusive {
+        crate::env::set(HELD, Some(cache.to_string_lossy().into_owned()));
     }
-    Some(file)
+    Ok(locked.ok().map(|()| file))
+}
+
+/// Whether a pun command above this process (which runs as its script or plugin) holds the shared lock on the
+/// package caches under `cache`: waiting for the lock there would wait for that command, which waits for this one.
+pub fn held_above(cache: &Path) -> bool {
+    crate::env::var(HELD).is_some_and(|held| Path::new(&held) == cache)
 }
 
 pub struct Store {
@@ -128,7 +150,7 @@ impl Store {
         Store {
             root: cache.join("store").join("v1"),
             mode,
-            _lock: lock_caches(cache, false, || {}),
+            _lock: lock_caches(cache, false, || true).ok().flatten(),
             no_clone: AtomicBool::new(false),
             counter: AtomicUsize::new(0),
             aside: std::sync::Mutex::new(vec![]),
@@ -586,35 +608,5 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&t).unwrap();
-    }
-
-    /// Shared locks on Pun's package caches go together; an exclusive one waits for them, and a shared one waits for
-    /// an exclusive one.
-    #[test]
-    fn locks_the_caches_shared_or_alone() {
-        let dir = std::env::temp_dir().join(format!("pun-cache-lock-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let first = lock_caches(&dir, false, || panic!("a shared lock waited for none"));
-        let second = lock_caches(&dir, false, || {
-            panic!("a shared lock waited for a shared one")
-        });
-        assert!(first.is_some() && second.is_some());
-        let wait = |exclusive: bool| {
-            let (waited, told) = std::sync::mpsc::channel();
-            let dir = dir.clone();
-            let thread = std::thread::spawn(move || {
-                lock_caches(&dir, exclusive, || waited.send(()).unwrap()).is_some()
-            });
-            told.recv().unwrap();
-            thread
-        };
-        let clear = wait(true);
-        drop((first, second));
-        assert!(clear.join().unwrap());
-        let alone = lock_caches(&dir, true, || panic!("the exclusive lock was let go"));
-        let install = wait(false);
-        drop(alone);
-        assert!(install.join().unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

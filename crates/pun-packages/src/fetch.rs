@@ -701,8 +701,8 @@ impl Fetcher {
     /// Pun's package caches (see [`crate::store::lock_caches`]) for as long as the fetcher lives.
     #[must_use]
     pub fn with_pun_cache(mut self, cache: Option<PathBuf>) -> Fetcher {
-        self.cache_lock =
-            (cache.as_deref()).and_then(|c| crate::store::lock_caches(c, false, || {}));
+        self.cache_lock = (cache.as_deref())
+            .and_then(|c| crate::store::lock_caches(c, false, || true).ok().flatten());
         self.with_parsed_cache(cache.map(|c| c.join("metadata").join("v1")))
     }
 

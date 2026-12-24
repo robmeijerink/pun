@@ -226,6 +226,20 @@ fn many_packages(dir: &Path, count: usize) {
     std::fs::write(dir.join("project/composer.json"), manifest.to_string()).unwrap();
 }
 
+/// `pun <args>` in `dir/project`, with its homes and caches in `dir`.
+fn pun_in(dir: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(PUN);
+    common::clean_env(&mut command, &["PATH"])
+        .args(args)
+        .current_dir(dir.join("project"))
+        .env("PUN_AGENT", "0")
+        .env("HOME", dir)
+        .env("COMPOSER_HOME", dir.join("home"))
+        .env("COMPOSER_CACHE_DIR", dir.join("composer"))
+        .env("PUN_CACHE_DIR", dir.join("pun"));
+    command
+}
+
 /// `pun install` and `pun composer clear-cache` side by side: the clear waits until the install is done with Pun's
 /// package caches, so neither fails, `vendor/` is whole, and the store is gone after. The clear starts once the
 /// install fills the store; without the lock, both failed in about half the runs.
@@ -234,18 +248,7 @@ fn waits_for_an_install_beside_it() {
     let dir = scratch("clear-cache", "beside");
     many_packages(&dir, 200);
     let (project, store) = (dir.join("project"), dir.join("pun/store"));
-    let pun = |args: &[&str]| {
-        let mut command = Command::new(PUN);
-        common::clean_env(&mut command, &["PATH"])
-            .args(args)
-            .current_dir(&project)
-            .env("PUN_AGENT", "0")
-            .env("HOME", &dir)
-            .env("COMPOSER_HOME", dir.join("home"))
-            .env("COMPOSER_CACHE_DIR", dir.join("composer"))
-            .env("PUN_CACHE_DIR", dir.join("pun"));
-        command
-    };
+    let pun = |args: &[&str]| pun_in(&dir, args);
     let first = pun(&["update"]).output().unwrap();
     assert!(
         first.status.success(),
@@ -283,5 +286,64 @@ fn waits_for_an_install_beside_it() {
         );
     }
     assert!(waited, "the clear never ran beside the install");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Runs `command` to its end within a minute, else kills it and fails, as the hang it guards against would never end:
+/// the exit code, and stdout then stderr.
+fn finish(mut command: Command, what: &str) -> (Option<i32>, String) {
+    use std::io::Read;
+    let mut child = (command.stdout(std::process::Stdio::piped()))
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let read = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = pipe.read_to_string(&mut text);
+            text
+        })
+    };
+    let out = read(Box::new(child.stdout.take().unwrap()));
+    let err = read(Box::new(child.stderr.take().unwrap()));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("`{what}` hangs");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let code = child.wait().unwrap().code();
+    (code, out.join().unwrap() + &err.join().unwrap())
+}
+
+/// A `clear-cache` that a pun command runs, here as its `post-autoload-dump` script, doesn't wait for the lock that
+/// command holds, which would never come: Pun's caches stay, saying so, and `install`, `update` and `require` finish.
+#[test]
+fn leaves_pun_caches_to_the_command_running_it() {
+    let dir = scratch("clear-cache", "script");
+    many_packages(&dir, 3);
+    let (project, store) = (dir.join("project"), dir.join("pun/store"));
+    let file = project.join("composer.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    manifest["require"]
+        .as_object_mut()
+        .unwrap()
+        .remove("acme/p002");
+    manifest["scripts"] =
+        serde_json::json!({"post-autoload-dump": format!("'{PUN}' composer clear-cache")});
+    std::fs::write(&file, manifest.to_string()).unwrap();
+    for args in [&["install"][..], &["update"], &["require", "acme/p002"]] {
+        let (code, out) = finish(pun_in(&dir, args), &format!("pun {}", args.join(" ")));
+        assert_eq!(code, Some(0), "{out}");
+        assert!(
+            out.contains("Leaving Pun's package caches as they are: the pun command running this one uses them"),
+            "{out}"
+        );
+        assert!(store.is_dir(), "{out}");
+    }
+    assert!(project.join("vendor/acme/p002/src/F0.php").is_file());
     std::fs::remove_dir_all(&dir).unwrap();
 }

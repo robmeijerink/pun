@@ -608,13 +608,79 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
         return;
     }
     let mut at = 2;
+    let mut dir = None;
     while let Some(word) = args.get(at).and_then(|a| a.to_str()) {
         if word == "-d" || word == "--working-dir" {
+            dir = args.get(at + 1).map(PathBuf::from);
             at += 2;
         } else if word.starts_with('-') && word != "-" && word != "--" {
+            let attached = word
+                .strip_prefix("--working-dir=")
+                .or_else(|| word.strip_prefix("-d"));
+            dir = attached
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from)
+                .or(dir);
             at += 1;
         } else {
             break;
+        }
+    }
+    // Symfony's `Application::find`: a name that isn't exactly a command's is the command (or script) it starts.
+    if let Some(word) = args.get(at).and_then(|a| a.to_str()).map(String::from) {
+        let known = composer::known_commands(&composer::raw_manifest(dir.as_ref()));
+        // The command Pun runs for `name`: one of its own, a script, or `help` and `list`; another (one Pun hasn't
+        // built, or none) stays as it is, for `pun composer` to name.
+        let resolve = |name: &str| -> Option<String> {
+            let command = composer::find(name, &known).ok()?.command.clone();
+            let runs = composer::composer_command(&command).is_none()
+                || VERBS.contains(&command.as_str())
+                || ["help", "list"].contains(&command.as_str())
+                || (<Cli as clap::CommandFactory>::command().find_subcommand("composer"))
+                    .is_some_and(|c| c.find_subcommand(&command).is_some());
+            runs.then_some(command)
+        };
+        // `help` and `list` load the plugins' commands, and with them the project: JSON it can't read, or an
+        // environment it refuses, stops them first (not under --no-plugins).
+        let stops = || {
+            !args.iter().any(|a| a == "--no-plugins")
+                && crate::install::project_without_lock(dir.as_ref()).is_err_and(|e| {
+                    matches!(
+                        crate::install::Unloaded::of(&e),
+                        Some(crate::install::Unloaded::Json | crate::install::Unloaded::Env)
+                    )
+                })
+        };
+        // A Composer command's own name is that command: Composer adds the scripts only to look up another.
+        let exact = composer::composer_command(&word).map(|_| word.clone());
+        match exact.or_else(|| resolve(&word)).as_deref() {
+            Some("help" | "list") if stops() => args[at] = "list".into(),
+            // `help <command>`: the command's own help; without one, `pun composer`'s.
+            Some("help") => {
+                let target = (at + 1..args.len()).find(|&i| {
+                    args[i]
+                        .to_str()
+                        .is_some_and(|a| !a.starts_with('-') || a == "-")
+                });
+                if let Some(target) = target {
+                    let name = args[target].to_string_lossy().into_owned();
+                    let command = resolve(&name).filter(|c| c != "help" && c != "list");
+                    args.remove(target);
+                    match command {
+                        Some(command) => {
+                            args[at] = command.into();
+                            args.insert(at + 1, "--help".into());
+                        }
+                        None => args[at] = name.into(),
+                    }
+                } else {
+                    args[at] = "--help".into();
+                }
+            }
+            // `list`: the commands.
+            Some("list") => args[at] = "--help".into(),
+            Some(command) if command != word => args[at] = command.into(),
+            _ => {}
         }
     }
     if args

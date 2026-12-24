@@ -319,7 +319,24 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         );
     }
 
-    let project = project(globals.working_dir.as_ref(), false)?;
+    // `tryComposer`: `--platform` lists the platform without a project when there is none, or one Composer refuses
+    // to load (JSON it can't read stops it as it stops every command).
+    let (project, tried) = match project(globals.working_dir.as_ref(), false) {
+        Ok(p) => (p, false),
+        Err(e)
+            if a.platform
+                && matches!(
+                    crate::install::Unloaded::of(&e),
+                    Some(crate::install::Unloaded::Missing | crate::install::Unloaded::Refused)
+                ) =>
+        {
+            (
+                crate::install::bare_project(globals.working_dir.as_ref())?,
+                true,
+            )
+        }
+        Err(e) => return Err(e),
+    };
     let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root, root_data) = root_package(&project.manifest, &root)?;
@@ -353,7 +370,12 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     };
 
     // Composer opens the local repository whatever the command reads (`Factory::createComposer`).
-    let local = crate::composer::local_repository(&cx.project, a.taken.no_plugins)?;
+    // Without the project there is none to open.
+    let local = if tried {
+        Repo::of(vec![], Origin::Locked)?
+    } else {
+        crate::composer::local_repository(&cx.project, a.taken.no_plugins)?
+    };
     // `ShowCommand::getCooldownPolicyConfig`, with --latest only.
     let cooldown = if latest {
         cooldown_policy(&cx.project, a.cooldown_period.as_deref())?

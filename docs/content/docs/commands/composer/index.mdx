@@ -47,6 +47,18 @@ pun composer audit --locked
 
 A script also runs as `pun composer <script>`. See [`run-script`](/docs/commands/composer/run-script#script-shortcuts).
 
+As in Composer, a command (or script) runs by the start of its name too: `pun composer dump` is `dump-autoload`, and each part of a name with `:` starts the part it matches (`lint:f` for a `lint:fix` script). A name that starts several commands gets Composer's error listing them, and a name that is no command gets `Command "…" is not defined.`, with the commands close to it. `pun composer help <command>` shows the command's help, and `pun composer list` the commands.
+
+## Loading composer.json
+
+Every command loads `composer.json` (or the file `COMPOSER` names) as Composer does, and stops with Composer's error (exit 2) when:
+
+- it isn't JSON: the message shows where the JSON breaks, as Composer's does;
+- Composer's schema refuses it, such as a `name` that isn't `vendor/package`;
+- it doesn't load as the root package: an invalid name or link name, a constraint or alias that doesn't parse, a root that requires itself, or a `COMPOSER_ROOT_VERSION` that isn't a version.
+
+As in Composer, `config` and `show --platform` go on without the project when only the schema or the root package is wrong, and a script command exists only when composer.json's JSON has the script. A `COMPOSER_AUTH` that isn't JSON stops every command. The root composer.json of a Pun [workspace](/docs/guides/workspaces) keeps Pun's own reading, which takes a root without requirements.
+
 ## Options
 
 Every command takes these, before or after its name:
@@ -70,7 +82,8 @@ Commands that report on installed packages, such as `show`, `outdated` and `audi
 
 ## Limitations
 
-- Besides `install`, `update`, `require` and `remove`, only the commands on this page exist. Any other command exits 2.
+- Besides `install`, `update`, `require` and `remove`, only the commands on this page exist. A Composer command Pun hasn't built exits 2 and says so.
+- A `COMPOSER_AUTH` that is JSON but not an object: Composer warns that it doesn't match its schema; Pun doesn't.
 - These commands send no `command` event to Composer plugins.
 
 ## Exit codes

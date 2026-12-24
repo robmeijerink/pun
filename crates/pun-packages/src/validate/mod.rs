@@ -392,9 +392,10 @@ impl Scan<'_> {
     }
 }
 
-/// What `RootPackageLoader::load` refuses when Composer loads the root package, before `validate` reports: an invalid
-/// name, a link constraint that doesn't parse, a package requiring itself, an invalid link name. Each stops the command.
-pub fn load_root(manifest: &Map<String, Value>) -> Result<()> {
+/// What `RootPackageLoader::load` refuses when Composer loads the root package: an invalid name, a root version from
+/// `COMPOSER_ROOT_VERSION` that doesn't normalize (composer.json's own passed the schema), a link constraint that
+/// doesn't parse, a package requiring itself, an invalid link name. Each stops the command.
+pub fn load_root(manifest: &Map<String, Value>, env: crate::Env) -> Result<()> {
     let name = manifest.get("name").filter(|n| !n.is_null());
     if let Some(name) = name.and_then(Value::as_str)
         && let Some(error) = loader::package_naming_error(name, false)
@@ -402,6 +403,23 @@ pub fn load_root(manifest: &Map<String, Value>) -> Result<()> {
         bail!("Your package name {error}");
     }
     let source = name.and_then(Value::as_str).unwrap_or("__root__");
+    // `VersionGuesser::getRootVersionFromEnv` (`1.2-dev` as `1.2.x-dev`), which `ArrayLoader::load` normalizes.
+    if !isset(manifest.get("version"))
+        && let Some(version) = env("COMPOSER_ROOT_VERSION").filter(|v| !v.is_empty())
+    {
+        static DEV: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)^(\d+(?:\.\d+)*)-dev$").expect("valid"));
+        let version = match DEV.captures(version.as_bytes())? {
+            Some(c) => format!("{}.x-dev", String::from_utf8_lossy(&c[1])),
+            None => version,
+        };
+        if let Err(e) = crate::version::normalize(&version) {
+            let reason = e.to_string();
+            return Err(e).with_context(|| {
+                format!("Failed to normalize version for package \"{source}\": {reason}")
+            });
+        }
+    }
     // `ArrayLoader::parseLinks`, in `BasePackage::$supportedLinkTypes`' order, with each type's `Link` method.
     let links = [
         ("require", "requires"),
@@ -501,24 +519,32 @@ fn normalize_in(version: &str, full: &str) -> Result<String> {
     })
 }
 
-/// The composer.json at `file` (`display` as the user named it) as Composer loads the root package: valid JSON that the
-/// schema as shipped accepts (`Factory`'s `validateSchema(LAX_SCHEMA)`), so a JSON object.
-pub fn read(file: &Path, display: &str) -> Result<Map<String, Value>> {
-    let (data, _) = read_text(file, display)?;
-    let errors = schema::errors(&data, false);
+/// The JSON in the composer.json at `file` (`display` as the user named it), as `JsonFile::read` gives it: a file that
+/// isn't JSON is jsonlint's error, which stops every command.
+pub fn read_json(file: &Path, display: &str) -> Result<Value> {
+    Ok(read_text(file, display)?.0)
+}
+
+/// The root package Composer loads from composer.json's JSON (`data`; `display` as the user named the file), as
+/// `Factory::createComposer` does: the schema as shipped (`validateSchema(LAX_SCHEMA)`) must accept it, so it is a
+/// JSON object, and then [`load_root`] it, with `env`.
+pub fn root(data: &Value, display: &str, env: crate::Env) -> Result<Map<String, Value>> {
+    let errors = schema::errors(data, false);
     if !errors.is_empty() {
         bail!(
             "\"{display}\" does not match the expected JSON schema:\n - {}",
             errors.join("\n - ")
         );
     }
-    Ok(data.as_object().cloned().unwrap_or_default())
+    let manifest = data.as_object().cloned().unwrap_or_default();
+    load_root(&manifest, env)?;
+    Ok(manifest)
 }
 
 /// The JSON in `file` and its text.
 fn read_text(file: &Path, display: &str) -> Result<(Value, String)> {
     let bytes = std::fs::read(file).with_context(|| format!("\"{display}\" is not readable"))?;
-    let data = parse_json(&bytes, display)?;
+    let data = parse_json(&bytes, Some(display))?;
     Ok((data, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
@@ -556,19 +582,26 @@ fn nesting(bytes: &[u8]) -> usize {
     deepest
 }
 
-/// `JsonFile::parseJson`: the JSON, else jsonlint's first error, else (`json_decode` refusing what jsonlint takes) the
-/// UTF-8 error, else null as `json_decode` gives it.
-fn parse_json(bytes: &[u8], display: &str) -> Result<Value> {
+/// `JsonFile::parseJson` of the JSON in `file`, or of the input without one: the JSON, else jsonlint's first error,
+/// else (`json_decode` refusing what jsonlint takes) the UTF-8 error, else null as `json_decode` gives it.
+pub fn parse_json(bytes: &[u8], file: Option<&str>) -> Result<Value> {
     if let Some(data) = json_decode(bytes) {
         return Ok(data);
     }
+    let what = file.map_or_else(|| "The input".to_string(), |f| format!("\"{f}\""));
     match jsonlint::lint(bytes) {
-        Some(error) => bail!("\"{display}\" does not contain valid JSON\n{error}"),
+        Some(error) => bail!("{what} does not contain valid JSON\n{error}"),
         None if std::str::from_utf8(bytes).is_err() => {
-            bail!("\"{display}\" is not UTF-8, could not parse as JSON")
+            bail!("{what} is not UTF-8, could not parse as JSON")
         }
         None => Ok(Value::Null),
     }
+}
+
+/// What the schema as shipped (`JsonFile::LAX_SCHEMA`) finds wrong in `data`, each as `JsonValidationException`
+/// lists it.
+pub fn schema_errors(data: &Value) -> Vec<String> {
+    schema::errors(data, false)
 }
 
 /// `ValidateCommand`'s lock errors for a composer.lock that Composer reads (`Locker::isLocked`: it has `packages`): the
@@ -582,7 +615,7 @@ pub fn lock_errors(
     lock_display: &str,
 ) -> Result<Vec<String>> {
     // `Locker::isLocked`: `isset($data['packages'])`, so a lock that isn't an object, or whose packages are null, isn't one.
-    let Value::Object(mut lock) = parse_json(lock_text, lock_display)? else {
+    let Value::Object(mut lock) = parse_json(lock_text, Some(lock_display))? else {
         return Ok(vec![]);
     };
     if lock.get("packages").is_none_or(Value::is_null) {

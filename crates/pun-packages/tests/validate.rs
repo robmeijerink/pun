@@ -3,7 +3,7 @@
 //! "- " lines, every one and nothing else, and each run error must come from the step that loads the root package or its
 //! lock, with Composer's lines in order.
 
-use pun_packages::validate::{Checks, Findings, load_root, lock_errors, read, validate};
+use pun_packages::validate::{Checks, Findings, lock_errors, read_json, root, validate};
 use serde_json::Value;
 use std::path::Path;
 
@@ -168,7 +168,7 @@ fn library_findings(dir: &Path, case: &Value, args: &[&str]) -> Vec<String> {
 /// The error of loading the root package and its lock, as `ValidateCommand` does after its checks.
 fn load(dir: &Path, file: &str) -> Option<String> {
     let path = dir.join(file);
-    let manifest = match read(&path, file).and_then(|m| load_root(&m).map(|()| m)) {
+    let manifest = match read_json(&path, file).and_then(|data| root(&data, file, &|_| None)) {
         Ok(manifest) => manifest,
         Err(e) => return Some(format!("{e:#}")),
     };
@@ -246,5 +246,54 @@ fn findings_and_run_errors_match_composer() {
         "{} cases differ:\n{}",
         failures.len(),
         failures.join("\n\n")
+    );
+}
+
+/// Composer 2.11.2 loading the root with `COMPOSER_ROOT_VERSION` (its own output, as `tests/fixtures/composer_load.json`
+/// of the CLI records it): `getRootVersionFromEnv` makes `1.2.3.4-dev` `1.2.3.4.x-dev`, which `ArrayLoader::load` can't
+/// normalize, nor `not a version`; `1.2.3-dev` and a branch load, and composer.json's own version wins.
+#[test]
+fn root_version_from_the_environment_as_composer() {
+    let manifest = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    let load = |data: &Value, version: &'static str| {
+        root(data, "./composer.json", &move |k| {
+            (k == "COMPOSER_ROOT_VERSION").then(|| version.to_string())
+        })
+        .map(|_| ())
+        .map_err(|e| format!("{e:#}"))
+    };
+    let named = manifest(r#"{"name": "acme/app"}"#);
+    assert_eq!(
+        load(&named, "1.2.3.4-dev"),
+        Err("Failed to normalize version for package \"acme/app\": Invalid version string \"1.2.3.4.x-dev\": Invalid version string \"1.2.3.4.x-dev\"".into())
+    );
+    assert_eq!(
+        load(&manifest("{}"), "not a version"),
+        Err("Failed to normalize version for package \"__root__\": Invalid version string \"not a version\": Invalid version string \"not a version\"".into())
+    );
+    for version in ["1.2.3-dev", "dev-main", ""] {
+        assert_eq!(load(&named, version), Ok(()), "{version}");
+    }
+    assert_eq!(
+        load(
+            &manifest(r#"{"name": "acme/app", "version": "1.0.0"}"#),
+            "not a version"
+        ),
+        Ok(())
+    );
+}
+
+/// `JsonFile::parseJson` without a file, as `config --json` decodes a value (Composer's own output, as the CLI's
+/// tests/fixtures/config.json records it): "The input" and jsonlint's description.
+#[test]
+fn parses_the_input_as_composer() {
+    let error = pun_packages::validate::parse_json(b"[1,", None).unwrap_err();
+    assert_eq!(
+        format!("{error:#}"),
+        "The input does not contain valid JSON\nParse error on line 1:\n[1,\n--^\nExpected one of: 'STRING', 'NUMBER', 'NULL', 'TRUE', 'FALSE', '{', '[' - It appears you have an extra trailing comma"
+    );
+    assert_eq!(
+        pun_packages::validate::parse_json(b"[1]", None).unwrap(),
+        serde_json::json!([1])
     );
 }

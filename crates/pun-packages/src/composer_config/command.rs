@@ -22,6 +22,8 @@ use std::rc::Rc;
 pub struct Options {
     pub global: bool,
     pub editor: bool,
+    /// With `editor`: the auth file, not the config file.
+    pub auth: bool,
     pub file: Option<String>,
     pub unset: bool,
     pub list: bool,
@@ -101,9 +103,13 @@ fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
         let data = read(Path::new(&auth), &auth)?;
         config.merge(&Php::Array(vec![("config".into(), data)]), &auth);
     }
+    // `Factory::loadComposerAuthEnv`: `json_decode` gives null for what it can't decode.
     if let Some(text) = env("COMPOSER_AUTH").filter(|t| !t.is_empty()) {
-        let Ok(value) = serde_json::from_str::<Value>(&text) else {
-            bail!("COMPOSER_AUTH does not contain valid JSON");
+        let Some(value) = serde_json::from_str::<Value>(&text)
+            .ok()
+            .filter(|v| !v.is_null())
+        else {
+            bail!("COMPOSER_AUTH environment variable is malformed, should be a valid JSON object");
         };
         config.merge(
             &Php::Array(vec![("config".into(), Php::assoc(&value))]),
@@ -113,13 +119,12 @@ fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
     Ok(config)
 }
 
-/// The JSON a value is given as with `--json` (`JsonFile::parseJson`); Composer follows the error with jsonlint's
-/// description of it (context/PLAN.md §3).
+/// The JSON a value is given as with `--json` (`JsonFile::parseJson`), with jsonlint's description of an error.
 fn parse_json(text: &str) -> Result<Php> {
-    match serde_json::from_str::<Value>(text) {
-        Ok(value) => Ok(Php::assoc(&value)),
-        Err(_) => bail!("The input does not contain valid JSON"),
-    }
+    Ok(Php::assoc(&crate::validate::parse_json(
+        text.as_bytes(),
+        None,
+    )?))
 }
 
 /// A list of strings.
@@ -423,7 +428,8 @@ pub fn run(
         write_new(&auth_path, &super::encode_pretty(&skeleton, "    "))?;
     }
     if options.editor {
-        bail!("`pun composer config` doesn't open an editor (--editor): edit {file} yourself");
+        open_editor(cwd, env, if options.auth { &auth_file } else { &file })?;
+        return Ok(Outcome::default());
     }
     if !options.global {
         let data = read(&file_path, &file)?;
@@ -436,15 +442,18 @@ pub fn run(
         config.merge(&Php::Array(vec![("config".into(), auth)]), &auth_file);
     }
     load_auth_domains(&mut config)?;
+    let shown = file.clone();
     let mut command = Command {
         config,
         file,
         config_source: Source {
             path: file_path.clone(),
+            shown,
             auth: false,
         },
         auth_source: Source {
             path: auth_path,
+            shown: auth_file,
             auth: true,
         },
         file_path,
@@ -454,6 +463,46 @@ pub fn run(
     };
     command.execute(key, values)?;
     Ok(command.out)
+}
+
+/// `config --editor`: `file` (as Composer names it) in `EDITOR`, quoted as one word, else in the first of Composer's
+/// editors on the `PATH`, through the shell; what the editor does doesn't change the exit code. Composer sends the
+/// editor's output to `` `tty` ``, which without a terminal writes a file named "not a tty"; the editor here shares
+/// Pun's terminal. Without an editor, Composer's line is the file alone, which runs an executable one as a script:
+/// Pun stops with an error.
+fn open_editor(cwd: &Path, env: &Env, file: &str) -> Result<()> {
+    // PHP's `escapeshellarg`.
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let on_path = |name: &str| {
+        (env("PATH").unwrap_or_default().split(':'))
+            .filter(|dir| !dir.is_empty())
+            .any(|dir| is_executable(&Path::new(dir).join(name)))
+    };
+    let editors = ["editor", "vim", "vi", "nano", "pico", "ed"];
+    let editor = match env("EDITOR").filter(|e| !e.is_empty()) {
+        Some(editor) => Some(quote(&editor)),
+        None => editors
+            .iter()
+            .find(|name| on_path(name))
+            .map(|name| (*name).to_string()),
+    };
+    let Some(editor) = editor else {
+        bail!(
+            "No editor to open {file} with: set EDITOR, or put one of {} on the PATH",
+            editors.join(", ")
+        );
+    };
+    let _ = crate::env::apply(std::process::Command::new("/bin/sh").current_dir(cwd))
+        .arg("-c")
+        .arg(format!("{editor} {}", quote(file)))
+        .status();
+    Ok(())
+}
+
+/// Whether `path` is a file its owner, group or others may run.
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 /// `BaseIO::loadConfiguration`: a host with GitHub, GitLab or Forgejo credentials joins that service's domains.
@@ -1132,5 +1181,42 @@ impl Command {
         };
         self.config_source.remove_config_setting(&key)?;
         self.auth_source.add_config_setting(&key, &value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `config --editor` without `EDITOR` and with none of Composer's editors on the `PATH`: an error, where Composer's
+    /// shell line would be the file alone and run an executable one as a script.
+    #[test]
+    fn needs_an_editor() {
+        let dir = std::env::temp_dir().join(format!("pun-config-editor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("composer.json");
+        std::fs::write(&file, "#!/bin/sh\ntouch ran\n").unwrap();
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let dirs = Dirs {
+            home: path("home"),
+            cache: path("cache"),
+            data: path("data"),
+        };
+        let empty = path("bin");
+        let env: Env = std::rc::Rc::new(move |k| (k == "PATH").then(|| empty.clone()));
+        let editor = Options {
+            editor: true,
+            ..Options::default()
+        };
+        let error = run(&dir, &dirs, &env, editor, None, &[]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "No editor to open ./composer.json with: set EDITOR, or put one of editor, vim, vi, nano, pico, ed on the PATH"
+        );
+        assert!(!dir.join("ran").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

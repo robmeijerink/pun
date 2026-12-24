@@ -62,7 +62,7 @@ Every package command (`install`, `update`, `require`, `remove` and `pun compose
 
 ## What happens
 
-- Reads `composer.json` and `composer.lock`. Without a lock, resolves one first.
+- Reads `composer.json` and `composer.lock`. It loads composer.json as Composer does, and stops with Composer's error when it isn't JSON, its schema refuses it, or it doesn't load as the root package (see [`pun composer`](/docs/commands/composer#loading-composerjson)). Without a lock, resolves one first.
 - Checks the lock matches `composer.json` and this PHP.
 - Downloads packages in parallel and checks each checksum.
 - Keeps one copy of each package in a shared store and links it into `vendor/`.

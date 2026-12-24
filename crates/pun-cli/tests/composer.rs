@@ -447,8 +447,9 @@ fn scripts_named_after_composer_commands() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Composer's run errors (exit 1 there, 2 in Pun); a script named after an event is no command of its own; and no
-/// list at all, not even `scripts:`, for a project without scripts.
+/// Composer's run errors (exit 1 there, 2 in Pun; the messages are the pinned composer.phar's); a script named after an
+/// event is no command of its own, so Symfony has no command of that name; and no list at all, not even `scripts:`,
+/// for a project without scripts.
 #[test]
 fn run_script_errors_like_composer() {
     let dir = scripts_project("errors");
@@ -465,7 +466,7 @@ fn run_script_errors_like_composer() {
         ),
         (
             &["post-autoload-dump"],
-            "`pun composer post-autoload-dump` is not built yet",
+            "Command \"post-autoload-dump\" is not defined.",
         ),
     ] {
         let (code, out, err) = composer(&dir, args);

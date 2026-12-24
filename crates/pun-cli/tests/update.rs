@@ -318,6 +318,46 @@ fn composer_plugins_run_as_composer_runs_them() {
     );
 }
 
+/// Pun says when it downloads Composer for the plugin host, naming the allowed plugin that needs it and not the one
+/// `allow-plugins` denies. It says nothing once the phar is in Composer's cache, or under `-q`, where the download
+/// still happens.
+#[test]
+fn says_when_it_downloads_composer_for_the_plugins() {
+    let d = common::scratch("update", "plugin-download");
+    let copied = std::process::Command::new("cp")
+        .arg("-R")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../pun-packages/tests/fixtures/plugins/."))
+        .arg(&d)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    let caches = common::scratch("update", "plugin-download-caches");
+    let home = d.join(".composer");
+    let run = |args: &[&str], cache: &Path| {
+        let env = [
+            ("COMPOSER_CACHE_DIR", cache.to_str().unwrap()),
+            ("COMPOSER_HOME", home.to_str().unwrap()),
+        ];
+        let (out, err, code) = pun_with(&d, args, &env);
+        assert_eq!(code, Some(0), "{out}{err}");
+        err
+    };
+    let first = run(&["install"], &caches.join("a"));
+    let line = "Downloading Composer 2.11.2 to run acme/recorder\n";
+    assert_eq!(first.matches("Downloading Composer").count(), 1, "{first}");
+    assert!(first.contains(line), "{first}");
+    let cached = run(&["install"], &caches.join("a"));
+    assert!(!cached.contains("Downloading Composer"), "{cached}");
+    let quiet = run(
+        &["composer", "run-script", "-q", "post-install-cmd"],
+        &caches.join("b"),
+    );
+    assert!(!quiet.contains("Downloading Composer"), "{quiet}");
+    assert!(caches.join("b/pun/composer-2.11.2.phar").is_file());
+    std::fs::remove_dir_all(&d).unwrap();
+    std::fs::remove_dir_all(&caches).unwrap();
+}
+
 /// Copies `tests/fixtures/update/<name>` to `file` in `d`.
 fn put(d: &Path, name: &str, file: &str) {
     std::fs::write(d.join(file), expected(name)).unwrap();

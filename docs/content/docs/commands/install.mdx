@@ -71,6 +71,15 @@ Every package command (`install`, `update`, `require`, `remove` and `pun compose
 - Stops a script command after Composer's `process-timeout` (300 seconds by default), as Composer does.
 - Skips the work when nothing changed since the last install.
 
+## Plugins
+
+Pun runs `pestphp/pest-plugin` and `php-http/discovery` itself. Every other plugin that `config.allow-plugins` allows runs on Composer's own classes, in a PHP process beside Pun:
+
+- The process runs on `PHP_BINARY`, else on the `php` on your `PATH`.
+- It needs Composer 2.11.2's `composer.phar`. When that isn't in the cache yet, Pun downloads it from getcomposer.org, checks its sha256, and says so: `Downloading Composer 2.11.2 to run symfony/flex`.
+- The phar stays in Composer's cache directory as `pun/composer-2.11.2.phar`, and `pun composer config --global cache-dir` prints that directory. Put the phar there beforehand, in a Docker image for example, and Pun downloads nothing.
+- With `--no-cache`, Pun downloads it on every run that needs it.
+
 ## Environment variables
 
 Pun reads Composer's environment variables, as Composer does:

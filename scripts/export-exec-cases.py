@@ -121,6 +121,12 @@ CASES = [
     # The same holds for a script's command that is a root binary on its own.
     case('run-script-root-bin', project(bins={'bin/mine': LOCAL_SH}, manifest={**ROOT_JSON, 'bin': ['bin/mine'], 'scripts': {'go': 'mine'}}, executable_bins=False), ['run-script', 'go', '--', 'x']),
     case('run-script-root-bin-with-words', project(bins={'bin/mine': LOCAL_SH + 'exit 0\n'}, manifest={**ROOT_JSON, 'bin': ['bin/mine'], 'scripts': {'go': 'mine y'}}), ['run-script', 'go'], stderr_tail=True),
+    # Under --no-scripts, a script's own command (`ScriptAliasCommand`) dispatches its event to the plugins alone and
+    # runs nothing, while `run-script` finds no script by the name.
+    case('script-no-scripts', project(manifest={**ROOT_JSON, 'scripts': {'hi': 'echo hi', 'both': ['@hi', 'echo both']}}), ['hi', '--no-scripts']),
+    case('script-no-scripts-before', project(manifest={**ROOT_JSON, 'scripts': {'hi': 'echo hi', 'both': ['@hi', 'echo both']}}), ['--no-scripts', 'hi']),
+    case('script-no-scripts-references', project(manifest={**ROOT_JSON, 'scripts': {'hi': 'echo hi', 'both': ['@hi', 'echo both']}}), ['both', '--no-scripts']),
+    case('run-script-no-scripts', project(manifest={**ROOT_JSON, 'scripts': {'hi': 'echo hi', 'both': ['@hi', 'echo both']}}), ['run-script', 'hi', '--no-scripts']),
     # Composer's process timeout.
     case('timeout', project(bins={'vendor/bin/slow': SLOW}, manifest={**ROOT_JSON, 'config': {'process-timeout': 1}}), ['exec', 'slow']),
     # No composer.json.

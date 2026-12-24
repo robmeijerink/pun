@@ -219,6 +219,16 @@
    "dumpautolod",
    "--no-plugins"
   ],
+  "no-plugins-first": [
+   "composer",
+   "--no-plugins",
+   "licenses"
+  ],
+  "no-plugins-first-list": [
+   "composer",
+   "--no-plugins",
+   "list"
+  ],
   "typo-natural": [
    "composer",
    "est"
@@ -459,6 +469,16 @@
     "dump-autoload",
     "dumpautoload"
    ]
+  },
+  {
+   "root": "valid",
+   "command": "no-plugins-first",
+   "exit": 0
+  },
+  {
+   "root": "valid",
+   "command": "no-plugins-first-list",
+   "exit": 0
   },
   {
    "root": "valid",
@@ -739,6 +759,16 @@
   },
   {
    "root": "valid-no-name",
+   "command": "no-plugins-first",
+   "exit": 0
+  },
+  {
+   "root": "valid-no-name",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "valid-no-name",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -1156,6 +1186,23 @@
   },
   {
    "root": "json-syntax",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 2:",
+    "...\"name\": \"acme/app\",}",
+    "---------------------^",
+    "Expected: 'STRING' - It appears you have an extra trailing comma"
+   ]
+  },
+  {
+   "root": "json-syntax",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "json-syntax",
    "command": "typo-natural",
    "exit": 1,
    "message": [
@@ -1613,6 +1660,22 @@
     "dump-autoload",
     "dumpautoload"
    ]
+  },
+  {
+   "root": "json-empty",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "^",
+    "Expected one of: 'STRING', 'NUMBER', 'NULL', 'TRUE', 'FALSE', '{', '['"
+   ]
+  },
+  {
+   "root": "json-empty",
+   "command": "no-plugins-first-list",
+   "exit": 0
   },
   {
    "root": "json-empty",
@@ -2009,6 +2072,20 @@
   },
   {
    "root": "json-list",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not match the expected JSON schema:",
+    " - Array value found, but an object is required"
+   ]
+  },
+  {
+   "root": "json-list",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "json-list",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -2363,6 +2440,20 @@
     "dump-autoload",
     "dumpautoload"
    ]
+  },
+  {
+   "root": "schema-name",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not match the expected JSON schema:",
+    " - name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"
+   ]
+  },
+  {
+   "root": "schema-name",
+   "command": "no-plugins-first-list",
+   "exit": 0
   },
   {
    "root": "schema-name",
@@ -2723,6 +2814,20 @@
   },
   {
    "root": "schema-type",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not match the expected JSON schema:",
+    " - require : String value found, but an object is required"
+   ]
+  },
+  {
+   "root": "schema-type",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "schema-type",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -3081,6 +3186,20 @@
   },
   {
    "root": "schema-custom-file",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"custom.json\" does not match the expected JSON schema:",
+    " - name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"
+   ]
+  },
+  {
+   "root": "schema-custom-file",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "schema-custom-file",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -3439,6 +3558,20 @@
   },
   {
    "root": "name-uppercase",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not match the expected JSON schema:",
+    " - name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"
+   ]
+  },
+  {
+   "root": "name-uppercase",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "name-uppercase",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -3784,6 +3917,19 @@
   },
   {
    "root": "replace-uppercase",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "replace.Acme/Part is invalid, it should not contain uppercase characters. Please use acme/part instead."
+   ]
+  },
+  {
+   "root": "replace-uppercase",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "replace-uppercase",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -4142,6 +4288,19 @@
   },
   {
    "root": "link-name",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "require.acme/x y is invalid, it should have a vendor name, a forward slash, and a package name. The vendor and package name can be words separated by -, . or _. The complete name should match \"^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]?|-{0,2})[a-z0-9]+)*$\"."
+   ]
+  },
+  {
+   "root": "link-name",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "link-name",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -4521,6 +4680,20 @@
   },
   {
    "root": "require-constraint",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Link constraint in acme/app requires > acme/x should be a valid version constraint, got \"not a version\"",
+    "Could not parse version constraint not: Invalid version string \"not\""
+   ]
+  },
+  {
+   "root": "require-constraint",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "require-constraint",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -4905,6 +5078,20 @@
   },
   {
    "root": "conflict-constraint",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Link constraint in acme/app conflicts > acme/y should be a valid version constraint, got \"nope\"",
+    "Could not parse version constraint nope: Invalid version string \"nope\""
+   ]
+  },
+  {
+   "root": "conflict-constraint",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "conflict-constraint",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -5289,6 +5476,20 @@
   },
   {
    "root": "require-dev-constraint",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Link constraint in acme/app devRequires > acme/y should be a valid version constraint, got \">>1\"",
+    "Could not parse version constraint >>1: Invalid version string \">1\""
+   ]
+  },
+  {
+   "root": "require-dev-constraint",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "require-dev-constraint",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -5673,6 +5874,20 @@
   },
   {
    "root": "alias",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Link constraint in acme/app requires > acme/x should be a valid version constraint, got \"1.0 as\"",
+    "Could not parse version constraint 1.0 as: Invalid version string \"1.0 as\""
+   ]
+  },
+  {
+   "root": "alias",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "alias",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -6057,6 +6272,20 @@
   },
   {
    "root": "requires-itself",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Root package 'acme/app' cannot require itself in its composer.json",
+    "Did you accidentally name your root package after an external package?"
+   ]
+  },
+  {
+   "root": "requires-itself",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "requires-itself",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -6433,6 +6662,20 @@
   },
   {
    "root": "version",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not match the expected JSON schema:",
+    " - version : Does not match the regex pattern ^[vV]?\\d+(?:[.-]\\d+){0,3}[._-]?(?:(?:[sS][tT][aA][bB][lL][eE]|[bB][eE][tT][aA]|[bB]|[rR][cC]|[aA][lL][pP][hH][aA]|[aA]|[pP][aA][tT][cC][hH]|[pP][lL]|[pP])(?:(?:[.-]?\\d+)*)?)?(?:[.-]?[dD][eE][vV]|\\.x-dev)?(?:\\+.*)?$|^dev-.*$"
+   ]
+  },
+  {
+   "root": "version",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "version",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -6791,6 +7034,20 @@
   },
   {
    "root": "root-version-env",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Failed to normalize version for package \"acme/app\": Invalid version string \"not a version\"",
+    "Invalid version string \"not a version\""
+   ]
+  },
+  {
+   "root": "root-version-env",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -7149,6 +7406,20 @@
   },
   {
    "root": "root-version-env-dev",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "Failed to normalize version for package \"acme/app\": Invalid version string \"1.2.3.4.x-dev\"",
+    "Invalid version string \"1.2.3.4.x-dev\""
+   ]
+  },
+  {
+   "root": "root-version-env-dev",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env-dev",
    "command": "typo-natural",
    "exit": 1,
    "stderr": [
@@ -7489,6 +7760,19 @@
   },
   {
    "root": "auth-env",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env",
+   "command": "no-plugins-first-list",
+   "exit": 0
+  },
+  {
+   "root": "auth-env",
    "command": "typo-natural",
    "exit": 1,
    "message": [
@@ -7818,6 +8102,19 @@
     "dump-autoload",
     "dumpautoload"
    ]
+  },
+  {
+   "root": "auth-env-null",
+   "command": "no-plugins-first",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env-null",
+   "command": "no-plugins-first-list",
+   "exit": 0
   },
   {
    "root": "auth-env-null",

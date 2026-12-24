@@ -1039,3 +1039,55 @@ fn install_stops_when_the_lock_misses_a_requirement() {
     assert!(err.contains(lines), "{err}");
     assert!(d.join("vendor/h/ok/composer.json").exists());
 }
+
+/// A repository that stops answering ends the update once Composer's four tries each went
+/// `COMPOSER_HTTP_STALL_TIMEOUT` seconds without a byte, and the lock stays as it was. The reason, with its hint, is
+/// Composer 2.11.2's.
+#[test]
+fn a_repository_that_stops_answering_ends_the_update() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    std::thread::spawn(move || {
+        // Kept open: a closed connection is an answer.
+        let mut silent = vec![];
+        for mut stream in listener.incoming().flatten() {
+            let mut head = vec![];
+            let mut byte = [0];
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                head.push(byte[0]);
+            }
+            if head.starts_with(b"GET /packages.json ") {
+                let body = r#"{"packages": [], "metadata-url": "/p2/%package%.json"}"#;
+                let length = body.len();
+                let _ = stream.write_all(
+                    format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}")
+                        .as_bytes(),
+                );
+            } else {
+                silent.push(stream);
+            }
+        }
+    });
+    let d = common::scratch("update", "stalled");
+    let manifest = format!(
+        r#"{{"require": {{"acme/a": "*"}}, "config": {{"secure-http": false}}, "repositories": [{{"type": "composer", "url": "{base}"}}, {{"packagist.org": false}}]}}"#
+    );
+    std::fs::write(d.join("composer.json"), manifest).unwrap();
+    let started = std::time::Instant::now();
+    let (out, err, code) = pun_with(
+        &d,
+        &["update", "--no-audit"],
+        &[("COMPOSER_HTTP_STALL_TIMEOUT", "1")],
+    );
+    let took = started.elapsed();
+    assert_eq!(code, Some(2), "{out}{err}");
+    // Composer's default would take two minutes.
+    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+    let text = err.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        text.contains(&format!("fetching {base}/p2/acme/a.json: Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)")),
+        "{err}"
+    );
+    assert!(!d.join("composer.lock").exists());
+}

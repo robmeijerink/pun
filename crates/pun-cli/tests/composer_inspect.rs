@@ -680,10 +680,11 @@ fn show_latest_needs_a_published_time() {
         ),
         "{out}"
     );
+    // The hours after the days depend on the time of day: none, `1 hour` or more.
     assert!(
         row["cooldown-available-in"]
             .as_str()
-            .is_some_and(|t| t.ends_with(" hours") || t.ends_with(" days")),
+            .is_some_and(|t| t.contains(" days")),
         "{out}"
     );
     std::fs::remove_dir_all(&dir).unwrap();

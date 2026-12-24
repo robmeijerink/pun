@@ -515,12 +515,12 @@ fn a_host_that_fails_stops_the_run() {
     for (url, tries, want) in [
         (
             "https://github.com/acme/busy",
-            3,
+            4,
             format!("HTTP 503 from {github}/busy"),
         ),
         (
             "https://github.com/acme/limited",
-            3,
+            4,
             format!("HTTP 429 from {github}/limited (check the token for the host in auth.json)"),
         ),
         (
@@ -535,12 +535,12 @@ fn a_host_that_fails_stops_the_run() {
         ),
         (
             "https://github.com/acme/root",
-            6,
+            7,
             format!("HTTP 502 from {github}/x/contents/composer.json?***"),
         ),
         (
             "https://gitlab.test/acme/busy",
-            3,
+            4,
             "HTTP 500 from https://gitlab.test/api/v4/projects/acme%2Fbusy".into(),
         ),
     ] {

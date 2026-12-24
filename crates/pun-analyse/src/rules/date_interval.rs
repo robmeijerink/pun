@@ -142,10 +142,7 @@ fn daylz(a: u8, b: u8) -> bool {
 }
 
 fn daylzz(a: u8, b: u8) -> bool {
-    matches!(
-        (a, b),
-        (b'0' | b'1' | b'2', b'0'..=b'9') | (b'3', b'0' | b'1')
-    )
+    matches!((a, b), (b'0'..=b'2', b'0'..=b'9') | (b'3', b'0' | b'1'))
 }
 
 use Unit::{Byte, Digit, Pair, Rest};

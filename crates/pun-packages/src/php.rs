@@ -386,129 +386,6 @@ pub fn date_diff(from: i64, to: i64) -> DateInterval {
     rt
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// PHP's `DateTime::diff` from a release date (`new DateTime($time, new DateTimeZone('UTC'))`) to now, as Composer
-    /// takes it (expected parts from PHP 8.5, which checked 24,000 random pairs too): a day short borrows from the
-    /// month before the later date's, twice when February is too short; the later time first borrows forward.
-    #[test]
-    fn date_diff_as_php() {
-        let at = |s: &str| crate::resolver::filters::timestamp(&format!("{s}+00:00")).unwrap();
-        for (from, to, [y, m, d, h, i, s, days]) in [
-            (
-                "2025-01-31T00:00:00",
-                "2025-03-01T00:00:00",
-                [0, 0, 29, 0, 0, 0, 29],
-            ),
-            (
-                "2024-02-29T12:00:00",
-                "2025-03-01T11:00:00",
-                [0, 11, 30, 23, 0, 0, 365],
-            ),
-            (
-                "2024-12-31T23:59:59",
-                "2025-01-01T00:00:00",
-                [0, 0, 0, 0, 0, 1, 0],
-            ),
-            (
-                "2025-06-15T10:00:00",
-                "2025-06-15T09:00:00",
-                [0, 0, 0, 1, 0, 0, 0],
-            ),
-            (
-                "2025-03-31T00:00:00",
-                "2025-01-30T00:00:00",
-                [0, 2, 1, 0, 0, 0, 60],
-            ),
-            (
-                "2023-08-20T08:30:00",
-                "2025-12-23T07:15:00",
-                [2, 4, 2, 22, 45, 0, 855],
-            ),
-        ] {
-            let want = DateInterval {
-                y,
-                m,
-                d,
-                h,
-                i,
-                s,
-                days,
-            };
-            assert_eq!(date_diff(at(from), at(to)), want, "{from} -> {to}");
-        }
-    }
-    use serde_json::json;
-
-    #[test]
-    fn json_matches_php() {
-        let v: Value = serde_json::from_str(
-            r#"{"a/b":"é/𝄞","l":{"0":"x","1":"y"},"e":{},"n":[1,1.5,2.0,true,null],"c":"\u0001\b\u2028\"\f\n\r\t"}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            json_compact(&v),
-            r#"{"a\/b":"\u00e9\/\ud834\udd1e","l":["x","y"],"e":[],"n":[1,1.5,2,true,null],"c":"\u0001\b\u2028\"\f\n\r\t"}"#
-        );
-        assert_eq!(
-            json_pretty(&v),
-            "{\n    \"a/b\": \"é/𝄞\",\n    \"l\": [\n        \"x\",\n        \"y\"\n    ],\n    \"e\": [],\n    \"n\": [\n        1,\n        1.5,\n        2,\n        true,\n        null\n    ],\n    \"c\": \"\\u0001\\b\\u2028\\\"\\f\\n\\r\\t\"\n}"
-        );
-        assert_eq!(
-            json_pretty(&json!({"k": {"x": 1}})),
-            "{\n    \"k\": {\n        \"x\": 1\n    }\n}"
-        );
-        assert_eq!(
-            json_pretty_escaped(&json!(["A\\B", "a/é"])),
-            "[\n    \"A\\\\B\",\n    \"a\\/\\u00e9\"\n]"
-        );
-        assert_eq!(md5(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
-        assert_eq!(sha1(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
-    }
-
-    #[test]
-    fn serialize_matches_php() {
-        let v: Value = serde_json::from_str(
-            r#"{"symlink":false,"versions":{"a/b":"1.0"},"7":[1,2.5,null,"é"],"07":true}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            serialize(&v),
-            r#"a:4:{s:7:"symlink";b:0;s:8:"versions";a:1:{s:3:"a/b";s:3:"1.0";}i:7;a:4:{i:0;i:1;i:1;d:2.5;i:2;N;i:3;s:2:"é";}s:2:"07";b:1;}"#
-        );
-    }
-
-    #[test]
-    fn var_export_matches_php() {
-        let v = Php::Array(vec![
-            (
-                Key::of("v"),
-                Php::Array(vec![(Key::Str("voku\\".into()), Php::Int(5))]),
-            ),
-            (Key::of("0"), Php::Str("a'b".into())),
-            (Key::of("07"), Php::Array(vec![])),
-        ]);
-        assert_eq!(
-            var_export(&v),
-            "array (\n  'v' => \n  array (\n    'voku\\\\' => 5,\n  ),\n  0 => 'a\\'b',\n  '07' => \n  array (\n  ),\n)"
-        );
-    }
-
-    #[test]
-    fn strtr_matches_php() {
-        assert_eq!(
-            strtr(
-                "/a/b/c",
-                &[("/a", "X"), ("/a/b", "Y"), ("Y", "Z"), ("", "E")]
-            ),
-            "Y/c"
-        );
-        assert_eq!(strtr("é/a", &[("/a", "!")]), "é!");
-    }
-}
-
 /// `filter_var($value, FILTER_VALIDATE_EMAIL)`: PHP's own pattern (`regexp0` of `php_filter_validate_email` in
 /// `ext/filter/logical_filters.c`), for addresses of at most 320 bytes.
 pub fn is_email(value: &str) -> bool {
@@ -738,4 +615,127 @@ pub fn preg_quote(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// PHP's `DateTime::diff` from a release date (`new DateTime($time, new DateTimeZone('UTC'))`) to now, as Composer
+    /// takes it (expected parts from PHP 8.5, which checked 24,000 random pairs too): a day short borrows from the
+    /// month before the later date's, twice when February is too short; the later time first borrows forward.
+    #[test]
+    fn date_diff_as_php() {
+        let at = |s: &str| crate::resolver::filters::timestamp(&format!("{s}+00:00")).unwrap();
+        for (from, to, [y, m, d, h, i, s, days]) in [
+            (
+                "2025-01-31T00:00:00",
+                "2025-03-01T00:00:00",
+                [0, 0, 29, 0, 0, 0, 29],
+            ),
+            (
+                "2024-02-29T12:00:00",
+                "2025-03-01T11:00:00",
+                [0, 11, 30, 23, 0, 0, 365],
+            ),
+            (
+                "2024-12-31T23:59:59",
+                "2025-01-01T00:00:00",
+                [0, 0, 0, 0, 0, 1, 0],
+            ),
+            (
+                "2025-06-15T10:00:00",
+                "2025-06-15T09:00:00",
+                [0, 0, 0, 1, 0, 0, 0],
+            ),
+            (
+                "2025-03-31T00:00:00",
+                "2025-01-30T00:00:00",
+                [0, 2, 1, 0, 0, 0, 60],
+            ),
+            (
+                "2023-08-20T08:30:00",
+                "2025-12-23T07:15:00",
+                [2, 4, 2, 22, 45, 0, 855],
+            ),
+        ] {
+            let want = DateInterval {
+                y,
+                m,
+                d,
+                h,
+                i,
+                s,
+                days,
+            };
+            assert_eq!(date_diff(at(from), at(to)), want, "{from} -> {to}");
+        }
+    }
+    use serde_json::json;
+
+    #[test]
+    fn json_matches_php() {
+        let v: Value = serde_json::from_str(
+            r#"{"a/b":"é/𝄞","l":{"0":"x","1":"y"},"e":{},"n":[1,1.5,2.0,true,null],"c":"\u0001\b\u2028\"\f\n\r\t"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            json_compact(&v),
+            r#"{"a\/b":"\u00e9\/\ud834\udd1e","l":["x","y"],"e":[],"n":[1,1.5,2,true,null],"c":"\u0001\b\u2028\"\f\n\r\t"}"#
+        );
+        assert_eq!(
+            json_pretty(&v),
+            "{\n    \"a/b\": \"é/𝄞\",\n    \"l\": [\n        \"x\",\n        \"y\"\n    ],\n    \"e\": [],\n    \"n\": [\n        1,\n        1.5,\n        2,\n        true,\n        null\n    ],\n    \"c\": \"\\u0001\\b\\u2028\\\"\\f\\n\\r\\t\"\n}"
+        );
+        assert_eq!(
+            json_pretty(&json!({"k": {"x": 1}})),
+            "{\n    \"k\": {\n        \"x\": 1\n    }\n}"
+        );
+        assert_eq!(
+            json_pretty_escaped(&json!(["A\\B", "a/é"])),
+            "[\n    \"A\\\\B\",\n    \"a\\/\\u00e9\"\n]"
+        );
+        assert_eq!(md5(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(sha1(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    }
+
+    #[test]
+    fn serialize_matches_php() {
+        let v: Value = serde_json::from_str(
+            r#"{"symlink":false,"versions":{"a/b":"1.0"},"7":[1,2.5,null,"é"],"07":true}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serialize(&v),
+            r#"a:4:{s:7:"symlink";b:0;s:8:"versions";a:1:{s:3:"a/b";s:3:"1.0";}i:7;a:4:{i:0;i:1;i:1;d:2.5;i:2;N;i:3;s:2:"é";}s:2:"07";b:1;}"#
+        );
+    }
+
+    #[test]
+    fn var_export_matches_php() {
+        let v = Php::Array(vec![
+            (
+                Key::of("v"),
+                Php::Array(vec![(Key::Str("voku\\".into()), Php::Int(5))]),
+            ),
+            (Key::of("0"), Php::Str("a'b".into())),
+            (Key::of("07"), Php::Array(vec![])),
+        ]);
+        assert_eq!(
+            var_export(&v),
+            "array (\n  'v' => \n  array (\n    'voku\\\\' => 5,\n  ),\n  0 => 'a\\'b',\n  '07' => \n  array (\n  ),\n)"
+        );
+    }
+
+    #[test]
+    fn strtr_matches_php() {
+        assert_eq!(
+            strtr(
+                "/a/b/c",
+                &[("/a", "X"), ("/a/b", "Y"), ("Y", "Z"), ("", "E")]
+            ),
+            "Y/c"
+        );
+        assert_eq!(strtr("é/a", &[("/a", "!")]), "é!");
+    }
 }

@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::Duration;
 
 /// The credentials Composer's IO holds: for each origin a user name and a password, where some passwords only name
@@ -318,6 +318,53 @@ pub fn dist_url(url: &str, reference: Option<&str>) -> String {
 /// `CurlDownloader`'s `$maxRedirects`.
 const MAX_REDIRECTS: usize = 20;
 
+/// `CurlDownloader`'s `CURLOPT_CONNECTTIMEOUT`.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// `CurlDownloader`'s `CURLOPT_TIMEOUT`: the most one request may take, however steadily its answer comes.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+/// The same for a POST, which Composer gives the security-advisories and filter APIs.
+const POST_TIMEOUT: Duration = Duration::from_secs(10);
+/// `restartJobWithDelay`'s waits before each of the `$maxRetries` retries.
+const RETRIES: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_millis(100),
+    Duration::from_millis(500),
+];
+
+/// `CurlDownloader`'s `$stallTimeout`: the seconds a request may go without a byte, from
+/// `COMPOSER_HTTP_STALL_TIMEOUT` when that is all digits; `None` for no limit.
+fn stall_timeout(variable: Option<&str>) -> Option<u32> {
+    match variable.filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())) {
+        // More seconds than fit is no limit either.
+        Some(seconds) => seconds.parse().ok().filter(|s| *s > 0),
+        None => Some(30),
+    }
+}
+
+/// `error` when the request may be tried again after it: one of the transport, not one of what was asked.
+fn passing(error: Error) -> Result<Error> {
+    match error {
+        Error::Http(_) => Ok(error),
+        _ => Err(error),
+    }
+}
+
+/// The most bytes an answer of a repository or an API may hold.
+const MAX_ANSWER: u64 = 256 << 20;
+
+/// The body of `res`, at most `limit` bytes. A timeout is the transport's error, as one before the body is.
+fn body(mut res: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Vec<u8>> {
+    let mut body = vec![];
+    let read = (res.body_mut().with_config().limit(limit))
+        .reader()
+        .read_to_end(&mut body);
+    match read.map_err(ureq::Error::from) {
+        Ok(_) => Ok(body),
+        Err(e @ ureq::Error::Timeout(_)) => Err(Error::Http(e)),
+        Err(e) => Err(Error::Io(e.into_io())),
+    }
+}
+
 /// A page of an API: the answer's status and body, the page its `Link` header names next, and whether it says the
 /// rate limit is used up.
 #[derive(Debug)]
@@ -370,9 +417,12 @@ pub enum Fetched {
     Body(Vec<u8>, Option<String>),
 }
 
+/// A host's addresses, once known; its lock is held while they are looked up.
+type Resolved = Arc<Mutex<Option<ureq::unversioned::resolver::ResolvedSocketAddrs>>>;
+
 #[derive(Debug, Default)]
 struct OnceResolver {
-    resolved: std::sync::Mutex<HashMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>>,
+    resolved: Mutex<HashMap<String, Resolved>>,
 }
 
 impl ureq::unversioned::resolver::Resolver for OnceResolver {
@@ -383,16 +433,27 @@ impl ureq::unversioned::resolver::Resolver for OnceResolver {
         timeout: ureq::unversioned::transport::NextTimeout,
     ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
         let key = format!("{:?}{:?}", uri.scheme(), uri.authority());
-        let mut resolved = self.resolved.lock().expect("the resolver's cache");
-        if let Some(addrs) = resolved.get(&key) {
+        let asked = std::time::Instant::now();
+        // Only requests to the same host wait for its lookup.
+        let host = (self.resolved.lock().expect("the resolver's cache"))
+            .entry(key)
+            .or_default()
+            .clone();
+        let mut host = host.lock().expect("the host's addresses");
+        if let Some(addrs) = &*host {
             return Ok(addrs.clone());
+        }
+        // The lookup this one waited for failed after its whole time: another would double the wait, for each request
+        // in line.
+        if asked.elapsed() >= *timeout.after {
+            return Err(ureq::Error::Timeout(timeout.reason));
         }
         let mut addrs = ureq::unversioned::resolver::DefaultResolver::default()
             .resolve(uri, config, timeout)?;
         prefer_reachable(&mut addrs, ATTEMPT_DELAY, GIVE_UP, |addr, limit| {
             std::net::TcpStream::connect_timeout(&addr, limit).is_ok()
         });
-        resolved.insert(key, addrs.clone());
+        *host = Some(addrs.clone());
         Ok(addrs)
     }
 }
@@ -400,13 +461,13 @@ impl ureq::unversioned::resolver::Resolver for OnceResolver {
 /// RFC 8305's connection attempt delay: how long one address has before the next is tried as well.
 const ATTEMPT_DELAY: Duration = Duration::from_millis(250);
 /// How long the race waits for any address; after it, ureq tries them in the resolver's order.
-const GIVE_UP: Duration = Duration::from_secs(10);
+const GIVE_UP: Duration = CONNECT_TIMEOUT;
 
 /// Moves the first of `addrs` that accepts a TCP connection to the front, racing them as happy eyeballs (RFC 8305)
 /// does: the families interleaved, a new attempt every `delay` or as soon as one fails. ureq tries a host's
-/// addresses one after another without a connect timeout, so on a network whose IPv6 route drops packets every
-/// connection to a host with an AAAA record (repo.packagist.org) waited out the kernel's SYN timeout (31 s at
-/// `tcp_syn_retries=4`) before it tried IPv4. curl, and so Composer, races the families.
+/// addresses one after another, each for its share of the connect timeout, so on a network whose IPv6 route drops
+/// packets every connection to a host with an AAAA record (repo.packagist.org) would wait seconds before it tried
+/// IPv4. curl, and so Composer, races the families.
 fn prefer_reachable(
     addrs: &mut [SocketAddr],
     delay: Duration,
@@ -460,6 +521,8 @@ pub struct Fetcher {
     cache: Option<PathBuf>,
     auth: RwLock<Auth>,
     secure_http: bool,
+    /// The seconds without a byte after which a request fails.
+    stall: Option<u32>,
     pub(crate) vcs: crate::vcs::Settings,
     /// Whether git's own config has a token for an origin auth.json has none for, by origin; see `authorize`.
     authorized: Mutex<HashMap<String, bool>>,
@@ -475,6 +538,17 @@ pub struct Fetcher {
 
 impl Fetcher {
     pub fn new(cache: Option<PathBuf>, auth: Auth, secure_http: bool) -> Fetcher {
+        let stall = stall_timeout(crate::env::var("COMPOSER_HTTP_STALL_TIMEOUT").as_deref());
+        Fetcher::stalling_after(stall, cache, auth, secure_http)
+    }
+
+    fn stalling_after(
+        stall: Option<u32>,
+        cache: Option<PathBuf>,
+        auth: Auth,
+        secure_http: bool,
+    ) -> Fetcher {
+        let silence = stall.map(|s| Duration::from_secs(s.into()));
         let config = ureq::Agent::config_builder()
             .user_agent(format!("pun/{}", env!("CARGO_PKG_VERSION")))
             // The tests' own servers have no certificate; `send` checks each URL itself.
@@ -483,6 +557,12 @@ impl Fetcher {
             .max_redirects(0)
             .max_idle_connections(64)
             .max_idle_connections_per_host(64)
+            .timeout_resolve(Some(CONNECT_TIMEOUT))
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_per_call(Some(REQUEST_TIMEOUT))
+            // Each read and write starts these again, so a download that moves never reaches them.
+            .timeout_per_read(silence)
+            .timeout_per_write(silence)
             .build();
         let agent = ureq::Agent::with_parts(
             config,
@@ -495,6 +575,7 @@ impl Fetcher {
             cache,
             auth: RwLock::new(auth),
             secure_http,
+            stall,
             authorized: Mutex::default(),
             warnings: Mutex::default(),
             #[cfg(test)]
@@ -601,12 +682,13 @@ impl Fetcher {
 
     /// GETs `url`, or POSTs the content type and the body in `post` to it, following redirects as Composer does: each
     /// hop is the same request with the credential of its own origin, never the one before's, and only http and https
-    /// are followed.
+    /// are followed. `total` is the most a hop may take.
     fn send(
         &self,
         url: &str,
         since: Option<&str>,
         post: Option<(&str, &[u8])>,
+        total: Option<Duration>,
     ) -> Result<ureq::http::Response<ureq::Body>> {
         if let Some(path) = local_path(url) {
             return local(path, url);
@@ -625,12 +707,17 @@ impl Fetcher {
             headers.extend(since.map(|s| ("If-Modified-Since", s.to_string())));
             let res = if let Some((content_type, body)) = post {
                 let req = self.agent.post(target).header("Content-Type", content_type);
+                let req = req.config().timeout_per_call(total).build();
                 (headers
                     .into_iter()
                     .fold(req, |req, (k, v)| req.header(k, v)))
                 .send(body)?
             } else {
-                let req = self.agent.get(target);
+                let mut req = self.agent.get(target);
+                // The agent's own needs no config of the request's.
+                if total != Some(REQUEST_TIMEOUT) {
+                    req = req.config().timeout_per_call(total).build();
+                }
                 (headers
                     .into_iter()
                     .fold(req, |req, (k, v)| req.header(k, v)))
@@ -646,20 +733,47 @@ impl Fetcher {
         bail!("{} redirects too many times", redact(&url))
     }
 
+    /// Waits for the next try of a request that failed with `error`, after `attempt` retries (`tick`'s and
+    /// `restartJobWithDelay`'s); returns `error` when there is none left.
+    fn again(&self, attempt: &mut usize, error: Error) -> Result<()> {
+        let Some(wait) = RETRIES.get(*attempt) else {
+            return Err(self.worded(error, REQUEST_TIMEOUT));
+        };
+        std::thread::sleep(*wait);
+        *attempt += 1;
+        Ok(())
+    }
+
+    /// A timeout in curl's words, with Composer's hint when the server stalled.
+    fn worded(&self, error: Error, total: Duration) -> Error {
+        use ureq::Timeout::{Connect, PerRead, PerWrite, Resolve};
+        let Error::Http(ureq::Error::Timeout(timeout)) = error else {
+            return error;
+        };
+        Error::msg(match (timeout, self.stall) {
+            (PerRead | PerWrite, Some(seconds)) => format!(
+                "Operation too slow. Less than 1 bytes/sec transferred the last {seconds} seconds (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)"
+            ),
+            (Resolve | Connect, _) => format!(
+                "Connection timed out after {} seconds",
+                CONNECT_TIMEOUT.as_secs()
+            ),
+            _ => format!("Operation timed out after {} seconds", total.as_secs()),
+        })
+    }
+
     /// GETs a page of a hosting service's API; a status that isn't a success comes back as it is, once a passing
     /// failure was tried again (as `CurlDownloader::isStatusCodeRetryNeeded` picks them) and git's own token was.
     pub(crate) fn api(&self, url: &str) -> Result<Page> {
         let mut attempt = 0;
         let mut authorized = false;
         loop {
-            attempt += 1;
-            let mut res = match self.send(url, None, None) {
+            let res = match self.send(url, None, None, Some(REQUEST_TIMEOUT)) {
                 Ok(res) => res,
-                Err(Error::Http(_)) if attempt < 3 => {
-                    std::thread::sleep(std::time::Duration::from_millis(500 << (attempt - 1)));
+                Err(e) => {
+                    self.again(&mut attempt, passing(e)?)?;
                     continue;
                 }
-                Err(e) => return Err(e),
             };
             let status = res.status().as_u16();
             let header = |name: &str| {
@@ -669,10 +783,10 @@ impl Fetcher {
             let (next, remaining) = (header("link"), header("x-ratelimit-remaining"));
             let transient = matches!(status, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
                 || status == 429 && wait.is_some_and(|w| w <= 60);
-            if transient && attempt < 3 {
-                let wait = wait.filter(|w| *w <= 60).map(|w| w * 1000);
-                let wait = wait.unwrap_or(500 << (attempt - 1));
-                std::thread::sleep(std::time::Duration::from_millis(wait));
+            if transient && let Some(delay) = RETRIES.get(attempt) {
+                let wait = wait.filter(|w| *w <= 60).map(Duration::from_secs);
+                std::thread::sleep(wait.unwrap_or(*delay));
+                attempt += 1;
                 continue;
             }
             let origin = self.auth.read().expect("the auth").origin(url);
@@ -682,12 +796,13 @@ impl Fetcher {
             {
                 continue;
             }
-            let mut body = vec![];
-            res.body_mut()
-                .with_config()
-                .limit(256 << 20)
-                .reader()
-                .read_to_end(&mut body)?;
+            let body = match body(res, MAX_ANSWER) {
+                Ok(body) => body,
+                Err(e) => {
+                    self.again(&mut attempt, passing(e)?)?;
+                    continue;
+                }
+            };
             return Ok(Page {
                 status,
                 body,
@@ -797,20 +912,17 @@ impl Fetcher {
     pub fn metadata(&self, url: &str, since: Option<&str>) -> Result<Fetched> {
         let mut attempt = 0;
         loop {
-            let error = match self.send(url, since, None) {
+            let error = match self.send(url, since, None, Some(REQUEST_TIMEOUT)) {
                 Ok(res) if res.status().as_u16() == 304 => return Ok(Fetched::NotModified),
                 Ok(res) if res.status().as_u16() == 404 => return Ok(Fetched::NotFound),
-                Ok(mut res) if res.status().is_success() => {
+                Ok(res) if res.status().is_success() => {
                     let modified = (res.headers().get("last-modified"))
                         .and_then(|v| v.to_str().ok())
                         .map(String::from);
-                    let mut body = vec![];
-                    res.body_mut()
-                        .with_config()
-                        .limit(256 << 20)
-                        .reader()
-                        .read_to_end(&mut body)?;
-                    return Ok(Fetched::Body(body, modified));
+                    match body(res, MAX_ANSWER) {
+                        Ok(body) => return Ok(Fetched::Body(body, modified)),
+                        Err(e) => passing(e)?,
+                    }
                 }
                 Ok(res) => {
                     let status = res.status().as_u16();
@@ -819,37 +931,41 @@ impl Fetcher {
                     }
                     Error::msg(format!("HTTP {status} from {}", redact(url)))
                 }
-                Err(e @ Error::Http(_)) => e,
-                Err(e) => return Err(e),
+                Err(e) => passing(e)?,
             };
-            attempt += 1;
-            if attempt == 3 {
-                return Err(error);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500 << (attempt - 1)));
+            self.again(&mut attempt, error)?;
         }
     }
 
-    /// POSTs `body` (of `content_type`) to `url`, as Composer's security-advisories and filter APIs are asked; any
-    /// answer but a 2xx is an error, and a 429 or 5xx is tried again twice.
-    pub fn post(&self, url: &str, content_type: &str, body: &[u8]) -> Result<Vec<u8>> {
+    /// POSTs `content` (of `content_type`) to `url`, as Composer's security-advisories and filter APIs are asked; any
+    /// answer but a 2xx is an error, and a 429 or 5xx is tried again twice. A timeout is not, as Composer retries
+    /// no POST.
+    pub fn post(&self, url: &str, content_type: &str, content: &[u8]) -> Result<Vec<u8>> {
         let mut attempt = 0;
         loop {
-            let error = match self.send(url, None, Some((content_type, body))) {
-                Ok(mut res) if res.status().is_success() => {
-                    let mut out = vec![];
-                    (res.body_mut().with_config().limit(256 << 20))
-                        .reader()
-                        .read_to_end(&mut out)?;
-                    return Ok(out);
-                }
-                Ok(res) => {
-                    let status = res.status().as_u16();
+            let sent = self.send(url, None, Some((content_type, content)), Some(POST_TIMEOUT));
+            let answer = sent.and_then(|res| {
+                let status = res.status();
+                let content = if status.is_success() {
+                    body(res, MAX_ANSWER)?
+                } else {
+                    vec![]
+                };
+                Ok((status, content))
+            });
+            let error = match answer {
+                Ok((status, content)) if status.is_success() => return Ok(content),
+                Ok((status, _)) => {
+                    let status = status.as_u16();
                     let error = Error::msg(format!("HTTP {status} from {}", redact(url)));
                     if !(status == 429 || status >= 500) {
                         return Err(error);
                     }
                     error
+                }
+                Err(e @ Error::Http(ureq::Error::Timeout(_))) => {
+                    return Err(self.worded(e, POST_TIMEOUT))
+                        .with_context(|| format!("posting to {}", redact(url)));
                 }
                 Err(Error::Http(e)) => Error::msg(format!("posting to {}: {e}", redact(url))),
                 Err(e) => return Err(e),
@@ -862,17 +978,16 @@ impl Fetcher {
         }
     }
 
+    /// Downloads `url`, for as long as bytes come: Composer also ends a download after `REQUEST_TIMEOUT`, but a PHP
+    /// setting (`default_socket_timeout`), which Pun doesn't read, gives a slow line longer.
     pub(crate) fn get(&self, url: &str) -> Result<Vec<u8>> {
         let mut attempt = 0;
         loop {
-            let error = match self.send(url, None, None) {
-                Ok(mut res) if res.status().is_success() => {
-                    let mut body = vec![];
-                    (res.body_mut().with_config().limit(MAX_DOWNLOAD))
-                        .reader()
-                        .read_to_end(&mut body)?;
-                    return Ok(body);
-                }
+            let error = match self.send(url, None, None, None) {
+                Ok(res) if res.status().is_success() => match body(res, MAX_DOWNLOAD) {
+                    Ok(body) => return Ok(body),
+                    Err(e) => passing(e)?,
+                },
                 Ok(res) => {
                     let status = res.status().as_u16();
                     if !(status == 429 || status >= 500) {
@@ -880,14 +995,9 @@ impl Fetcher {
                     }
                     Error::msg(format!("HTTP {status}"))
                 }
-                Err(e @ Error::Http(_)) => e,
-                Err(e) => return Err(e),
+                Err(e) => passing(e)?,
             };
-            attempt += 1;
-            if attempt == 3 {
-                return Err(error);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500 << (attempt - 1)));
+            self.again(&mut attempt, error)?;
         }
     }
 }
@@ -1620,7 +1730,7 @@ mod tests {
         );
         assert!(error.contains("HTTP 404"), "{error}");
 
-        let (base, seen) = serve(BODY, 7);
+        let (base, seen) = serve(BODY, 8);
         let uncached = Fetcher::new(None, Auth::default(), false);
         let url = format!("{base}/a.zip");
         assert_eq!(
@@ -1665,7 +1775,8 @@ mod tests {
                 .unwrap_err()
         );
         assert!(error.ends_with("/busy: HTTP 503"), "{error}");
-        assert_eq!(seen.iter().take(7).count(), 7);
+        // Four for the 503: Composer 2.11.2 asks a server that answers one four times.
+        assert_eq!(seen.iter().take(8).count(), 8);
         let closed = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -1686,6 +1797,197 @@ mod tests {
             )
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `ctype_digit`, then `(int)`: anything but digits leaves Composer's 30 seconds, and 0 turns the check off.
+    #[test]
+    fn reads_the_stall_timeout_as_composer() {
+        for (variable, want) in [
+            (None, Some(30)),
+            (Some(""), Some(30)),
+            (Some("5"), Some(5)),
+            (Some("007"), Some(7)),
+            (Some("0"), None),
+            (Some("-1"), Some(30)),
+            (Some("1.5"), Some(30)),
+            (Some(" 5"), Some(30)),
+            (Some("99999999999999999999"), None),
+        ] {
+            assert_eq!(stall_timeout(variable), want, "{variable:?}");
+        }
+    }
+
+    /// Serves each connection on its own thread, and counts the requests for each path. `/silent` never answers,
+    /// `/half` stops in the middle of its body, `/late` answers after 1.5 s, and `/slow` sends a byte every 200 ms for
+    /// 2.4 s.
+    fn slow_server() -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let log = log.clone();
+                std::thread::spawn(move || {
+                    let mut head = vec![];
+                    let mut byte = [0];
+                    while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                        head.push(byte[0]);
+                    }
+                    let head = String::from_utf8_lossy(&head).into_owned();
+                    let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+                    log.lock().unwrap().push(path.clone());
+                    let ms = |n| std::thread::sleep(Duration::from_millis(n));
+                    let mut send = |bytes: &[u8]| {
+                        let _ = stream.write_all(bytes);
+                    };
+                    let start =
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\n";
+                    match path.split('?').next().unwrap() {
+                        "/silent" => ms(60_000),
+                        "/half" => {
+                            send(start);
+                            send(b"half");
+                            ms(60_000);
+                        }
+                        "/slow" => {
+                            send(start);
+                            for _ in 0..12 {
+                                ms(200);
+                                send(b"x");
+                            }
+                        }
+                        _ => {
+                            ms(if path == "/late" { 1500 } else { 0 });
+                            send(start);
+                            send(b"twelve bytes");
+                        }
+                    }
+                });
+            }
+        });
+        (base, seen)
+    }
+
+    /// A request whose server goes silent, before its answer or within it, fails once each of Composer's four tries
+    /// went the stall timeout without a byte, in Composer 2.11.2's words (its own output); a POST has one try. The
+    /// others meanwhile go on.
+    #[test]
+    fn a_silent_server_ends_the_request() {
+        let (base, seen) = slow_server();
+        let fetcher = Fetcher::stalling_after(Some(1), None, Auth::default(), false);
+        let url = |path: &str| format!("{base}{path}");
+        let started = std::time::Instant::now();
+        let errors: Vec<Error> = std::thread::scope(|scope| {
+            let requests = [
+                scope.spawn(|| fetcher.metadata(&url("/silent"), None).map(drop)),
+                scope.spawn(|| fetcher.metadata(&url("/half?1"), None).map(drop)),
+                scope.spawn(|| fetcher.api(&url("/silent?2")).map(drop)),
+                scope.spawn(|| fetcher.api(&url("/half?2")).map(drop)),
+                scope.spawn(|| fetcher.get(&url("/half?3")).map(drop)),
+                scope.spawn(|| {
+                    fetcher
+                        .post(&url("/silent?3"), "text/plain", b"x")
+                        .map(drop)
+                }),
+            ];
+            for _ in 0..3 {
+                assert_eq!(fetcher.get(&url("/fast")).unwrap(), b"twelve bytes");
+            }
+            let quick = started.elapsed();
+            assert!(quick < Duration::from_secs(4), "{quick:?}");
+            (requests.into_iter())
+                .map(|r| r.join().unwrap().unwrap_err())
+                .collect()
+        });
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(20), "{took:?}");
+        let words = "Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)";
+        for error in &errors[..5] {
+            assert_eq!(format!("{error:#}"), words);
+        }
+        assert_eq!(
+            format!("{:#}", errors[5]),
+            format!("posting to {base}/silent?***: {words}")
+        );
+        let seen = seen.lock().unwrap();
+        let count = |path: &str| seen.iter().filter(|p| *p == path).count();
+        for path in ["/silent", "/half?1", "/silent?2", "/half?2", "/half?3"] {
+            assert_eq!(count(path), 4, "{path}");
+        }
+        assert_eq!(count("/silent?3"), 1);
+    }
+
+    /// The limit is on the time without a byte, not on the whole: an answer that takes longer but keeps coming
+    /// arrives, and so does a late one when the check is off.
+    #[test]
+    fn a_slow_server_is_waited_for() {
+        let (base, seen) = slow_server();
+        let fetcher = |stall| Fetcher::stalling_after(stall, None, Auth::default(), false);
+        let slow = format!("{base}/slow");
+        assert_eq!(fetcher(Some(2)).get(&slow).unwrap(), b"xxxxxxxxxxxx");
+        let late = format!("{base}/late");
+        assert_eq!(fetcher(None).get(&late).unwrap(), b"twelve bytes");
+        assert_eq!(*seen.lock().unwrap(), ["/slow", "/late"]);
+    }
+
+    /// The other limits, which take too long to reach here.
+    #[test]
+    fn words_a_timeout() {
+        let fetcher = Fetcher::stalling_after(None, None, Auth::default(), false);
+        let words = |timeout| {
+            let error = Error::Http(ureq::Error::Timeout(timeout));
+            fetcher.worded(error, POST_TIMEOUT).to_string()
+        };
+        assert_eq!(
+            words(ureq::Timeout::Connect),
+            "Connection timed out after 10 seconds"
+        );
+        assert_eq!(
+            words(ureq::Timeout::PerCall),
+            "Operation timed out after 10 seconds"
+        );
+    }
+
+    /// A host whose lookup hangs holds up no other host, and a request that waited its whole time for that lookup
+    /// fails rather than starting it again.
+    #[test]
+    fn a_hanging_lookup_holds_up_its_own_host() {
+        use ureq::unversioned::resolver::Resolver;
+        let resolver = OnceResolver::default();
+        let resolve = |url: &str, limit: u64| {
+            let timeout = ureq::unversioned::transport::NextTimeout {
+                after: Duration::from_millis(limit).into(),
+                reason: ureq::Timeout::Resolve,
+                ..Default::default()
+            };
+            let config = ureq::Agent::config_builder().build();
+            resolver.resolve(&url.parse().unwrap(), &config, timeout)
+        };
+        // The slot of 127.0.0.1:1, held as a lookup holds it.
+        resolve("http://127.0.0.1:1/", 10_000).unwrap();
+        let slot = resolver
+            .resolved
+            .lock()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()
+            .clone();
+        let mut held = slot.lock().unwrap();
+        *held = None;
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| resolve("http://127.0.0.1:1/", 50));
+            assert!(resolve("http://127.0.0.1:2/", 10_000).is_ok());
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+            let failed = waiting.join().unwrap().unwrap_err();
+            assert!(matches!(
+                failed,
+                ureq::Error::Timeout(ureq::Timeout::Resolve)
+            ));
+        });
+        assert!(resolve("http://127.0.0.1:1/", 10_000).is_ok());
     }
 
     #[test]

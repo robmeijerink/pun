@@ -65,6 +65,7 @@ Every package command (`install`, `update`, `require`, `remove` and `pun compose
 - Reads `composer.json` and `composer.lock`. It loads composer.json as Composer does, and stops with Composer's error when it isn't JSON, its schema refuses it, or it doesn't load as the root package (see [`pun composer`](/docs/commands/composer#loading-composerjson)). Without a lock, resolves one first.
 - Checks the lock matches `composer.json` and this PHP.
 - Downloads packages in parallel and checks each checksum.
+- Tries a request again up to three times, as Composer does, when it can't connect within 10 seconds or the server [stops sending](#environment-variables). A download that keeps moving has no time limit.
 - Keeps one copy of each package in a shared store and links it into `vendor/`.
 - Writes the autoloader and `vendor/bin`.
 - Runs the install scripts and the plugins in `config.allow-plugins`.
@@ -93,6 +94,7 @@ Pun reads Composer's environment variables, as Composer does:
 | `COMPOSER_ROOT_VERSION` | The project's own version, when composer.json has none. |
 | `COMPOSER_IGNORE_PLATFORM_REQ`, `COMPOSER_IGNORE_PLATFORM_REQS` | Same as `--ignore-platform-req` (a comma-separated list) and `--ignore-platform-reqs`. |
 | `COMPOSER_SKIP_SCRIPTS` | A comma-separated list of events whose scripts don't run. |
+| `COMPOSER_HTTP_STALL_TIMEOUT` | The seconds a request may go without receiving anything before Pun gives up on it: 30 by default, and `0` turns the check off. Raise it for a server that is slow to answer. |
 | `COMPOSER_HOME`, `COMPOSER_CACHE_DIR`, `COMPOSER_AUTH`, `COMPOSER_PROCESS_TIMEOUT`, `COMPOSER_MAX_PARALLEL_HTTP`, `COMPOSER_HTACCESS_PROTECT` | As in Composer. |
 
 Scripts get `COMPOSER_DEV_MODE`, `PHP_BINARY` (the resolved PHP, such as `/usr/bin/php8.5`), `COMPOSER_BINARY` (the resolved `composer` on your `PATH`, when there is one) and `SHELL_VERBOSITY`.

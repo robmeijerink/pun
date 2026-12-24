@@ -442,11 +442,7 @@ impl<'t> Results<'t> {
         };
         let inner = self.statements(&stmts).without_loop_exits();
         let truth = self.condition(w.condition);
-        let always = if truth.yes() {
-            inner.this_loop(true) == 0
-        } else {
-            false
-        };
+        let always = truth.yes() && inner.this_loop(true) == 0;
         Flow {
             always,
             has_yield: inner.has_yield || yields(w.condition),
@@ -479,11 +475,7 @@ impl<'t> Results<'t> {
             .iter()
             .last()
             .map_or(Tri::Yes, |c| self.condition(c));
-        let always = if truth.yes() {
-            inner.this_loop(true) == 0
-        } else {
-            false
-        };
+        let always = truth.yes() && inner.this_loop(true) == 0;
         let has_yield = f
             .initializations
             .iter()

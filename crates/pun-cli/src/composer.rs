@@ -514,7 +514,7 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::DumpAutoload(d) => dump(&d, &globals),
         ComposerCmd::RunScript(r) => {
             let project = project(globals.working_dir.as_ref(), false)?;
-            run_script(&project, &r, true)
+            run_script(&project, &r, false)
         }
         ComposerCmd::Exec(e) => crate::exec::run(&e, &globals),
         ComposerCmd::Validate(v) => crate::validate::run(&v, &globals),
@@ -580,7 +580,7 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
                     no_plugins: c.no_plugins,
                     no_scripts: c.no_scripts,
                 };
-                return run_script(&project, &run, false);
+                return run_script(&project, &run, true);
             }
             if composer_command(name).is_some() {
                 bail!("`pun composer {name}` is not built yet; Pun does not run the Composer CLI");
@@ -1113,7 +1113,8 @@ fn natural(left: &str, right: &str) -> std::cmp::Ordering {
 }
 
 /// Runs `r.script`; `echo` prints each command first, as `run-script` does and a script's own command doesn't.
-fn run_script(project: &Project, r: &RunArgs, echo: bool) -> Result<Exit> {
+/// `run-script`, or with `alias` a script's own command (`ScriptAliasCommand`, which prints no command it runs).
+fn run_script(project: &Project, r: &RunArgs, alias: bool) -> Result<Exit> {
     if r.list {
         list_scripts(project);
         return Ok(Exit::Success);
@@ -1126,8 +1127,9 @@ fn run_script(project: &Project, r: &RunArgs, echo: bool) -> Result<Exit> {
             None => bail!("Missing required argument \"script\""),
         },
     };
-    // Composer loads no scripts under --no-scripts.
-    let defined = !r.no_scripts
+    // Composer loads no scripts under --no-scripts: `run-script` then finds none by the name, while a script's own
+    // command still dispatches its event, to the plugins alone.
+    let defined = (alias || !r.no_scripts)
         && (project.manifest.get("scripts").and_then(Value::as_object))
             .is_some_and(|s| s.contains_key(&script));
     if !defined {
@@ -1145,12 +1147,12 @@ fn run_script(project: &Project, r: &RunArgs, echo: bool) -> Result<Exit> {
         &project.root,
         &project.manifest,
         r.dev || !r.no_dev,
-        true,
+        !r.no_scripts,
         !r.no_plugins,
         composer_cache().as_deref(),
         &|k| pun_packages::env::var(k),
     );
-    events.echo(echo);
+    events.echo(!alias);
     events.verbosity(quiet(), verbose());
     if let Some(seconds) = timeout {
         events.timeout(seconds);

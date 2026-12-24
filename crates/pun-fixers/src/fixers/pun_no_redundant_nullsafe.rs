@@ -38,14 +38,12 @@ impl Fixer for NoRedundantNullsafe {
             let before = tokens.get_prev_meaningful_token(start).expect("open tag");
             let redundant = if tokens[after].is_kind(T_COALESCE) {
                 is_coalesce_boundary(&tokens[before])
-            } else if tokens[after].equals_any(&[",".into(), ")".into()], true)
-                && tokens[before].equals_any(&["(".into(), ",".into()], true)
-            {
-                enclosing_paren(tokens, start)
-                    .and_then(|o| tokens.get_prev_meaningful_token(o))
-                    .is_some_and(|p| tokens[p].is_kind(T_ISSET))
             } else {
-                false
+                tokens[after].equals_any(&[",".into(), ")".into()], true)
+                    && tokens[before].equals_any(&["(".into(), ",".into()], true)
+                    && enclosing_paren(tokens, start)
+                        .and_then(|o| tokens.get_prev_meaningful_token(o))
+                        .is_some_and(|p| tokens[p].is_kind(T_ISSET))
             };
             if redundant {
                 tokens.set(i, Token::new(T_OBJECT_OPERATOR, "->"));

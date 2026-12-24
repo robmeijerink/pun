@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
@@ -32,6 +32,8 @@ pub struct ComposerRepository<'a> {
     /// What the root says about audits: `security-advisories.api-url`, the `filter` lists, and the names
     /// `available-packages` and `available-package-patterns` limit the repository to.
     audit: AuditInfo,
+    /// The packages the root itself holds (`packages`), by lowercase name: `load` reads them here, without a request.
+    inline: HashMap<String, File>,
     files: HashMap<String, Option<File>>,
     /// The files `prefetch` named, asked for with the next wave `load` sends.
     wanted_ahead: Vec<String>,
@@ -377,6 +379,36 @@ fn stamped(body: Vec<u8>, modified: Option<String>, url: &str) -> Result<Vec<u8>
     Ok(out)
 }
 
+/// `initializePartialPackages`: the versions in the root's `packages`, as one metadata file for each name they have.
+fn inline(root: &Map<String, Value>) -> Result<HashMap<String, File>> {
+    let mut found: HashMap<String, Vec<&Value>> = HashMap::new();
+    let packages = root.get("packages").and_then(Value::as_object);
+    for versions in packages.into_iter().flat_map(Map::values) {
+        for version in elements(versions) {
+            if let Some(name) = version.get("name").and_then(Value::as_str) {
+                let name = name.to_ascii_lowercase();
+                found.entry(name).or_default().push(version);
+            }
+        }
+    }
+    (found.into_iter())
+        .map(|(name, versions)| {
+            let text = serde_json::json!({"packages": {name.as_str(): versions}}).to_string();
+            let text = text.into_bytes();
+            let parsed = Parsed::of(&text)?;
+            Ok((name, File { text, parsed }))
+        })
+        .collect()
+}
+
+/// The values of a JSON array or object, which are both arrays to PHP.
+fn elements(list: &Value) -> Vec<&Value> {
+    match list {
+        Value::Object(o) => o.values().collect(),
+        list => list.as_array().into_iter().flatten().collect(),
+    }
+}
+
 fn cache_name(url: &str) -> String {
     url.chars()
         .map(|c| {
@@ -492,6 +524,7 @@ impl<'a> ComposerRepository<'a> {
             filter_metadata: false,
             advisory_metadata: false,
             audit: AuditInfo::default(),
+            inline: HashMap::new(),
             files: HashMap::new(),
             wanted_ahead: vec![],
             ahead: HashMap::new(),
@@ -521,7 +554,8 @@ impl<'a> ComposerRepository<'a> {
         let ahead: Vec<String> = std::mem::take(&mut self.wanted_ahead);
         let ahead: Vec<&String> = (ahead.iter())
             .filter(|f| {
-                !self.files.contains_key(*f)
+                self.asks(f.strip_suffix("~dev").unwrap_or(f))
+                    && !self.files.contains_key(*f)
                     && !self.ahead.contains_key(*f)
                     && !jobs.iter().any(|j| j.file == **f)
             })
@@ -545,9 +579,15 @@ impl<'a> ComposerRepository<'a> {
             return Ok(());
         }
         let url = self.url.clone();
-        let root = self
-            .cached_or_fetch(&format!("{url}/packages.json"), "packages.json", 600)?
-            .with_context(|| format!("{} has no packages.json", redact(&url)))?;
+        let key = "packages.json";
+        let root = match self.cached_or_fetch(&format!("{url}/{key}"), key, 600) {
+            Ok(root) => root.with_context(|| format!("{} has no {key}", redact(&url)))?,
+            // `fetchFile` takes the cached copy of a root it can't fetch even when that has no date to ask with.
+            Err(e) => match self.read_cache(key) {
+                Some((text, _)) => object(&text, &url)?,
+                None => return Err(e),
+            },
+        };
         let Some(metadata) = root.get("metadata-url").and_then(Value::as_str) else {
             bail!(
                 "{} is a Composer repository without a metadata-url (the v1 format), which Pun does not read",
@@ -564,15 +604,24 @@ impl<'a> ComposerRepository<'a> {
         self.filter_metadata = flag("filter");
         self.advisory_metadata = flag("security-advisories");
         self.audit = AuditInfo::of(&root, &url)?;
+        self.inline = inline(&root)?;
         Ok(())
+    }
+
+    /// Whether `load` asks the server about `name`: not for a package the root holds, nor for one outside the names
+    /// the root lists.
+    fn asks(&self, name: &str) -> bool {
+        !self.inline.contains_key(name) && self.audit.lists(name)
     }
 
     /// Fetches the per-package files of `names` not read yet, as Composer's `getFilter` and
     /// `getSecurityAdvisories` do for the packages in the pool: a package locked by a partial update, or supplied by
-    /// another repository, is still checked against this repository's lists.
+    /// another repository, is still checked against this repository's lists, unless the root says it has no such
+    /// package.
     fn fetch_missing(&mut self, names: &[String]) -> Result<()> {
         let missing: Vec<&String> = (names.iter())
             .filter(|n| !is_platform(n) && *n != "__root__" && !self.files.contains_key(*n))
+            .filter(|n| self.audit.lists(n))
             .collect();
         let jobs = self.jobs(&missing, true);
         self.run(jobs)
@@ -637,17 +686,16 @@ fn fetch_file(
     Ok(apply(url, cache, ask(fetcher, url, cached, None))?.map(|got| got.0))
 }
 
-/// Sends the request for a metadata file, conditional on the cached copy's stamp, without touching the cache.
+/// Sends the request for a metadata file, conditional on the cached copy's stamp, without touching the cache. A copy
+/// without one is not kept: it can't stand in for a file the server doesn't send.
 /// `known` is what Pun's cache had worked out from the cached copy, stamp included.
 fn ask(fetcher: &Fetcher, url: &str, cached: Option<Vec<u8>>, known: Option<Parsed>) -> Answer {
     let stamp = match &known {
         Some(parsed) => parsed.stamp.clone(),
         None => cached.as_deref().and_then(last_modified),
     };
-    let (cached, since) = match (cached, stamp) {
-        (Some(text), Some(since)) => (Some(text), since),
-        _ => (None, None),
-    };
+    let since = stamp.flatten();
+    let cached = cached.filter(|_| since.is_some());
     Answer {
         response: fetcher.metadata(url, since.as_deref()),
         known: known.filter(|_| cached.is_some()),
@@ -973,25 +1021,28 @@ impl Repository for ComposerRepository<'_> {
         stabilities: &Stabilities,
         loaded: &Loaded,
     ) -> Result<Found> {
-        let mut wanted: Vec<(String, String, &Constraint)> = vec![];
-        for (name, constraint) in batch {
-            if is_platform(name) || name == "__root__" {
-                continue;
-            }
-            wanted.push((name.clone(), name.clone(), constraint));
-            if stabilities.accepts(&[name], stability_value("dev")) {
-                wanted.push((format!("{name}~dev"), name.clone(), constraint));
-            }
-        }
-        if wanted.is_empty() {
+        let asked = |name: &str| !is_platform(name) && name != "__root__";
+        if !batch.iter().any(|(name, _)| asked(name)) {
             return Ok(Found {
                 names: vec![],
                 packages: vec![],
             });
         }
         self.root()?;
-        let missing: Vec<String> = (wanted.iter().map(|w| w.0.clone()))
-            .filter(|f| !self.files.contains_key(f))
+        let mut wanted: Vec<(String, String, &Constraint)> = vec![];
+        for (name, constraint) in batch.iter().filter(|(name, _)| asked(name)) {
+            let inline = self.inline.contains_key(name);
+            if !inline && !self.asks(name) {
+                continue;
+            }
+            wanted.push((name.clone(), name.clone(), constraint));
+            if !inline && stabilities.accepts(&[name], stability_value("dev")) {
+                wanted.push((format!("{name}~dev"), name.clone(), constraint));
+            }
+        }
+        let missing: Vec<String> = (wanted.iter())
+            .filter(|(file, name, _)| self.asks(name) && !self.files.contains_key(file))
+            .map(|w| w.0.clone())
             .collect();
         let missing: Vec<&String> = missing.iter().collect();
         let jobs = self.jobs(&missing, true);
@@ -999,8 +1050,20 @@ impl Repository for ComposerRepository<'_> {
         let (url, notify) = (&self.url, &self.notify);
         let decoded: Vec<Option<Result<_>>> = (wanted.par_iter())
             .map(|(file, name, constraint)| {
-                let data = self.files.get(file)?.as_ref()?;
+                let inline = self.inline.get(name);
+                let data = inline.or_else(|| self.files.get(file)?.as_ref())?;
                 let versions = data.parsed.packages.as_ref()?.get(name)?;
+                // The root has a package it holds only when a version of it is stable enough; else the next
+                // repository is asked.
+                let stable = |v: &Ver| {
+                    let alias = v.alias.clone().unwrap_or_default();
+                    (v.normalized.as_ref()).map_or(true, |n| {
+                        acceptable(&Constraint::Any, name, n, alias, stabilities)
+                    })
+                };
+                if inline.is_some() && !versions.iter().any(stable) {
+                    return None;
+                }
 
                 let (mut local, mut order) = (vec![], vec![]);
                 let mut take = |v: &Ver| -> Result<()> {
@@ -1051,7 +1114,8 @@ impl Repository for ComposerRepository<'_> {
     }
 
     /// The default branches of `names`, from each name's `~dev` file, in one wave: a repository with a
-    /// `metadata-url` lists the branches there, and a default branch is a branch.
+    /// `metadata-url` lists the branches there, and a default branch is a branch. A package the root holds has them
+    /// in the root.
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
         let wanted: Vec<(String, &String)> = (names.iter())
             .filter(|n| !is_platform(n) && *n != "__root__")
@@ -1061,14 +1125,16 @@ impl Repository for ComposerRepository<'_> {
             return Ok(vec![]);
         }
         self.root()?;
-        let files: Vec<&String> = (wanted.iter().map(|w| &w.0))
-            .filter(|f| !self.files.contains_key(*f))
+        let files: Vec<&String> = (wanted.iter())
+            .filter(|(file, name)| self.asks(name) && !self.files.contains_key(file))
+            .map(|w| &w.0)
             .collect();
         let jobs = self.jobs(&files, true);
         self.run(jobs)?;
         let mut out = vec![];
         for (file, name) in &wanted {
-            let Some(Some(data)) = self.files.get(file) else {
+            let file = || self.files.get(file)?.as_ref();
+            let Some(data) = self.inline.get(*name).or_else(file) else {
                 continue;
             };
             let versions = (data.parsed.packages.as_ref()).and_then(|p| p.get(*name));
@@ -1161,8 +1227,8 @@ struct AuditInfo {
     /// `filter`: whether its per-package files carry filter entries, the lists it serves, its summary's URL and its
     /// API's URL.
     filter: Option<FilterInfo>,
-    /// `available-packages` and `available-package-patterns`, when the root names them.
-    available: Option<(Vec<String>, Vec<String>)>,
+    /// `available-packages` and `available-package-patterns`, when the root names any: an empty list is no list.
+    available: Option<(HashSet<String>, Vec<String>)>,
 }
 
 #[derive(Debug, Default)]
@@ -1175,22 +1241,14 @@ struct FilterInfo {
 
 impl AuditInfo {
     fn of(root: &Map<String, Value>, url: &str) -> Result<AuditInfo> {
-        let strings = |k: &str| -> Option<Vec<String>> {
-            let list = root.get(k)?.as_array()?;
-            Some(
-                list.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_ascii_lowercase)
-                    .collect(),
-            )
+        let strings = |k: &str| {
+            (root.get(k).map(elements).into_iter().flatten())
+                .filter_map(Value::as_str)
+                .map(str::to_ascii_lowercase)
         };
-        let available = match (
-            strings("available-packages"),
-            strings("available-package-patterns"),
-        ) {
-            (None, None) => None,
-            (names, patterns) => Some((names.unwrap_or_default(), patterns.unwrap_or_default())),
-        };
+        let names: HashSet<String> = strings("available-packages").collect();
+        let patterns: Vec<String> = strings("available-package-patterns").collect();
+        let available = (!names.is_empty() || !patterns.is_empty()).then_some((names, patterns));
         let link = |v: Option<&Value>| {
             v.and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
@@ -1255,6 +1313,14 @@ impl AuditInfo {
             available,
         })
     }
+
+    /// `lazyProvidersRepoContains`: whether the repository may hold `name`, which it does unless its root lists what
+    /// it has.
+    fn lists(&self, name: &str) -> bool {
+        self.available.as_ref().is_none_or(|(listed, patterns)| {
+            listed.contains(name) || patterns.iter().any(|p| name_matches(p, name))
+        })
+    }
 }
 
 /// PHP's `(bool)` of a JSON value.
@@ -1295,16 +1361,11 @@ const ADVISORY_BATCH: usize = 500;
 pub type Raw = Vec<(String, Map<String, Value>)>;
 
 impl ComposerRepository<'_> {
-    /// The names of `names` the repository may hold: all of them, unless its root lists what it has.
+    /// The names of `names` the repository may hold.
     fn available<'n>(&self, names: &[&'n str]) -> Vec<&'n str> {
-        match &self.audit.available {
-            None => names.to_vec(),
-            Some((listed, patterns)) => (names.iter().copied())
-                .filter(|n| {
-                    listed.iter().any(|l| l == n) || patterns.iter().any(|p| name_matches(p, n))
-                })
-                .collect(),
-        }
+        (names.iter().copied())
+            .filter(|n| self.audit.lists(n))
+            .collect()
     }
 
     /// Composer's `hasSecurityAdvisories`.
@@ -2138,6 +2199,180 @@ mod tests {
         all
     }
 
+    /// The versions an update with the repositories at `paths` locks, and its requests.
+    fn updated(
+        base: &str,
+        seen: &Seen,
+        paths: &[&str],
+        require: Value,
+    ) -> (Vec<String>, Vec<String>) {
+        let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
+        let mut manifest = manifest(base, require);
+        let mut repositories: Vec<Value> = (paths.iter())
+            .map(|path| json!({"type": "composer", "url": format!("{base}/{path}")}))
+            .collect();
+        repositories.push(json!({"packagist.org": false}));
+        manifest["repositories"] = repositories.into();
+        let locked: Value = serde_json::from_str(&update(&fetcher, &manifest).unwrap()).unwrap();
+        let versions = (locked["packages"].as_array().unwrap().iter())
+            .map(|p| {
+                let field = |k: &str| p[k].as_str().unwrap();
+                format!("{} {}", field("name"), field("version"))
+            })
+            .collect();
+        let asked = requests(seen).into_iter().map(|r| r.0).collect();
+        (versions, asked)
+    }
+
+    /// A repository whose root lists its packages (`available-packages`, `available-package-patterns`, in any case) is
+    /// asked about those alone, `~dev` files and policy data included; one without a list, or with an empty one, is
+    /// asked about each package. The versions, and the requests, are Composer 2.11.2's for these responses, but for
+    /// acme/listed, which Pun asks every repository about ahead, as the root requires it.
+    #[test]
+    fn asks_a_repository_only_about_the_packages_it_lists() {
+        let (base, seen, _) = serve(&[
+            (
+                "/some/packages.json",
+                r#"{"packages": [], "metadata-url": "/some/p2/%package%.json", "available-packages": ["Acme/Listed"], "available-package-patterns": ["Acme/Pat-*"], "security-advisories": {"metadata": true}}"#,
+            ),
+            (
+                "/some/p2/acme/listed.json",
+                r#"{"packages": {"acme/listed": [{"name": "acme/listed", "version": "1.0.0", "require": {"acme/unlisted": "^1.0", "acme/pat-one": "^1.0"}}]}}"#,
+            ),
+            (
+                "/some/p2/acme/pat-one.json",
+                r#"{"packages": {"acme/pat-one": [{"name": "acme/pat-one", "version": "1.0.0"}]}}"#,
+            ),
+            (
+                "/empty/packages.json",
+                r#"{"metadata-url": "/empty/p2/%package%.json", "available-packages": [], "available-package-patterns": []}"#,
+            ),
+            (
+                "/all/packages.json",
+                r#"{"metadata-url": "/all/p2/%package%.json"}"#,
+            ),
+            (
+                "/all/p2/acme/unlisted.json",
+                r#"{"packages": {"acme/unlisted": [{"name": "acme/unlisted", "version": "1.1.0"}]}}"#,
+            ),
+            (
+                "/all/p2/acme/no-pat-one.json",
+                r#"{"packages": {"acme/no-pat-one": [{"name": "acme/no-pat-one", "version": "1.0.0"}]}}"#,
+            ),
+        ]);
+        let require = json!({"acme/listed": "^1.0@dev", "acme/no-pat-one": "^1.0"});
+        let (versions, all) = updated(&base, &seen, &["some", "empty", "all"], require);
+        assert_eq!(
+            versions,
+            [
+                "acme/listed 1.0.0",
+                "acme/no-pat-one 1.0.0",
+                "acme/pat-one 1.0.0",
+                "acme/unlisted 1.1.0",
+            ]
+        );
+        let asked = |repository: &str| -> Vec<&str> {
+            (all.iter())
+                .filter_map(|p| p.strip_prefix(repository)?.strip_suffix(".json"))
+                .collect()
+        };
+        let listed = ["p2/acme/listed", "p2/acme/listed~dev"];
+        assert_eq!(
+            asked("/some/"),
+            [listed[0], listed[1], "p2/acme/pat-one", "packages"]
+        );
+        let everything = [
+            listed[0],
+            listed[1],
+            "p2/acme/no-pat-one",
+            "p2/acme/unlisted",
+            "packages",
+        ];
+        assert_eq!(asked("/empty/"), everything);
+        assert_eq!(asked("/all/"), everything);
+    }
+
+    /// A package in the root's `packages` is read there, listed or not, and leaves the next repository its name when
+    /// no version is stable enough; its advisories are still in its own file. The versions, and the requests, are
+    /// Composer 2.11.2's.
+    #[test]
+    fn reads_the_packages_a_root_holds() {
+        let (base, seen, _) = serve(&[
+            (
+                "/held/packages.json",
+                r#"{"metadata-url": "/held/p2/%package%.json", "available-packages": ["acme/listed"], "security-advisories": {"metadata": true}, "packages": {"acme/inline": {"1.0.0": {"name": "Acme/Inline", "version": "1.0.0"}}, "acme/listed": [{"name": "acme/listed", "version": "1.0.0"}, {"name": "acme/listed", "version": "dev-main", "default-branch": true}], "acme/beta": {"1.0.0-beta1": {"name": "acme/beta", "version": "1.0.0-beta1"}}}}"#,
+            ),
+            (
+                "/next/packages.json",
+                r#"{"metadata-url": "/next/p2/%package%.json", "available-packages": ["acme/beta"]}"#,
+            ),
+            (
+                "/next/p2/acme/beta.json",
+                r#"{"packages": {"acme/beta": [{"name": "acme/beta", "version": "1.0.0"}]}}"#,
+            ),
+        ]);
+        let require = json!({"acme/inline": "^1.0", "acme/listed": "^1.0", "acme/beta": "^1.0"});
+        let (versions, asked) = updated(&base, &seen, &["held", "next"], require);
+        assert_eq!(
+            versions,
+            ["Acme/Inline 1.0.0", "acme/beta 1.0.0", "acme/listed 1.0.0"]
+        );
+        assert_eq!(
+            asked,
+            [
+                "/held/p2/acme/listed.json",
+                "/held/packages.json",
+                "/next/p2/acme/beta.json",
+                "/next/packages.json",
+            ]
+        );
+
+        // What `fund` reads.
+        let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
+        let mut held = ComposerRepository::open(&fetcher, &format!("{base}/held"));
+        let names = ["acme/listed", "acme/unlisted"].map(String::from);
+        let branches = held.default_branches(&names).unwrap();
+        assert_eq!(branches.len(), 1);
+        assert_eq!(branches[0]["version"], "dev-main");
+        assert_eq!(requests(&seen), [("/held/packages.json".into(), None)]);
+    }
+
+    /// A root the server sent without a `Last-Modified` stands in for one it can't send any more, as in Composer
+    /// 2.11.2 (checked with it), but a package's file without one doesn't.
+    #[test]
+    fn an_undated_root_stands_in_for_an_unreachable_one() {
+        let (base, _, down) = serve(&[
+            (
+                "/packages.json",
+                r#"{"metadata-url": "/p2/%package%.json"}"#,
+            ),
+            (
+                "/p2/acme/undated.json",
+                r#"{"packages": {"acme/undated": [{"name": "acme/undated", "version": "1.0.0"}]}}"#,
+            ),
+        ]);
+        let dir = scratch("undated");
+        let fetcher = Fetcher::new(Some(dir.clone()), crate::fetch::Auth::default(), false);
+        let dated = manifest(&base, json!({"acme/util": "^1.0"}));
+        let undated = manifest(&base, json!({"acme/undated": "^1.0"}));
+        let locked = update(&fetcher, &dated).unwrap();
+        update(&fetcher, &undated).unwrap();
+        let root = dir.join(format!("repo/{}/packages.json", cache_name(&base)));
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        (std::fs::File::options().append(true).open(root))
+            .and_then(|f| f.set_modified(old))
+            .unwrap();
+        down.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(update(&fetcher, &dated).unwrap(), locked);
+        assert_eq!(
+            update(&fetcher, &undated).unwrap_err(),
+            format!(
+                "fetching {base}/p2/acme/undated.json: HTTP 500 from {base}/p2/acme/undated.json"
+            )
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn reads_a_composer_repository_as_composer() {
         let (base, seen, down) = serve(&[]);
@@ -2324,7 +2559,7 @@ mod tests {
             fails("busy", "acme/a"),
             format!("fetching {base}/busy/packages.json: HTTP 503 from {base}/busy/packages.json")
         );
-        assert_eq!(requests(&seen).len(), 3);
+        assert_eq!(requests(&seen).len(), 4);
         assert_eq!(fails("bad", "acme/empty"), "no solution");
         let mut m = manifest(&format!("{base}/bad"), json!({"acme/wrong": "*"}));
         m["repositories"] = json!([{"type": "composer", "url": format!("{base}/bad")},

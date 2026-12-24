@@ -7,14 +7,18 @@
 use crate::Exit;
 use crate::composer::Globals;
 use crate::install::{Project, fetcher, php_binary, print_warnings, project};
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use pcre2::bytes::{Regex, RegexBuilder};
 use pun_packages::constraint::{self, Constraint};
 use pun_packages::query::{
-    Repo, View, best_candidate, load_remote, root_package, root_stabilities,
+    Repo, View, load_remote, root_package, root_stabilities, sort_candidates,
 };
+use pun_packages::resolver::filters::{Filters, available_in, duration, merge_config, timestamp};
 use pun_packages::resolver::package::{Origin, Package};
 use pun_packages::resolver::pool::Stabilities;
+use pun_packages::resolver::version_selector::{
+    best_candidate, cooldown_candidates, platform_constraints,
+};
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{IgnorePlatform, compare, is_platform};
 use serde_json::{Map, Value, json};
@@ -221,6 +225,31 @@ impl Latest {
     }
 }
 
+/// A newer version the cooldown policy holds back (`findLatestPackage`'s `withheld`): the package, its JSON, and how
+/// long until the period ends, in full and short.
+struct Cooling {
+    package: Package,
+    data: Map<String, Value>,
+    available_in: String,
+    short: String,
+}
+
+impl Cooling {
+    fn view(&self) -> View<'_> {
+        View {
+            package: &self.package,
+            data: &self.data,
+        }
+    }
+}
+
+/// What `findLatestPackage` finds for a package: its latest version, and a newer one the cooldown holds back.
+#[derive(Default)]
+struct Found {
+    latest: Option<Latest>,
+    withheld: Option<Cooling>,
+}
+
 /// What the command reads: the project, its root, the packages it lists, and where they are installed.
 struct Context {
     project: Project,
@@ -325,6 +354,12 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
 
     // Composer opens the local repository whatever the command reads (`Factory::createComposer`).
     let local = crate::composer::local_repository(&cx.project, a.taken.no_plugins)?;
+    // `ShowCommand::getCooldownPolicyConfig`, with --latest only.
+    let cooldown = if latest {
+        cooldown_policy(&cx.project, a.cooldown_period.as_deref())?
+    } else {
+        None
+    };
     // The packages listed, and their kind.
     let mut owned: Option<Repo> = None;
     let self_only = a.root && !a.installed && !a.locked;
@@ -337,8 +372,17 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             bail!("You cannot use --self together with a package name");
         }
         (Kind::Installed, vec![root_view])
-    } else if a.platform {
+    } else if a.platform && a.package.is_some() {
         let repo = owned.insert(platform_repo()?);
+        (Kind::Platform, repo.packages().collect())
+    } else if a.platform {
+        // The list holds the packages config.platform disables too; a package asked for by name is never one.
+        let detected = platform::detect_with_disabled(
+            &php_binary(),
+            overrides,
+            crate::composer::pun_cache().as_deref(),
+        )?;
+        let repo = owned.insert(Repo::of(detected, Origin::Platform)?);
         (Kind::Platform, repo.packages().collect())
     } else if a.locked {
         let Some(lock) = &cx.project.lock else {
@@ -418,12 +462,22 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             print_trees(&[tree], json);
             return Ok(Exit::Success);
         }
-        let newest = if latest {
+        let Found {
+            latest: newest,
+            withheld,
+        } = if latest {
             let platform = platform_repo()?;
-            let mut found = latests(&cx, &[package], &platform, &target, &ignore_platform)?;
-            found.pop().flatten()
+            let mut found = latests(
+                &cx,
+                &[package],
+                &platform,
+                &target,
+                &ignore_platform,
+                cooldown.as_ref(),
+            )?;
+            found.pop().unwrap_or_default()
         } else {
-            None
+            Found::default()
         };
         let mut exit = Exit::Success;
         if a.outdated
@@ -447,9 +501,16 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             && views
                 .iter()
                 .any(|v| std::ptr::eq(v.package, package.package));
-        let details = details(&cx, &package, &versions, installed, newest.as_ref());
+        let details = details(
+            &cx,
+            &package,
+            &versions,
+            installed,
+            newest.as_ref(),
+            withheld.as_ref(),
+        );
         if json {
-            println!("{}", Value::Object(details));
+            println!("{}", crate::composer::php_json(&Value::Object(details)));
         } else {
             print_details(&details);
         }
@@ -499,9 +560,6 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         }
     }
     by_name.sort_by(|x, y| x.package.name.cmp(&y.package.name));
-    if a.sort_by_age {
-        by_name.sort_by_key(released);
-    }
 
     let ignored = names_regex(&a.ignore)?;
     let is_ignored = |v: &View| {
@@ -510,21 +568,37 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 .unwrap_or(false)
         })
     };
-    let newest: Vec<Option<Latest>> = if latest && !by_name.is_empty() {
+    let newest: Vec<Found> = if latest && !by_name.is_empty() {
         let platform = platform_repo()?;
         let looked: Vec<View> = by_name.iter().copied().filter(|v| !is_ignored(v)).collect();
-        let mut found = latests(&cx, &looked, &platform, &target, &ignore_platform)?.into_iter();
+        let mut found = latests(
+            &cx,
+            &looked,
+            &platform,
+            &target,
+            &ignore_platform,
+            cooldown.as_ref(),
+        )?
+        .into_iter();
         (by_name.iter())
             .map(|v| {
                 if is_ignored(v) {
-                    None
+                    Found::default()
                 } else {
-                    found.next().flatten()
+                    found.next().unwrap_or_default()
                 }
             })
             .collect()
     } else {
-        by_name.iter().map(|_| None).collect()
+        by_name.iter().map(|_| Found::default()).collect()
+    };
+    // `getReleaseDate() <=> getReleaseDate()`, after the lookups: by the time, a package without a date first.
+    let (by_name, newest): (Vec<View>, Vec<Found>) = if a.sort_by_age {
+        let mut pairs: Vec<(View, Found)> = by_name.into_iter().zip(newest).collect();
+        pairs.sort_by_key(|(v, _)| released(v).and_then(|d| timestamp(&d)));
+        pairs.into_iter().unzip()
+    } else {
+        (by_name, newest)
     };
 
     let write_version = !a.name_only && !a.path;
@@ -533,12 +607,14 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     let write_release_date = write_latest && (a.sort_by_age || json);
     let mut outdated_found = false;
     let mut rows: Vec<Map<String, Value>> = vec![];
-    for (p, newest) in by_name.iter().zip(&newest) {
-        let newest = newest.as_ref().map(Latest::view);
+    let now = crate::composer::now().0;
+    for (p, found) in by_name.iter().zip(&newest) {
+        let newest = found.latest.as_ref().map(Latest::view);
+        let withheld = found.withheld.as_ref();
         let up_to_date = newest.as_ref().is_some_and(|l| {
             l.full_pretty_version() == p.full_pretty_version() && !l.package.abandoned
         }) || (newest.is_none() && a.major_only);
-        if a.outdated && (is_ignored(p) || up_to_date) {
+        if a.outdated && (is_ignored(p) || (up_to_date && withheld.is_none())) {
             continue;
         }
         if (a.outdated || a.strict) && !up_to_date {
@@ -562,27 +638,15 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             row.insert("version".into(), version.into());
         }
         if write_release_date {
-            let date = released(p).unwrap_or_default();
-            row.insert("release-date".into(), date.into());
+            let date = released(p);
+            let age = date.as_deref().and_then(|d| release_age(d, now));
+            row.insert("release-age".into(), age.unwrap_or_default().into());
+            row.insert("release-date".into(), date.unwrap_or_default().into());
         }
         if write_latest {
-            if let Some(l) = &newest {
-                let mut shown = l.full_pretty_version().into_owned();
-                if !json {
-                    shown = shown.trim_start_matches('v').to_string();
-                }
-                row.insert("latest".into(), shown.into());
-                row.insert(
-                    "latest-release-date".into(),
-                    released(l).unwrap_or_default().into(),
-                );
-                row.insert("latest-status".into(), update_status(l, p).into());
-            } else {
-                row.insert("latest".into(), "[none matched]".into());
-                row.insert("latest-status".into(), "up-to-date".into());
-            }
+            latest_cells(&mut row, p, newest.as_ref(), withheld, json);
         }
-        if write_description && p.package.origin != Origin::Platform {
+        if write_description {
             row.insert("description".into(), p.description().into());
         }
         if a.path && !a.name_only {
@@ -622,7 +686,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 rows.into_iter().map(Value::Object).collect(),
             );
         }
-        println!("{}", Value::Object(out));
+        println!("{}", crate::composer::php_json(&Value::Object(out)));
     } else {
         print_rows(&rows, write_latest, a.outdated, a.direct);
     }
@@ -705,7 +769,8 @@ fn latests(
     platform: &Repo,
     target: &Targets,
     ignore: &IgnorePlatform,
-) -> Result<Vec<Option<Latest>>> {
+    cooldown: Option<&Filters>,
+) -> Result<Vec<Found>> {
     static ZERO_MAJOR: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"^((?:0\.)+)?(\d+)\.").expect("valid pattern"));
     static TRAILING_ZEROS: std::sync::LazyLock<Regex> =
@@ -780,16 +845,21 @@ fn latests(
     let loaded = load_remote(&mut repos, &batch, &stabilities);
     print_warnings(&fetcher);
     let (arena, found) = loaded?;
-    let platform: Vec<&Package> = platform.packages().map(|v| v.package).collect();
+    let required: Vec<Option<String>> = (repos.iter())
+        .map(|r| r.published_time_required())
+        .collect();
+    let detected: Vec<Map<String, Value>> = platform.packages().map(|v| v.data.clone()).collect();
+    let platform = platform_constraints(&detected);
+    let now = crate::composer::now();
 
     let mut out = vec![];
     for (p, t) in packages.iter().zip(targets) {
         let Some(t) = t else {
-            out.push(None);
+            out.push(Found::default());
             continue;
         };
         let name = &p.package.name;
-        let candidates: Vec<usize> = (found.iter().copied())
+        let mut candidates: Vec<usize> = (found.iter().copied())
             .filter(|i| {
                 let c = &arena[*i];
                 c.name == *name
@@ -802,25 +872,100 @@ fn latests(
         } else {
             flags.get(name).copied().unwrap_or(minimum)
         };
-        let (best, rejected) = best_candidate(&arena, candidates, preferred, &platform, ignore);
-        let mut best = best;
-        while let Some(of) = best.and_then(|b| arena[b].alias_of) {
-            best = Some(of);
+        // `findBestCandidate`: sorted, past the cooldown, then the platform.
+        sort_candidates(&arena, &mut candidates, preferred);
+        // `findLatestPackage`'s `showWarnings`: all with -v, else those about a version no newer than the installed
+        // one, neither a branch.
+        let installed = p.package.version.as_str();
+        let verbose = crate::composer::verbose();
+        let shown = |c: &Package| {
+            verbose
+                || (!c.version.starts_with("dev-")
+                    && !installed.starts_with("dev-")
+                    && compare(&c.version, installed) <= 0)
+        };
+        let (kept, withheld, cooled) = match cooldown {
+            Some(c) => cooldown_candidates(&arena, &candidates, c, &required, now, &shown)?,
+            None => (candidates, vec![], vec![]),
+        };
+        let best = best_candidate(&arena, &kept, &platform, ignore, &shown);
+        for w in cooled.iter().chain(&best.warnings) {
+            if w.first || verbose {
+                eprintln!(" ! {}", w.text);
+            }
         }
-        out.push(match best {
-            Some(b) => Some(Latest {
+        let mut latest = best.chosen.map(|b| Pick::Found(base(&arena, b)));
+        // Every newer version needs another platform: the installed one is the latest.
+        if latest.is_none() && best.rejected {
+            latest = Some(Pick::Installed);
+        }
+        let version_of = |pick: Pick| match pick {
+            Pick::Found(i) => arena[i].version.as_str(),
+            Pick::Installed => installed,
+        };
+        // The version the cooldown holds back: of those newer than the latest (or the installed one), the earliest
+        // published.
+        let mut held: Option<(usize, i64)> = None;
+        if cooldown.is_some() && !installed.starts_with("dev-") {
+            let baseline = match latest {
+                Some(l) if compare(version_of(l), installed) > 0 => version_of(l),
+                _ => installed,
+            };
+            let mut installed_held = false;
+            for w in &withheld {
+                let b = base(&arena, w.candidate);
+                if arena[b].version == installed {
+                    installed_held = true;
+                }
+                if compare(&arena[b].version, baseline) <= 0 {
+                    continue;
+                }
+                if held.is_none_or(|(_, published)| w.published < published) {
+                    held = Some((b, w.published));
+                }
+            }
+            if installed_held && latest.is_none_or(|l| compare(version_of(l), installed) < 0) {
+                latest = Some(Pick::Installed);
+            }
+        }
+        let period = cooldown
+            .and_then(Filters::cooldown_period)
+            .unwrap_or_default();
+        out.push(Found {
+            latest: latest.map(|pick| match pick {
+                Pick::Found(i) => Latest {
+                    package: arena[i].clone(),
+                    data: arena[i].data(),
+                },
+                Pick::Installed => Latest {
+                    package: p.package.clone(),
+                    data: p.data.clone(),
+                },
+            }),
+            withheld: held.map(|(b, published)| Cooling {
                 package: arena[b].clone(),
                 data: arena[b].data(),
+                available_in: available_in(published + period, now.0, now.1, false),
+                short: available_in(published + period, now.0, now.1, true),
             }),
-            // Every newer version needs another platform: the installed one is the latest.
-            None if rejected => Some(Latest {
-                package: p.package.clone(),
-                data: p.data.clone(),
-            }),
-            None => None,
         });
     }
     Ok(out)
+}
+
+/// The latest version `findLatestPackage` settles on: one the repositories have, or the installed one.
+#[derive(Clone, Copy)]
+enum Pick {
+    Found(usize),
+    Installed,
+}
+
+/// The package an alias stands for.
+fn base(arena: &[Package], mut i: usize) -> usize {
+    while let Some(of) = arena[i].alias_of {
+        i = of;
+    }
+    i
 }
 
 /// `ShowCommand::getUpdateStatus`.
@@ -878,16 +1023,131 @@ fn install_path(cx: &Context, p: &View) -> Option<String> {
 
 /// The release date of a package's `time`, in ISO 8601 with its offset, as `DateTimeInterface::ATOM` writes it.
 fn released(p: &View) -> Option<String> {
-    let time = p.data.get("time").and_then(Value::as_str)?;
-    let (date, rest) = time.split_at_checked(10)?;
-    let rest = rest.strip_prefix(['T', ' ']).unwrap_or(rest);
-    let (clock, offset) = rest.split_at_checked(8).unwrap_or((rest, ""));
-    let clock = if clock.len() == 8 { clock } else { "00:00:00" };
-    let offset = match offset.trim() {
-        "" | "Z" | "UTC" => "+00:00",
-        o => o,
+    pun_packages::resolver::filters::atom(p.data.get("time")?)
+}
+
+/// `ShowCommand::getCooldownPolicyConfig`: `--cooldown-period`'s period in place of the policy's, blocking even when
+/// the policy is off or doesn't block (0 turns it off), else the policy's when it blocks updates. The global config's
+/// policy applies under the project's, as Composer merges the two.
+fn cooldown_policy(project: &Project, period: Option<&str>) -> Result<Option<Filters>> {
+    let global = crate::update::global_config()?;
+    let config = project.manifest.get("config").and_then(Value::as_object);
+    let merged = match global
+        .as_ref()
+        .and_then(|g| g.get("config"))
+        .and_then(Value::as_object)
+    {
+        Some(g) => merge_config(g, config),
+        None => config.cloned().unwrap_or_default(),
     };
-    Some(format!("{date}T{clock}{offset}"))
+    let env = |k: &str| pun_packages::env::var(k);
+    let mut filters = Filters::from_config(Some(&merged), &env)?;
+    if let Some(text) = period {
+        // The duration's own error is the cause, as Composer chains it.
+        let period = duration(Some(&Value::String(text.into()))).with_context(|| {
+            format!(
+                "Invalid --cooldown-period value \"{text}\", use an integer number of seconds or a duration like \"7 days\"."
+            )
+        })?;
+        filters = filters.with_cooldown_period(period);
+    }
+    Ok(filters.cooldown_period().is_some().then_some(filters))
+}
+
+/// A row's latest version, as `ShowCommand` writes it: a version the cooldown holds back is shown when no other
+/// update can be installed (`latest-status` `cooldown`), else said beside the latest one (`cooldown-latest`); the
+/// text says how long is left.
+fn latest_cells(
+    row: &mut Map<String, Value>,
+    p: &View,
+    newest: Option<&View>,
+    withheld: Option<&Cooling>,
+    json: bool,
+) {
+    let installable = newest.is_some_and(|l| l.full_pretty_version() != p.full_pretty_version());
+    let held = withheld.map(Cooling::view);
+    let shown = match (withheld, installable) {
+        (Some(_), false) => held,
+        _ => newest.copied(),
+    };
+    let Some(shown) = shown else {
+        row.insert("latest".into(), "[none matched]".into());
+        row.insert("latest-status".into(), "up-to-date".into());
+        return;
+    };
+    // Its place among the keys; the value, with the text's note, comes last.
+    row.insert("latest".into(), Value::Null);
+    let trimmed = |v: Cow<str>| {
+        if json {
+            v.into_owned()
+        } else {
+            v.trim_start_matches('v').to_string()
+        }
+    };
+    let mut latest = trimmed(shown.full_pretty_version());
+    row.insert(
+        "latest-release-date".into(),
+        released(&shown).unwrap_or_default().into(),
+    );
+    match withheld {
+        Some(w) if !installable => {
+            row.insert("latest-status".into(), "cooldown".into());
+            row.insert(
+                "cooldown-available-in".into(),
+                w.available_in.clone().into(),
+            );
+            if !json {
+                let _ = write!(latest, " ({} left)", w.short);
+            }
+        }
+        _ => {
+            row.insert("latest-status".into(), update_status(&shown, p).into());
+            if let Some(w) = withheld {
+                let held = trimmed(w.view().full_pretty_version());
+                row.insert(
+                    "cooldown-latest".into(),
+                    w.view().full_pretty_version().into_owned().into(),
+                );
+                row.insert(
+                    "cooldown-available-in".into(),
+                    w.available_in.clone().into(),
+                );
+                if !json {
+                    let _ = write!(latest, " ({held} in {})", w.short);
+                }
+            }
+        }
+    }
+    row.insert("latest".into(), latest.into());
+}
+
+/// `ShowCommand`'s `release-age` of a release date (as [`released`] writes it) at `now`: `getRelativeTime`, an "ago"
+/// read as "old", else "from" before it. `getRelativeTime` says "today" when the date in its own offset is today's
+/// date (PHP's default timezone, UTC), else measures `DateTime::diff`.
+fn release_age(released: &str, now: i64) -> Option<String> {
+    let at = pun_packages::resolver::filters::timestamp(released)?;
+    let (y, m, d, ..) = pun_packages::php::civil(now);
+    let relative = if released.get(..10) == Some(format!("{y:04}-{m:02}-{d:02}").as_str()) {
+        "today".to_string()
+    } else {
+        let diff = pun_packages::php::date_diff(at, now);
+        let plural = |n: i64| if n > 1 { "s" } else { "" };
+        if diff.days < 7 {
+            "this week".into()
+        } else if diff.days < 14 {
+            "last week".into()
+        } else if diff.m < 1 && diff.days < 31 {
+            format!("{} weeks ago", diff.days / 7)
+        } else if diff.y < 1 {
+            format!("{} month{} ago", diff.m, plural(diff.m))
+        } else {
+            format!("{} year{} ago", diff.y, plural(diff.y))
+        }
+    };
+    Some(match relative.strip_suffix(" ago") {
+        Some(age) => format!("{age} old"),
+        None => format!("from {relative}"),
+    })
 }
 
 /// `(string) $package`: the name and the normalized version.
@@ -975,7 +1235,10 @@ fn requirements(package: &Package, index: &TreeIndex, branch: &[&str]) -> Vec<Va
 
 fn print_trees(trees: &[Value], json: bool) {
     if json {
-        println!("{}", json!({ "installed": trees }));
+        println!(
+            "{}",
+            crate::composer::php_json(&json!({ "installed": trees }))
+        );
         return;
     }
     let mut out = String::new();
@@ -1035,6 +1298,7 @@ fn details(
     versions: &[(String, String)],
     installed: bool,
     latest: Option<&Latest>,
+    withheld: Option<&Cooling>,
 ) -> Map<String, Value> {
     let d = p.data;
     let mut out = Map::new();
@@ -1054,12 +1318,46 @@ fn details(
         "versions".into(),
         versions.iter().map(|v| v.0.clone()).collect(),
     );
-    let licenses = p.licenses();
+    // `appendLicenses`: a license the SPDX list knows with its name and link.
+    let licenses: Vec<Value> = (p.licenses().into_iter())
+        .map(|id| match pun_packages::validate::spdx_license(id) {
+            Some((name, spdx)) => json!({
+                "name": name,
+                "osi": id,
+                "url": format!("https://spdx.org/licenses/{spdx}.html#licenseText"),
+            }),
+            None => id.into(),
+        })
+        .collect();
     if !licenses.is_empty() {
         out.insert("licenses".into(), licenses.into());
     }
-    if let Some(l) = latest {
-        out.insert("latest".into(), l.package.pretty_version.clone().into());
+    // `printPackageInfoAsJson`: a version the cooldown holds back is the latest when no update can be installed.
+    let installable =
+        latest.is_some_and(|l| l.view().full_pretty_version() != p.full_pretty_version());
+    match (withheld, latest) {
+        (Some(w), _) if !installable => {
+            out.insert("latest".into(), w.package.pretty_version.clone().into());
+            out.insert("latest-status".into(), "cooldown".into());
+            out.insert(
+                "cooldown-available-in".into(),
+                w.available_in.clone().into(),
+            );
+        }
+        (_, Some(l)) => {
+            out.insert("latest".into(), l.package.pretty_version.clone().into());
+            if let Some(w) = withheld {
+                out.insert(
+                    "cooldown-latest".into(),
+                    w.package.pretty_version.clone().into(),
+                );
+                out.insert(
+                    "cooldown-available-in".into(),
+                    w.available_in.clone().into(),
+                );
+            }
+        }
+        _ => {}
     }
     for kind in ["source", "dist"] {
         if let Some(Value::Object(s)) = d.get(kind)
@@ -1205,6 +1503,7 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
             .unwrap_or(0)
     };
     let (name, version, newest) = (width("name"), width("version"), width("latest") + 2);
+    let age = width("release-age");
     let mut out = String::new();
     let line = |r: &Map<String, Value>, out: &mut String| {
         let mut l = format!("{:name$}", cell(r, "name"));
@@ -1215,9 +1514,14 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
             let mark = match r.get("latest-status").and_then(Value::as_str) {
                 Some("semver-safe-update") => "!",
                 Some("update-possible") => "~",
+                Some("cooldown") => "c",
                 _ => "=",
             };
             let _ = write!(l, "  {:newest$}", format!("{mark} {}", cell(r, "latest")));
+        }
+        // `--sort-by-age`: how old the installed version is.
+        if r.contains_key("release-age") {
+            let _ = write!(l, "  {:age$}", cell(r, "release-age"));
         }
         if r.contains_key("description") {
             let _ = write!(
@@ -1263,6 +1567,34 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `release-age` as Composer 2.11.2's `ShowCommand::getRelativeTime` gives it at 2025-12-23 10:00 UTC (expected
+    /// values from its code run in PHP 8.5 with that `now`): "today" by the date in the release's own offset, then
+    /// `DateTime::diff`'s days, months and years.
+    #[test]
+    fn release_ages_as_composer() {
+        let now = pun_packages::resolver::filters::timestamp("2025-12-23T10:00:00+00:00").unwrap();
+        for (released, age) in [
+            ("2025-12-23T01:00:00+00:00", "from today"),
+            ("2025-12-22T23:30:00-02:00", "from this week"),
+            ("2025-12-24T00:30:00+02:00", "from this week"),
+            ("2025-12-17T10:00:00+00:00", "from this week"),
+            ("2025-12-10T10:00:00+00:00", "from last week"),
+            ("2025-12-02T10:00:00+00:00", "3 weeks old"),
+            ("2025-11-23T10:00:00+00:00", "1 month old"),
+            ("2025-11-22T10:00:00+00:00", "1 month old"),
+            ("2025-10-01T10:00:00+00:00", "2 months old"),
+            ("2025-01-01T10:00:00+00:00", "11 months old"),
+            ("2024-12-23T10:00:00+00:00", "1 year old"),
+            ("2022-06-01T10:00:00+00:00", "3 years old"),
+        ] {
+            assert_eq!(
+                release_age(released, now).as_deref(),
+                Some(age),
+                "{released}"
+            );
+        }
+    }
 
     #[test]
     fn release_dates_read_as_atom() {

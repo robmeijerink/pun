@@ -288,9 +288,158 @@ pub fn strtr(s: &str, pairs: &[(&str, &str)]) -> String {
     out
 }
 
+/// The parts of a time in UTC (a Unix timestamp): year, month, day, hour, minute and second.
+pub fn civil(timestamp: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, secs) = (timestamp.div_euclid(86400), timestamp.rem_euclid(86400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, secs / 3600, secs % 3600 / 60, secs % 60)
+}
+
+/// The days of `month` in `year`.
+fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        _ => 31,
+    }
+}
+
+/// A `DateInterval` as PHP's `DateTime::diff` gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DateInterval {
+    pub y: i64,
+    pub m: i64,
+    pub d: i64,
+    pub h: i64,
+    pub i: i64,
+    pub s: i64,
+    /// The whole days in all.
+    pub days: i64,
+}
+
+/// timelib's `do_range_limit`: `a` brought into `start..end`, carrying into `b`.
+fn range_limit(start: i64, end: i64, adj: i64, a: &mut i64, b: &mut i64) {
+    if *a < start {
+        *b -= (start - *a - 1) / adj + 1;
+        *a += adj * ((start - *a - 1) / adj + 1);
+    }
+    if *a >= end {
+        *b += *a / adj;
+        *a -= adj * (*a / adj);
+    }
+}
+
+/// PHP's `$from->diff($to)` for two times in UTC, as Unix timestamps (timelib's `timelib_diff`): the years, months,
+/// days, hours, minutes and seconds from the earlier time to the later one, and the whole days in all. A negative
+/// day borrows the days of the month before the later time's month, or, when `to` is the earlier time, of the
+/// earlier time's month and those after it.
+pub fn date_diff(from: i64, to: i64) -> DateInterval {
+    let (one, two, invert) = if from > to {
+        (to, from, true)
+    } else {
+        (from, to, false)
+    };
+    let (a, b) = (civil(one), civil(two));
+    let mut rt = DateInterval {
+        y: b.0 - a.0,
+        m: b.1 - a.1,
+        d: b.2 - a.2,
+        h: b.3 - a.3,
+        i: b.4 - a.4,
+        s: b.5 - a.5,
+        days: (two - one) / 86400,
+    };
+    // `timelib_do_rel_normalize` and its `do_range_limit_days_relative`.
+    range_limit(0, 60, 60, &mut rt.s, &mut rt.i);
+    range_limit(0, 60, 60, &mut rt.i, &mut rt.h);
+    range_limit(0, 24, 24, &mut rt.h, &mut rt.d);
+    range_limit(0, 12, 12, &mut rt.m, &mut rt.y);
+    let (mut year, mut month) = if invert { (a.0, a.1) } else { (b.0, b.1) };
+    while rt.d < 0 {
+        if !invert {
+            month -= 1;
+            if month < 1 {
+                month += 12;
+                year -= 1;
+            }
+        }
+        rt.d += days_in_month(year, month);
+        rt.m -= 1;
+        if invert {
+            month += 1;
+            if month > 12 {
+                month -= 12;
+                year += 1;
+            }
+        }
+    }
+    range_limit(0, 12, 12, &mut rt.m, &mut rt.y);
+    rt
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// PHP's `DateTime::diff` from a release date (`new DateTime($time, new DateTimeZone('UTC'))`) to now, as Composer
+    /// takes it (expected parts from PHP 8.5, which checked 24,000 random pairs too): a day short borrows from the
+    /// month before the later date's, twice when February is too short; the later time first borrows forward.
+    #[test]
+    fn date_diff_as_php() {
+        let at = |s: &str| crate::resolver::filters::timestamp(&format!("{s}+00:00")).unwrap();
+        for (from, to, [y, m, d, h, i, s, days]) in [
+            (
+                "2025-01-31T00:00:00",
+                "2025-03-01T00:00:00",
+                [0, 0, 29, 0, 0, 0, 29],
+            ),
+            (
+                "2024-02-29T12:00:00",
+                "2025-03-01T11:00:00",
+                [0, 11, 30, 23, 0, 0, 365],
+            ),
+            (
+                "2024-12-31T23:59:59",
+                "2025-01-01T00:00:00",
+                [0, 0, 0, 0, 0, 1, 0],
+            ),
+            (
+                "2025-06-15T10:00:00",
+                "2025-06-15T09:00:00",
+                [0, 0, 0, 1, 0, 0, 0],
+            ),
+            (
+                "2025-03-31T00:00:00",
+                "2025-01-30T00:00:00",
+                [0, 2, 1, 0, 0, 0, 60],
+            ),
+            (
+                "2023-08-20T08:30:00",
+                "2025-12-23T07:15:00",
+                [2, 4, 2, 22, 45, 0, 855],
+            ),
+        ] {
+            let want = DateInterval {
+                y,
+                m,
+                d,
+                h,
+                i,
+                s,
+                days,
+            };
+            assert_eq!(date_diff(at(from), at(to)), want, "{from} -> {to}");
+        }
+    }
     use serde_json::json;
 
     #[test]

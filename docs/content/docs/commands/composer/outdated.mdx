@@ -31,8 +31,8 @@ pun composer outdated --direct --strict
 | `-M`, `--major-only`, `-m`, `--minor-only`, `-p`, `--patch-only` | Only a newer major, minor or patch version. |
 | `-A`, `--sort-by-age` | Show the installed version's release date and sort the oldest release first. |
 | `--ignore=<package>` | Leave out this package (`*` wildcards allowed); repeatable. |
-| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Take a newer version whose platform requirements this PHP doesn't meet. |
-| `--cooldown-period=<period>` | Taken, as in Composer. See [Limitations](#limitations). |
+| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Take a newer version whose platform requirements this PHP doesn't meet; `<req>+` (such as `php+`) ignores only the requirement's upper bound. |
+| `--cooldown-period=<period>` | Hold back the versions published within this period (seconds, or a duration such as `7 days`) instead of `policy.cooldown`'s, even where the policy doesn't block; `0` turns the cooldown off. |
 | `--no-dev` | Leave out the `require-dev` packages. |
 | `-f`, `--format=<format>` | `text` (default) or `json` (Composer's fields). |
 
@@ -45,10 +45,9 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - Asks the project's repositories for the packages it needs only, all in one batch, through Composer's cache.
 - Picks the newest version at the root's `minimum-stability` and stability flags (the installed version's stability under `prefer-stable`), skipping a version whose platform requirements this PHP doesn't meet.
-
-## Limitations
-
-- `outdated` takes `--cooldown-period` but applies no cooldown to the latest versions, and shows no `cooldown` status.
+- Applies `policy.cooldown` when it blocks (the global config's under the project's), as Composer does: a newer version published within the period (its `published-time`, else `time`) is held back. When no other update can be installed, the latest is the earliest one held back, with `latest-status` `cooldown` and `cooldown-available-in`; otherwise the JSON adds it as `cooldown-latest`, with `cooldown-available-in`. The text says how long is left. A Composer repository must give each version a `published-time`, unless its `require-published-time` is false.
+- Writes Composer's warnings about the versions it passes over, for the platform or the cooldown: with `-v` every one, else only the first about a version no newer than the installed one.
+- Lists a package whose only newer version the cooldown holds back, too.
 
 ## Exit codes
 

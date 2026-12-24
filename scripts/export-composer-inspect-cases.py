@@ -99,6 +99,33 @@ PLATFORM = {'composer.json': j(manifest(require={'acme/needs-ext': '^1.0', 'ext-
 PLATFORM_OK = {'composer.json': j(manifest(require={'acme/lib': '^1.0', 'ext-pun-provided': '^1.0'},
                                            provide={'ext-pun-provided': '1.5.0'}))}
 
+# The cooldown: with a period of 36500 days, a release from 1920 is past it and one from 2001 on is in it, for the
+# next century. Each package shows one of `findLatestPackage`'s cases: the earliest of the versions held back, a
+# held-back major, the installed version itself in the cooldown, a branch, a package the policy's `ignore` leaves out,
+# `published-time` over `time`, an update past the cooldown with a newer one held back, and a platform warning about
+# the installed version. Composer locks them without the policy, which the project then gets.
+OLD, NEW = '1920-01-01 00:00:00', '2024-01-01 00:00:00'
+COOL_PACKAGES = [
+    pkg('cool/a', '1.0.0', time=OLD), pkg('cool/a', '1.0.5', time='2001-01-01 00:00:00'), pkg('cool/a', '1.1.0', time=NEW),
+    pkg('cool/b', '1.0.0', time=OLD), pkg('cool/b', '2.0.0', time=NEW),
+    pkg('cool/c', '1.0.0', time=NEW),
+    pkg('cool/d', 'dev-main', time=NEW),
+    pkg('cool/e', '1.0.0', time=OLD), pkg('cool/e', '1.1.0', time=NEW),
+    pkg('cool/f', '1.0.0', time=OLD), pkg('cool/f', '1.1.0', time=OLD, published_time='2024-06-01T00:00:00+00:00'),
+    pkg('cool/g', '1.0.0', time=OLD), pkg('cool/g', '1.2.0', time=OLD), pkg('cool/g', '1.3.0', time=NEW),
+    pkg('cool/h', '1.0.0', time=OLD, require={'php': '>=99'}), pkg('cool/h', '2.0.0', time=OLD, require={'php': '>=99'}),
+]
+COOL_REQUIRE = {'cool/a': '1.0.0', 'cool/b': '1.0.0', 'cool/c': '1.0.0', 'cool/d': 'dev-main', 'cool/e': '1.0.0',
+                'cool/f': '1.0.0', 'cool/g': '1.0.0', 'cool/h': '1.0.0'}
+COOL_REPOS = [{'packagist.org': False}, {'type': 'package', 'package': COOL_PACKAGES}]
+COOL = {'composer.json': j(manifest(require=COOL_REQUIRE, require_dev={}, repositories=COOL_REPOS))}
+COOL_POLICY = {'after_lock': {'composer.json': j(manifest(
+    require=COOL_REQUIRE, require_dev={}, repositories=COOL_REPOS,
+    config={'policy': {'cooldown': {'period': '36500 days', 'ignore': {'cool/e': 'trusted'}}}}))}}
+COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
+    require=COOL_REQUIRE, require_dev={}, repositories=COOL_REPOS,
+    config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
+
 # (name, files, argv after the global options, options)
 BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
 
@@ -170,6 +197,30 @@ CASES = [
     ('show-json-outdated-ignore', PINNED, ['show', '--format=json', '--outdated', '--ignore=acme/dev*'], {}),
     ('show-json-latest-ignore-platform', PINNED, ['show', '--format=json', '--latest', '--ignore-platform-reqs', 'acme/extra'], {}),
     ('show-json-package-latest', PINNED, ['show', '--format=json', '--latest', 'acme/old'], {}),
+    # `name+` leaves out only the upper bound: acme/extra's `php <7.0` lets a newer PHP through.
+    ('show-json-latest-ignore-php-upper-bound', PINNED,
+     ['show', '--format=json', '--latest', '--ignore-platform-req=php+', 'acme/extra'], {}),
+    ('show-json-latest-ignore-upper-bound-glob', PINNED, ['show', '--format=json', '--latest', '--ignore-platform-req=ph*+'], {}),
+    # The cooldown.
+    ('show-json-latest-cooldown', COOL, ['show', '--format=json', '--latest'], COOL_POLICY),
+    ('show-json-latest-cooldown-verbose', COOL, ['show', '--format=json', '--latest', '-v'], COOL_POLICY),
+    ('show-json-latest-cooldown-by-age', COOL, ['show', '--format=json', '--latest', '--sort-by-age'], COOL_POLICY),
+    ('show-json-outdated-cooldown', COOL, ['show', '--format=json', '--outdated'], COOL_POLICY),
+    ('show-json-package-cooldown-earliest', COOL, ['show', '--format=json', '--latest', 'cool/a'], COOL_POLICY),
+    ('show-json-package-cooldown-installed', COOL, ['show', '--format=json', '--latest', 'cool/c'], COOL_POLICY),
+    ('show-json-package-cooldown-update', COOL, ['show', '--format=json', '--latest', 'cool/g'], COOL_POLICY),
+    ('show-json-package-cooldown-ignored', COOL, ['show', '--format=json', '--latest', 'cool/e'], COOL_POLICY),
+    ('show-json-latest-cooldown-period', COOL, ['show', '--format=json', '--latest', '--cooldown-period=36500 days'], {}),
+    ('show-json-latest-cooldown-period-zero', COOL, ['show', '--format=json', '--latest', '--cooldown-period=0'], COOL_POLICY),
+    ('show-json-latest-cooldown-period-seconds', COOL, ['show', '--format=json', '--latest', '--cooldown-period=3153600000'], {}),
+    ('show-json-latest-cooldown-not-blocking', COOL, ['show', '--format=json', '--latest'], COOL_NOT_BLOCKING),
+    ('show-json-latest-cooldown-period-not-blocking', COOL,
+     ['show', '--format=json', '--latest', '--cooldown-period=36500 days'], COOL_NOT_BLOCKING),
+    ('show-cooldown-period-invalid', COOL, ['show', '--latest', '--cooldown-period=soon'], {}),
+    ('show-json-cooldown-without-latest', COOL, ['show', '--format=json'], COOL_POLICY),
+    ('show-latest-cooldown', COOL, ['show', '--latest'], COOL_POLICY),
+    ('show-latest-cooldown-by-age', COOL, ['show', '--latest', '--sort-by-age'], COOL_POLICY),
+    ('show-latest-text', PINNED, ['show', '--latest'], {}),
     ('show-not-found', PINNED, ['show', 'acme/nope'], {}),
     ('show-platform-not-found', PINNED, ['show', 'php'], {}),
     ('show-not-direct', PINNED, ['show', '--direct', 'acme/util'], {}),
@@ -188,6 +239,10 @@ CASES = [
     ('outdated-json-locked', PINNED, ['outdated', '--format=json', '--locked', '--no-dev'], {}),
     ('outdated-json-patch', PINNED, ['outdated', '--format=json', '-p'], {}),
     ('outdated-json-ignore', PINNED, ['outdated', '--format=json', '--ignore', 'acme/old'], {}),
+    ('outdated-json-cooldown', COOL, ['outdated', '--format=json'], COOL_POLICY),
+    ('outdated-json-cooldown-strict', COOL, ['outdated', '--format=json', '--strict'], COOL_POLICY),
+    ('outdated-json-cooldown-minor', COOL, ['outdated', '--format=json', '--minor-only'], COOL_POLICY),
+    ('outdated-cooldown', COOL, ['outdated'], COOL_POLICY),
     # depends and prohibits
     ('depends', PINNED, ['depends', 'acme/util'], {}),
     ('depends-recursive', PINNED, ['depends', '--recursive', 'acme/util'], {}),

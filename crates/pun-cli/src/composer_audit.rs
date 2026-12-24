@@ -253,9 +253,11 @@ fn requires(project: &Project, dev: bool) -> Vec<String> {
 #[expect(clippy::too_many_lines, reason = "one report, section by section")]
 pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
     if format == "json" {
+        let report = serde_json::to_value(report).expect("a report serializes");
         println!(
             "{}",
-            serde_json::to_string_pretty(report).expect("a report serializes")
+            serde_json::to_string_pretty(&crate::composer::php_json(&report))
+                .expect("a value serializes")
         );
         return;
     }
@@ -413,6 +415,34 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
                         }
                     }
                     out.push('\n');
+                }
+            }
+        }
+    }
+    if !report.cooldown.is_empty() {
+        let (role, glyph) = if report.cooldown_fail {
+            (Role::Error, look.glyph("✖", "x"))
+        } else {
+            (Role::Warning, look.glyph("⚠", "!"))
+        };
+        _ = writeln!(
+            out,
+            " {} {} still in the cooldown period of policy.cooldown",
+            look.paint(role, glyph),
+            plural(report.cooldown.len(), "package", "packages")
+        );
+        if !summary {
+            for (name, e) in &report.cooldown {
+                _ = writeln!(
+                    out,
+                    "   {name}  {}  published {} · available in {}",
+                    e.pretty_version, e.release_date, e.available_in
+                );
+                if e.source == "time" {
+                    _ = writeln!(
+                        out,
+                        "     the date is the package's own `time`: the repository gives no published-time"
+                    );
                 }
             }
         }

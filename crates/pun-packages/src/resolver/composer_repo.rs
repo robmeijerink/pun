@@ -6,12 +6,14 @@ use crate::error::{Context, Error, Result, bail};
 use crate::fetch::{Fetched, Fetcher, redact};
 use crate::kept::{Reader, Writer};
 use crate::version::{branch_alias, is_platform, name_matches, normalize, stability_of};
+use pcre2::bytes::Regex;
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
 pub const PACKAGIST: &str = "https://repo.packagist.org";
@@ -36,6 +38,8 @@ pub struct ComposerRepository<'a> {
     /// Answers to requests sent ahead, not yet applied: the cache is written or touched only when `load` (or a
     /// policy check) reads the file, as Composer does.
     ahead: HashMap<String, Answer>,
+    /// The config's `require-published-time`, true unless false.
+    pub require_published_time: bool,
 }
 
 /// A metadata request's answer before it touches the cache: the cached text it was sent with, what Pun's own cache
@@ -385,6 +389,81 @@ fn cache_name(url: &str) -> String {
         .collect()
 }
 
+/// The url `ComposerRepository`'s constructor keeps: a path (no scheme) as the `file://` URL of what it names, else
+/// as an `http://` one; without a trailing slash; `https?` as https.
+fn normalized(url: &str) -> String {
+    static SCHEME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\w.]+\??://").expect("valid pattern"));
+    let mut url = if SCHEME.is_match(url.as_bytes()).unwrap_or(false) {
+        url.to_string()
+    } else {
+        // PHP's `realpath`, which takes "" for the working directory.
+        match std::fs::canonicalize(if url.is_empty() { "." } else { url }) {
+            Ok(real) => format!("file://{}", real.display()),
+            Err(_) => format!("http://{url}"),
+        }
+    };
+    url.truncate(url.trim_end_matches('/').len());
+    match url.strip_prefix("https?") {
+        Some(rest) => format!("https{rest}"),
+        None => url,
+    }
+}
+
+/// `Url::sanitize`: `url` without an access token, a password, or a user name that looks like a token (whose first
+/// three bytes it keeps).
+fn sanitized(url: &str) -> String {
+    static TOKEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"([&?]access_token=)[^&]+").expect("valid pattern"));
+    static LOGIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:([a-z0-9][a-z0-9+.-]*://)|\A)([^:/\s?#]*)(?::([^\s/?#]*))?@")
+            .expect("valid pattern")
+    });
+    // `GitHub::GITHUB_TOKEN_REGEX`.
+    static GITHUB: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^([a-f0-9]{12,}|gh[a-z]_[a-zA-Z0-9_.-]+|github_pat_[a-zA-Z0-9_]+)$")
+            .expect("valid pattern")
+    });
+    let replace = |re: &Regex, text: &str, with: &dyn Fn(&[&str]) -> String| {
+        let mut out = String::new();
+        let mut at = 0;
+        for c in re.captures_iter(text.as_bytes()).flatten() {
+            let whole = c.get(0).expect("the match");
+            let groups: Vec<&str> = (1..c.len())
+                .map(|i| c.get(i).map_or("", |m| &text[m.start()..m.end()]))
+                .collect();
+            out.push_str(&text[at..whole.start()]);
+            out.push_str(&with(&groups));
+            at = whole.end();
+        }
+        out + &text[at..]
+    };
+    let url = replace(&TOKEN, url, &|g| format!("{}***", g[0]));
+    if !url.contains('@') {
+        return url;
+    }
+    replace(&LOGIN, &url, &|g| {
+        let (prefix, user, password) = (g[0], g[1], g[2]);
+        // `sanitizeUsername`.
+        let non_secret = [
+            "private-token",
+            "x-token-auth",
+            "oauth2",
+            "gitlab-ci-token",
+            "x-oauth-basic",
+        ];
+        let user = if !non_secret.contains(&user)
+            && (GITHUB.is_match(user.as_bytes()).unwrap_or(false) || user.len() >= 12)
+        {
+            format!("{}***", String::from_utf8_lossy(&user.as_bytes()[..3]))
+        } else {
+            user.to_string()
+        };
+        let password = if password.is_empty() { "" } else { ":***" };
+        format!("{prefix}{user}{password}@")
+    })
+}
+
 fn canonical(base: &str, url: &str) -> String {
     if !url.starts_with('/') {
         return url.to_string();
@@ -402,7 +481,7 @@ fn canonical(base: &str, url: &str) -> String {
 
 impl<'a> ComposerRepository<'a> {
     pub fn open(fetcher: &'a Fetcher, url: &str) -> ComposerRepository<'a> {
-        let url = url.trim_end_matches('/').to_string();
+        let url = normalized(url);
         let cache = (fetcher.cache_dir()).map(|c| c.join("repo").join(cache_name(&url)));
         ComposerRepository {
             fetcher,
@@ -416,6 +495,7 @@ impl<'a> ComposerRepository<'a> {
             files: HashMap::new(),
             wanted_ahead: vec![],
             ahead: HashMap::new(),
+            require_published_time: true,
         }
     }
 
@@ -881,6 +961,10 @@ fn version_text(version: &[(&str, &str)], notify: Option<&str>) -> Result<std::s
 }
 
 impl Repository for ComposerRepository<'_> {
+    fn published_time_required(&self) -> Option<String> {
+        (self.require_published_time).then(|| format!("composer repo ({})", sanitized(&self.url)))
+    }
+
     fn load(
         &mut self,
         index: usize,
@@ -1457,6 +1541,73 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Composer 2.11.2's `getRepoName` of a Composer repository (its own output): the url its constructor keeps, a
+    /// path as the `file://` URL of what it names (else as `http://`), without a trailing slash and with `https?` as
+    /// https, then `Url::sanitize`d; none when its `require-published-time` is false.
+    #[test]
+    fn names_repositories_as_composer() {
+        let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
+        for (url, name) in [
+            (
+                "https://repo.example/",
+                "composer repo (https://repo.example)",
+            ),
+            (
+                "https?://repo.example",
+                "composer repo (https://repo.example)",
+            ),
+            ("/usr/", "composer repo (file:///usr)"),
+            ("/", "composer repo (file:)"),
+            ("no-such-dir", "composer repo (http://no-such-dir)"),
+            (
+                "git+ssh://host/x",
+                "composer repo (http://git+ssh://host/x)",
+            ),
+            (
+                "https://user:secret@repo.example",
+                "composer repo (https://user:***@repo.example)",
+            ),
+            (
+                "https://short@repo.example",
+                "composer repo (https://short@repo.example)",
+            ),
+            (
+                "https://abcdefghijklmn@repo.example",
+                "composer repo (https://abc***@repo.example)",
+            ),
+            (
+                "https://ghp_ab12@repo.example",
+                "composer repo (https://ghp***@repo.example)",
+            ),
+            (
+                "https://private-token:secret@repo.example",
+                "composer repo (https://private-token:***@repo.example)",
+            ),
+            (
+                "https://repo.example/?access_token=abc&x=1",
+                "composer repo (https://repo.example/?access_token=***&x=1)",
+            ),
+            (
+                "https://repo.example/path?x=1#frag",
+                "composer repo (https://repo.example/path?x=1#frag)",
+            ),
+            (
+                "HTTPS://Repo.Example/",
+                "composer repo (HTTPS://Repo.Example)",
+            ),
+        ] {
+            let repo = ComposerRepository::open(&fetcher, url);
+            assert_eq!(
+                repo.published_time_required().as_deref(),
+                Some(name),
+                "{url}"
+            );
+        }
+        let mut repo = ComposerRepository::open(&fetcher, "https://repo.example");
+        repo.require_published_time = false;
+        assert_eq!(repo.published_time_required(), None);
+    }
+
     #[test]
     fn expands_as_composer() {
         let versions = [
@@ -1962,11 +2113,14 @@ mod tests {
                 vec![Box::new(ComposerRepository::open(&fetcher, &base))];
             let candidates = find_packages(&mut repos, "acme/app", None, stability).unwrap();
             let newest = &candidates.arena[candidates.found[0]];
-            let (chosen, _) = best_candidate(
-                &candidates,
+            let chosen = best_candidate(
+                &candidates.arena,
+                &candidates.found,
                 &Platform::default(),
                 &IgnorePlatform::default(),
-            );
+                &|_| true,
+            )
+            .chosen;
             (
                 newest.version.clone(),
                 candidates.arena[chosen.unwrap()].pretty_version.clone(),

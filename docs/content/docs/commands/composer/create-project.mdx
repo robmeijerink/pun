@@ -32,7 +32,7 @@ pun composer create-project acme/skeleton app ^2.0 --no-dev
 | `--no-scripts` | Run none of the new project's scripts. |
 | `--no-plugins` | Skip the Composer plugins. |
 | `--no-secure-http` | Allow a plain-HTTP download of the package itself. |
-| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Leave one, or every, platform requirement out of the checks. |
+| `--ignore-platform-req=<req>`, `--ignore-platform-reqs` | Leave one, or every, platform requirement out of the checks; `<req>+` (such as `php+`) leaves out only the requirement's upper bound when the version is picked. |
 | `--no-audit`, `--audit-format=<format>` | Skip the audit after the install, or choose its format: `table`, `plain`, `json` or `summary` (the default). |
 | `--no-blocking`, `--no-security-blocking`, `--no-cooldown` | Turn off every blocking policy, or only the cooldown's, for this run: for the version picked and the install. |
 | `--ask` | In a terminal, ask for the directory to create the project in. |
@@ -43,7 +43,8 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 ## What happens
 
 - Picks the newest version you allow, from the first repository that has the package.
-- Skips versions your PHP can't run, with a warning, and versions the global config's `policy.cooldown` holds back.
+- Skips versions your PHP can't run and versions the global config's `policy.cooldown` holds back, with Composer's warnings.
+- Stops when the cooldown applies and a Composer repository gives a version no `published-time`, unless the repository sets `require-published-time` to false.
 - Unpacks the package into the new directory, which must be empty or not exist yet. A path repository's directory is copied. Any other path dist is linked, unless it says `symlink: false`.
 - With `--add-repository` and `--require`, writes the repositories and requirements into the new `composer.json` as Composer does, and removes the project's `composer.lock`, so the install resolves the dependencies again.
 - Runs the `post-root-package-install` scripts, then installs from the project's `composer.lock`. Without a lock, it resolves the dependencies first.

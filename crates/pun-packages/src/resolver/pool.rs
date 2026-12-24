@@ -51,6 +51,13 @@ pub trait Repository {
     /// it.
     fn prefetch(&mut self, _names: &[String], _stabilities: &Stabilities) {}
 
+    /// `ComposerRepository::requiresPublishedTime`: the repository's name (`getRepoName`) when the cooldown policy
+    /// needs its packages' `published-time`, which only a Composer repository does (unless its config's
+    /// `require-published-time` is false).
+    fn published_time_required(&self) -> Option<String> {
+        None
+    }
+
     /// The default-branch versions of `names` (`default-branch: true`), as JSON, without loading the other
     /// versions: what `fund` reads. A repository asked before `load` runs.
     fn default_branches(&mut self, _names: &[String]) -> Result<Vec<Map<String, Value>>> {

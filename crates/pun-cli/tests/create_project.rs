@@ -352,3 +352,83 @@ fn create_project_asks_for_the_directory() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A Composer repository (here a `file://` one, which Composer reads from the disk) whose versions lack the
+/// `published-time` the cooldown needs stops create-project with Composer's error; with `require-published-time` false
+/// the cooldown goes by `time`, saying so, and holds both versions back (Composer 2.11.2's own output).
+#[test]
+fn create_project_needs_a_published_time() {
+    let dir = scratch("create-project", "published-time");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join("p2/acme")).unwrap();
+    let url = format!("file://{}", repo.display());
+    std::fs::write(
+        repo.join("packages.json"),
+        format!(r#"{{"packages": [], "metadata-url": "{url}/p2/%package%.json"}}"#),
+    )
+    .unwrap();
+    let version = |v: &str| {
+        format!(
+            r#"{{"name": "acme/z", "version": "{v}", "type": "project", "time": "2024-01-01T00:00:00+00:00", "dist": {{"type": "zip", "url": "{url}/z.zip"}}}}"#
+        )
+    };
+    std::fs::write(
+        repo.join("p2/acme/z.json"),
+        format!(
+            r#"{{"packages": {{"acme/z": [{}, {}]}}}}"#,
+            version("1.1.0"),
+            version("1.0.0")
+        ),
+    )
+    .unwrap();
+    let home = dir.join(".composer");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("config.json"),
+        r#"{"config": {"policy": {"cooldown": {"period": "36500 days"}}}, "repositories": [{"packagist.org": false}]}"#,
+    )
+    .unwrap();
+    let create = |repository: &str| {
+        let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+            .args([
+                "composer",
+                "create-project",
+                "acme/z",
+                "target",
+                "--no-install",
+            ])
+            .arg(format!("--repository={repository}"))
+            .current_dir(&dir)
+            .env("PUN_AGENT", "0")
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", &home)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (code, err) = create(&format!(r#"{{"type": "composer", "url": "{url}"}}"#));
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains(&format!(
+            "acme/z 1.1.0 from composer repo ({url}) has no published-time, so the cooldown policy configured in \"policy.cooldown\" cannot tell whether it is new or old. Make sure the repository provides publication times (run \"composer clear-cache\" if it only recently started to), or set \"require-published-time\": false on that repository to fall back to the package-supplied \"time\" field, which offers weaker protection."
+        )),
+        "{err}"
+    );
+    let (code, err) = create(&format!(
+        r#"{{"type": "composer", "url": "{url}", "require-published-time": false}}"#
+    ));
+    assert_eq!(code, Some(2), "{err}");
+    let warning = "Cannot use acme/z's latest version 1.1.0 as it is still in the cooldown period configured in \"policy.cooldown\" (available in ";
+    let source =
+        ", based on the package-supplied time field as the repository provides no published-time).";
+    assert!(err.contains(warning) && err.contains(source), "{err}");
+    assert!(
+        err.contains("Could not find package acme/z with stability stable that is past the cooldown period configured in \"policy.cooldown\". To exempt the package from the cooldown policy, add it to the \"policy.cooldown.ignore\" config, or run the command with --no-cooldown for a one-off bypass."),
+        "{err}"
+    );
+    assert!(!dir.join("target").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -148,6 +148,24 @@ impl Common {
     }
 }
 
+/// Now, as a Unix timestamp, with whether PHP's now would have a fraction of a second.
+pub(crate) fn now() -> (i64, bool) {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or((0, false), |d| {
+            (
+                i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
+                d.subsec_nanos() > 0,
+            )
+        })
+}
+
+/// A JSON value as Composer's `JsonFile::encode` gets it from PHP's arrays: an object without keys, or with the keys
+/// 0, 1, … in order, is a list.
+pub(crate) fn php_json(value: &Value) -> Value {
+    pun_packages::manifest_edit::Php::assoc(value).to_value()
+}
+
 /// `SHELL_VERBOSITY`, which Symfony's `Application::configureIO` starts from.
 fn shell_verbosity() -> i32 {
     i32::from(pun_packages::scripts::shell_verbosity(

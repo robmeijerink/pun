@@ -216,7 +216,7 @@ pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> 
                 })
             })
             .collect();
-        let _ = writeln!(out, "{}", Value::Array(rows));
+        let _ = writeln!(out, "{}", crate::composer::php_json(&Value::Array(rows)));
     } else {
         let name = lines.iter().map(|l| l.name.len()).max().unwrap_or(0);
         let version = lines.iter().map(|l| l.version.len()).max().unwrap_or(0);

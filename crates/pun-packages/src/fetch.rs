@@ -605,6 +605,9 @@ impl Fetcher {
         since: Option<&str>,
         post: Option<(&str, &[u8])>,
     ) -> Result<ureq::http::Response<ureq::Body>> {
+        if let Some(path) = local_path(url) {
+            return local(path, url);
+        }
         let mut url = url.to_string();
         for _ in 0..=MAX_REDIRECTS {
             self.prohibited(&url)?;
@@ -873,6 +876,29 @@ impl Fetcher {
                 return Err(error);
             }
             std::thread::sleep(std::time::Duration::from_millis(500 << (attempt - 1)));
+        }
+    }
+}
+
+/// `HttpDownloader` hands a URL that isn't http(s) to `RemoteFilesystem`, whose `file_get_contents` reads a `file://`
+/// URL, or a path, from the disk: the path, for one of those.
+fn local_path(url: &str) -> Option<&str> {
+    match url.get(..7) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("file://") => Some(&url[7..]),
+        _ => (!url.contains("://")).then_some(url),
+    }
+}
+
+/// The file at `path` as `RemoteFilesystem` answers it: its bytes, without headers, or its error, which is not tried
+/// again.
+fn local(path: &str, url: &str) -> Result<ureq::http::Response<ureq::Body>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(ureq::http::Response::new(ureq::Body::builder().data(bytes))),
+        Err(e) => {
+            // PHP's warning, as `strerror` words it, without Rust's "(os error N)".
+            let text = e.to_string();
+            let reason = text.split(" (os error").next().unwrap_or(&text);
+            bail!("The \"{url}\" file could not be downloaded: Failed to open stream: {reason}")
         }
     }
 }
@@ -1226,6 +1252,44 @@ mod tests {
     use serde_json::json;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
+
+    /// A URL that isn't http(s) is read from the disk, as Composer's `RemoteFilesystem` reads it with
+    /// `file_get_contents`: a `file://` URL in any case, or a path, for metadata (without a date to ask again with)
+    /// and archives alike, whatever secure-http says; a missing file is Composer's error (its own output).
+    #[test]
+    fn reads_local_files_as_composer() {
+        let t = scratch("local");
+        let file = t.join("packages.json");
+        std::fs::write(&file, b"{}").unwrap();
+        let path = file.to_str().unwrap();
+        let fetcher = Fetcher::new(None, Auth::default(), true);
+        for url in [
+            format!("file://{path}"),
+            format!("FILE://{path}"),
+            path.to_string(),
+        ] {
+            assert_eq!(fetcher.get(&url).unwrap(), b"{}", "{url}");
+        }
+        let since = Some("Mon, 01 Jan 2024 00:00:00 GMT");
+        match fetcher.metadata(&format!("file://{path}"), since).unwrap() {
+            Fetched::Body(body, modified) => assert_eq!((body, modified), (b"{}".to_vec(), None)),
+            _ => panic!("the file"),
+        }
+        let package =
+            json!({"name": "acme/z", "dist": {"type": "zip", "url": format!("file://{path}")}});
+        assert_eq!(
+            fetcher.archive(package.as_object().unwrap()).unwrap(),
+            (b"{}".to_vec(), false)
+        );
+        assert_eq!(
+            fetcher
+                .get("file:///nope/acme/missing.json")
+                .unwrap_err()
+                .to_string(),
+            "The \"file:///nope/acme/missing.json\" file could not be downloaded: Failed to open stream: No such file or directory"
+        );
+        std::fs::remove_dir_all(t).unwrap();
+    }
 
     #[test]
     fn composer_dirs_match_composer() {

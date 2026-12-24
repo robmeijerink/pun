@@ -40,11 +40,8 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Asks each Composer repository for its advisories: Packagist's security-advisories API in one POST per 500 packages, sent at once, or the per-package metadata of a repository that has no API. Requests go through Composer's cache and auth.
 - Reports the malware list and custom `policy` lists (`sources` included) as Composer does, and abandoned packages.
 - Ignores advisories as `config.audit` (`ignore`, `ignore-severity`, `ignore-abandoned`, `ignore-unreachable`) or `config.policy` says.
+- Reports the installed packages still in the cooldown period when `policy.cooldown.audit` is `report` or `fail`, as Composer does: each one's version, the date it was published (`published-time`, else `time`) and how long until the period ends. With `fail` they fail the audit. `COMPOSER_POLICY_COOLDOWN_PERIOD` sets the period.
 - `pun update`, `pun require` and `pun remove` audit the new lock afterwards (as `summary`, or `--audit-format`), unless `--no-audit` or `COMPOSER_NO_AUDIT=1`. `pun install --audit` audits the installed packages and exits 5 when the audit fails.
-
-## Limitations
-
-- `audit` doesn't report the cooldown policy's packages.
 
 ## Exit codes
 

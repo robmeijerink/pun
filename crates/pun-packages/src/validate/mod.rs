@@ -130,6 +130,23 @@ fn spdx_licenses() -> &'static std::collections::HashMap<String, bool> {
     &LICENSES
 }
 
+/// `SpdxLicenses::getLicenseByIdentifier` (in any case): the license's name, and the identifier as the SPDX list
+/// spells it, which its URL takes.
+pub fn spdx_license(identifier: &str) -> Option<(&'static str, &'static str)> {
+    static NAMES: LazyLock<std::collections::HashMap<String, (String, String)>> =
+        LazyLock::new(|| {
+            let data: Value = serde_json::from_str(include_str!("../../assets/spdx.json"))
+                .expect("valid spdx.json");
+            (data["names"].as_object().expect("names").iter())
+                .map(|(id, name)| {
+                    let name = name.as_str().expect("a name").to_string();
+                    (id.to_ascii_lowercase(), (name, id.clone()))
+                })
+                .collect()
+        });
+    (NAMES.get(&identifier.to_ascii_lowercase())).map(|(name, id)| (name.as_str(), id.as_str()))
+}
+
 /// The license warnings: none given, or a deprecated SPDX identifier.
 fn licenses(manifest: &Map<String, Value>, warnings: &mut Vec<String>) {
     static PLUS: LazyLock<Regex> =

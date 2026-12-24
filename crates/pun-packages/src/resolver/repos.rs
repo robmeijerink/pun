@@ -151,7 +151,10 @@ pub fn open_keeping<'a>(
                 let Some(url) = config.get("url").and_then(Value::as_str) else {
                     bail!("A repository of type \"composer\" needs a url");
                 };
-                Box::new(ComposerRepository::open(fetcher, url))
+                let mut repo = ComposerRepository::open(fetcher, url);
+                repo.require_published_time =
+                    config.get("require-published-time") != Some(&Value::Bool(false));
+                Box::new(repo)
             }
             "package" => Box::new(ArrayRepository::from_config(&config)?),
             "path" => {
@@ -875,6 +878,36 @@ mod tests {
                 message
             );
         }
+    }
+
+    /// A Composer repository needs its packages' `published-time` for the cooldown unless its config's
+    /// `require-published-time` is false itself (`ComposerRepository::__construct`); other repositories never do.
+    #[test]
+    fn reads_require_published_time() {
+        let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
+        let manifest = json!({"repositories": [
+            {"type": "composer", "url": "https://a.test/"},
+            {"type": "composer", "url": "https://b.test", "require-published-time": false},
+            {"type": "composer", "url": "https://c.test", "require-published-time": 0},
+            {"type": "package", "package": {"name": "a/a", "version": "1.0.0"}},
+            {"packagist.org": false}
+        ]});
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let opened = open(root, manifest.as_object().unwrap(), None, &fetcher, &|_| {
+            None
+        })
+        .unwrap();
+        let names: Vec<Option<String>> =
+            opened.iter().map(|r| r.published_time_required()).collect();
+        assert_eq!(
+            names,
+            [
+                Some("composer repo (https://a.test)".to_string()),
+                None,
+                Some("composer repo (https://c.test)".to_string()),
+                None
+            ]
+        );
     }
 
     /// A kept repository has no advisories and lists nothing, so `audit` and `show` skip it.

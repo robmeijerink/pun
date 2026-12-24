@@ -61,7 +61,9 @@ These are the gaps, cheapest and most used first:
 
 1. Resolver. The 73 installer fixtures that fail still need fixing. `pun update` still needs checking on every corpus
    project and on 20 recorded partial updates (`--with-dependencies`, `--with-all-dependencies`, `--prefer-lowest`,
-   `--minimal-changes`).
+   `--minimal-changes`). The resolver doesn't yet take `--ignore-platform-req=name+`, which leaves out only the upper
+   bound (`filterConstraint`), or stop at a Composer repository's version without a `published-time` under the
+   cooldown (`assertPublishedTimeProvided`); `show`, `outdated` and `create-project` do both.
 2. Plugins. The plugin host does not yet pass the package, installer, pool and download events. Also missing are
    custom install paths (composer/installers), plugin commands (`pest:dump-plugins`), the interactive allow-plugins
    prompt, and native ports of `phpstan/extension-installer` and `dealerdirect/phpcodesniffer-composer-installer`.
@@ -71,9 +73,8 @@ These are the gaps, cheapest and most used first:
 4. `--locked` and `--offline` are not built (§7.3).
 5. Pun has not built these commands: `init`, `global`, `search`, `clear-cache`, `diagnose`,
    `browse`/`home`, `archive`, `about`, `completion`, `policy`, `repository`.
-6. Some commands are partial. Still missing are `show --all` and `--available`, the cooldown in `show --latest` and
-   `outdated`, `status` for hg, fossil and svn checkouts, `reinstall` from source, and `"lock": false` in every
-   command.
+6. Some commands are partial. Still missing are `show --all` and `--available`, `status` for hg, fossil and svn
+   checkouts, `reinstall` from source, and `"lock": false` in every command.
 7. Source installs. Pun installs a package from git when it has no dist archive. `--prefer-source` and
    `preferred-install: source` for a package that has one are still an error, and so are `hg`, `svn`, `fossil` and
    `perforce` sources.

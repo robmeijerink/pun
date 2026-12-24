@@ -13,7 +13,6 @@ Run: scripts/export-audit-cases.py
 import http.server
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -135,6 +134,21 @@ def cases(port):
         return {"name": name, "args": list(args), "env": env or {}, "files": f, "missing": list(missing)}
 
     only_web = installed(LOCK_PACKAGES[:3], [])
+    # The cooldown cases: dates long past with a cooldown of a century, so they stay in it (`availableIn`, which
+    # counts from now, is left out of the summary).
+    dated = [
+        dict(LOCK_PACKAGES[0], time="2026-12-20T10:00:00+00:00"),
+        dict(LOCK_PACKAGES[1], time="1900-01-01T00:00:00+00:00", **{"published-time": "2026-12-21 10:00:00"}),
+        dict(LOCK_PACKAGES[2], time="1797000000"),
+        dict(LOCK_PACKAGES[3], time="2026-12-19T08:00:00+02:00"),
+        dict(LOCK_PACKAGES[4], time="1900-06-01T00:00:00+00:00"),
+        LOCK_PACKAGES[5], LOCK_PACKAGES[6],
+    ]
+    dated_dev = [dict(LOCK_DEV[0], time="2026-12-22T00:00:00+00:00"), dict(LOCK_DEV[1], time="2026-12-22T00:00:00+00:00")]
+    century = {"period": "36500 days"}
+    cool = lambda **c: manifest(port, config={"policy": {"cooldown": {**century, **c}}})
+    util_only = dict(manifest=manifest(port, require={"acme/util": "*"}, require_dev={}),
+                     lockfile=lock([dated[2]], []), inst=installed([dated[2]], []))
     return [
         case("installed"),
         case("no-dev", ["--no-dev"]),
@@ -172,6 +186,17 @@ def cases(port):
         case("unreachable", manifest=manifest(port, repos=[{"type": "composer", "url": f"http://127.0.0.1:{port}"}, {"type": "composer", "url": f"http://127.0.0.1:{port}/down"}, {"packagist.org": False}])),
         case("unreachable-ignored", ["--ignore-unreachable"], manifest=manifest(port, repos=[{"type": "composer", "url": f"http://127.0.0.1:{port}"}, {"type": "composer", "url": f"http://127.0.0.1:{port}/down"}, {"packagist.org": False}])),
         case("unreachable-config", manifest=manifest(port, config={"audit": {"ignore-unreachable": True}}, repos=[{"type": "composer", "url": f"http://127.0.0.1:{port}"}, {"type": "composer", "url": f"http://127.0.0.1:{port}/down"}, {"packagist.org": False}])),
+        case("cooldown-report", manifest=cool(audit="report", ignore={"acme/old": "accepted", "acme/test": {"on-audit": False}}),
+             lockfile=lock(dated, dated_dev), inst=installed(dated, dated_dev)),
+        case("cooldown-default-ignore", manifest=manifest(port, config={"policy": {"cooldown": century}}),
+             lockfile=lock(dated, dated_dev), inst=installed(dated, dated_dev)),
+        case("cooldown-locked", ["--locked"], manifest=cool(audit="report"), lockfile=lock(dated, dated_dev), inst=installed(dated, dated_dev)),
+        case("cooldown-env-period", env={"COMPOSER_POLICY_COOLDOWN_PERIOD": "36500 days"},
+             manifest=manifest(port, config={"policy": {"cooldown": {"audit": "report"}}}), lockfile=lock(dated, dated_dev), inst=installed(dated, dated_dev)),
+        case("cooldown-env-bad", env={"COMPOSER_POLICY_COOLDOWN_PERIOD": "soon"}, manifest=cool(audit="report")),
+        case("cooldown-off", manifest=manifest(port, config={"policy": {"cooldown": False}}), lockfile=lock(dated, dated_dev), inst=installed(dated, dated_dev)),
+        case("cooldown-only-fail", **{**util_only, "manifest": manifest(port, require={"acme/util": "*"}, require_dev={}, config={"policy": {"cooldown": {**century, "audit": "fail"}}})}),
+        case("cooldown-only-report", **{**util_only, "manifest": manifest(port, require={"acme/util": "*"}, require_dev={}, config={"policy": {"cooldown": {**century, "audit": "report"}}})}),
     ]
 
 
@@ -235,8 +260,9 @@ def write_vendor(d, case):
 
 def summarize(stdout):
     """The data of a JSON report: advisory IDs by package, ignored ones with their reasons, abandoned packages with
-    their replacements, the filtered packages with each entry's list and ID, and how many repositories were
-    unreachable."""
+    their replacements, the filtered packages with each entry's list and ID, how many repositories were unreachable,
+    the packages in the cooldown with their version, date and its source, and whether each top-level value is a list
+    or a map (PHP writes an empty array as a list)."""
     report = json.loads(stdout)
     ids = lambda m: {k: sorted(a["advisoryId"] for a in v) for k, v in (m or {}).items()}
     return {
@@ -245,11 +271,16 @@ def summarize(stdout):
         "abandoned": report.get("abandoned") or {},
         "filter": {k: sorted([e["listName"], e.get("id")] for e in v) for k, v in (report.get("filter") or {}).items()},
         "unreachable": len(report.get("unreachable-repositories") or []),
+        "cooldown": {k: [v["prettyVersion"], v["releaseDate"], v["source"]] for k, v in (report.get("cooldown") or {}).items()},
+        "shape": {k: "list" if isinstance(v, list) else "map" for k, v in report.items()},
     }
 
 
 def main():
-    composer = shutil.which("composer") or os.path.join(ROOT, ".oracle/composer")
+    # The pinned Composer, never one on PATH, which may be another version.
+    composer = ["php", os.path.join(ROOT, ".oracle/composer/composer.phar")]
+    version = subprocess.run([*composer, "--version"], capture_output=True, text=True).stdout
+    assert "Composer version 2.11.2 " in version, version
     files = repo_files()
     server = serve(files)
     port = server.server_address[1]
@@ -263,7 +294,7 @@ def main():
                     json.dump(body, f, indent=4)
             write_vendor(d, c)
             env = {**os.environ, "COMPOSER_CACHE_DIR": os.path.join(d, ".cache"), "COMPOSER_HOME": os.path.join(d, ".home"), "COMPOSER_NO_INTERACTION": "1", **c["env"]}
-            run = subprocess.run([composer, "audit", "--format=json", "--no-plugins", *c["args"]], cwd=d, env=env, capture_output=True, text=True)
+            run = subprocess.run([*composer, "audit", "--format=json", "--no-plugins", *c["args"]], cwd=d, env=env, capture_output=True, text=True)
         result = {"exit": run.returncode}
         try:
             result["report"] = summarize(run.stdout)
@@ -271,9 +302,9 @@ def main():
             lines = [l.strip() for l in run.stderr.splitlines() if l.strip() and not l.strip().startswith(("In ", "audit [", "Composer could not", "Warning:"))]
             result["stderr"] = lines[0] if lines else ""
         print(c["name"], result, file=sys.stderr)
-        # The port changes from run to run: the cases name it as {port}.
-        c = json.loads(json.dumps(c).replace(f"127.0.0.1:{port}", "127.0.0.1:{port}"))
-        out["cases"].append({**c, "composer": result})
+        # The port changes from run to run: the cases and Composer's messages name it as {port}.
+        record = {**c, "composer": result}
+        out["cases"].append(json.loads(json.dumps(record).replace(f"127.0.0.1:{port}", "127.0.0.1:{port}")))
     server.shutdown()
     with open(OUT, "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)

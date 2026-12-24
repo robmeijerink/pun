@@ -591,24 +591,10 @@ fn run() -> ExitCode {
         .into()
 }
 
-/// `pun composer install` (and `update`, `require`, `remove` and their aliases) is the top-level command: the
-/// command's name moves to the front, so the options given before it are the command's own.
-fn composer_verb(args: &mut Vec<std::ffi::OsString>) -> Result<()> {
-    const VERBS: [&str; 10] = [
-        "install",
-        "i",
-        "update",
-        "u",
-        "upgrade",
-        "require",
-        "r",
-        "remove",
-        "rm",
-        "uninstall",
-    ];
-    if args.get(1).is_none_or(|a| a != "composer") {
-        return Ok(());
-    }
+/// Where the command's name is in `pun composer`'s `args`, past the options before it, and the directory a `-d` among
+/// them names. Composer's `Application` takes `--no-plugins` and `--no-scripts` before the name too, and each Pun
+/// command takes them after it, so they move right after the name (without one, they change nothing).
+fn command_word(args: &mut Vec<std::ffi::OsString>) -> (usize, Option<PathBuf>) {
     let mut at = 2;
     let mut dir = None;
     let mut moved = vec![];
@@ -631,13 +617,33 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) -> Result<()> {
             break;
         }
     }
-    // Composer's `Application` takes `--no-plugins` and `--no-scripts` before the command's name too, and each Pun
-    // command takes them after it, so they go right after the name (without one, they change nothing).
     if at < args.len() {
         let rest = args.split_off(at + 1);
         args.extend(moved);
         args.extend(rest);
     }
+    (at, dir)
+}
+
+/// `pun composer install` (and `update`, `require`, `remove` and their aliases) is the top-level command: the
+/// command's name moves to the front, so the options given before it are the command's own.
+fn composer_verb(args: &mut Vec<std::ffi::OsString>) -> Result<()> {
+    const VERBS: [&str; 10] = [
+        "install",
+        "i",
+        "update",
+        "u",
+        "upgrade",
+        "require",
+        "r",
+        "remove",
+        "rm",
+        "uninstall",
+    ];
+    if args.get(1).is_none_or(|a| a != "composer") {
+        return Ok(());
+    }
+    let (at, dir) = command_word(args);
     // Symfony's `Application::find`: a name that isn't exactly a command's is the command (or script) it starts.
     if let Some(word) = args.get(at).and_then(|a| a.to_str()).map(String::from) {
         let known = composer::known_commands(&composer::raw_manifest(dir.as_ref()));

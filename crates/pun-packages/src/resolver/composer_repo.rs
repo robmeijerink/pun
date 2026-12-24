@@ -579,9 +579,15 @@ impl<'a> ComposerRepository<'a> {
             return Ok(());
         }
         let url = self.url.clone();
-        let root = self
-            .cached_or_fetch(&format!("{url}/packages.json"), "packages.json", 600)?
-            .with_context(|| format!("{} has no packages.json", redact(&url)))?;
+        let key = "packages.json";
+        let root = match self.cached_or_fetch(&format!("{url}/{key}"), key, 600) {
+            Ok(root) => root.with_context(|| format!("{} has no {key}", redact(&url)))?,
+            // `fetchFile` takes the cached copy of a root it can't fetch even when that has no date to ask with.
+            Err(e) => match self.read_cache(key) {
+                Some((text, _)) => object(&text, &url)?,
+                None => return Err(e),
+            },
+        };
         let Some(metadata) = root.get("metadata-url").and_then(Value::as_str) else {
             bail!(
                 "{} is a Composer repository without a metadata-url (the v1 format), which Pun does not read",
@@ -680,17 +686,16 @@ fn fetch_file(
     Ok(apply(url, cache, ask(fetcher, url, cached, None))?.map(|got| got.0))
 }
 
-/// Sends the request for a metadata file, conditional on the cached copy's stamp, without touching the cache.
+/// Sends the request for a metadata file, conditional on the cached copy's stamp, without touching the cache. A copy
+/// without one is not kept: it can't stand in for a file the server doesn't send.
 /// `known` is what Pun's cache had worked out from the cached copy, stamp included.
 fn ask(fetcher: &Fetcher, url: &str, cached: Option<Vec<u8>>, known: Option<Parsed>) -> Answer {
     let stamp = match &known {
         Some(parsed) => parsed.stamp.clone(),
         None => cached.as_deref().and_then(last_modified),
     };
-    let (cached, since) = match (cached, stamp) {
-        (Some(text), Some(since)) => (Some(text), since),
-        _ => (None, None),
-    };
+    let since = stamp.flatten();
+    let cached = cached.filter(|_| since.is_some());
     Answer {
         response: fetcher.metadata(url, since.as_deref()),
         known: known.filter(|_| cached.is_some()),
@@ -2332,6 +2337,42 @@ mod tests {
         assert_eq!(requests(&seen), [("/held/packages.json".into(), None)]);
     }
 
+    /// A root the server sent without a `Last-Modified` stands in for one it can't send any more, as in Composer
+    /// 2.11.2 (checked with it), but a package's file without one doesn't.
+    #[test]
+    fn an_undated_root_stands_in_for_an_unreachable_one() {
+        let (base, _, down) = serve(&[
+            (
+                "/packages.json",
+                r#"{"metadata-url": "/p2/%package%.json"}"#,
+            ),
+            (
+                "/p2/acme/undated.json",
+                r#"{"packages": {"acme/undated": [{"name": "acme/undated", "version": "1.0.0"}]}}"#,
+            ),
+        ]);
+        let dir = scratch("undated");
+        let fetcher = Fetcher::new(Some(dir.clone()), crate::fetch::Auth::default(), false);
+        let dated = manifest(&base, json!({"acme/util": "^1.0"}));
+        let undated = manifest(&base, json!({"acme/undated": "^1.0"}));
+        let locked = update(&fetcher, &dated).unwrap();
+        update(&fetcher, &undated).unwrap();
+        let root = dir.join(format!("repo/{}/packages.json", cache_name(&base)));
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        (std::fs::File::options().append(true).open(root))
+            .and_then(|f| f.set_modified(old))
+            .unwrap();
+        down.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(update(&fetcher, &dated).unwrap(), locked);
+        assert_eq!(
+            update(&fetcher, &undated).unwrap_err(),
+            format!(
+                "fetching {base}/p2/acme/undated.json: HTTP 500 from {base}/p2/acme/undated.json"
+            )
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn reads_a_composer_repository_as_composer() {
         let (base, seen, down) = serve(&[]);
@@ -2518,7 +2559,7 @@ mod tests {
             fails("busy", "acme/a"),
             format!("fetching {base}/busy/packages.json: HTTP 503 from {base}/busy/packages.json")
         );
-        assert_eq!(requests(&seen).len(), 3);
+        assert_eq!(requests(&seen).len(), 4);
         assert_eq!(fails("bad", "acme/empty"), "no solution");
         let mut m = manifest(&format!("{base}/bad"), json!({"acme/wrong": "*"}));
         m["repositories"] = json!([{"type": "composer", "url": format!("{base}/bad")},

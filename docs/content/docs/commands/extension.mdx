@@ -41,14 +41,45 @@ type-coverage     off  Minimum shares of declared types, in analyse: not in pun.
 | Extension | Adds |
 | --- | --- |
 | `laravel` | Laravel lint and analyse rules, and Larastan's checks. |
-| `pest` | Pest lint rules, and pest-plugin-phpstan's types for `$this` in analyse. In a test or a hook (`test()`, `it()`, `describe()`, `beforeEach()`, `afterEach()`, `beforeAll()`, `afterAll()`), `$this` is the test case that `uses()` or `pest()->extend()` binds in the file itself, or in `tests/Pest.php` to the file's directory or to every file. Without a binding, it is `PHPUnit\Framework\TestCase`. `test()` without arguments, as in a helper function, is the same bound test case. The closure can call the test case's protected methods and the methods of the traits bound with it. A test case takes any property, and `$this->name` read in a test has the types the file's `beforeEach()` closures assign to it. A `beforeEach()` in `tests/Pest.php` isn't read. An assertion on `expect()`, such as `toBe()`, returns the expectation it was called on, so `->not` and `->each` can follow it. An expectation takes any other property too, and `->not` works on an architecture expectation. |
+| `pest` | Pest lint rules, and the types of `$this` and `expect()` in analyse. |
 | `phpunit` | PHPUnit lint rules. |
-| `carbon` | Carbon's PHPStan extension in analyse. Each class that implements `CarbonInterface` gets the macros that `X::macro('name', ...)` calls register in the analysed, scanned, and bootstrap files. Pun reads these calls without running PHP. A macro that is registered at runtime in any other way, such as with a dynamic name, isn't found. |
-| `mockery` | phpstan-mockery's PHPStan extension in analyse. `Mockery::mock()`, `spy()` and `namedMock()` return `MockInterface` intersected with the classes their string arguments name, `allows()` and `expects()` on a mock of one class accept any method and return `Expectation`, and a PHPDoc `MockInterface\|Foo` reads as `MockInterface&Foo`. It adds no rules. |
-| `disallowed-calls` | spaze/phpstan-disallowed-calls' rules in analyse, in the `disallowed` group. Each rule reads its lists from its options, such as `calls` on `disallowed/function`, and reports nothing until a list has entries. |
-| `type-coverage` | tomasvotruba/type-coverage's four rules in analyse, in the `type-coverage` group: `analyse/type-coverage/return`, `param`, `property` and `constant`. Each reports every declaration without a native type when fewer than its `min` percent (default 99) of the project's declarations have one. `measure = true` reports the coverage instead. They report nothing when `pun analyse` gets paths other than the configured ones. The bundled rector/type-perfect rules aren't ported. |
+| `carbon` | The macros that `Carbon::macro()` registers, in analyse. |
+| `mockery` | phpstan-mockery's mock types, in analyse. |
+| `disallowed-calls` | spaze/phpstan-disallowed-calls' rules, in the `disallowed` analyse group. |
+| `type-coverage` | tomasvotruba/type-coverage's four rules, in the `type-coverage` analyse group. |
 
 An extension is on only when [`[extensions]`](/docs/configuration/pun-toml#extensions) says `"on"`. `pun init` and `pun migrate` write that for you.
+
+### pest
+
+- In a test or a hook such as `beforeEach()`, `$this` is the test case that `uses()` or `pest()->extend()` binds, in the file itself or in `tests/Pest.php`. Without a binding, it is `PHPUnit\Framework\TestCase`.
+- `test()` without arguments, as in a helper function, is that same test case.
+- The closure can call the test case's protected methods, and the methods of traits bound with it.
+- `$this->name` has the types the file's own `beforeEach()` closures assign to it. A `beforeEach()` in `tests/Pest.php` isn't read.
+- `expect($user)->name->toBe()` is typed through the property or method it reads. An assertion returns the expectation it was called on, so `->not` and `->each` can follow it.
+
+### carbon
+
+Each class that implements `CarbonInterface` gets the macros that `X::macro('name', ...)` calls register in the analysed, scanned and bootstrap files. Pun reads these calls without running PHP, so it misses a macro with a dynamic name.
+
+### mockery
+
+- `Mockery::mock()`, `spy()` and `namedMock()` return a `MockInterface` that is also each class their string arguments name.
+- `allows()` and `expects()` on a mock of one class accept any method and return `Expectation`.
+- A PHPDoc `MockInterface|Foo` reads as `MockInterface&Foo`.
+
+It adds no rules.
+
+### disallowed-calls
+
+Each rule reads its lists from its options, such as `calls` on `disallowed/function`. It reports nothing until a list has entries.
+
+### type-coverage
+
+- The rules are `return`, `param`, `property` and `constant`.
+- Each reports every declaration without a native type when fewer than `min` percent (default 99) of them have one. With `measure = true`, it reports the coverage instead.
+- They report nothing when `pun analyse` gets paths other than the configured ones.
+- The bundled rector/type-perfect rules aren't ported.
 
 ## Exit codes
 

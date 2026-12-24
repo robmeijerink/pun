@@ -42,10 +42,11 @@ Scripts named after a Composer event, such as `post-autoload-dump`, or after a C
 
 ## What happens
 
-- Runs the script's commands as Composer does: `/bin/sh` with `vendor/bin` first on the `PATH`, `@php` (a bare name such as `@php phpstan` is found on that `PATH`), `@composer`, `@putenv`, references to other scripts with `@<name>`, `@additional_args`, and PHP callbacks such as `Foo\Bar::baz`.
+- Runs the script's commands with `/bin/sh`, with `vendor/bin` first on the `PATH`.
+- Supports `@php`, `@composer`, `@putenv`, `@additional_args`, other scripts as `@<name>`, and PHP callbacks such as `Foo\Bar::baz`. A bare name such as `@php phpstan` is found on the `PATH`.
 - Sets `COMPOSER_DEV_MODE`, `PHP_BINARY`, `COMPOSER_BINARY` and `SHELL_VERBOSITY` for each command, and skips the events `COMPOSER_SKIP_SCRIPTS` lists.
 - Runs the listeners of allowed Composer plugins for the script's event.
-- Stops a command that runs longer than Composer's `process-timeout` (300 seconds unless `--timeout`, `COMPOSER_PROCESS_TIMEOUT`, composer.json's or the global Composer config's `config.process-timeout` says otherwise; `Composer\Config::disableProcessTimeout` turns it off) and exits 2.
+- Stops a command that runs longer than 300 seconds, and exits 2. Change the limit with `--timeout`, `COMPOSER_PROCESS_TIMEOUT` or `config.process-timeout`, in `composer.json` or the global config. `Composer\Config::disableProcessTimeout` turns it off.
 - Without a script name, in a terminal, asks which script to run.
 - `@composer` runs the `composer` on your `PATH`.
 - A command that is a binary of composer.json's own `bin` runs through the interpreter its shebang names, else `php`, as in Composer.

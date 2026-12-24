@@ -14,7 +14,7 @@ const dotted = [...new Set(rules.rules.flatMap((rule) => [rule.id, `${rule.comma
 export default defineConfig({
   title: "Pun",
   description:
-    "Pun is a fast, unified PHP toolchain: a PHP formatter, linter and static analyzer in one binary, with one pun.toml. It also installs Composer packages.",
+    "Pun is a fast, unified PHP toolchain: a PHP formatter, linter and static analyzer in one binary, with one pun.toml. It also installs Composer packages and runs PHP files.",
   logo: { image: "/logo.svg", text: "" },
 
   content: {

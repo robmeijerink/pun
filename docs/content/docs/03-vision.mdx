@@ -40,6 +40,12 @@ New projects use [`pun init`](/docs/commands/init) instead.
 
 [`pun install`](/docs/commands/install), [`pun update`](/docs/commands/update), and [`pun require`](/docs/commands/require) read and write the same `composer.json` and `composer.lock` as Composer. Your project stays a normal Composer project.
 
+## It runs PHP too
+
+[`pun <file>`](/docs/commands/php) runs a PHP file with the PHP on your machine. Pun keeps the compiled code on disk, so big apps start faster the next time. [`pun serve`](/docs/commands/serve) starts a development server.
+
+Pun runs the real PHP engine, so your extensions and packages work as before.
+
 ## Why it is built this way
 
 - **Same answers.** Each command aims to match the tool it replaces, so you can switch one command at a time.

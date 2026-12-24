@@ -64,16 +64,26 @@ A `require.php` that allows PHP below 8.3 is a config error. Pun never checks `v
 
 An entry with `*`, `?`, `[`, or `{` is a glob from the project root. In these globs, `*` also matches `/`. For example, `storage/**` skips `storage`, not `app/storage`.
 
-A plain entry is a path from the project root. Format is the exception: as in Pint, it matches a folder of that name at any depth. With `exclude = ["tmp"]`, format skips `tmp/` and `app/tmp/`, while lint and analyse skip only `tmp/`. To skip a folder at any depth in every command, write `**/tmp`. [`pun list-files --command <command>`](/docs/commands/list-files) shows the files each command selects.
+A plain entry is a path from the project root. Format is the exception: as in Pint, it matches a folder of that name at any depth. With `exclude = ["tmp"]`:
+
+- Format skips `tmp/` and `app/tmp/`.
+- Lint and analyse skip only `tmp/`.
+
+To skip a folder at any depth in every command, write `**/tmp`. [`pun list-files --command <command>`](/docs/commands/list-files) shows the files each command selects.
 
 ## [extensions]
 
-Extensions add the rules and analysis for a framework or test tool. Each one is off until `[extensions]` turns it on, so `pun.toml` alone shows what runs. A locked package never turns an extension on by itself. [`pun migrate`](/docs/commands/migrate) and [`pun init`](/docs/commands/init) turn on each extension whose package [`composer.lock`](#dependencies) locks. `pun migrate` also follows phpstan.neon: it turns on an extension whose PHPStan extension phpstan.neon loads, and writes `disallowed-calls` or `type-coverage` as `"off"` when composer.lock locks its package but phpstan.neon doesn't load it.
+Extensions add the rules and analysis for a framework or test tool. Each one is off until `[extensions]` turns it on, so `pun.toml` alone shows what runs.
+
+[`pun migrate`](/docs/commands/migrate) and [`pun init`](/docs/commands/init) turn on each extension whose package is in [`composer.lock`](#dependencies). `pun migrate` also follows `phpstan.neon`:
+
+- It turns on an extension whose PHPStan extension `phpstan.neon` loads.
+- It writes `disallowed-calls` or `type-coverage` as `"off"` when the package is locked but `phpstan.neon` doesn't load it.
 
 | Extension | Package `pun migrate` looks for | What it turns on |
 | --- | --- | --- |
 | `laravel` | `laravel/framework` | The `laravel` lint rules, the `laravel` analyse rules up to your preset, and Larastan's analysis |
-| `pest` | `pestphp/pest` | The `pest` lint rules |
+| `pest` | `pestphp/pest` | The `pest` lint rules, and the types of `$this` and `expect()` in analyse |
 | `phpunit` | `phpunit/phpunit` | The `phpunit` lint rules |
 | `carbon` | `nesbot/carbon` | Carbon's PHPStan extension in analyse: the methods that `Carbon::macro()` registers, and `Carbon\DatePeriodBase` |
 | `mockery` | `mockery/mockery` or `phpstan/phpstan-mockery` | phpstan-mockery's PHPStan extension in analyse: the mock types of `Mockery::mock()`, `allows()` and `expects()`, and `MockInterface\|Foo` read as `MockInterface&Foo` |
@@ -85,7 +95,10 @@ Extensions add the rules and analysis for a framework or test tool. Each one is 
 | `"on"` | On for every command |
 | `"off"`, or left out | Off |
 
-An extension that is on lets its lint rules run: the ones your `[lint] preset` or `[lint] sets` hold. Its rules in no preset, such as `laravel/no-controller-middleware`, stay opt-in. Name them, or their group, in `[lint.rules]`. To turn part of an extension off, set its group or a single rule to `"off"` in `[lint.rules]` or `[analyse.rules]`.
+An extension that is on runs the lint rules your `[lint] preset` or `[lint] sets` hold.
+
+- Its rules in no preset, such as `laravel/no-controller-middleware`, stay opt-in. Name them, or their group, in `[lint.rules]`.
+- To turn part of it off, set a group or a single rule to `"off"` in `[lint.rules]` or `[analyse.rules]`.
 
 A rule that you name in `[lint.rules]` runs even when its extension is off. Upgrade groups such as `laravel-12` are the exception: they need the extension, and you must name them.
 

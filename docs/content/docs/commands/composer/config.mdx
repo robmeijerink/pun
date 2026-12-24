@@ -42,7 +42,9 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 ## What happens
 
 - Reads a setting as Composer does: from composer.json, the global `config.json` and `auth.json`, `COMPOSER_AUTH` and the `COMPOSER_*` variables, then Composer's defaults; `--list` shows them all.
-- Writes config settings (each with Composer's check of its value), root properties (`name`, `description`, `minimum-stability`, `keywords`, `license`, …), `extra.*`, `suggest.*`, `scripts.*`, repositories, policies and credentials (`github-oauth`, `gitlab-token`, `http-basic`, `bearer`, …, into `auth.json`, readable by its owner only).
+- Writes config settings, checking each value as Composer does.
+- Writes root properties such as `name` and `license`, `extra.*`, `suggest.*`, `scripts.*`, repositories and policies.
+- Writes credentials such as `github-oauth` and `http-basic` to `auth.json`, which only its owner can read.
 - Edits the file as Composer's `JsonManipulator` does, keeping its indentation and layout, byte for byte; where it can't, it rewrites the file as Composer does.
 
 ## Limitations

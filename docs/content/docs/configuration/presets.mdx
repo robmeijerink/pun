@@ -45,7 +45,11 @@ Each preset includes the ones above it in this table.
 preset = "recommended"
 ```
 
-Pun's presets are its own picks, from Rector, PHP-CS-Fixer's risky fixers, and Mago. Laravel, Pest, and PHPUnit rules also need their [extension](/docs/configuration/pun-toml#extensions). To turn on a rule outside your preset, name the rule or its group. For precedence and path overrides, see [`[lint]`](/docs/configuration/pun-toml#lint). The [lint preset pages](/docs/rules/presets) list every rule.
+Pun picks these rules from Rector, PHP-CS-Fixer's risky fixers, and Mago. The [lint preset pages](/docs/rules/presets) list every rule.
+
+- Laravel, Pest, and PHPUnit rules also need their [extension](/docs/configuration/pun-toml#extensions).
+- To turn on a rule outside your preset, name the rule or its group.
+- For precedence and path overrides, see [`[lint]`](/docs/configuration/pun-toml#lint).
 
 ## Rector sets
 
@@ -64,7 +68,11 @@ sets = ["rector/dead-code", "rector/code-quality", "rector/php-sets"]
 | `rector-phpunit/phpunit-code-quality`, ... | rector-phpunit |
 | `pest/coding-style` | Pest's Rector plugin |
 
-[Rector sets](/docs/rules/sets) lists them all, with each one's rules. `pun migrate` writes the sets your `rector.php` uses. A rule that Pun merged from several Rector rules runs only the rewrites of the set's Rector rules. Rector rules that are format rules in Pun stay under `[format]`. A preset and sets work together: a rule runs when either turns it on.
+[Rector sets](/docs/rules/sets) lists them all, with each one's rules. `pun migrate` writes the sets your `rector.php` uses.
+
+- A preset and sets work together: a rule runs when either turns it on.
+- A rule that Pun merged from several Rector rules runs only the rewrites of the set's Rector rules.
+- Rector rules that are format rules in Pun stay under `[format]`.
 
 ## Analyse presets
 

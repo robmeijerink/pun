@@ -1,6 +1,6 @@
 ---
 title: pun self-update
-description: Update Pun.
+description: Update Pun to the latest release.
 ---
 
 Update Pun to the latest release, or to the version named.
@@ -14,7 +14,7 @@ pun self-update [version] [options]
 ```bash
 pun self-update
 pun self-update --check
-pun self-update v0.2.7
+pun self-update v0.5.0
 ```
 
 ## Options
@@ -30,6 +30,8 @@ pun self-update v0.2.7
 - With a signed-in `gh`, also checks the GitHub build attestation. Set `PUN_REQUIRE_ATTESTATION=1` to require it.
 - Replaces the running `pun`.
 - If you installed Pun with Composer, stops. Run `composer update shipfastlabs/pun` instead.
+
+After an update, run [`pun migrate --update`](/docs/commands/migrate#update-an-existing-puntoml) to rewrite older spellings in `pun.toml`.
 
 ## Exit codes
 

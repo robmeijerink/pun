@@ -17,7 +17,7 @@ curl -fsSL https://punphp.com/install | sh
 For a specific version:
 
 ```bash
-curl -fsSL https://punphp.com/install | sh -s -- v0.2.7
+curl -fsSL https://punphp.com/install | sh -s -- v0.5.0
 ```
 
 - Update with [`pun self-update`](/docs/commands/self-update).
@@ -31,7 +31,13 @@ composer require --dev shipfastlabs/pun
 vendor/bin/pun --version
 ```
 
-Update with `composer update shipfastlabs/pun`. Composer keeps a `^0.4` constraint below 0.5, so move to 0.5 with `composer require --dev shipfastlabs/pun:^0.5`.
+Update with `composer update shipfastlabs/pun`. On 0.4? Composer stays below 0.5, so ask for it:
+
+```bash
+composer require --dev shipfastlabs/pun:^0.5
+```
+
+Then run `vendor/bin/pun migrate --update` to bring `pun.toml` [up to date](/docs/commands/migrate#update-an-existing-puntoml).
 
 In a project, run `vendor/bin/pun`, or call `pun` from a Composer script.
 
@@ -70,5 +76,6 @@ COPY --from=ghcr.io/shipfastlabs/pun:0.5 /usr/local/bin/pun /usr/local/bin/pun
 - Linux or macOS, on x86_64 or arm64. The Linux binary is static, so it runs on glibc and musl (Alpine) systems alike. There is no Windows binary: on Windows, run Pun inside WSL.
 - Your project targets PHP 8.3 or later.
 - Format, lint, and analyse need no PHP or Node.js.
+- [`pun <file>`](/docs/commands/php) needs PHP on your `PATH`.
 - Blade formatting needs Node.js with Prettier, unless you set `blade = "native"`. See [`[format] blade`](/docs/configuration/pun-toml#format).
 - Migrating `.php-cs-fixer.php` or `rector.php` needs PHP and that tool.

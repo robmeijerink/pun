@@ -35,8 +35,8 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Reads the installed packages from `vendor/composer/installed.json`, or the lock's with `--locked`. It reads installed.json first under `--locked` too, as Composer opens it for every command, so a broken one stops it.
-- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- Reads the installed packages from `vendor/composer/installed.json`, or the lock's with `--locked`.
+- Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - Asks each Composer repository for its advisories: Packagist's security-advisories API in one POST per 500 packages, sent at once, or the per-package metadata of a repository that has no API. Requests go through Composer's cache and auth.
 - Reports the malware list and custom `policy` lists (`sources` included) as Composer does, and abandoned packages.
 - Ignores advisories as `config.audit` (`ignore`, `ignore-severity`, `ignore-abandoned`, `ignore-unreachable`) or `config.policy` says.

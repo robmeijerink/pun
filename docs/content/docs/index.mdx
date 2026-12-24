@@ -1,12 +1,12 @@
 ---
 title: Introduction
-description: Pun is one Rust binary that formats, lints, and analyses PHP 8.3+ projects and installs their Composer packages.
+description: Pun is one Rust binary that formats, lints and analyses PHP 8.3+ projects, installs their Composer packages and runs their PHP files.
 seo:
   title: "Pun: PHP formatter, linter and static analyzer"
   description: "Get started with Pun, one fast tool for PHP 8.3+. Format, lint and analyse your code and install Composer packages with one binary and one pun.toml."
 ---
 
-Pun is one Rust binary for your PHP toolchain. It replaces Pint, PHP-CS-Fixer, Rector, PHPStan, Larastan, and Composer, and gives the same answers as each. Switch one command at a time. It supports projects that target PHP 8.3 or later.
+Pun is one Rust binary for your PHP toolchain. It does the work of Pint, PHP-CS-Fixer, Rector, PHPStan, Larastan, and Composer, and aims to give the same answers. It also runs your PHP files with the PHP you have, and serves your project. Switch one command at a time. Your project must target PHP 8.3 or later.
 
 ## Commands
 
@@ -87,6 +87,16 @@ pun check --diff=main
 ```
 
 `--dirty` selects files with uncommitted changes. `--staged` selects files with staged changes. `--diff=main` selects files changed since you branched from `main`.
+
+  </Step>
+  <Step title="Run your project">
+
+```bash
+pun artisan migrate
+pun serve
+```
+
+[`pun <file>`](/docs/commands/php) runs any PHP file with your own PHP, and keeps its compiled code for the next run. [`pun serve`](/docs/commands/serve) starts a development server.
 
   </Step>
 </Steps>

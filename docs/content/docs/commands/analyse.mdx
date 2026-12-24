@@ -37,7 +37,8 @@ pun analyse --generate-baseline   # accept current errors
 
 - Reads the `[analyse]` preset and rules from `pun.toml`.
 - Checks the files in `[analyse] paths`, or `[files] paths`, or the whole project.
-- Reads `vendor/` for classes and functions, but never reports on it. As in PHPStan, an `exclude` such as `vendor/*` keeps files out of the analysis, not out of this read: Composer's autoloaded classes and `files`, the `bootstrap` files, and the `scan` files still declare their symbols. An excluded file in your `paths` or in a `scan` folder isn't checked, and Pun reads it only for a class your Composer autoload maps to it.
+- Reads `vendor/` for classes and functions, but never reports on it.
+- Doesn't check excluded files. As in PHPStan, it still reads Composer's autoloaded classes and `files`, and the `bootstrap` and `scan` files, for the classes and functions they declare. In your `paths` or a `scan` folder, it reads an excluded file only for a class Composer autoloads from it.
 - Hides errors listed in the baseline (`[analyse] baseline`).
 - With the `laravel` extension on, also runs Larastan's checks.
 - If a file has a syntax error, reports only syntax errors.

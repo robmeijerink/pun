@@ -33,7 +33,10 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Compares each package installed from a dist archive with the archive's files: from Pun's store when its entry is intact, else from the archive in Composer's cache (downloaded when missing). A path package is compared with its source directory, and a package that is a symbolic link counts as changed, as in Composer.
 - Like Composer, ignores empty files.
 - Asks git about a package installed from a git source: uncommitted changes to tracked files, commits on no remote branch (after `git fetch --all`), and a checkout moved from the locked reference.
-- Stops with an error, as Composer does, on an installed package it can't ask about: one without an installation source, or whose source or dist names no downloader of that kind (after the `pre-status-cmd` scripts), and an entry of `vendor/composer/installed.json` whose `dist` lacks a `type` or `url`, or whose `source` lacks a `type`, `url` or `reference` (before them). A package whose directory is gone is left out, as in Composer.
+- Leaves out a package whose directory is gone, as Composer does.
+- Stops with Composer's error on a package it can't compare:
+  - Before the `pre-status-cmd` scripts: an entry of `vendor/composer/installed.json` whose `dist` lacks a `type` or `url`, or whose `source` lacks a `type`, `url` or `reference`.
+  - After them: a package without an installation source, or whose source or dist names no downloader of that kind.
 
 ## Limitations
 

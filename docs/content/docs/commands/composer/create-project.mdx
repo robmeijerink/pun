@@ -42,10 +42,13 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Picks the package's version as Composer does: the newest that the version (or the stability) allows, from the first repository that has the package, passing over versions the global config's `policy.cooldown` withholds and versions whose own `php` and `ext-*` requirements the PHP you run doesn't meet, with a warning.
-- Puts the package's files in the new directory: a path repository's directory copied (another path dist linked, unless it says `symlink: false`), else its dist archive unpacked. The directory may exist, if it is empty.
+- Picks the newest version you allow, from the first repository that has the package.
+- Skips versions your PHP can't run, with a warning, and versions the global config's `policy.cooldown` holds back.
+- Unpacks the package into the new directory, which must be empty or not exist yet. A path repository's directory is copied. Any other path dist is linked, unless it says `symlink: false`.
 - With `--add-repository` and `--require`, writes the repositories and requirements into the new `composer.json` as Composer does, and removes the project's `composer.lock`, so the install resolves the dependencies again.
-- Then, in the new project, as `pun install` with its `--no-dev`, `--no-scripts`, `--no-plugins` and `--ignore-platform-req(s)`: the `post-root-package-install` scripts, the install (from the project's `composer.lock`, else after resolving the dependencies), and the `post-create-project-cmd` scripts, which run with `--no-install` too. `COMPOSER_ROOT_VERSION` is the version installed, as in Composer.
+- Runs the `post-root-package-install` scripts, then installs from the project's `composer.lock`. Without a lock, it resolves the dependencies first.
+- Runs the `post-create-project-cmd` scripts, also with `--no-install`.
+- Sets `COMPOSER_ROOT_VERSION` to the version installed.
 - Before `post-create-project-cmd`, sets each `self.version` constraint in the new `composer.json` to the project's version, as Composer does.
 - Without a package, does the same in the current directory: its project installed, its scripts run and its `self.version` constraints set.
 - Reads `COMPOSER_NO_DEV`, `COMPOSER_NO_AUDIT`, `COMPOSER_NO_BLOCKING`, `COMPOSER_NO_SECURITY_BLOCKING` and `COMPOSER_IGNORE_PLATFORM_REQ(S)` as its options, as Composer does.

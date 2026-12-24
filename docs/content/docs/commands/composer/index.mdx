@@ -59,6 +59,15 @@ Every command takes these, before or after its name:
 | `--no-plugins`, `--no-scripts` | Taken by every command, as in Composer. A command that reads the installed packages loads no plugins with `--no-plugins`. |
 | `-V`, `--version` | Print Composer's version line, `Composer version 2.11.2 2026-11-10 10:09:37` (the Composer version Pun matches), and exit 0 without running the command, as Composer does. Nothing is printed under `-q`. |
 
+## How packages are read
+
+Commands that report on installed packages, such as `show`, `outdated` and `audit`, all read them the same way, as Composer does:
+
+- The list comes from `vendor/composer/installed.json`, or from `composer.lock` with `--locked` (`--lock` for `check-platform-reqs`). A broken `installed.json` stops the command, even with `--locked`.
+- A package whose folder is gone is left out. The folder is `vendor/<name>`, or the path `installed.json` records when an installer plugin loads.
+- `allow-plugins` decides which plugins load. `--no-plugins` loads none.
+- Without `allow-plugins`, the lock is read to decide, so a broken lock stops the command.
+
 ## Limitations
 
 - Besides `install`, `update`, `require` and `remove`, only the commands on this page exist. Any other command exits 2.

@@ -35,7 +35,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 - Gives the same result as Composer 2.11.2: the same suggestions and exit codes. The output is Pun's own.
 - Reads the installed packages from `vendor/composer/installed.json`.
-- Leaves out an installed package whose directory is gone, as Composer does: `vendor/<name>`, or the path installed.json records when an installer plugin loads. A plugin loads as Composer decides from `allow-plugins` (with Composer's errors for a plugin it blocks, and its warnings for one it skips), unless `--no-plugins`. Without `allow-plugins`, Composer reads the lock to decide, so a broken lock stops the command.
+- Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
 
 ## Exit codes

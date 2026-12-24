@@ -34,7 +34,8 @@ pun composer exec --list
 
 ## What happens
 
-- Runs the binary as Composer does: as a command of its own (the binary may be any command line, or `@<script>`), through `/bin/sh` in the project's directory, with the bin dir first on the `PATH`, under the same `process-timeout` as [`run-script`](/docs/commands/composer/run-script). It prints no `> binary` line, and, unlike `run-script`, sets no `COMPOSER_DEV_MODE`.
+- Runs the binary through `/bin/sh` in the project's directory, with the bin dir first on the `PATH`. The binary may be any command line, or `@<script>`.
+- Uses the same `process-timeout` as [`run-script`](/docs/commands/composer/run-script), but sets no `COMPOSER_DEV_MODE` and prints no `> binary` line.
 - A binary of composer.json's own `bin` runs through the interpreter its shebang names, else `php`.
 - Without a binary, in a terminal, asks which binary to run; otherwise, and with `--list`, lists the files of the bin dir (without a `.bat` beside its binary) and composer.json's `bin`, marked `(local)`.
 - Exits with the binary's exit code, after Composer's line about it when it isn't 0.

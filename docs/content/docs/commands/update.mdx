@@ -66,8 +66,10 @@ A fork works as in Composer: add its repository and require its branch.
 
 - Each tag and branch with a `composer.json` is a version. The lock is the one Composer writes, with its branch aliases and default branch. `no-api`, `canonical`, `only`, `exclude`, `only-branches` and `exclude-branches` work as in Composer.
 - GitHub and GitLab repositories are read through their API, or with git when the API is off or refuses the repository. Any other address is read with git, which must be on your `PATH`, through the mirrors in Composer's cache.
-- Logins come from `auth.json`, `COMPOSER_AUTH` or git's own `github.accesstoken` and `gitlab.accesstoken`, and go to the host they are set for only. Without a token, GitHub answers 60 requests an hour. Set one with `pun composer config --global --auth github-oauth.github.com <token>`.
-- Pun never asks for a login. When a host refuses the one it has, or its API can't be reached, the update fails and leaves the lock as it was. A mirror git can't bring up to date is read as it is, with a warning, as in Composer.
+- Logins come from `auth.json`, `COMPOSER_AUTH`, or git's own `github.accesstoken` and `gitlab.accesstoken`. Each goes only to its own host.
+- Without a token, GitHub answers 60 requests an hour. Set one with `pun composer config --global --auth github-oauth.github.com <token>`.
+- Pun never asks for a login. If a host refuses the one it has, or its API can't be reached, the update fails and the lock stays as it was.
+- If git can't update a mirror, Pun reads the mirror as it is and warns.
 - A `vcs` repository on `bitbucket.org` or `codeberg.org` fails, as Pun doesn't read their APIs. With the type `git`, git reads it, and its packages install from git instead of an archive.
 
 ## Exit codes

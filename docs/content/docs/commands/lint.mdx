@@ -46,7 +46,8 @@ Lint also takes the file options of [`pun format`](/docs/commands/format#options
 - Checks each file and prints the problems.
 - With `--fix`, edits the files. It does not format them, so use `pun check --fix` for both.
 - Only `error` rules fail the run. `warn` rules only report.
-- Hides problems listed in the baseline (`[lint] baseline`), after `@pun-ignore` comments. Each entry is a file, rule, message and count, without a line, so moving code keeps it hidden. Entries nothing matches any more get a note. `--fix` still fixes what the baseline hides. Without `--fix`, a file's diff leaves out the changes of the rules the baseline hides there.
+- Hides problems listed in the baseline (`[lint] baseline`), after `@pun-ignore` comments. Entries have no line number, so moving code keeps a problem hidden. An entry that matches nothing gets a note.
+- `--fix` still fixes what the baseline hides. Without `--fix`, a file's diff leaves out those changes.
 - Reads standard input (`-` or `--stdin-filename`) only with `--fix`, and prints the fixed code. Without `--fix`, standard input is a run error (exit 2): pass the files to check instead.
 - Skips Blade, `vendor/`, `bootstrap/cache`, `build`, `node_modules` and `storage`.
 

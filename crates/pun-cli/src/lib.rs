@@ -609,10 +609,13 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
     }
     let mut at = 2;
     let mut dir = None;
+    let mut moved = vec![];
     while let Some(word) = args.get(at).and_then(|a| a.to_str()) {
         if word == "-d" || word == "--working-dir" {
             dir = args.get(at + 1).map(PathBuf::from);
             at += 2;
+        } else if word == "--no-plugins" || word == "--no-scripts" {
+            moved.push(args.remove(at));
         } else if word.starts_with('-') && word != "-" && word != "--" {
             let attached = word
                 .strip_prefix("--working-dir=")
@@ -625,6 +628,13 @@ fn composer_verb(args: &mut Vec<std::ffi::OsString>) {
         } else {
             break;
         }
+    }
+    // Composer's `Application` takes `--no-plugins` and `--no-scripts` before the command's name too, and each Pun
+    // command takes them after it, so they go right after the name (without one, they change nothing).
+    if at < args.len() {
+        let rest = args.split_off(at + 1);
+        args.extend(moved);
+        args.extend(rest);
     }
     // Symfony's `Application::find`: a name that isn't exactly a command's is the command (or script) it starts.
     if let Some(word) = args.get(at).and_then(|a| a.to_str()).map(String::from) {

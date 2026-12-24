@@ -86,6 +86,9 @@ COMMANDS = [
     ('typo', ['dumpautolod'], ['composer', 'dumpautolod']),
     ('typo-script', ['helo'], ['composer', 'helo']),
     ('typo-no-plugins', ['dumpautolod', '--no-plugins'], ['composer', 'dumpautolod', '--no-plugins']),
+    # Composer's `Application` takes `--no-plugins` before the command's name too.
+    ('no-plugins-first', ['--no-plugins', 'licenses'], ['composer', '--no-plugins', 'licenses']),
+    ('no-plugins-first-list', ['--no-plugins', 'list'], ['composer', '--no-plugins', 'list']),
     ('typo-natural', ['est'], ['composer', 'est']),
     # A name that starts one command (an alias of it counting as that command) is that command; one that starts
     # several is ambiguous; each part of a namespaced name starts the part it matches.

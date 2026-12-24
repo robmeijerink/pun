@@ -56,7 +56,7 @@ Every package command (`install`, `update`, `require`, `remove` and `pun compose
 | `-q`, `--quiet` | Print nothing but errors. Scripts print nothing either. |
 | `-v`, `-vv`, `-vvv` | More detail. Scripts see it as `SHELL_VERBOSITY`. |
 | `--ansi`, `--no-ansi` | Colour the output, or don't. |
-| `--no-cache` | Read and write no cache: neither Composer's (scripts see `COMPOSER_CACHE_DIR=/dev/null`) nor Pun's store. |
+| `--no-cache` | Read and write no cache: neither Composer's (scripts see `COMPOSER_CACHE_DIR=/dev/null`) nor Pun's package caches (the store and the repository metadata Pun works out). |
 | `--profile` | Accepted. Pun always prints the time a command took. |
 | `--no-progress`, `--no-suggest` | Accepted. Pun shows no progress bars, and `--no-suggest` has no effect in Composer either. |
 

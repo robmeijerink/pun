@@ -55,6 +55,10 @@ pub(crate) fn run(a: &ClearCacheArgs, globals: &Globals) -> Result<Exit> {
     if !a.gc
         && let Some(cache) = crate::composer::pun_cache()
     {
+        // Never while an install links from the store, or a resolution keeps metadata: wait for them.
+        let _lock = pun_packages::store::lock_caches(&cache, true, || {
+            eprintln!("Waiting for the other pun commands using Pun's package caches");
+        });
         for (what, dir) in [
             ("repository metadata", "metadata"),
             ("package store", "store"),

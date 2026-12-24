@@ -33,6 +33,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Empties Composer's cache as Composer does: `cache-vcs-dir`, `cache-repo-dir`, `cache-files-dir`, then `cache-dir` itself, from the project's config (`COMPOSER_CACHE_DIR` wins, as in Composer). Without a project, or with a composer.json Composer refuses for its schema or its fields, the global config's, as Composer's `tryComposer` does. JSON Composer can't read stops it, as it stops every command. A cache that is turned off (`--no-cache`, or a path through `/dev/null`), missing, or not writable is left alone, saying so; `cache-read-only` leaves every cache but the VCS mirrors alone.
 - `--gc` keeps dot files and VCS directories, as Composer's does, and leaves `cache-dir` itself out.
 - A full clear also empties Pun's own package caches, in `$PUN_CACHE_DIR`: the repository metadata Pun read from Composer's cache, and the package store. A project keeps working: its `vendor/` holds hard links, clones or copies of the store's files, never links to it. The next install that needs a package downloads it again.
+- A pun command using those caches beside it, such as an install, finishes with them first: the clear waits, and says so.
 - Leaves Pun's other caches as they are: the install and autoload records, which check their own inputs, the result cache of `format`, `lint` and `analyse`, PHP's compiled code, the tools of `pun x` and the FrankenPHP of `pun serve`.
 
 ## Exit codes

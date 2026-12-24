@@ -107,6 +107,8 @@ fn clears_composer_and_pun_package_caches() {
             "classes",
             "classes/v1",
             "classes/v1/b",
+            // The lock beside the package caches (`pun_packages::store::lock_caches`) stays.
+            "packages.lock",
             "x",
             "x/tool"
         ]
@@ -176,5 +178,110 @@ fn takes_the_global_config_where_composer_refuses_the_project() {
         assert!(err.contains("does not contain valid JSON"), "{err}");
     }
     assert!(global.join("repo/x/provider.json").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Writes `count` packages `acme/p000`… as `tar` dists of 20 PHP files each under `dir/dists`, and a project in
+/// `dir/project` that requires them all from a `package` repository.
+fn many_packages(dir: &Path, count: usize) {
+    let dists = dir.join("dists");
+    std::fs::create_dir_all(&dists).unwrap();
+    std::fs::create_dir_all(dir.join("project")).unwrap();
+    let mut packages = vec![];
+    for i in 0..count {
+        let name = format!("p{i:03}");
+        let path = dists.join(format!("{name}.tar.gz"));
+        let gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(&path).unwrap(),
+            flate2::Compression::fast(),
+        );
+        let mut tar = tar::Builder::new(gz);
+        for file in 0..20 {
+            let data = format!("<?php // acme/{name} {file}\n{}", "x".repeat(2000));
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            tar.append_data(
+                &mut header,
+                format!("{name}/src/F{file}.php"),
+                data.as_bytes(),
+            )
+            .unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+        packages.push(serde_json::json!({
+            "name": format!("acme/{name}"),
+            "version": "1.0.0",
+            "dist": {"type": "tar", "url": format!("file://{}", path.display())},
+        }));
+    }
+    let require: serde_json::Map<String, serde_json::Value> = (packages.iter())
+        .map(|p| (p["name"].as_str().unwrap().to_string(), "1.0.0".into()))
+        .collect();
+    let manifest = serde_json::json!({
+        "name": "acme/app",
+        "repositories": [{"packagist.org": false}, {"type": "package", "package": packages}],
+        "require": require,
+    });
+    std::fs::write(dir.join("project/composer.json"), manifest.to_string()).unwrap();
+}
+
+/// `pun install` and `pun composer clear-cache` side by side: the clear waits until the install is done with Pun's
+/// package caches, so neither fails, `vendor/` is whole, and the store is gone after. The clear starts once the
+/// install fills the store; without the lock, both failed in about half the runs.
+#[test]
+fn waits_for_an_install_beside_it() {
+    let dir = scratch("clear-cache", "beside");
+    many_packages(&dir, 200);
+    let (project, store) = (dir.join("project"), dir.join("pun/store"));
+    let pun = |args: &[&str]| {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .args(args)
+            .current_dir(&project)
+            .env("PUN_AGENT", "0")
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join("home"))
+            .env("COMPOSER_CACHE_DIR", dir.join("composer"))
+            .env("PUN_CACHE_DIR", dir.join("pun"));
+        command
+    };
+    let first = pun(&["update"]).output().unwrap();
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let mut waited = false;
+    for _ in 0..3 {
+        std::fs::remove_dir_all(project.join("vendor")).unwrap();
+        let _ = std::fs::remove_dir_all(&store);
+        let mut install = (pun(&["install"]).stdout(std::process::Stdio::null()))
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        while !store.exists() && install.try_wait().unwrap().is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let clear = pun(&["composer", "clear-cache"]).output().unwrap();
+        let installed = install.wait_with_output().unwrap();
+        let err = String::from_utf8_lossy(&clear.stderr);
+        assert!(
+            installed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&installed.stderr)
+        );
+        assert!(clear.status.success(), "{err}");
+        waited |= err.contains("Waiting for the other pun commands using Pun's package caches");
+        assert!(!store.exists(), "{err}");
+        let files = tree(&project.join("vendor/acme"));
+        assert_eq!(
+            (files.iter())
+                .filter(|f| Path::new(f).extension().is_some_and(|e| e == "php"))
+                .count(),
+            200 * 20
+        );
+    }
+    assert!(waited, "the clear never ran beside the install");
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -55,7 +55,7 @@ pub(crate) struct Common {
     #[arg(long, global = true)]
     pub(crate) no_ansi: bool,
     /// Use no cache: neither Composer's (the scripts get `COMPOSER_CACHE_DIR=/dev/null`, as Composer sets it) nor
-    /// Pun's store.
+    /// Pun's package caches.
     #[arg(long, global = true)]
     pub(crate) no_cache: bool,
     /// Accepted as Composer takes it; Pun always reports the time a command took.

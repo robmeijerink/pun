@@ -60,9 +60,40 @@ fn umask() -> u32 {
     u32::from(old.as_raw_mode())
 }
 
+/// A lock on Pun's package caches under `cache` (the store, and the repository metadata Pun works out), on
+/// `packages.lock` beside them: shared by each command that uses them, exclusive while `clear-cache` deletes them, so
+/// it never deletes what an install is still linking. `waiting` runs first when another command holds it. None when
+/// it can't be taken, which only brings back the race it is for.
+pub fn lock_caches(cache: &Path, exclusive: bool, waiting: impl FnOnce()) -> Option<std::fs::File> {
+    std::fs::create_dir_all(cache).ok()?;
+    let file = (std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false))
+    .open(cache.join("packages.lock"))
+    .ok()?;
+    let free = if exclusive {
+        file.try_lock()
+    } else {
+        file.try_lock_shared()
+    };
+    if free.is_err() {
+        waiting();
+        if exclusive {
+            file.lock()
+        } else {
+            file.lock_shared()
+        }
+        .ok()?;
+    }
+    Some(file)
+}
+
 pub struct Store {
     root: PathBuf,
     mode: LinkMode,
+    /// The shared lock on Pun's package caches, held while the store is in use (see [`lock_caches`]).
+    _lock: Option<std::fs::File>,
     /// Set at the first clone the filesystem refuses; the rest are copied.
     no_clone: AtomicBool,
     counter: AtomicUsize,
@@ -97,6 +128,7 @@ impl Store {
         Store {
             root: cache.join("store").join("v1"),
             mode,
+            _lock: lock_caches(cache, false, || {}),
             no_clone: AtomicBool::new(false),
             counter: AtomicUsize::new(0),
             aside: std::sync::Mutex::new(vec![]),
@@ -554,5 +586,35 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&t).unwrap();
+    }
+
+    /// Shared locks on Pun's package caches go together; an exclusive one waits for them, and a shared one waits for
+    /// an exclusive one.
+    #[test]
+    fn locks_the_caches_shared_or_alone() {
+        let dir = std::env::temp_dir().join(format!("pun-cache-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = lock_caches(&dir, false, || panic!("a shared lock waited for none"));
+        let second = lock_caches(&dir, false, || {
+            panic!("a shared lock waited for a shared one")
+        });
+        assert!(first.is_some() && second.is_some());
+        let wait = |exclusive: bool| {
+            let (waited, told) = std::sync::mpsc::channel();
+            let dir = dir.clone();
+            let thread = std::thread::spawn(move || {
+                lock_caches(&dir, exclusive, || waited.send(()).unwrap()).is_some()
+            });
+            told.recv().unwrap();
+            thread
+        };
+        let clear = wait(true);
+        drop((first, second));
+        assert!(clear.join().unwrap());
+        let alone = lock_caches(&dir, true, || panic!("the exclusive lock was let go"));
+        let install = wait(false);
+        drop(alone);
+        assert!(install.join().unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

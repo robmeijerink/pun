@@ -1034,6 +1034,74 @@
    }
   },
   {
+   "name": "script-no-scripts",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"version\": \"1.0.0\",\n    \"scripts\": {\n        \"hi\": \"echo hi\",\n        \"both\": [\n            \"@hi\",\n            \"echo both\"\n        ]\n    }\n}\n"
+   },
+   "executable": [],
+   "args": [
+    "hi",
+    "--no-scripts"
+   ],
+   "cwd": "",
+   "stderr_tail": false,
+   "exit": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "name": "script-no-scripts-before",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"version\": \"1.0.0\",\n    \"scripts\": {\n        \"hi\": \"echo hi\",\n        \"both\": [\n            \"@hi\",\n            \"echo both\"\n        ]\n    }\n}\n"
+   },
+   "executable": [],
+   "args": [
+    "--no-scripts",
+    "hi"
+   ],
+   "cwd": "",
+   "stderr_tail": false,
+   "exit": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "name": "script-no-scripts-references",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"version\": \"1.0.0\",\n    \"scripts\": {\n        \"hi\": \"echo hi\",\n        \"both\": [\n            \"@hi\",\n            \"echo both\"\n        ]\n    }\n}\n"
+   },
+   "executable": [],
+   "args": [
+    "both",
+    "--no-scripts"
+   ],
+   "cwd": "",
+   "stderr_tail": false,
+   "exit": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "name": "run-script-no-scripts",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"version\": \"1.0.0\",\n    \"scripts\": {\n        \"hi\": \"echo hi\",\n        \"both\": [\n            \"@hi\",\n            \"echo both\"\n        ]\n    }\n}\n"
+   },
+   "executable": [],
+   "args": [
+    "run-script",
+    "hi",
+    "--no-scripts"
+   ],
+   "cwd": "",
+   "stderr_tail": false,
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "Script \"hi\" is not defined in this package"
+   ]
+  },
+  {
    "name": "timeout",
    "files": {
     "composer.json": "{\n    \"name\": \"acme/app\",\n    \"version\": \"1.0.0\",\n    \"config\": {\n        \"process-timeout\": 1\n    }\n}\n",

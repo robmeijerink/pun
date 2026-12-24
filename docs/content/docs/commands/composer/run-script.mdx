@@ -36,7 +36,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ### Script shortcuts
 
-A script also runs as `pun composer <script>`, or by a name from `scripts-aliases`, as in Composer. That form takes `--dev`, `--no-dev`, `--no-plugins`, `--no-scripts` and the [options of every `pun composer` command](/docs/commands/composer#options) (`-d`, `-n`, ...), and, like Composer, stops reading at the first option it doesn't know: that option and every word after it are dropped, unless they follow `--`.
+A script also runs as `pun composer <script>`, or by a name from `scripts-aliases`, as in Composer. That form takes `--dev`, `--no-dev`, `--no-plugins`, `--no-scripts` and the [options of every `pun composer` command](/docs/commands/composer#options) (`-d`, `-n`, ...), and, like Composer, stops reading at the first option it doesn't know: that option and every word after it are dropped, unless they follow `--`. With `--no-scripts`, that form runs nothing and exits 0, as Composer's does: only the plugins hear the script's event.
 
 Scripts named after a Composer event, such as `post-autoload-dump`, or after a Composer command or its alias, such as `show` or `i`, run only through `run-script`. A Composer command's name also wins over a script's alias.
 

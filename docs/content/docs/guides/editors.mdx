@@ -1,0 +1,106 @@
+---
+title: Editors
+description: Format on save and show analyse errors in your editor.
+---
+
+Pun has no language server. Your editor runs it the way it runs any formatter or linter:
+
+- **Format on save:** `pun check --fix --stdin-filename <file> -` reads the code on standard input and prints the fixed code. It applies the format and the lint fixes, as Pint does. [`pun format`](/docs/commands/format) applies only the layout: it keeps unused imports, for example, as Pun runs Pint's code-changing fixers as lint rules.
+- **Errors:** `pun analyse --format=json <file>` reports in PHPStan's JSON, so a plugin that reads PHPStan's output reads Pun's too.
+
+Run both from the project's folder. Pun reads `pun.toml` and `vendor/` from the folder it runs in, not from a parent folder, so from a subfolder it stops with `No pun.toml found`.
+
+A file with a syntax error comes back unchanged, so formatting on save never breaks your code.
+
+## Projects without a pun.toml
+
+Without a `pun.toml`, Pun stops with `No pun.toml found`. Keep a default for those projects and pass it with `--config`. For Pint's default style, let [`pun migrate`](/docs/migrate) write it from a `pint.json` that holds only the preset:
+
+```bash
+mkdir -p ~/.config/pun && cd ~/.config/pun
+echo '{"preset": "laravel"}' > pint.json
+pun migrate --yes
+rm -f pint.json
+```
+
+A project with its own `pint.json` has rules this default doesn't know, and Pun doesn't read `pint.json`. Run `pun migrate` in that project, or leave it to Pint, as the Neovim setup below does.
+
+Pun supports projects on PHP 8.3 and later. In a project whose `composer.json` allows an older PHP, it stops with exit 2. [`PUN_IGNORE_PHP_CONSTRAINT`](/docs/configuration/pun-toml#environment-variables) runs it anyway, but that's unsupported.
+
+## Neovim
+
+With Neovim 0.10 or later, [conform.nvim](https://github.com/stevearc/conform.nvim) formats on save and [nvim-lint](https://github.com/mfussenegger/nvim-lint), which already reads PHPStan's JSON, shows the errors. Both use the project's `pun.toml`, else the default:
+
+```lua lua/plugins/pun.lua
+local default_config = vim.fn.expand("~/.config/pun/pun.toml")
+
+-- The folder Pun runs in: the project's.
+local function root(dir)
+  return vim.fs.root(dir, "pun.toml") or vim.fs.root(dir, "composer.json") or dir
+end
+
+-- The project's pun.toml, else the default.
+local function config(dir)
+  local project = vim.fs.root(dir, "pun.toml")
+  return project and project .. "/pun.toml" or default_config
+end
+
+require("conform").setup({
+  formatters_by_ft = { php = { "pun", "pint", stop_after_first = true } },
+  formatters = {
+    pun = {
+      -- The project's vendor/bin/pun, else pun on the PATH.
+      command = require("conform.util").find_executable({ "vendor/bin/pun" }, "pun"),
+      args = function(_, ctx)
+        return { "check", "--fix", "--config", config(ctx.dirname), "--stdin-filename", "$FILENAME", "-" }
+      end,
+      stdin = true,
+      cwd = function(_, ctx)
+        return root(ctx.dirname)
+      end,
+      -- A project with a pint.json and no pun.toml goes to Pint.
+      condition = function(_, ctx)
+        return vim.fs.root(ctx.dirname, "pun.toml") ~= nil or vim.fs.root(ctx.dirname, "pint.json") == nil
+      end,
+    },
+  },
+  format_on_save = {},
+})
+
+local lint = require("lint")
+
+lint.linters.pun = {
+  cmd = function()
+    return vim.fn.executable("vendor/bin/pun") == 1 and "vendor/bin/pun" or "pun"
+  end,
+  args = {
+    "analyse", "--format=json", "--config",
+    function()
+      return config(vim.fs.dirname(vim.api.nvim_buf_get_name(0)))
+    end,
+  },
+  ignore_exitcode = true,
+  parser = function(output, bufnr)
+    local diagnostics = lint.linters.phpstan.parser(output, bufnr)
+    for _, diagnostic in ipairs(diagnostics) do
+      diagnostic.source = "pun"
+    end
+    return diagnostics
+  end,
+}
+
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
+  pattern = "*.php",
+  callback = function(args)
+    lint.try_lint("pun", { cwd = root(vim.fs.dirname(vim.api.nvim_buf_get_name(args.buf))) })
+  end,
+})
+```
+
+Both prefer the project's `vendor/bin/pun` when Pun is in its `require-dev`. The checks are the ones `[analyse]` turns on in the config, the same as `pun analyse` in a terminal.
+
+For completion and go-to-definition, add a PHP language server next to Pun, for example [PHPantom](https://github.com/PHPantom-dev/phpantom_lsp). With [nvim-lspconfig](https://github.com/neovim/nvim-lspconfig) on Neovim 0.11 or later, that's one line:
+
+```lua init.lua
+vim.lsp.enable("phpantom_lsp")
+```

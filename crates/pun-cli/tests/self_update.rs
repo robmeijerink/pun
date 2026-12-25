@@ -452,3 +452,34 @@ fn installs_a_verified_release() {
     assert!(dir.starts_with("drwx------"), "{dir}");
     assert_eq!(files(&tmp), Vec::<String>::new());
 }
+
+/// A server that goes silent in the middle of the archive ends the update instead of holding it forever, and the
+/// installed pun stays as it was.
+#[test]
+fn a_download_that_stalls_ends() {
+    let (home, empty, pun) = setup("stalled");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        // Kept open: a closed connection is an answer.
+        let mut silent = vec![];
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf");
+            silent.push(stream);
+        }
+    });
+    let started = std::time::Instant::now();
+    let (err, code) = run(
+        &pun,
+        Some(&server),
+        &empty,
+        &[("COMPOSER_HTTP_STALL_TIMEOUT", "1")],
+        &["v9.9.9"],
+    );
+    let took = started.elapsed();
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("download failed: "), "{err}");
+    assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+    assert_eq!(files(&home.join("bin")), ["pun"]);
+}

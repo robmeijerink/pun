@@ -333,12 +333,29 @@ const RETRIES: [Duration; 3] = [
 
 /// `CurlDownloader`'s `$stallTimeout`: the seconds a request may go without a byte, from
 /// `COMPOSER_HTTP_STALL_TIMEOUT` when that is all digits; `None` for no limit.
-fn stall_timeout(variable: Option<&str>) -> Option<u32> {
+pub fn stall_timeout() -> Option<u32> {
+    stall_seconds(crate::env::var("COMPOSER_HTTP_STALL_TIMEOUT").as_deref())
+}
+
+fn stall_seconds(variable: Option<&str>) -> Option<u32> {
     match variable.filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())) {
         // More seconds than fit is no limit either.
         Some(seconds) => seconds.parse().ok().filter(|s| *s > 0),
         None => Some(30),
     }
+}
+
+/// The settings of Pun's HTTP clients: a request ends after `CONNECT_TIMEOUT` without a connection, or `stall` seconds
+/// without a byte.
+pub fn client(stall: Option<u32>) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    let silence = stall.map(|s| Duration::from_secs(s.into()));
+    ureq::Agent::config_builder()
+        .user_agent(format!("pun/{}", env!("CARGO_PKG_VERSION")))
+        .timeout_resolve(Some(CONNECT_TIMEOUT))
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        // Each read and write starts these again, so a download that moves never reaches them.
+        .timeout_per_read(silence)
+        .timeout_per_write(silence)
 }
 
 /// `error` when the request may be tried again after it: one of the transport, not one of what was asked.
@@ -538,8 +555,7 @@ pub struct Fetcher {
 
 impl Fetcher {
     pub fn new(cache: Option<PathBuf>, auth: Auth, secure_http: bool) -> Fetcher {
-        let stall = stall_timeout(crate::env::var("COMPOSER_HTTP_STALL_TIMEOUT").as_deref());
-        Fetcher::stalling_after(stall, cache, auth, secure_http)
+        Fetcher::stalling_after(stall_timeout(), cache, auth, secure_http)
     }
 
     fn stalling_after(
@@ -548,21 +564,14 @@ impl Fetcher {
         auth: Auth,
         secure_http: bool,
     ) -> Fetcher {
-        let silence = stall.map(|s| Duration::from_secs(s.into()));
-        let config = ureq::Agent::config_builder()
-            .user_agent(format!("pun/{}", env!("CARGO_PKG_VERSION")))
+        let config = client(stall)
             // The tests' own servers have no certificate; `send` checks each URL itself.
             .https_only(secure_http && !cfg!(test))
             .http_status_as_error(false)
             .max_redirects(0)
             .max_idle_connections(64)
             .max_idle_connections_per_host(64)
-            .timeout_resolve(Some(CONNECT_TIMEOUT))
-            .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_per_call(Some(REQUEST_TIMEOUT))
-            // Each read and write starts these again, so a download that moves never reaches them.
-            .timeout_per_read(silence)
-            .timeout_per_write(silence)
             .build();
         let agent = ureq::Agent::with_parts(
             config,
@@ -1813,7 +1822,7 @@ mod tests {
             (Some(" 5"), Some(30)),
             (Some("99999999999999999999"), None),
         ] {
-            assert_eq!(stall_timeout(variable), want, "{variable:?}");
+            assert_eq!(stall_seconds(variable), want, "{variable:?}");
         }
     }
 

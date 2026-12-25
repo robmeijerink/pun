@@ -1,5 +1,6 @@
 use crate::Exit;
 use anyhow::{Context, Result, bail};
+use pun_packages::fetch::{client, stall_timeout};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::hash::{BuildHasher, Hasher};
@@ -33,11 +34,7 @@ pub(crate) fn run(a: &SelfUpdateArgs) -> Result<Exit> {
     let server = std::env::var("PUN_GITHUB_URL").ok();
     let web = server.as_deref().unwrap_or("https://github.com");
     let api = server.as_deref().unwrap_or("https://api.github.com");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(server.is_none())
-        .user_agent(format!("pun/{current}"))
-        .build()
-        .into();
+    let agent = agent(server.is_none());
     let tag = match &a.version {
         Some(v) => format!("v{}", v.trim_start_matches('v')),
         None => latest(&agent, web, api)?,
@@ -140,6 +137,14 @@ fn latest(agent: &ureq::Agent, web: &str, api: &str) -> Result<String> {
         .and_then(|l| l.to_str().ok()?.split("/releases/tag/").nth(1))
         .map(String::from)
         .context("could not find the latest release; name one: `pun self-update v0.1.0`")
+}
+
+/// The client that downloads Pun's own releases and FrankenPHP's.
+pub(crate) fn agent(https_only: bool) -> ureq::Agent {
+    client(stall_timeout())
+        .https_only(https_only)
+        .build()
+        .into()
 }
 
 fn get(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {

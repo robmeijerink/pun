@@ -297,7 +297,12 @@ fn frankenphp(
             "https://github.com/php/frankenphp/releases/download/v{FRANKENPHP}/{}",
             build.asset
         );
-        download(&url, build.sha256, &binary)?;
+        download(
+            &crate::self_update::agent(true),
+            &url,
+            build.sha256,
+            &binary,
+        )?;
         // The releases of older versions of Pun.
         for old in std::fs::read_dir(&releases)?.flatten() {
             if old.file_name() != FRANKENPHP {
@@ -335,12 +340,13 @@ fn build() -> Option<&'static Build> {
 }
 
 /// Downloads an executable to `target`, which exists only when its SHA-256 is the expected one.
-fn download(url: &str, sha256: &str, target: &Path) -> Result<()> {
+fn download(agent: &ureq::Agent, url: &str, sha256: &str, target: &Path) -> Result<()> {
     let dir = target.parent().context("a file in a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("can't write to {}", dir.display()))?;
     let part = dir.join(format!(".{}.part", std::process::id()));
     let result = (|| {
-        let mut body = ureq::get(url)
+        let mut body = agent
+            .get(url)
             .call()
             .with_context(|| format!("download failed: {url}"))?
             .into_body()
@@ -449,10 +455,13 @@ mod tests {
         // `printf abc | sha256sum`
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         let wrong = abc.replace("ba78", "0000");
-        let error = download(&url, &wrong, &target).unwrap_err().to_string();
+        let agent = crate::self_update::agent(false);
+        let error = download(&agent, &url, &wrong, &target)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(&format!("expected {wrong}, got {abc}")));
         assert_eq!(std::fs::read_dir(dir.join("1.0")).unwrap().count(), 0);
-        download(&url, abc, &target).unwrap();
+        download(&agent, &url, abc, &target).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"abc");
         assert_eq!(
             target.metadata().unwrap().permissions().mode() & 0o777,

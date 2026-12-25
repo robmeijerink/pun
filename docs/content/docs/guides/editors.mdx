@@ -98,9 +98,3 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
 ```
 
 Both prefer the project's `vendor/bin/pun` when Pun is in its `require-dev`. The checks are the ones `[analyse]` turns on in the config, the same as `pun analyse` in a terminal.
-
-For completion and go-to-definition, add a PHP language server next to Pun, for example [PHPantom](https://github.com/PHPantom-dev/phpantom_lsp). With [nvim-lspconfig](https://github.com/neovim/nvim-lspconfig) on Neovim 0.11 or later, that's one line:
-
-```lua init.lua
-vim.lsp.enable("phpantom_lsp")
-```

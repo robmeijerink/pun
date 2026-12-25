@@ -1,0 +1,34 @@
+---
+title: pun composer global
+description: Run a command in Composer's home directory.
+sidebar:
+  label: global
+---
+
+Run a command in Composer's home directory (`COMPOSER_HOME`), as `composer global` does: to install command-line tools for every project, such as the Laravel installer. Add the home's `vendor/bin` to your `PATH` to run them.
+
+## Usage
+
+```bash
+pun composer global <command> [arguments] [options]
+```
+
+```bash
+pun composer global require laravel/installer
+pun composer global update
+pun composer global show
+```
+
+Every command `pun composer` runs works this way, `require`, `update`, `remove` and `install` included. `g`, `gl`, … stand for `global`, as in Composer.
+
+## What happens
+
+- Goes to Composer's home: `COMPOSER_HOME`, else `~/.composer` (or `$XDG_CONFIG_HOME/composer`), made when missing, and says so ("Changed current directory to …", left out under `-q`).
+- Doesn't load the project in the current directory, so its `composer.json` doesn't matter, as in Composer. A malformed `COMPOSER_AUTH` stops it before it goes to the home.
+- Runs the command there, on the home's `composer.json`, whatever `COMPOSER` says. `global config` makes that `composer.json` (`{}`) when there is none, as Composer does.
+- A `-d` still names the directory the command runs in, as in Composer, which runs the command again with its options.
+- Without a command, exits 2 with Composer's error (`Not enough arguments (missing: "command-name").`).
+
+## Exit codes
+
+The command's own.

@@ -301,6 +301,14 @@ pub(crate) fn composer_cache() -> Option<PathBuf> {
     }
 }
 
+/// `global`'s words: the command to run in Composer's home, and its own.
+#[derive(clap::Args)]
+pub(crate) struct GlobalArgs {
+    /// The command, and its arguments and options.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    command: Vec<String>,
+}
+
 #[derive(clap::Subcommand)]
 enum ComposerCmd {
     /// Write the autoloader again from vendor/composer/installed.json, as `composer dump-autoload` does.
@@ -311,6 +319,8 @@ enum ComposerCmd {
     /// Empty Composer's cache (or with --gc, garbage-collect it), as `composer clear-cache` does.
     #[command(visible_aliases = ["clearcache", "cc"])]
     ClearCache(crate::composer_clear_cache::ClearCacheArgs),
+    /// Run a command in Composer's home (`COMPOSER_HOME`), as `composer global <command>` does.
+    Global(GlobalArgs),
     /// Run a script from composer.json, as `composer run-script` does; a script also runs as `pun composer <script>`.
     #[command(visible_alias = "run")]
     RunScript(RunArgs),
@@ -533,6 +543,8 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
+        // `pun composer` runs the command `global` names; here there is none.
+        ComposerCmd::Global(_) => bail!("Not enough arguments (missing: \"command-name\")."),
         ComposerCmd::Other(args) => {
             let name = args.first().map_or("", String::as_str);
             let parsed = ScriptCommand::read(&args);

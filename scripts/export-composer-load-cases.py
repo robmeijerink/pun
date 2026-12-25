@@ -79,6 +79,8 @@ COMMANDS = [
     ('reinstall', ['reinstall', 'acme/x'], ['composer', 'reinstall', 'acme/x']),
     ('bump', ['bump', '--dry-run'], ['composer', 'bump', '--dry-run']),
     ('clear-cache', ['clear-cache'], ['composer', 'clear-cache']),
+    # `global` runs its command in Composer's home without loading the project here.
+    ('global', ['global', 'config', 'cache-dir'], ['composer', 'global', 'config', 'cache-dir']),
     ('install', ['install', '--dry-run'], ['install', '--dry-run']),
     ('update', ['update', '--dry-run'], ['update', '--dry-run']),
     ('require', ['require', 'acme/y', '--dry-run'], ['require', 'acme/y', '--dry-run']),
@@ -111,14 +113,15 @@ COMMANDS = [
 
 
 def exception_message(stderr):
-    """The lines of Composer's exception block (each `In X line N:` and its message), without the command's usage."""
+    """The lines of Composer's exception block (each `In X line N:` and its message), without the command's usage
+    (its name, then its options in `[` or its arguments in `<`)."""
     lines = stderr.splitlines()
     start = next((i for i, l in enumerate(lines) if re.match(r'^In \S+ line \d+:$', l)), None)
     if start is None:
         return None
     message = []
     for line in lines[start + 1:]:
-        if re.match(r'^[\w:.-]+ \[', line) or line.startswith('Exception trace:'):
+        if re.match(r'^[\w:.-]+ [\[<]', line) or line.startswith('Exception trace:'):
             break
         text = line[2:].rstrip() if line.startswith('  ') else line.rstrip()
         if re.match(r'^In \S+ line \d+:$', text):
@@ -153,7 +156,7 @@ def record(root_name, command):
         elif r.returncode != 0:
             # Without the command's usage, which Symfony prints after its own errors.
             case['stderr'] = [l.strip() for l in stderr.splitlines()
-                              if l.strip() and not re.match(r'^[\w:.-]+ \[', l)]
+                              if l.strip() and not re.match(r'^[\w:.-]+ [\[<]', l)]
         return case
     finally:
         shutil.rmtree(work)

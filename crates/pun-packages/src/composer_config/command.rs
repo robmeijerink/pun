@@ -395,6 +395,14 @@ pub fn run(
         options.file.clone().unwrap_or(composer_file)
     };
     let file_path = on_disk(cwd, &file);
+    // `BaseConfigCommand::initialize`: run in Composer's home (as `global config` is), a missing composer.json is made.
+    let home = std::fs::canonicalize(&dirs.home).ok();
+    if (file == "composer.json" || file == "./composer.json")
+        && !file_path.exists()
+        && std::fs::canonicalize(cwd).is_ok_and(|here| Some(here) == home)
+    {
+        std::fs::write(&file_path, "{\n}\n")?;
+    }
     if options.global && !file_path.exists() {
         std::fs::create_dir_all(file_path.parent().expect("a directory"))?;
         let skeleton = Php::Array(vec![("config".into(), Php::Object(vec![]))]);
@@ -1183,7 +1191,6 @@ impl Command {
         self.auth_source.add_config_setting(&key, &value)
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1217,6 +1224,40 @@ mod tests {
             "No editor to open ./composer.json with: set EDITOR, or put one of editor, vim, vi, nano, pico, ed on the PATH"
         );
         assert!(!dir.join("ran").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Composer 2.11.2's `BaseConfigCommand::initialize`: run in Composer's home, as `global config` is, it makes a
+    /// missing composer.json (`{}`); anywhere else a missing one is its error.
+    #[test]
+    fn makes_the_home_composer_json() {
+        let dir = std::env::temp_dir().join(format!("pun-config-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (home, elsewhere) = (dir.join("home"), dir.join("elsewhere"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let dirs = Dirs {
+            home: home.to_string_lossy().into_owned(),
+            cache: path("cache"),
+            data: path("data"),
+        };
+        let env: Env = std::rc::Rc::new(|_| None);
+        let list = || Options {
+            list: true,
+            ..Options::default()
+        };
+        let error = run(&elsewhere, &dirs, &env, list(), None, &[]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "File \"./composer.json\" cannot be found in the current directory"
+        );
+        assert!(!elsewhere.join("composer.json").exists());
+        run(&home, &dirs, &env, list(), None, &[]).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(home.join("composer.json")).unwrap(),
+            "{\n}\n"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

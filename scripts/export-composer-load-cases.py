@@ -78,6 +78,7 @@ COMMANDS = [
     ('status', ['status'], ['composer', 'status']),
     ('reinstall', ['reinstall', 'acme/x'], ['composer', 'reinstall', 'acme/x']),
     ('bump', ['bump', '--dry-run'], ['composer', 'bump', '--dry-run']),
+    ('clear-cache', ['clear-cache'], ['composer', 'clear-cache']),
     ('install', ['install', '--dry-run'], ['install', '--dry-run']),
     ('update', ['update', '--dry-run'], ['update', '--dry-run']),
     ('require', ['require', 'acme/y', '--dry-run'], ['require', 'acme/y', '--dry-run']),

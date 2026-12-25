@@ -244,7 +244,7 @@ pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Result<Fetc
     let settings = Settings::from_config(root, &mut config, cache.is_some())?;
     let fetcher = Fetcher::new(cache, Auth::from_config(&config), secure_http)
         .with_vcs(settings)
-        .with_parsed_cache(pun_config::cache_dir().map(|c| c.join("metadata").join("v1")));
+        .with_pun_cache(crate::composer::pun_cache());
     Ok(fetcher)
 }
 

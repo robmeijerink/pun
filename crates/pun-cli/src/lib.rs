@@ -13,6 +13,7 @@ mod composer;
 mod composer_audit;
 mod composer_bump;
 mod composer_check_platform_reqs;
+mod composer_clear_cache;
 mod composer_config;
 mod composer_depends;
 mod composer_fund;

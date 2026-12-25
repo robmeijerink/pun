@@ -532,6 +532,8 @@ pub struct Fetcher {
     pub(crate) routes: Vec<(String, String)>,
     /// Where Pun keeps what it worked out from Composer's cached metadata, beside that cache, never in it.
     parsed: Option<PathBuf>,
+    /// The shared lock on Pun's package caches, held while the fetcher keeps metadata in them.
+    cache_lock: Option<std::fs::File>,
 }
 
 impl Fetcher {
@@ -579,6 +581,7 @@ impl Fetcher {
             #[cfg(test)]
             routes: vec![],
             parsed: None,
+            cache_lock: None,
         }
     }
 
@@ -807,6 +810,15 @@ impl Fetcher {
                 rate_limited: remaining.is_some_and(|r| r.trim() == "0"),
             });
         }
+    }
+
+    /// Keeps what Pun works out from repository metadata in Pun's `cache` (`metadata/v1`), with the shared lock on
+    /// Pun's package caches (see [`crate::store::lock_caches`]) for as long as the fetcher lives.
+    #[must_use]
+    pub fn with_pun_cache(mut self, cache: Option<PathBuf>) -> Fetcher {
+        self.cache_lock = (cache.as_deref())
+            .and_then(|c| crate::store::lock_caches(c, false, || true).ok().flatten());
+        self.with_parsed_cache(cache.map(|c| c.join("metadata").join("v1")))
     }
 
     /// Keeps what Pun works out from the metadata in Composer's cache under `dir` (in Pun's own cache), so a file

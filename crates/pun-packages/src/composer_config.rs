@@ -124,7 +124,7 @@ fn array_merge(a: &Php, b: &Php) -> Php {
 }
 
 /// PHP's string conversion of a scalar: true as "1", false and null as "".
-fn php_string(v: &Php) -> String {
+pub(crate) fn php_string(v: &Php) -> String {
     match v {
         Php::Scalar(Value::String(s)) => s.clone(),
         Php::Scalar(Value::Bool(true)) => "1".into(),
@@ -813,7 +813,7 @@ impl Config {
 }
 
 /// PHP's `(int)` of a string: its leading number, cut to an integer.
-fn intval(s: &str) -> i64 {
+pub(crate) fn intval(s: &str) -> i64 {
     let s = s.trim_start();
     let end = s
         .char_indices()

@@ -206,6 +206,51 @@ fn skips_unsupported_rules() {
     );
 }
 
+/// `class_keyword` has no token fixer: a native lint rule runs it. The expected PHP is PHP-CS-Fixer's own output.
+#[test]
+fn migrates_fixers_that_native_lint_rules_run() {
+    let d = project(
+        "native-lint",
+        &[
+            (
+                "pint.json",
+                r#"{"preset":"empty","rules":{"class_keyword":true}}"#,
+            ),
+            ("a.php", "<?php\n\n$foo = 'Throwable';\n"),
+        ],
+    );
+    let (out, err, code) = pun(&d, &["migrate"]);
+    assert_eq!((err.as_str(), code), ("", Some(0)), "{out}");
+    assert!(!out.contains("Not migrated"), "{out}");
+    assert_eq!(
+        read(&d, "pun.toml"),
+        "# Written by `pun migrate` from pint.json.\n[format]\npreset = \"empty\"\n\n[lint.rules]\n\"style/prefer-class-constant\" = \"error\"\n"
+    );
+    pun(&d, &["lint", "--fix"]);
+    assert_eq!(read(&d, "a.php"), "<?php\n\n$foo = \\Throwable::class;\n");
+}
+
+/// Every PHP-CS-Fixer and Pint rule that mapping.toml gives a Pun rule migrates, whichever engine runs it.
+#[test]
+fn migrates_every_mapped_fixer() {
+    let rules: serde_json::Map<String, serde_json::Value> = pun_config::fixer_entries()
+        .iter()
+        .filter(|(_, e)| e.get("pun").is_some())
+        .map(|(name, _)| {
+            let options = match name.as_str() {
+                "header_comment" => serde_json::json!({ "header": "h" }),
+                _ => true.into(),
+            };
+            (name.clone(), options)
+        })
+        .collect();
+    let json = serde_json::json!({ "preset": "empty", "rules": rules }).to_string();
+    let d = project("every-fixer", &[("pint.json", json.as_str())]);
+    let (out, err, code) = pun(&d, &["migrate"]);
+    assert_eq!((err.as_str(), code), ("", Some(0)), "{out}");
+    assert!(!out.contains("Not migrated"), "{out}");
+}
+
 #[test]
 fn config_and_preset_flags() {
     let d = project(

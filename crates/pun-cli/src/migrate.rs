@@ -502,7 +502,8 @@ fn starter() -> Result<bool> {
 }
 
 /// pun.toml's body from the config that gives `[format]` (`source`), or from Pint's defaults (its laravel preset, or
-/// `--preset`) when there is none. Pun runs a rule only with a native fixer; the rules it skips are reported.
+/// `--preset`) when there is none. Pun runs a rule with a native fixer or a native lint rule; the rules it skips are
+/// reported.
 fn convert(
     root: &Path,
     a: &MigrateArgs,
@@ -514,7 +515,10 @@ fn convert(
         .iter()
         .map(|f| f.name())
         .collect();
-    let runs = |name: &str| fixers.contains(name);
+    let native = crate::lint_plan::native_rules();
+    let runs = |name: &str| {
+        fixers.contains(name) || pun_config::rule_of(name).is_some_and(|id| native.contains(id))
+    };
     let m = match source {
         Some((Source::PhpCsFixer, f)) => {
             let (rules, finder) = php_cs_fixer_config(root, f)?;

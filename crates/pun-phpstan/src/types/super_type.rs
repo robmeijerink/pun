@@ -618,22 +618,7 @@ fn offset_value_relation(key: &Type, value: &Type, other: &Type, reverse: bool) 
             super::value_at(template, v, key),
         ),
         Type::Array(k, v) => (is_super_type_of(k, key).and(Tri::Maybe), v.as_ref().clone()),
-        Type::ConstArray(a) => {
-            if let Some(i) = a.keys.iter().position(|k| k == key) {
-                (
-                    if a.is_optional_key(i) {
-                        Tri::Maybe
-                    } else {
-                        Tri::Yes
-                    },
-                    a.values[i].clone(),
-                )
-            } else if let Some((k, v)) = &a.unsealed {
-                (is_super_type_of(k, key).and(Tri::Maybe), v.clone())
-            } else {
-                return Tri::No;
-            }
-        }
+        Type::ConstArray(a) => a.offset(key),
         _ => {
             let object = matches!(
                 other,

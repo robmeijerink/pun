@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "shapes.php",
+   "line": 39,
+   "identifier": "return.type",
+   "message": "Function wrongValue() should return array{a?: int, b?: int} but returns non-empty-array{a?: int, b?: string}.",
+   "tip": "Offset 'b' (int) does not accept type string."
+  },
+  {
+   "file": "shapes.php",
+   "line": 48,
+   "identifier": "return.type",
+   "message": "Function requiredKey() should return array{a?: int, b: string} but returns non-empty-array{a?: int, b?: string}.",
+   "tip": "Array might not have offset 'b'."
+  },
+  {
+   "file": "shapes.php",
+   "line": 57,
+   "identifier": "return.type",
+   "message": "Function missingKey() should return array{a?: int, b?: string, c: string} but returns non-empty-array{a?: int, b?: string}.",
+   "tip": "Array does not have offset 'c'."
+  },
+  {
+   "file": "shapes.php",
+   "line": 101,
+   "identifier": "return.type",
+   "message": "Function unsealedInputWrongValue() should return array{a?: int, b?: string, c?: int} but returns non-empty-array{a?: int, b?: string, ...<string, float>}.",
+   "tip": "Offset 'c' (int) does not accept type float."
+  },
+  {
+   "file": "shapes.php",
+   "line": 128,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $shape of function takesOther expects array{a?: int, b?: bool}, non-empty-array{a?: int, b?: string} given.",
+   "tip": "Offset 'b' (bool) does not accept type string."
+  },
+  {
+   "file": "shapes.php",
+   "line": 151,
+   "identifier": "return.type",
+   "message": "Function unsealedMaybeKey() should return array{a: int, c: float} but returns array{a: int, ...<string, float>}.",
+   "tip": "Array might not have offset 'c'."
+  },
+  {
+   "file": "shapes.php",
+   "line": 160,
+   "identifier": "return.type",
+   "message": "Function generalArray() should return array{a?: string} but returns array<string, int>.",
+   "tip": null
+  }
+ ]
+}

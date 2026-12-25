@@ -387,28 +387,20 @@ pub fn accepts_with(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
 }
 
 fn our_keys(c: &super::ConstArray, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
-    let (key, value) = (b.iterable_key_type(), b.iterable_value_type());
     let mut result = Tri::Yes;
-    for (i, (k, v)) in c.keys.iter().zip(&c.values).enumerate() {
-        let optional = c.optional.contains(&i);
-        if let Some(known) = known_offset_value(b, k) {
-            let accepts = accepts_with(v, known, strict, sm);
-            if accepts.no() {
-                return Tri::No;
-            }
-            result = result.and(accepts);
-            continue;
-        }
-        if is_super_type_of(&key, k).no() || b.is_array().no() {
+    for (i, (key, value)) in c.keys.iter().zip(&c.values).enumerate() {
+        let optional = c.is_optional_key(i);
+        let (has, theirs) = offset(b, key);
+        if has.no() {
             if optional {
                 continue;
             }
             return Tri::No;
         }
         if !optional {
-            result = result.and(Tri::Maybe);
+            result = result.and(has);
         }
-        let accepts = accepts_with(v, &value, strict, sm);
+        let accepts = accepts_with(value, &theirs, strict, sm);
         if accepts.no() {
             return Tri::No;
         }
@@ -417,18 +409,33 @@ fn our_keys(c: &super::ConstArray, b: &Type, strict: bool, sm: StrictMixed) -> T
     result.and(b.is_array())
 }
 
-/// The value `checkOurKeys()` reads from an intersection that surely has the offset: `IntersectionType` answers
-/// `hasOffsetValueType()` with its best member and `getOffsetValueType()` with the intersection of its members'
-/// values, which is the `hasOffsetValue()` accessory's narrowed value. So `non-empty-array&hasOffsetValue('name',
-/// string)`, what `is_string($a['name'] ?? null)` narrows to, holds a `string` at `'name'` (#251).
-fn known_offset_value<'a>(b: &'a Type, key: &Type) -> Option<&'a Type> {
-    let Type::Intersection(types) = b else {
-        return None;
-    };
-    types.iter().find_map(|t| match t {
-        Type::Accessory(Accessory::HasOffsetValue(k, v)) if k.as_ref() == key => Some(v.as_ref()),
-        _ => None,
-    })
+/// `hasOffsetValueType()` and `getOffsetValueType()` of an array type for a constant key. `IntersectionType` answers
+/// the first with its best member and the second with the intersection of its members' values. So
+/// `non-empty-array&hasOffsetValue('name', string)`, what `is_string($a['name'] ?? null)` narrows to, holds a `string`
+/// at `'name'` (#251), and `non-empty-array{a?: int, b?: string}` may hold an `int` at `'a'` (#388).
+pub(super) fn offset(array: &Type, key: &Type) -> (Tri, Type) {
+    if let Type::ConstArray(a) = array {
+        return a.offset(key);
+    }
+    if let Type::Intersection(types) = array {
+        let (has, values): (Vec<Tri>, Vec<Type>) = types
+            .iter()
+            .filter_map(|t| match t {
+                Type::Accessory(Accessory::HasOffsetValue(k, v)) if k.as_ref() == key => {
+                    Some((Tri::Yes, v.as_ref().clone()))
+                }
+                Type::ConstArray(a) => Some(a.offset(key)),
+                _ => None,
+            })
+            .unzip();
+        if !has.is_empty() {
+            return (Tri::max_min(has), super::intersect(values));
+        }
+    }
+    if is_super_type_of(&array.iterable_key_type(), key).no() || array.is_array().no() {
+        return (Tri::No, Type::Error);
+    }
+    (Tri::Maybe, array.iterable_value_type())
 }
 
 /// `ConstantArrayType::checkOurKeys()` with a constant array: each of our offsets accepts the value at the same

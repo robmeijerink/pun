@@ -1,4 +1,4 @@
-use super::accepts::{StrictMixed, accepts_with};
+use super::accepts::{StrictMixed, accepts_with, offset};
 use super::templates::ancestor;
 use super::*;
 
@@ -249,31 +249,12 @@ fn signature(ours: &Signature, theirs: &Signature, strict: bool) -> Vec<String> 
 }
 
 fn our_keys(c: &ConstArray, b: &Type, strict: bool) -> Vec<String> {
-    let constant = match b {
-        Type::ConstArray(b) => Some(b),
-        _ => None,
-    };
+    let constant = b.is_constant_array().yes();
     let mut reasons = Vec::new();
     for (i, (k, v)) in c.keys.iter().zip(&c.values).enumerate() {
-        let optional = c.optional.contains(&i);
-        let (has, other) = match constant {
-            Some(b) => match b.keys.iter().position(|o| o == k) {
-                Some(j) => (
-                    if b.optional.contains(&j) {
-                        Tri::Maybe
-                    } else {
-                        Tri::Yes
-                    },
-                    b.values[j].clone(),
-                ),
-                None => (Tri::No, Type::Never(NeverKind::Implicit)),
-            },
-            None if is_super_type_of(&b.iterable_key_type(), k).no() || b.is_array().no() => {
-                (Tri::No, Type::Error)
-            }
-            None => (Tri::Maybe, b.iterable_value_type()),
-        };
-        let offset = |no: bool| {
+        let optional = c.is_optional_key(i);
+        let (has, other) = offset(b, k);
+        let missing = |no: bool| {
             format!(
                 "Array {} have offset {}.",
                 if no { "does not" } else { "might not" },
@@ -284,14 +265,14 @@ fn our_keys(c: &ConstArray, b: &Type, strict: bool) -> Vec<String> {
             if optional {
                 continue;
             }
-            return if constant.is_some() {
-                vec![offset(true)]
+            return if constant {
+                vec![missing(true)]
             } else {
                 vec![]
             };
         }
-        if has.maybe() && !optional && constant.is_some() {
-            reasons.push(offset(false));
+        if has.maybe() && !optional && constant {
+            reasons.push(missing(false));
         }
         let level = recommended_level(v, Some(&other));
         let (key, ours, theirs) = (
@@ -304,7 +285,7 @@ fn our_keys(c: &ConstArray, b: &Type, strict: bool) -> Vec<String> {
             .map(|r| format!("Offset {key} ({ours}) does not accept type {theirs}: {r}"))
             .collect();
         let accepted = accepts_with(v, &other, strict, StrictMixed::default());
-        if !accepted.yes() && value.is_empty() && constant.is_some() {
+        if !accepted.yes() && value.is_empty() && constant {
             value.push(format!(
                 "Offset {key} ({ours}) does not accept type {theirs}."
             ));

@@ -20,6 +20,22 @@ impl ConstArray {
         self.optional.contains(&i)
     }
 
+    /// `hasOffsetValueType()` and `getOffsetValueType()` for a constant key.
+    pub(super) fn offset(&self, key: &Type) -> (Tri, Type) {
+        if let Some(i) = self.keys.iter().position(|k| k == key) {
+            let has = if self.is_optional_key(i) {
+                Tri::Maybe
+            } else {
+                Tri::Yes
+            };
+            return (has, self.values[i].clone());
+        }
+        match &self.unsealed {
+            Some((k, v)) => (is_super_type_of(k, key).and(Tri::Maybe), v.clone()),
+            None => (Tri::No, Type::Error),
+        }
+    }
+
     pub(super) fn is_unsealed(&self) -> Tri {
         match &self.unsealed {
             None => Tri::Maybe,

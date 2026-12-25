@@ -115,7 +115,7 @@ pub(in super::super) fn isset(c: &mut Checker, construct: &IssetConstruct) {
             advanced: c.on(crate::rules::Switches::CHECK_ADVANCED_ISSET),
             message: type_message,
         };
-        match check.check(value, None) {
+        match declared::with_classes(check.c, || check.check(value, None)) {
             Some((identifier, message)) => {
                 let line = c.line_of(construct.span());
                 c.condition_error(value.span(), line, &identifier, true, message, None);
@@ -136,7 +136,7 @@ pub(in super::super) fn empty(c: &mut Checker, construct: &EmptyConstruct) {
         advanced: c.on(crate::rules::Switches::CHECK_ADVANCED_ISSET),
         message: empty_message,
     };
-    match check.check(construct.value, None) {
+    match declared::with_classes(check.c, || check.check(construct.value, None)) {
         Some((identifier, message)) => {
             let line = c.line_of(construct.span());
             c.condition_error(
@@ -168,10 +168,13 @@ pub(in super::super) fn coalesce(
         advanced: c.on(crate::rules::Switches::CHECK_ADVANCED_ISSET),
         message: type_message,
     };
-    let found = check.check(left, None).or_else(|| {
+    let found = declared::with_classes(check.c, || check.check(left, None)).or_else(|| {
         let null = matches!(unparen(right), Expression::Literal(Literal::Null(_)))
             || matches!(unparen(right), Expression::ConstantAccess(a) if a.name.value().eq_ignore_ascii_case(b"null"));
-        (c.on(crate::rules::Switches::BLEEDING_EDGE) && null && check.is_set(left)).then(|| {
+        let unnecessary = c.on(crate::rules::Switches::BLEEDING_EDGE)
+            && null
+            && declared::with_classes(check.c, || check.is_set(left));
+        unnecessary.then(|| {
             let message = format!(
                 "Coalesce operator {operator} is unnecessary because the left side is always set and the right side is null."
             );
@@ -189,6 +192,8 @@ pub(in super::super) fn coalesce(
 
 type Found = Option<(String, String)>;
 
+/// Runs with the project's classes in scope (`declared::with_classes`): an object's `ArrayAccess` and a
+/// `class-string<Parent>` offset are known only by their classes.
 struct IssetCheck<'c, 'a, 'arena> {
     c: &'c Checker<'a, 'arena>,
     operator: String,
@@ -817,8 +822,7 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                         .c
                         .on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN),
                 )?;
-                // a class's ArrayAccess is known only with the classes in scope
-                if !declared::with_classes(self.c, || offset_accessible(&holder)).yes() {
+                if !offset_accessible(&holder).yes() {
                     return error.or_else(|| self.undefined(a.array));
                 }
                 let offset = self.ty(a.index)?;

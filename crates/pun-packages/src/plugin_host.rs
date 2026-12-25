@@ -4,8 +4,9 @@
 //! The [`Dispatcher`] sends each event to the host around the project's scripts, in Composer's order.
 
 use crate::Env;
+use crate::composer_config::Config;
 use crate::error::{Context, Error, Result, bail};
-use crate::fetch::{Auth, Fetcher, store};
+use crate::fetch::{Auth, Fetcher, composer_dirs, store};
 use crate::install::dirs;
 use crate::php::sha256;
 use crate::plugins::{NATIVE, allowed};
@@ -20,13 +21,20 @@ const COMPOSER: &str = "2.11.2";
 const COMPOSER_SHA256: &str = "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028";
 
 /// The pinned composer.phar in Composer's cache (`cache`), downloaded and checked the first time, right after
-/// `announce`. Without a cache it goes in the host's own directory (`private`), not a shared one where another account
-/// could swap it after the check.
-fn phar(cache: Option<&Path>, private: &Path, announce: impl FnOnce()) -> Result<PathBuf> {
-    let dir = cache.map_or_else(|| private.to_path_buf(), |c| c.join("pun"));
-    let path = dir.join(format!("composer-{COMPOSER}.phar"));
-    if std::fs::read(&path).is_ok_and(|b| sha256(&b) == COMPOSER_SHA256) {
-        return Ok(path);
+/// `announce`. Without a cache, or with one that is `read_only`, it goes in the host's own directory (`private`), not a
+/// shared one where another account could swap it after the check.
+fn phar(
+    cache: Option<&Path>,
+    read_only: bool,
+    private: &Path,
+    announce: impl FnOnce(),
+) -> Result<PathBuf> {
+    let name = format!("composer-{COMPOSER}.phar");
+    let cached = cache.map(|c| c.join("pun").join(&name));
+    if let Some(path) = &cached
+        && std::fs::read(path).is_ok_and(|b| sha256(&b) == COMPOSER_SHA256)
+    {
+        return Ok(path.clone());
     }
     announce();
     let url = format!("https://getcomposer.org/download/{COMPOSER}/composer.phar");
@@ -38,6 +46,7 @@ fn phar(cache: Option<&Path>, private: &Path, announce: impl FnOnce()) -> Result
     if got != COMPOSER_SHA256 {
         bail!("{url} has sha256 {got}, but Composer {COMPOSER}'s is {COMPOSER_SHA256}");
     }
+    let path = (cached.filter(|_| !read_only)).unwrap_or_else(|| private.join(&name));
     store(&path, &bytes).with_context(|| format!("can't write {}", path.display()))?;
     Ok(path)
 }
@@ -72,12 +81,13 @@ impl Host {
         root: &Path,
         php: &str,
         cache: Option<&Path>,
+        read_only: bool,
         late: bool,
         plugins: &[String],
         quiet: bool,
     ) -> Result<Host> {
         let helper = Helper::new("plugin-host.php", include_str!("../assets/plugin-host.php"))?;
-        let phar = phar(cache, helper.dir(), || {
+        let phar = phar(cache, read_only, helper.dir(), || {
             if !quiet {
                 eprintln!("{}", downloading(plugins));
             }
@@ -219,7 +229,21 @@ impl Plugins {
                 if !plugins.is_empty() {
                     let late = state != self.initial;
                     let cache = self.cache.as_deref();
-                    self.host = Some(Host::start(&self.root, php, cache, late, &plugins, quiet)?);
+                    let manifest = json!({"config": self.config});
+                    let home = composer_dirs().map(|(home, _)| home);
+                    let env = std::rc::Rc::new(crate::env::var);
+                    let read_only = Config::of_project(
+                        &self.root,
+                        manifest.as_object(),
+                        home.as_deref(),
+                        None,
+                        None,
+                        env,
+                    )
+                    .flag("cache-read-only")?;
+                    self.host = Some(Host::start(
+                        &self.root, php, cache, read_only, late, &plugins, quiet,
+                    )?);
                 }
             }
         }

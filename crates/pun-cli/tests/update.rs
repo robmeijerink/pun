@@ -1091,3 +1091,65 @@ fn a_repository_that_stops_answering_ends_the_update() {
     );
     assert!(!d.join("composer.lock").exists());
 }
+
+/// With `COMPOSER_CACHE_READ_ONLY`, Composer's cache is read and stays as it was; without it, the same run adds the
+/// repository's metadata and the archive (as Composer 2.11.2 does on this project; both always add a .htaccess).
+#[test]
+fn a_read_only_cache_is_read_and_never_written() {
+    let d = common::scratch("update", "read-only-cache");
+    let base = format!("file://{}/repo", d.display());
+    let mut tar = tar::Builder::new(vec![]);
+    let mut header = tar::Header::new_gnu();
+    header.set_size(3);
+    header.set_mode(0o644);
+    header.set_cksum();
+    tar.append_data(&mut header, "z/README", &b"hi\n"[..])
+        .unwrap();
+    let manifest = format!(
+        r#"{{"repositories": [{{"packagist.org": false}}, {{"type": "composer", "url": "{base}"}}], "require": {{"acme/z": "^1.0"}}}}"#
+    );
+    let packages = format!(r#"{{"packages": [], "metadata-url": "{base}/p2/%package%.json"}}"#);
+    let package = format!(
+        r#"{{"packages": {{"acme/z": [{{"name": "acme/z", "version": "1.0.0", "dist": {{"type": "tar", "url": "{base}/z.tar"}}}}]}}}}"#
+    );
+    common::write_files(
+        &d,
+        &[
+            ("app/composer.json", &manifest),
+            ("repo/packages.json", &packages),
+            ("repo/p2/acme/z.json", &package),
+        ],
+    );
+    std::fs::write(d.join("repo/z.tar"), tar.into_inner().unwrap()).unwrap();
+    let (app, cache) = (d.join("app"), d.join("cache"));
+    std::fs::create_dir(&cache).unwrap();
+    // Each run has its own package store, which would otherwise save the later ones the archive.
+    let run = |store: &str, read_only: &str| {
+        for made in ["vendor", "composer.lock"] {
+            let _ = std::fs::remove_dir_all(app.join(made));
+            let _ = std::fs::remove_file(app.join(made));
+        }
+        let env = [
+            ("COMPOSER_HOME", d.join("home").to_str().unwrap()),
+            ("COMPOSER_CACHE_DIR", cache.to_str().unwrap()),
+            ("COMPOSER_CACHE_READ_ONLY", read_only),
+            ("PUN_CACHE_DIR", d.join(store).to_str().unwrap()),
+        ]
+        .map(|(k, v)| (k, v.to_string()));
+        let env = env.each_ref().map(|(k, v)| (*k, v.as_str()));
+        let (out, err, code) = pun_with(&app, &["update", "--no-audit"], &env);
+        assert_eq!(code, Some(0), "{out}{err}");
+        assert_eq!(read(&app, "vendor/acme/z/README"), "hi\n");
+        common::snapshot(&cache, |f| f == ".htaccess")
+    };
+    assert!(run("store-1", "1").is_empty());
+    let written = run("store-2", "0");
+    let ends = |end: &str| written.keys().any(|f| f.ends_with(end));
+    assert!(
+        ends("/packages.json") && ends("/provider-acme~z.json") && ends(".tar"),
+        "{:?}",
+        written.keys()
+    );
+    std::fs::remove_file(d.join("repo/z.tar")).unwrap();
+    assert_eq!(run("store-3", "1"), written);
+}

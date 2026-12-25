@@ -95,6 +95,7 @@ Pun reads Composer's environment variables, as Composer does:
 | `COMPOSER_IGNORE_PLATFORM_REQ`, `COMPOSER_IGNORE_PLATFORM_REQS` | Same as `--ignore-platform-req` (a comma-separated list) and `--ignore-platform-reqs`. |
 | `COMPOSER_SKIP_SCRIPTS` | A comma-separated list of events whose scripts don't run. |
 | `COMPOSER_HTTP_STALL_TIMEOUT` | The seconds a request may go without receiving anything before Pun gives up on it: 30 by default, and `0` turns the check off. Raise it for a server that is slow to answer. |
+| `COMPOSER_CACHE_READ_ONLY` | Read Composer's cache without writing to it. |
 | `COMPOSER_HOME`, `COMPOSER_CACHE_DIR`, `COMPOSER_AUTH`, `COMPOSER_PROCESS_TIMEOUT`, `COMPOSER_MAX_PARALLEL_HTTP`, `COMPOSER_HTACCESS_PROTECT` | As in Composer. |
 
 Scripts get `COMPOSER_DEV_MODE`, `PHP_BINARY` (the resolved PHP, such as `/usr/bin/php8.5`), `COMPOSER_BINARY` (the resolved `composer` on your `PATH`, when there is one) and `SHELL_VERBOSITY`.

@@ -288,5 +288,6 @@ To run without a file, pass `--preset <name>` (`laravel`, `psr12`, or `empty`) o
 | `PUN_REQUIRE_ATTESTATION=1` | [`pun self-update`](/docs/commands/self-update) and the [Composer package](/docs/installation#composer)'s first download fail when they cannot check the build attestation |
 | `COMPOSER_HOME`, `COMPOSER_CACHE_DIR` | Composer's home and download cache, shared with the [package commands](/docs/commands/install) |
 | `COMPOSER_AUTH`, `COMPOSER_MAX_PARALLEL_HTTP` | Download credentials and parallel download limit for [`pun install`](/docs/commands/install#what-happens) |
+| `COMPOSER_CACHE_READ_ONLY` | Reads Composer's cache without writing to it, as in Composer |
 | `COMPOSER_HTTP_STALL_TIMEOUT` | Seconds the [package commands](/docs/commands/install#environment-variables) wait for a server that sends nothing: 30 by default, and `0` turns the check off |
 | `COMPOSER_ROOT_VERSION` | The root package's version, as in Composer |

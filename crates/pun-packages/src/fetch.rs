@@ -876,9 +876,9 @@ impl Fetcher {
                 );
             }
         }
-        if let Some(path) = &cached {
+        if let Some(path) = cached.filter(|_| !self.vcs.read_only) {
             // The cache is best effort, as Composer's: a failed write only costs a download next time.
-            let _ = store(path, &bytes);
+            let _ = store(&path, &bytes);
         }
         Ok((bytes, false))
     }

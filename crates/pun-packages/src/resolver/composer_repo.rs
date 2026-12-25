@@ -683,7 +683,7 @@ fn fetch_file(
     cache: Option<PathBuf>,
     cached: Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>> {
-    Ok(apply(url, cache, ask(fetcher, url, cached, None))?.map(|got| got.0))
+    Ok(apply(fetcher, url, cache, ask(fetcher, url, cached, None))?.map(|got| got.0))
 }
 
 /// Sends the request for a metadata file, conditional on the cached copy's stamp, without touching the cache. A copy
@@ -706,6 +706,7 @@ fn ask(fetcher: &Fetcher, url: &str, cached: Option<Vec<u8>>, known: Option<Pars
 /// The file an answer gives, refreshing the cache with it as Composer does when it reads the file. When that is the
 /// cached copy, what Pun's cache had worked out from it comes along.
 fn apply(
+    fetcher: &Fetcher,
     url: &str,
     cache: Option<PathBuf>,
     answer: Answer,
@@ -715,6 +716,7 @@ fn apply(
         known,
         response,
     } = answer;
+    let cache = cache.filter(|_| !fetcher.vcs.read_only);
     let cached = cached.map(|text| (text, known));
     let response = match response {
         Ok(r) => r,
@@ -809,7 +811,8 @@ fn fetch_all(fetcher: &Fetcher, jobs: Vec<Job>) -> Vec<(String, Done)> {
                             Ok(File { text, parsed })
                         };
                         Done::Read(
-                            apply(&url, path, answer).and_then(|got| got.map(file).transpose()),
+                            apply(fetcher, &url, path, answer)
+                                .and_then(|got| got.map(file).transpose()),
                         )
                     } else {
                         Done::Held(answer)

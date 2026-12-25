@@ -38,7 +38,8 @@ pub struct Settings {
     /// Composer's `cache-repo-dir` and `cache-vcs-dir`; none without a cache.
     pub(crate) repo_cache: Option<PathBuf>,
     pub(crate) vcs_cache: Option<PathBuf>,
-    read_only: bool,
+    /// `cache-read-only`: Composer's cache is read, never written.
+    pub(crate) read_only: bool,
     github_protocols: Vec<String>,
     gitlab_protocol: Option<String>,
     forgejo_domains: Vec<String>,

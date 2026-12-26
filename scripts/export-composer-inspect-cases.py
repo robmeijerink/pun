@@ -133,6 +133,8 @@ PROVIDER = {'composer.json': j(manifest(require={'prov/ext': '1.0.0'}, require_d
     pkg('prov/ext', '1.0.0', description='Provides it', provide={'ext-pun-nope': '1.2.0'}, replace={'lib-pun-gone': '2.0.0'}),
     pkg('prov/ext', '2.0.0', description='Provides it newer', provide={'ext-pun-nope': '3.0.0'}),
     pkg('prov/other', '1.5.0', description='Provides it too', provide={'ext-pun-nope': '1.0.0'})]}]))}
+# The default branch installed: its `9999999-dev` alias stands for it among the installed packages too.
+DEFAULT_BRANCH = {'composer.json': j(manifest(require={'acme/lib': 'dev-main'}, require_dev={}, minimum_stability='dev'))}
 # A branch whose alias has the version another release of the package has: `getPackage` takes the alias.
 TIE = {'composer.json': j(manifest(require={}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
     pkg('acme/tie', '1.0.x-dev', description='The release'),
@@ -232,6 +234,7 @@ CASES = [
     ('show-json-available-platform-provider', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {}),
     ('show-json-available-platform-provider-version', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope', '^3.0'], {}),
     ('show-json-available-platform-provider-none', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {'installed': False}),
+    ('show-json-all-installed-default-branch', DEFAULT_BRANCH, ['show', '--format=json', '--all', 'acme/lib'], {}),
     ('show-json-available-alias-tie', TIE, ['show', '--format=json', '--available', 'acme/tie'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),

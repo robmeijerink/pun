@@ -166,6 +166,25 @@ pub(crate) fn php_json(value: &Value) -> Value {
     pun_packages::manifest_edit::Php::assoc(value).to_value()
 }
 
+/// `BaseCommand::getPreferredInstallOptions`' checks, for a command with --prefer-source, --prefer-dist and
+/// --prefer-install: a --prefer-install given (any value, `0` too) takes neither of the others, and only `dist`,
+/// `source` or `auto`.
+pub(crate) fn check_prefer_install(source: bool, dist: bool, install: Option<&str>) -> Result<()> {
+    let Some(install) = install else {
+        return Ok(());
+    };
+    if source {
+        bail!("--prefer-source can not be used together with --prefer-install");
+    }
+    if dist {
+        bail!("--prefer-dist can not be used together with --prefer-install");
+    }
+    if !["dist", "source", "auto"].contains(&install) {
+        bail!("--prefer-install accepts one of \"dist\", \"source\" or \"auto\", got {install}");
+    }
+    Ok(())
+}
+
 /// `SHELL_VERBOSITY`, which Symfony's `Application::configureIO` starts from.
 pub(crate) fn shell_verbosity() -> i32 {
     i32::from(pun_packages::scripts::shell_verbosity(

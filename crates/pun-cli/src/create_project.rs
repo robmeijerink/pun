@@ -456,21 +456,34 @@ fn install_dependencies(
 }
 
 /// `JsonConfigSource::addLink`: `name` at `constraint` in composer.json's `kind`, in place where Composer's
-/// `JsonManipulator` can, else in the file written again.
+/// `JsonManipulator` can, else in the file written again. `manipulateJson` starts a file that isn't there from its
+/// skeleton, and makes it readable by its owner only.
 fn edit_link(file: &Path, kind: &str, name: &str, constraint: &str) -> Result<()> {
-    let text = std::fs::read_to_string(file)?;
+    use std::os::unix::fs::PermissionsExt;
+    let new = !file.exists();
+    let text = if new {
+        "{\n    \"config\": {\n    }\n}\n".to_string()
+    } else {
+        std::fs::read_to_string(file)?
+    };
     std::fs::write(file, json_set(&text, kind, "", name, constraint, false)?)?;
+    if new {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))?;
+    }
     Ok(())
 }
 
 /// The end of `installProject` for a package not installed from source: each link of the root package whose
 /// constraint is `self.version` (its target in lowercase, as Composer loads it; Composer refuses a root whose link
 /// targets aren't) set to the root's version as `RootPackageLoader` reads it: composer.json's `version`, else
-/// `COMPOSER_ROOT_VERSION` (the version installed), else git's, else `1.0.0+no-version-set`.
+/// `COMPOSER_ROOT_VERSION` (the version installed), else git's, else `1.0.0+no-version-set`. The root package is the
+/// file `COMPOSER` names (else composer.json), but Composer writes the links into composer.json
+/// (`new JsonFile('composer.json')`), made when there is none.
 fn rewrite_self_version(root: &Path) -> Result<()> {
-    let file = root.join("composer.json");
-    let manifest: Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
     let env = |k: &str| pun_packages::env::var(k);
+    let source = root.join(pun_packages::paths::composer_file(&env));
+    let manifest: Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(&source)?)?;
+    let file = root.join("composer.json");
     let version = match manifest.get("version").and_then(Value::as_str) {
         Some(v) => v.to_string(),
         None => pun_packages::installed::root(&manifest, root, &env).pretty_version,

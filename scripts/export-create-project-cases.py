@@ -136,6 +136,9 @@ REPO_JSON = {'src/repo.json': j([{'name': 'acme/skeleton', 'version': '2.0.0', '
 HERE = {'run/composer.json': j({'name': 'acme/here', 'require': {'acme/lib': '^1.0'},
                                 'replace': {'acme/part': 'self.version'},
                                 'repositories': [{'type': 'path', 'url': '../src/*', 'options': {'symlink': False}}]})}
+HERE_OTHER = {'run/other.json': HERE['run/composer.json']}
+HERE_OTHER_PLAIN = {'run/other.json': j({'name': 'acme/here', 'require': {'acme/lib': '^1.0'},
+                                         'repositories': [{'type': 'path', 'url': '../src/*', 'options': {'symlink': False}}]})}
 
 CASES = [
     # The highest stable version, its dependencies from the repository --add-repository writes, both events.
@@ -218,6 +221,13 @@ CASES = [
     case('without-package-composer-json-directory', ['create-project'], dirs=['run/composer.json']),
     case('without-package-composer-env-directory', ['create-project'], files=HERE, dirs=['run/sub'],
          env={'COMPOSER': 'sub'}),
+    # With COMPOSER naming another file, the project is that file's, but Composer writes its self.version links into
+    # composer.json, which it makes (from its skeleton) when there is none; without such a link it writes nothing.
+    case('without-package-composer-env', ['create-project'], files=HERE_OTHER, env={'COMPOSER': 'other.json'}),
+    case('without-package-composer-env-no-self-version', ['create-project'], files=HERE_OTHER_PLAIN,
+         env={'COMPOSER': 'other.json'}),
+    case('without-package-composer-env-both', ['create-project'],
+         files={**HERE_OTHER, 'run/composer.json': j({'name': 'acme/elsewhere'})}, env={'COMPOSER': 'other.json'}),
     # --ask without a terminal asks nothing.
     case('ask-without-terminal', create('acme/skeleton', '--ask')),
     # Two repositories: the path one under its URL, and packagist.org turned off.

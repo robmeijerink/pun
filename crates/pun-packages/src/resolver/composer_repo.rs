@@ -358,6 +358,15 @@ fn last_modified(text: &[u8]) -> Option<Option<String>> {
     Some(stamp.modified.and_then(|m| m.as_str().map(String::from)))
 }
 
+/// Each of `names` once, where it first comes (a repository lists hundreds of thousands).
+fn unique(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    names
+        .into_iter()
+        .filter(|name| seen.insert(name.clone()))
+        .collect()
+}
+
 /// `ResponseWarnings::output` for an answer of `url`: its `warning` and `info` (unless their `-versions` leave
 /// Composer 2.11.2 out), then the `warnings` and `infos` it lists for versions that take Composer 2.11.2 in, as the
 /// lines Composer prints on stderr, each set once per host and content. Without a terminal, colour codes come out.
@@ -762,38 +771,30 @@ impl<'a> ComposerRepository<'a> {
         self.search_url = url_of("search");
         self.list_url = url_of("list");
         self.inline_names = vec![];
-        for versions in
-            (root.get("packages").and_then(Value::as_object).into_iter()).flat_map(|p| p.values())
-        {
-            let versions: Vec<&Value> = match versions {
-                Value::Object(v) => v.values().collect(),
-                Value::Array(v) => v.iter().collect(),
-                _ => vec![],
-            };
-            for version in versions {
-                let name = (version.get("name").and_then(Value::as_str))
-                    .unwrap_or_default()
-                    .to_lowercase();
-                if !self.inline_names.contains(&name) {
-                    self.inline_names.push(name);
-                }
-            }
-        }
+        self.inline_names = unique(
+            (root.get("packages").and_then(Value::as_object).into_iter())
+                .flat_map(|p| p.values())
+                .flat_map(|versions| match versions {
+                    Value::Object(v) => v.values().collect(),
+                    Value::Array(v) => v.iter().collect(),
+                    _ => vec![],
+                })
+                .map(|version| {
+                    (version.get("name").and_then(Value::as_str))
+                        .unwrap_or_default()
+                        .to_lowercase()
+                }),
+        );
         // `array_combine` of the names in lowercase: each once, where it first comes.
         self.available = (root.get("available-packages").and_then(Value::as_array))
             .filter(|names| !names.is_empty())
             .map(|names| {
-                let mut out: Vec<String> = vec![];
-                for name in names
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_lowercase)
-                {
-                    if !out.contains(&name) {
-                        out.push(name);
-                    }
-                }
-                out
+                unique(
+                    names
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_lowercase),
+                )
             });
         Ok(())
     }
@@ -874,13 +875,10 @@ impl<'a> ComposerRepository<'a> {
                 .map(String::from)
                 .collect());
         }
-        let mut vendors: Vec<String> = vec![];
-        for name in self.package_names()? {
-            let vendor = name.split('/').next().unwrap_or_default().to_string();
-            if !vendors.contains(&vendor) {
-                vendors.push(vendor);
-            }
-        }
+        let vendors = unique(
+            (self.package_names()?.into_iter())
+                .map(|name| name.split('/').next().unwrap_or_default().to_string()),
+        );
         if let Some(path) = self.cache_path(key).filter(|_| !self.fetcher.vcs.read_only) {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);

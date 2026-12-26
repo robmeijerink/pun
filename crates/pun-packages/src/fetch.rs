@@ -369,7 +369,6 @@ fn passing(error: Error) -> Result<Error> {
 /// The most bytes an answer of a repository or an API may hold.
 const MAX_ANSWER: u64 = 256 << 20;
 
-/// The body of `res`, at most `limit` bytes. A timeout is the transport's error, as one before the body is.
 /// What [`Fetcher::repo_api`] gets back.
 pub enum Api {
     Body(Vec<u8>),
@@ -411,6 +410,7 @@ fn failed(res: ureq::http::Response<ureq::Body>) -> Api {
     }
 }
 
+/// The body of `res`, at most `limit` bytes. A timeout is the transport's error, as one before the body is.
 fn body(mut res: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Vec<u8>> {
     let mut body = vec![];
     let read = (res.body_mut().with_config().limit(limit))

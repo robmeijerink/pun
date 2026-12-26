@@ -81,6 +81,7 @@ Commands that report on installed packages, such as `show`, `outdated` and `audi
 - A package whose folder is gone is left out. The folder is `vendor/<name>`, or the path `installed.json` records when an installer plugin loads.
 - `allow-plugins` decides which plugins load. `--no-plugins` loads none.
 - Without `allow-plugins`, the lock is read to decide, so a broken lock stops the command.
+- With `config.lock` set to `false`, a `composer.lock` that is there is ignored, and every command that loads the project says so once, as Composer does.
 
 ## Limitations
 

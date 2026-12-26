@@ -545,3 +545,58 @@ fn version_matches_composer() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// With `config.lock` false and a lock there, every command that loads the project says once that the lock is
+/// ignored (`Factory::createComposer`), whether it reads the lock or not, naming it as Composer 2.11.2 does:
+/// `./composer.lock`, or after `COMPOSER` (`other.json` gives `other.lock`). Nothing without the file, nor with the
+/// lock on.
+#[test]
+fn an_ignored_lock_is_named_once_as_composer_names_it() {
+    let dir = scratch("composer", "lock-ignored");
+    let off = r#"{"name": "acme/app", "config": {"lock": false}}"#;
+    std::fs::write(dir.join("composer.json"), off).unwrap();
+    std::fs::write(dir.join("other.json"), off).unwrap();
+    let stderr = |composer: Option<&str>, args: &[&str]| -> String {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .arg("composer")
+            .args(args)
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .env("PUN_AGENT", "0");
+        if let Some(file) = composer {
+            command.env("COMPOSER", file);
+        }
+        String::from_utf8_lossy(&command.output().unwrap().stderr).into_owned()
+    };
+    let said = |err: &str, lock: &str| {
+        let line =
+            format!("{lock} is present but ignored as the \"lock\" config option is disabled");
+        err.lines()
+            .filter(|l| l.trim_start_matches([' ', '!']) == line)
+            .count()
+    };
+    let commands: [&[&str]; 5] = [
+        &["check-platform-reqs"],
+        &["check-platform-reqs", "--lock"],
+        &["show"],
+        &["licenses"],
+        &["help"],
+    ];
+    for args in commands {
+        assert_eq!(said(&stderr(None, args), "./composer.lock"), 0, "{args:?}");
+    }
+    let lock = r#"{"content-hash": "x", "packages": [], "packages-dev": []}"#;
+    std::fs::write(dir.join("composer.lock"), lock).unwrap();
+    std::fs::write(dir.join("other.lock"), lock).unwrap();
+    for args in commands {
+        let err = stderr(None, args);
+        assert_eq!(said(&err, "./composer.lock"), 1, "{args:?}: {err}");
+    }
+    let err = stderr(Some("other.json"), &["check-platform-reqs"]);
+    assert_eq!(said(&err, "other.lock"), 1, "{err}");
+    std::fs::write(dir.join("composer.json"), r#"{"name": "acme/app"}"#).unwrap();
+    assert_eq!(said(&stderr(None, &["show"]), "./composer.lock"), 0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

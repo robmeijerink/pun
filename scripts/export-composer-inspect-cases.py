@@ -127,6 +127,14 @@ COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
     config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
 
 # (name, files, argv after the global options, options)
+# Installed for another PHP (locked with --ignore-platform-reqs): the installed version needs a PHP no one runs. With
+# no target, `findLatestPackage` looks at every version and takes an older one that meets the platform; when none
+# does, the installed one stays the latest.
+OFF_PLATFORM = {'composer.json': j(manifest(require={'off/lib': '^1.0', 'off/none': '^1.0'}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('off/lib', '1.0.0', description='Runs here'),
+    pkg('off/lib', '1.1.0', description='Needs a newer PHP', require={'php': '>=99'}),
+    pkg('off/none', '0.9.0', require={'ext-pun-missing': '*'}),
+    pkg('off/none', '1.0.0', require={'ext-pun-missing': '*'})]}]))}
 BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
 
 CASES = [
@@ -186,6 +194,12 @@ CASES = [
     ('show-json-replaced', PINNED, ['show', '--format=json', 'acme/old-util'], {}),
     ('show-json-package-version', PINNED, ['show', '--format=json', 'acme/lib', '^1.0'], {}),
     ('show-package-path', PINNED, ['show', '--path', 'acme/lib'], {}),
+    ('show-json-latest-off-platform', OFF_PLATFORM, ['show', '--format=json', '--latest'], {}),
+    ('show-json-latest-off-platform-verbose', OFF_PLATFORM, ['show', '--format=json', '--latest', '-v'], {}),
+    ('outdated-json-off-platform', OFF_PLATFORM, ['outdated', '--format=json'], {}),
+    ('show-json-latest-off-platform-minor', OFF_PLATFORM, ['show', '--format=json', '--latest', '--minor-only'], {}),
+    ('show-json-latest-off-platform-package', OFF_PLATFORM, ['show', '--format=json', '--latest', 'off/lib'], {}),
+    ('show-json-latest-off-platform-ignored', OFF_PLATFORM, ['show', '--format=json', '--latest', '--ignore-platform-req=php'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),
     ('show-json-latest', PINNED, ['show', '--format=json', '--latest'], {}),

@@ -1,0 +1,53 @@
+---
+title: pun composer search
+description: Search for packages.
+sidebar:
+  label: search
+---
+
+Search the installed packages, the platform's packages and every repository for packages that match the words, as `composer search` does.
+
+## Usage
+
+```bash
+pun composer search <words...> [options]
+```
+
+```bash
+pun composer search http client
+pun composer search -N monolog
+pun composer search -O symfony
+pun composer search guzzle --type=library --format=json
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-N`, `--only-name` | Search only in package names. |
+| `-O`, `--only-vendor` | Search only for vendor names. The results are the vendors. |
+| `-t`, `--type=<type>` | Search only for packages of this type. |
+| `-f`, `--format=<format>` | `text` (the default) or `json`. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Asks each source in Composer's order: the installed packages, the platform's packages (without `config.platform`), then the project's repositories and Packagist. Without a project, it asks the global config's repositories. It lists what each one finds, in that order.
+- Sends a full-text search to a repository's search API when it has one, as Packagist does. A name or vendor search uses the repository's package list. A full-text query like `^vendor/name` without a search API asks the list for the names that start with it.
+- Matches the words as a pattern, case-insensitively, as Composer does. In a name or vendor search, and against packages Pun reads itself, the words are literal.
+- Prints each name padded to the longest, then `! Abandoned !` for an abandoned package, then the description, cut to the terminal's width (at least 80 columns). With `--format=json`, it prints what each source returned, as Composer encodes it.
+- Keeps a repository's package list and vendor list in Composer's cache for 600 seconds, as Composer does.
+
+## Limitations
+
+- A warning or notice in a repository's answer (Composer's `ResponseWarnings`) isn't printed.
+- When a repository's search API answers with an HTTP error, the error doesn't include the body the server sent.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The search ran, whether or not it found anything. |
+| 1 | `--format` is neither `text` nor `json`. |
+| 2 | Pun couldn't run: no words, `--only-name` with `--only-vendor`, a `composer.json` that isn't valid JSON, or a repository it couldn't read. |

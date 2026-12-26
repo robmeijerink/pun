@@ -553,6 +553,23 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// A repository Pun can't read (kept for a partial update's locked packages) can't be searched either: it says
+    /// so rather than finding nothing.
+    #[test]
+    fn an_unread_repository_refuses_a_search() {
+        let mut unread = UnreadRepository {
+            kind: "hg".into(),
+            url: "https://example.org/repo".into(),
+            names: vec!["acme/a".into()],
+        };
+        let query = crate::resolver::search::Query {
+            text: "acme",
+            mode: crate::resolver::search::Mode::Fulltext,
+            kind: None,
+        };
+        let error = unread.search(0, &mut vec![], &query).unwrap_err();
+        assert_eq!(error.to_string(), "Pun can't search this repository");
+    }
     fn urls(sources: &[Value]) -> Vec<String> {
         let sources: Vec<&Value> = sources.iter().collect();
         (configs(&sources).unwrap().iter())

@@ -19,6 +19,7 @@ mod composer_depends;
 mod composer_fund;
 mod composer_licenses;
 mod composer_reinstall;
+mod composer_search;
 mod composer_show;
 mod composer_status;
 mod composer_suggests;

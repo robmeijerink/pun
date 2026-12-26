@@ -960,10 +960,10 @@ fn composer_dump_autoload_and_unknown_commands() {
     );
     assert_eq!(code, Some(1), "{out}{err}");
     assert!(err.contains("Not all dependencies are installed"), "{err}");
-    let (_, err, code) = pun(&d, &["composer", "search"]);
+    let (_, err, code) = pun(&d, &["composer", "archive"]);
     assert_eq!(code, Some(2));
     assert!(
-        err.contains("`pun composer search` is not built yet"),
+        err.contains("`pun composer archive` is not built yet"),
         "{err}"
     );
 }

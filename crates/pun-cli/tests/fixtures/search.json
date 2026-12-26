@@ -1,0 +1,1041 @@
+{
+ "served": {
+  "files": {
+   "/packages.json": {
+    "metadata-url": "/p2/%package%.json",
+    "search": "/search.json?q=%query%&type=%type%",
+    "list": "/list.json"
+   },
+   "/list.json": {
+    "packageNames": [
+     "acme/widget",
+     "acme/widget-pro",
+     "acme/thing",
+     "Beta/Gadget",
+     "beta/tool",
+     "gamma/widget"
+    ]
+   },
+   "/listed/packages.json": {
+    "metadata-url": "/listed/p2/%package%.json",
+    "list": "/listed/list.json"
+   },
+   "/listed/list.json": {
+    "packageNames": [
+     "delta/widget",
+     "delta/whatever",
+     "epsilon/widget"
+    ]
+   },
+   "/named/packages.json": {
+    "metadata-url": "/named/p2/%package%.json",
+    "available-packages": [
+     "Zeta/Widget",
+     "zeta/other",
+     "zeta/widget"
+    ]
+   },
+   "/bare/packages.json": {
+    "metadata-url": "/bare/p2/%package%.json"
+   },
+   "/broken/packages.json": {
+    "metadata-url": "/broken/p2/%package%.json",
+    "search": "/missing-search.json?q=%query%"
+   },
+   "/inline/packages.json": {
+    "metadata-url": "/inline/p2/%package%.json",
+    "packages": {
+     "theta/widget": {
+      "1.0.0": {
+       "name": "theta/widget",
+       "version": "1.0.0"
+      }
+     }
+    }
+   }
+  },
+  "search": [
+   {
+    "q": "widget",
+    "type": "",
+    "results": [
+     {
+      "name": "acme/widget",
+      "description": "A widget from the search API",
+      "url": "https://example.org/acme/widget",
+      "repository": "https://github.com/acme/widget",
+      "downloads": 1200,
+      "favers": 3
+     },
+     {
+      "name": "acme/widget-pro",
+      "description": "The widget, abandoned",
+      "url": "https://example.org/acme/widget-pro",
+      "repository": "https://github.com/acme/widget-pro",
+      "downloads": 5,
+      "favers": 0,
+      "abandoned": "acme/widget"
+     },
+     {
+      "name": "acme/widget-virtual",
+      "description": "Virtual",
+      "virtual": true
+     },
+     {
+      "name": "gamma/widget",
+      "description": "Gamma widget, abandoned for nothing",
+      "abandoned": true
+     }
+    ]
+   },
+   {
+    "q": "widget",
+    "type": "project",
+    "results": [
+     {
+      "name": "acme/widget-project",
+      "description": "A widget project"
+     }
+    ]
+   },
+   {
+    "q": "widget thing",
+    "type": "",
+    "results": [
+     {
+      "name": "acme/thing",
+      "description": "Words, as one query"
+     }
+    ]
+   },
+   {
+    "q": "abandoned-values",
+    "type": "",
+    "results": [
+     {
+      "name": "acme/abandoned-zero",
+      "description": "zero",
+      "abandoned": 0
+     },
+     {
+      "name": "acme/abandoned-empty-list",
+      "description": "empty-list",
+      "abandoned": []
+     },
+     {
+      "name": "acme/abandoned-object",
+      "description": "object",
+      "abandoned": {
+       "x": 1
+      }
+     },
+     {
+      "name": "acme/abandoned-zero-string",
+      "description": "zero-string",
+      "abandoned": "0"
+     },
+     {
+      "name": "acme/abandoned-false",
+      "description": "false",
+      "abandoned": false
+     }
+    ]
+   },
+   {
+    "q": "longname",
+    "type": "",
+    "results": [
+     {
+      "name": "acme/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "description": "A name past the width leaves less than nothing"
+     }
+    ]
+   },
+   {
+    "q": "long",
+    "type": "",
+    "results": [
+     {
+      "name": "acme/long",
+      "description": "A description long enough to be cut at a width of eighty: it goes on and on, past the end of the line"
+     },
+     {
+      "name": "acme/long-abandoned",
+      "abandoned": "acme/long",
+      "description": "An abandoned package whose description is cut earlier, by the warning tags"
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "fulltext",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "Acme/Installed-Widget Installed here\nacme/widget           A widget from the package repository\nacme/sprocket         Turns widgets\nbeta/gadget           ! Abandoned ! \nacme/widget           A widget from the search API\nacme/widget-pro       ! Abandoned ! The widget, abandoned\ngamma/widget          ! Abandoned ! Gamma widget, abandoned for nothing\ndelta/widget          \nepsilon/widget        \nzeta/widget           \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "--format=json"
+   ],
+   "exit": 0,
+   "stdout": "[\n    {\n        \"name\": \"Acme/Installed-Widget\",\n        \"description\": \"Installed here\"\n    },\n    {\n        \"name\": \"acme/widget\",\n        \"description\": \"A widget from the package repository\"\n    },\n    {\n        \"name\": \"acme/sprocket\",\n        \"description\": \"Turns widgets\"\n    },\n    {\n        \"name\": \"beta/gadget\",\n        \"description\": null,\n        \"abandoned\": true\n    },\n    {\n        \"name\": \"acme/widget\",\n        \"description\": \"A widget from the search API\",\n        \"url\": \"https://example.org/acme/widget\",\n        \"repository\": \"https://github.com/acme/widget\",\n        \"downloads\": 1200,\n        \"favers\": 3\n    },\n    {\n        \"name\": \"acme/widget-pro\",\n        \"description\": \"The widget, abandoned\",\n        \"url\": \"https://example.org/acme/widget-pro\",\n        \"repository\": \"https://github.com/acme/widget-pro\",\n        \"downloads\": 5,\n        \"favers\": 0,\n        \"abandoned\": \"acme/widget\"\n    },\n    {\n        \"name\": \"gamma/widget\",\n        \"description\": \"Gamma widget, abandoned for nothing\",\n        \"abandoned\": true\n    },\n    {\n        \"name\": \"delta/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"epsilon/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"zeta/widget\",\n        \"description\": \"\"\n    }\n]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-words",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "thing"
+   ],
+   "exit": 0,
+   "stdout": "Acme/Installed-Widget Installed here\nacme/widget           A widget from the package repository\nacme/sprocket         Turns widgets\nbeta/gadget           ! Abandoned ! \nacme/thing            Words, as one query\ndelta/widget          \nepsilon/widget        \nzeta/widget           \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-keyword",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "gizmo"
+   ],
+   "exit": 0,
+   "stdout": "acme/widget A widget from the package repository\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-type",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "--type",
+    "project"
+   ],
+   "exit": 0,
+   "stdout": "acme/sprocket       Turns widgets\nacme/widget-project A widget project\ndelta/widget        \nepsilon/widget      \nzeta/widget         \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-type-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "-t",
+    "project",
+    "-f",
+    "json"
+   ],
+   "exit": 0,
+   "stdout": "[\n    {\n        \"name\": \"acme/sprocket\",\n        \"description\": \"Turns widgets\"\n    },\n    {\n        \"name\": \"acme/widget-project\",\n        \"description\": \"A widget project\"\n    },\n    {\n        \"name\": \"delta/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"epsilon/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"zeta/widget\",\n        \"description\": \"\"\n    }\n]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-type-uppercase",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "--type",
+    "Project"
+   ],
+   "exit": 0,
+   "stdout": "delta/widget   \nepsilon/widget \nzeta/widget    \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-nothing",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "nothing-matches-this"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-nothing-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "nothing-matches-this",
+    "--format",
+    "json"
+   ],
+   "exit": 0,
+   "stdout": "[]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-regex",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "wid.et"
+   ],
+   "exit": 0,
+   "stdout": "delta/widget   \nepsilon/widget \nzeta/widget    \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-abandoned",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "old"
+   ],
+   "exit": 0,
+   "stdout": "beta/old ! Abandoned ! Replaced\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-branch-alias",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "branch"
+   ],
+   "exit": 0,
+   "stdout": "gamma/branch With a branch alias\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-number-keyword",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "424242"
+   ],
+   "exit": 0,
+   "stdout": "omega/numbered A number among its keywords\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-abandoned-values",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "abandoned-values"
+   ],
+   "exit": 0,
+   "stdout": "acme/abandoned-zero        zero\nacme/abandoned-empty-list  empty-list\nacme/abandoned-object      ! Abandoned ! object\nacme/abandoned-zero-string zero-string\nacme/abandoned-false       false\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "fulltext-abandoned-values-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "abandoned-values",
+    "--format=json"
+   ],
+   "exit": 0,
+   "stdout": "[\n    {\n        \"name\": \"acme/abandoned-zero\",\n        \"description\": \"zero\",\n        \"abandoned\": 0\n    },\n    {\n        \"name\": \"acme/abandoned-empty-list\",\n        \"description\": \"empty-list\",\n        \"abandoned\": []\n    },\n    {\n        \"name\": \"acme/abandoned-object\",\n        \"description\": \"object\",\n        \"abandoned\": {\n            \"x\": 1\n        }\n    },\n    {\n        \"name\": \"acme/abandoned-zero-string\",\n        \"description\": \"zero-string\",\n        \"abandoned\": \"0\"\n    },\n    {\n        \"name\": \"acme/abandoned-false\",\n        \"description\": \"false\",\n        \"abandoned\": false\n    }\n]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "name",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "--only-name",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "Acme/Installed-Widget Installed here\nacme/widget           A widget from the package repository\nacme/widget           \nacme/widget-pro       \ngamma/widget          \ndelta/widget          \nepsilon/widget        \nzeta/widget           \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "name-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget",
+    "-f",
+    "json"
+   ],
+   "exit": 0,
+   "stdout": "[\n    {\n        \"name\": \"Acme/Installed-Widget\",\n        \"description\": \"Installed here\"\n    },\n    {\n        \"name\": \"acme/widget\",\n        \"description\": \"A widget from the package repository\"\n    },\n    {\n        \"name\": \"acme/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"acme/widget-pro\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"gamma/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"delta/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"epsilon/widget\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"zeta/widget\",\n        \"description\": \"\"\n    }\n]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "name-quoted",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "wid.et"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "name-words",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "gadget",
+    "tool"
+   ],
+   "exit": 0,
+   "stdout": "beta/gadget ! Abandoned ! \nBeta/Gadget \nbeta/tool   \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "vendor",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "--only-vendor",
+    "a"
+   ],
+   "exit": 0,
+   "stdout": "acme  \nomega \nacme  \nbeta  \ngamma \nacme  \nBeta  \nbeta  \ngamma \ndelta \nzeta  \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "vendor-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-O",
+    "beta",
+    "--format=json"
+   ],
+   "exit": 0,
+   "stdout": "[\n    {\n        \"name\": \"beta\",\n        \"description\": null\n    },\n    {\n        \"name\": \"Beta\",\n        \"description\": \"\"\n    },\n    {\n        \"name\": \"beta\",\n        \"description\": \"\"\n    }\n]\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "only",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\",\n            \"only\": [\n                \"delta/*\"\n            ]\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget",
+    "whatever"
+   ],
+   "exit": 0,
+   "stdout": "delta/widget   \ndelta/whatever \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "only-vendor",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\",\n            \"only\": [\n                \"delta/*\"\n            ]\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-O",
+    "delta"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "exclude",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\",\n            \"exclude\": [\n                \"delta/whatever\"\n            ]\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget",
+    "whatever"
+   ],
+   "exit": 0,
+   "stdout": "delta/widget   \nepsilon/widget \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "unlisted",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/bare\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/inline\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "theta/widget \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "unlisted-vendor",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/bare\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/inline\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-O",
+    "theta"
+   ],
+   "exit": 0,
+   "stdout": "theta \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "caret",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "^delta/w"
+   ],
+   "exit": 0,
+   "stdout": "delta/widget   \ndelta/whatever \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "caret-star",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "^delta/wh*"
+   ],
+   "exit": 0,
+   "stdout": "delta/whatever \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "search-api-missing",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/broken\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 100,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "The \"{url}/missing-search.json?q=widget\" file could not be downloaded (HTTP/1.1 404 Not Found)"
+   ]
+  },
+  {
+   "name": "regex-invalid",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "wid("
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "preg_grep(): Compilation failed: missing closing parenthesis at offset 8"
+   ]
+  },
+  {
+   "name": "name-past-width",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {
+    "COLUMNS": "60"
+   },
+   "git": [],
+   "args": [
+    "search",
+    "longname"
+   ],
+   "exit": 0,
+   "stdout": "acme/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn A name past the width lea...\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "vcs",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"vcs\",\n            \"url\": \"{dir}/vcs/omega-widget\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vcs/omega-widget/composer.json": "{\n    \"name\": \"omega/widget\",\n    \"description\": \"From a git repository\"\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [
+    "vcs/omega-widget"
+   ],
+   "args": [
+    "search",
+    "omega"
+   ],
+   "exit": 0,
+   "stdout": "omega/widget From a git repository\n",
+   "stderr": ""
+  },
+  {
+   "name": "platform",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "composer-"
+   ],
+   "exit": 0,
+   "stdout": "composer-plugin-api  The Composer Plugin API\ncomposer-runtime-api The Composer Runtime API\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "long",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {
+    "COLUMNS": "60"
+   },
+   "git": [],
+   "args": [
+    "search",
+    "long"
+   ],
+   "exit": 0,
+   "stdout": "acme/long           A description long enough to be cut at a width of eight...\nacme/long-abandoned ! Abandoned ! An abandoned package w...\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "long-wide",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {
+    "COLUMNS": "120"
+   },
+   "git": [],
+   "args": [
+    "search",
+    "long"
+   ],
+   "exit": 0,
+   "stdout": "acme/long           A description long enough to be cut at a width of eighty: it goes on and on, past the end of th...\nacme/long-abandoned ! Abandoned ! An abandoned package whose description is cut earlier, by the ...\n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "no-project",
+   "files": {},
+   "home_files": {
+    "config.json": "{\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "acme/widget     A widget from the package repository\nacme/sprocket   Turns widgets\nbeta/gadget     ! Abandoned ! \nacme/widget     A widget from the search API\nacme/widget-pro ! Abandoned ! The widget, abandoned\ngamma/widget    ! Abandoned ! Gamma widget, abandoned for nothing\ndelta/widget    \nepsilon/widget  \nzeta/widget     \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "refused-project",
+   "files": {
+    "composer.json": "{\n    \"name\": 5\n}\n"
+   },
+   "home_files": {
+    "config.json": "{\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "acme/widget     A widget from the package repository\nacme/widget     \nacme/widget-pro \ngamma/widget    \ndelta/widget    \nepsilon/widget  \nzeta/widget     \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\n"
+  },
+  {
+   "name": "no-tokens",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "Not enough arguments (missing: \"tokens\")."
+   ]
+  },
+  {
+   "name": "format-unsupported",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget",
+    "--format=xml"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "Unsupported format \"xml\". See help for supported formats.\n"
+  },
+  {
+   "name": "name-and-vendor",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "-O",
+    "widget"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "--only-name and --only-vendor cannot be used together"
+   ]
+  },
+  {
+   "name": "format-before-modes",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"package\",\n            \"package\": [\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"A widget from the package repository\",\n                    \"keywords\": [\n                        \"gizmo\",\n                        \"tool\"\n                    ]\n                },\n                {\n                    \"name\": \"acme/widget\",\n                    \"version\": \"2.0.0\",\n                    \"description\": \"A newer widget\"\n                },\n                {\n                    \"name\": \"acme/sprocket\",\n                    \"version\": \"1.0.0\",\n                    \"type\": \"Project\",\n                    \"description\": \"Turns widgets\"\n                },\n                {\n                    \"name\": \"beta/gadget\",\n                    \"version\": \"1.0.0\",\n                    \"keywords\": [\n                        \"widget\"\n                    ],\n                    \"abandoned\": true\n                },\n                {\n                    \"name\": \"beta/old\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Replaced\",\n                    \"abandoned\": \"beta/new\"\n                },\n                {\n                    \"name\": \"beta/nulled\",\n                    \"version\": \"1.0.0\",\n                    \"description\": \"Abandoned null\",\n                    \"abandoned\": null\n                },\n                {\n                    \"name\": \"gamma/branch\",\n                    \"version\": \"dev-main\",\n                    \"description\": \"With a branch alias\",\n                    \"extra\": {\n                        \"branch-alias\": {\n                            \"dev-main\": \"1.x-dev\"\n                        }\n                    }\n                }\n            ]\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/listed\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/named\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n",
+    "vendor/composer/installed.json": "{\n    \"packages\": [\n        {\n            \"name\": \"Acme/Installed-Widget\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../Acme/Installed-Widget\",\n            \"description\": \"Installed here\"\n        },\n        {\n            \"name\": \"omega/library\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/library\",\n            \"description\": \"Installed, no match\"\n        },\n        {\n            \"name\": \"omega/numbered\",\n            \"version\": \"1.0.0\",\n            \"version_normalized\": \"1.0.0.0\",\n            \"type\": \"library\",\n            \"install-path\": \"../omega/numbered\",\n            \"description\": \"A number among its keywords\",\n            \"keywords\": [\n                424242,\n                \"counted\"\n            ],\n            \"abandoned\": \"0\"\n        }\n    ],\n    \"dev\": true,\n    \"dev-package-names\": []\n}\n",
+    "vendor/Acme/Installed-Widget/README": "x\n",
+    "vendor/omega/library/README": "x\n",
+    "vendor/omega/numbered/README": "x\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "-O",
+    "widget",
+    "-f",
+    "xml"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "Unsupported format \"xml\". See help for supported formats.\n"
+  },
+  {
+   "name": "json-syntax",
+   "files": {
+    "composer.json": "{\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "{",
+    "^",
+    "Expected one of: 'STRING', '}'"
+   ]
+  }
+ ]
+}

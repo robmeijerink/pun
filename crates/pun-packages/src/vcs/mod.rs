@@ -741,4 +741,14 @@ impl Repository for VcsRepository<'_> {
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
         self.packages()?.default_branches(names)
     }
+
+    /// `VcsRepository` searches as an `ArrayRepository` of every version it reads.
+    fn search(
+        &mut self,
+        index: usize,
+        arena: &mut Vec<Package>,
+        query: &crate::resolver::search::Query,
+    ) -> Result<Vec<Value>> {
+        self.packages()?.search(index, arena, query)
+    }
 }

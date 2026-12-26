@@ -28,7 +28,7 @@ pub(crate) struct AuditArgs {
     #[arg(long)]
     no_dev: bool,
     /// `table`, `plain`, `json` or `summary`.
-    #[arg(short = 'f', long, value_name = "FORMAT", default_value = "table", value_parser = FORMATS)]
+    #[arg(short = 'f', long, value_name = "FORMAT", default_value = "table")]
     format: String,
     /// Audit the packages of composer.lock instead of the installed ones.
     #[arg(long)]
@@ -207,6 +207,10 @@ pub(crate) fn run(a: &AuditArgs, globals: &Globals) -> Result<Exit> {
     policy.ignore_severities(&a.ignore_severity);
     if a.ignore_unreachable {
         policy.ignore_unreachable = true;
+    }
+    // `getAuditFormat`, as the audit starts.
+    if !FORMATS.contains(&a.format.as_str()) {
+        bail!("--format must be one of {}.", FORMATS.join(", "));
     }
     let failed = run_audit(&project, &policy, &packages, &a.format, false)?;
     Ok(if failed { Exit::Failure } else { Exit::Success })

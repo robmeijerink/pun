@@ -9,12 +9,13 @@ use crate::composer::Globals;
 use crate::install::{Project, fetcher, php_binary, print_warnings, project};
 use anyhow::{Context as _, Result, bail};
 use pcre2::bytes::{Regex, RegexBuilder};
-use pun_packages::constraint::{self, Constraint};
+use pun_packages::constraint::{self, Constraint, Op};
 use pun_packages::query::{
     Repo, View, load_remote, root_package, root_stabilities, sort_candidates,
 };
 use pun_packages::resolver::filters::{Filters, available_in, duration, merge_config, timestamp};
 use pun_packages::resolver::package::{Origin, Package};
+use pun_packages::resolver::policy::Policy;
 use pun_packages::resolver::pool::Stabilities;
 use pun_packages::resolver::version_selector::{
     best_candidate, cooldown_candidates, platform_constraints,
@@ -313,18 +314,23 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             ));
         }
     };
-    if a.all || a.available {
+    // `--all` and `--available` with a package name show that package from the repositories too.
+    let from_repositories = (a.all || a.available)
+        && !a.platform
+        && !(a.root && !a.installed && !a.locked)
+        && a.package.as_deref().is_some_and(|f| !f.contains('*'));
+    if (a.all || a.available) && !a.platform && !from_repositories {
         bail!(
-            "`pun composer show --all` and `--available` are not built yet: they list every package of the repositories"
+            "`pun composer show --all` and `--available` without a package name are not built yet: they list every package of the repositories"
         );
     }
 
-    // `tryComposer`: `--platform` lists the platform without a project when there is none, or one Composer refuses
-    // to load (JSON it can't read stops it as it stops every command).
+    // `tryComposer`: `--platform`, `--all` and `--available` go on without a project when there is none, or one
+    // Composer refuses to load (JSON it can't read stops it as it stops every command).
     let (project, tried) = match project(globals.working_dir.as_ref(), false) {
         Ok(p) => (p, false),
         Err(e)
-            if a.platform
+            if (a.platform || from_repositories)
                 && matches!(
                     crate::install::Unloaded::of(&e),
                     Some(crate::install::Unloaded::Missing | crate::install::Unloaded::Refused)
@@ -337,6 +343,17 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         }
         Err(e) => return Err(e),
     };
+    if tried && from_repositories {
+        eprintln!(
+            "No composer.json found in the current directory, showing available packages from {}",
+            default_repository_names(&project).join(", ")
+        );
+    }
+    // Without a project there is nothing to compare with the latest versions.
+    if latest && tried {
+        eprintln!("No composer.json found in the current directory, disabling \"latest\" option");
+    }
+    let latest = latest && !tried;
     let env = |k: &str| pun_packages::env::var(k);
     let root = pun_packages::installed::root(&project.manifest, &project.root, &env);
     let (root, root_data) = root_package(&project.manifest, &root)?;
@@ -384,6 +401,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     };
     // The packages listed, and their kind.
     let mut owned: Option<Repo> = None;
+    let (mut locked_repo, mut platform_held): (Option<Repo>, Option<Repo>) = (None, None);
     let self_only = a.root && !a.installed && !a.locked;
     let (kind, mut views): (Kind, Vec<View>) = if self_only {
         if a.name_only {
@@ -406,6 +424,20 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         )?;
         let repo = owned.insert(Repo::of(detected, Origin::Platform)?);
         (Kind::Platform, repo.packages().collect())
+    } else if from_repositories {
+        // `--all`: the locked packages (with a lock), the installed ones and the platform, which the repositories
+        // come after; `--available`: the installed ones, whose versions count as installed but aren't offered.
+        let mut views: Vec<View> = vec![];
+        if a.all {
+            if let Some(lock) = &cx.project.lock {
+                views.extend(locked_repo.insert(Repo::locked(lock, true)?).packages());
+            }
+            views.extend(local.packages());
+            views.extend(platform_held.insert(platform_repo()?).packages());
+        } else {
+            views.extend(local.packages());
+        }
+        (Kind::Installed, views)
     } else if a.locked {
         let Some(lock) = &cx.project.lock else {
             bail!(
@@ -449,12 +481,31 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         patch: a.patch_only,
     };
 
-    // One package: the root under --self, else by its name.
+    // One package: the root under --self, else by its name, with --all and --available from the repositories too.
+    let mut fetched: Option<(Package, Map<String, Value>)> = None;
+    let mut counts_installed: Option<bool> = None;
     let single = if self_only {
         let versions = vec![(cx.root.pretty_version.clone(), cx.root.version.clone())];
         Some((root_view, versions))
     } else if let Some(filter) = a.package.as_deref().filter(|f| !f.contains('*')) {
-        let Some((package, versions)) = find(&views, filter, a.version.as_deref())? else {
+        let found = if from_repositories {
+            find_in_repositories(&cx, &views, a.all, filter, a.version.as_deref())?.map(
+                |(shown, versions, counts)| {
+                    counts_installed = Some(counts);
+                    let view = match shown {
+                        Shown::Installed(v) => v,
+                        Shown::Remote(remote) => {
+                            let (package, data) = &*fetched.insert(*remote);
+                            View { package, data }
+                        }
+                    };
+                    (view, versions)
+                },
+            )
+        } else {
+            find(&views, filter, a.version.as_deref())?
+        };
+        let Some((package, versions)) = found else {
             let mut hint = String::new();
             if a.locked {
                 hint.push_str(" in lock file");
@@ -465,7 +516,9 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             if is_platform(filter) && !a.platform {
                 hint.push_str(", try using --platform (-p) to show platform packages");
             }
-            hint.push_str(", try using --available (-a) to show all available packages");
+            if !a.all && !a.available {
+                hint.push_str(", try using --available (-a) to show all available packages");
+            }
             bail!("Package \"{filter}\" not found{hint}.");
         };
         if a.direct && !cx.direct.contains(&package.package.name) {
@@ -519,10 +572,12 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             );
             return Ok(exit);
         }
-        let installed = !is_platform(&package.package.name)
-            && views
-                .iter()
-                .any(|v| std::ptr::eq(v.package, package.package));
+        let installed = counts_installed.unwrap_or_else(|| {
+            !is_platform(&package.package.name)
+                && views
+                    .iter()
+                    .any(|v| std::ptr::eq(v.package, package.package))
+        });
         let details = details(
             &cx,
             &package,
@@ -772,6 +827,158 @@ fn find<'v>(
 
 /// A package's versions: each pretty version with its normalized one, the newest first.
 type Versions = Vec<(String, String)>;
+
+/// The package `--all` or `--available` shows: one of the installed side's, or one a repository has.
+enum Shown<'v> {
+    Installed(View<'v>),
+    Remote(Box<(Package, Map<String, Value>)>),
+}
+
+/// `ShowCommand::getPackage` with `--all` or `--available`, in the pool Composer builds for `name`: the installed
+/// side's packages of that name first with `--all`, then the versions of the first repository that has it (none
+/// for a platform package), each default branch's alias as its branch. Of those that match `version`, the one shown
+/// is the last that is installed when no version is given, else the newest (an alias before its branch, else the
+/// first). Also whether it counts as installed: the installed side has that name and version.
+fn find_in_repositories<'v>(
+    cx: &Context,
+    installed: &[View<'v>],
+    pooled: bool,
+    name: &str,
+    version: Option<&str>,
+) -> Result<Option<(Shown<'v>, Versions, bool)>> {
+    let name = name.to_ascii_lowercase();
+    let constraint = version.map(constraint::parse).transpose()?;
+    let (arena, found) = if is_platform(&name) {
+        (vec![], vec![])
+    } else {
+        let fetcher = fetcher(&cx.project.root, &cx.project.manifest)?;
+        let global = crate::update::global_config()?;
+        let env = |k: &str| pun_packages::env::var(k);
+        let mut repos = repos::open_keeping(
+            &cx.project.root,
+            &cx.project.manifest,
+            global.as_ref().and_then(|g| g.get("repositories")),
+            &fetcher,
+            &env,
+            cx.project.lock.as_ref(),
+        )?;
+        let stabilities = Stabilities {
+            minimum: pun_packages::resolver::package::stability_value("dev"),
+            flags: HashMap::new(),
+        };
+        let loaded = load_remote(&mut repos, &[(name.clone(), Constraint::Any)], &stabilities);
+        print_warnings(&fetcher);
+        loaded?
+    };
+    // The pool's packages of that name, in its order: a view of the installed side, or a package of the arena.
+    let pool: Vec<(&Package, Option<View>, usize)> = (installed.iter().filter(|_| pooled))
+        .map(|v| (v.package, Some(*v), 0))
+        .chain(found.iter().map(|i| (&arena[*i], None, *i)))
+        .filter(|(p, _, _)| {
+            p.name == name
+                && constraint
+                    .as_ref()
+                    .is_none_or(|c| c.matches(&Constraint::exact(&p.version)))
+        })
+        .map(|(p, view, i)| match (p.alias_of, view) {
+            // A default branch's alias stands for the branch.
+            (Some(_), Some(v)) if p.version == "9999999-dev" => {
+                let branch = (installed.iter())
+                    .find(|w| w.package.alias_of.is_none() && std::ptr::eq(w.data, v.data));
+                (
+                    branch.map_or(p, |w| w.package),
+                    Some(*branch.unwrap_or(&v)),
+                    i,
+                )
+            }
+            (Some(_), None) if p.version == "9999999-dev" => {
+                let b = base(&arena, i);
+                (&arena[b], None, b)
+            }
+            _ => (p, view, i),
+        })
+        .collect();
+    let has = |p: &Package| {
+        (installed.iter()).any(|v| v.package.name == p.name && v.package.version == p.version)
+    };
+    let mut versions: Versions = vec![];
+    let mut chosen: Option<usize> = None;
+    for (at, (p, _, _)) in pool.iter().enumerate() {
+        if version.is_none() && has(p) {
+            chosen = Some(at);
+        }
+        if !versions
+            .iter()
+            .any(|(pretty, _)| *pretty == p.pretty_version)
+        {
+            versions.push((p.pretty_version.clone(), p.version.clone()));
+        }
+    }
+    // `DefaultPolicy::selectPreferredPackages`: the newest, an alias before its branch, else the first.
+    if chosen.is_none() && !pool.is_empty() {
+        let mut order: Vec<usize> = (0..pool.len()).collect();
+        order.sort_by_key(|at| (pool[*at].0.alias_of.is_none(), *at));
+        let policy = Policy::default();
+        let mut best = order[0];
+        for at in order.into_iter().skip(1) {
+            if policy.version_compare(pool[at].0, pool[best].0, Op::Gt) {
+                best = at;
+            }
+        }
+        chosen = Some(best);
+    }
+    versions.sort_by(|x, y| compare(&y.1, &x.1).cmp(&0));
+    Ok(chosen.map(|at| {
+        let (p, view, i) = &pool[at];
+        let counts = !is_platform(&p.name) && has(p);
+        let shown = match view {
+            Some(v) => Shown::Installed(*v),
+            None => Shown::Remote(Box::new((arena[*i].clone(), arena[*i].data()))),
+        };
+        (shown, versions, counts)
+    }))
+}
+
+/// The names `RepositoryFactory::defaultRepos` gives the repositories Composer reads without a project (the global
+/// config's, and packagist.org unless that turns it off): a listed repository's URL without its scheme, else its key
+/// (a `name` doesn't count); `2` is added while another has the name.
+fn default_repository_names(project: &Project) -> Vec<String> {
+    use pun_packages::manifest_edit::Php;
+    let home = pun_packages::fetch::composer_dirs().map(|(home, _)| home);
+    let config = pun_packages::composer_config::Config::of_project(
+        &project.root,
+        None,
+        home.as_deref(),
+        None,
+        None,
+        std::rc::Rc::new(pun_packages::env::var),
+    );
+    let (Php::Array(repos) | Php::Object(repos)) = config.repositories() else {
+        return vec![];
+    };
+    let listed = |key: &str| key.parse::<u64>().is_ok_and(|n| n.to_string() == key);
+    let mut names: Vec<String> = vec![];
+    for (key, repo) in repos {
+        let mut name = match repo.get("url") {
+            Some(Php::Scalar(Value::String(url))) if listed(key) => {
+                let scheme = RegexBuilder::new()
+                    .caseless(true)
+                    .build("^https?://")
+                    .expect("valid pattern");
+                match scheme.find(url.as_bytes()) {
+                    Ok(Some(m)) => url[m.end()..].to_string(),
+                    _ => url.clone(),
+                }
+            }
+            _ => key.clone(),
+        };
+        while names.contains(&name) {
+            name.push('2');
+        }
+        names.push(name);
+    }
+    names
+}
 
 /// `--major-only`, `--minor-only` and `--patch-only`.
 struct Targets {

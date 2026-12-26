@@ -127,6 +127,10 @@ COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
     config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
 
 # (name, files, argv after the global options, options)
+# A branch whose alias has the version another release of the package has: `getPackage` takes the alias.
+TIE = {'composer.json': j(manifest(require={}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('acme/tie', '1.0.x-dev', description='The release'),
+    pkg('acme/tie', 'dev-feature', description='The branch', extra={'branch-alias': {'dev-feature': '1.0.x-dev'}})]}]))}
 BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
 
 CASES = [
@@ -186,6 +190,35 @@ CASES = [
     ('show-json-replaced', PINNED, ['show', '--format=json', 'acme/old-util'], {}),
     ('show-json-package-version', PINNED, ['show', '--format=json', 'acme/lib', '^1.0'], {}),
     ('show-package-path', PINNED, ['show', '--path', 'acme/lib'], {}),
+    # --all and --available with a package: its versions in the repositories (and with --all the installed and locked
+    # ones), the installed version shown when no version is asked for, else the newest that matches.
+    ('show-json-all-package', PINNED, ['show', '--format=json', '--all', 'acme/lib'], {}),
+    ('show-json-available-package', PINNED, ['show', '--format=json', '--available', 'acme/lib'], {}),
+    ('show-json-available-package-short', PINNED, ['show', '--format=json', '-a', 'acme/extra'], {}),
+    ('show-json-all-package-version', PINNED, ['show', '--format=json', '--all', 'acme/lib', '^1.0'], {}),
+    ('show-json-available-package-version', PINNED, ['show', '--format=json', '--available', 'acme/lib', '1.2.0'], {}),
+    ('show-json-available-not-installed', PINNED, ['show', '--format=json', '--available', 'acme/conflicting'], {}),
+    ('show-json-all-branch', PINNED, ['show', '--format=json', '--all', 'acme/branch'], {}),
+    ('show-json-available-branch-alias', PINNED, ['show', '--format=json', '--available', 'acme/branch', '1.x-dev'], {}),
+    ('show-json-all-no-vendor', PINNED, ['show', '--format=json', '--all', 'acme/lib'], {'installed': False}),
+    ('show-json-available-no-vendor', PINNED, ['show', '--format=json', '--available', 'acme/lib'], {'installed': False}),
+    ('show-json-available-no-lock', APP, ['show', '--format=json', '--available', 'acme/dev-tool'], {'lock': False}),
+    ('show-json-all-package-latest', PINNED, ['show', '--format=json', '--all', '--latest', 'acme/lib'], {}),
+    ('show-json-all-uppercase', PINNED, ['show', '--format=json', '--all', 'ACME/Lib'], {}),
+    ('show-all-package-path', PINNED, ['show', '--all', '--path', 'acme/lib'], {}),
+    ('show-all-missing', PINNED, ['show', '--all', 'nope/nope'], {}),
+    ('show-available-platform', PINNED, ['show', '--available', 'ext-json'], {}),
+    ('show-all-version-missing', PINNED, ['show', '--all', 'acme/lib', '^9.0'], {}),
+    ('show-json-available-without-project', {}, ['show', '--format=json', '--available', 'acme/extra'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False}, {'type': 'package', 'package': PACKAGES}]})}}),
+    ('show-json-available-without-project-latest', {}, ['show', '--format=json', '--available', '--latest', 'acme/extra'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False},
+        {'type': 'package', 'url': 'HTTPS://Url.example.org/a', 'package': [pkg('x/a', '1.0.0')]},
+        {'type': 'package', 'package': PACKAGES}, {'name': 'named', 'type': 'package', 'package': [pkg('x/b', '1.0.0')]},
+        {'type': 'package', 'url': 'https://Url.example.org/a', 'package': [pkg('x/c', '1.0.0')]}]})}}),
+    ('show-json-all-without-project', {}, ['show', '--format=json', '--all', 'acme/extra', '2.0.0'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False}, {'type': 'package', 'package': PACKAGES}]})}}),
+    ('show-json-available-alias-tie', TIE, ['show', '--format=json', '--available', 'acme/tie'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),
     ('show-json-latest', PINNED, ['show', '--format=json', '--latest'], {}),
@@ -325,7 +358,10 @@ def record(name, files, args, options):
                 del files['composer.lock']
                 os.remove(os.path.join(work, 'composer.lock'))
             write(work, files)
+        # Files of Composer's home, which the test writes where it points COMPOSER_HOME: `.composer` in the project.
+        write(os.path.join(home, '.composer'), options.get('home_files', {}))
         r = composer(work, args, home)
+        files.update({f'.composer/{path}': content for path, content in options.get('home_files', {}).items()})
         here = lambda text: text.replace(os.path.realpath(work), '{dir}')
         return {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
                 'stderr': here(r.stderr)}

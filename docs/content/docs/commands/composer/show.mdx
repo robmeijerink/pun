@@ -42,7 +42,8 @@ pun composer show --latest --direct
 | `--strict` | Exit 1 when a package is outdated. |
 | `--no-dev` | Leave out the `require-dev` packages. |
 | `-f`, `--format=<format>` | `text` (default) or `json` (Composer's fields). |
-| `--all`, `-a`, `--available` | Not built: exit 2. |
+| `--all` | With a package name: show it from the repositories too, with every version they and the installed and locked packages have. |
+| `-a`, `--available` | With a package name: show it from the repositories, with every version they have. |
 
 It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
 
@@ -51,17 +52,19 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Gives the same result as Composer 2.11.2: the same packages, versions, licenses, latest versions and the same exit codes. The text output is Pun's own. The JSON keeps Composer's field names.
 - Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`.
 - Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
-- `--platform` also works without a composer.json, or with one Composer refuses for its schema or its root package. It then ignores `config.platform`, as Composer does.
+- `--platform` also works without a composer.json, or with one Composer refuses for its schema or its root package. It then ignores `config.platform` and leaves `--latest` out with Composer's note, as Composer does.
 - A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.
 - `--latest` asks the project's repositories for the packages it needs only, all in one batch, through Composer's cache.
 - `--latest` picks the newest version at the root's `minimum-stability` and stability flags (the installed version's stability under `prefer-stable`), skipping a version whose platform requirements this PHP doesn't meet.
 - `--latest` applies `policy.cooldown` when it blocks (the global config's under the project's), as Composer does: a newer version published within the period (its `published-time`, else `time`) is held back. When no other update can be installed, the latest is the earliest one held back, with `latest-status` `cooldown` and `cooldown-available-in`; otherwise the JSON adds it as `cooldown-latest`, with `cooldown-available-in`. The text says how long is left. A Composer repository must give each version a `published-time`, unless its `require-published-time` is false.
 - Writes Composer's warnings about the versions it passes over, for the platform or the cooldown: with `-v` every one, else only the first about a version no newer than the installed one.
 - `--sort-by-age` sorts by the release time once the latest versions are known, and the text shows each installed version's age.
+- `--all <package>` and `--available <package>` ask the project's repositories for that package only, every version at any stability; the first repository that has it gives its versions, as in Composer. They show the installed (or, with `--all`, locked) version when no version is given, else the newest that matches it, and list every version, a default branch under its own name.
+- Without a composer.json, `--all <package>` and `--available <package>` read the global config's repositories and packagist.org, and say so, as Composer does. `--latest` is then left out, with Composer's note.
 
 ## Limitations
 
-- `show --all` and `show --available`, which list every package of the repositories, are not built and exit 2.
+- `show --all` and `show --available` without a package name, which list every package of the repositories, are not built and exit 2.
 
 ## Exit codes
 
@@ -69,4 +72,4 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 | --- | --- |
 | 0 | The packages were shown. |
 | 1 | `--strict` found an outdated package; an unknown `--format`, or options that don't go together. |
-| 2 | `--all` or `--available`, or another error. |
+| 2 | `--all` or `--available` without a package name, or another error. |

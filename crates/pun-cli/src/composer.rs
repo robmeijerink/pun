@@ -359,6 +359,11 @@ enum ComposerCmd {
     Reinstall(crate::composer_reinstall::ReinstallArgs),
     /// Raise the lower bound of composer.json's requirements to the locked versions, as `composer bump` does.
     Bump(crate::composer_bump::BumpArgs),
+    /// Add a source to a custom dependency policy in composer.json (or the global config.json), as `composer policy`
+    /// does.
+    Policy(crate::composer_policy::PolicyArgs),
+    /// Show what Pun is and which Composer it follows, as `composer about` does for Composer.
+    About(Taken),
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
@@ -506,6 +511,20 @@ impl ComposerArgs {
     }
 }
 
+/// `pun composer about`, after `tryComposer` as every Composer command runs it (JSON it can't read, or a refused
+/// environment, stops it). Composer's text names Composer and its version; Pun's own (plan/packages.md §3) says what
+/// Pun is and which Composer's commands it runs.
+fn about(globals: &Globals) -> Result<Exit> {
+    crate::install::try_composer(globals.working_dir.as_ref())?;
+    println!(
+        "Pun {} - runs the commands of Composer {} natively",
+        env!("CARGO_PKG_VERSION"),
+        pun_packages::resolver::platform::COMPOSER
+    );
+    println!("See https://punphp.com/docs/commands/composer for more information.");
+    Ok(Exit::Success)
+}
+
 pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
     let globals = a.globals;
     // Under -q Composer prints only errors. `run-script`, `exec` and a script's own command keep the scripts'
@@ -543,6 +562,8 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
+        ComposerCmd::Policy(p) => crate::composer_policy::run(&p, &globals),
+        ComposerCmd::About(_) => about(&globals),
         // `pun composer` runs the command `global` names; here there is none.
         ComposerCmd::Global(_) => bail!("Not enough arguments (missing: \"command-name\")."),
         ComposerCmd::Other(args) => {

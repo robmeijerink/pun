@@ -266,6 +266,66 @@ CASES = [
     ('get-protocols-git-first', {'composer.json': j({'name': 'acme/app', 'config': {'github-protocols': ['git', 'https']}})}, ['config', 'github-protocols']),
     ('get-home-tilde', {'composer.json': j({'name': 'acme/app', 'config': {'vendor-dir': '~/v', 'archive-dir': '$HOME/a'}})}, ['config', '--list']),
     ('get-tls-disabled', {'composer.json': j({'name': 'acme/app', 'config': {'disable-tls': True}})}, ['config', 'secure-http']),
+    # `policy add-source`: a source added to a custom dependency policy, as a type and a URL or as JSON (which wins
+    # over a second word), appended after the sources there, unless one of that type and URL is there already.
+    ('policy-add-source', PROJECT, ['policy', 'add-source', 'mine', 'url', 'https://example.org/list.json']),
+    ('policy-add-source-json', PROJECT, ['policy', 'add-source', 'mine', '{"type":"url","url":"https://example.org/list.json"}']),
+    ('policy-add-source-json-fields', PROJECT, ['policy', 'add-source', 'mine', '{"url":"https://example.org/list.json","type":"url","note":"kept"}']),
+    ('policy-add-source-json-spaces', PROJECT, ['policy', 'add-source', 'mine', ' \n\t{"type":"url","url":"https://example.org/list.json"}']),
+    ('policy-add-source-json-wins', PROJECT, ['policy', 'add-source', 'mine', '{"type":"url","url":"https://example.org/a.json"}', 'https://example.org/b.json']),
+    ('policy-add-source-action-case', PROJECT, ['policy', 'Add-Source', 'mine', 'url', 'https://example.org/list.json']),
+    ('policy-add-source-second', {'composer.json': j({'name': 'acme/app', 'config': {'policy': {'mine': {'sources': [{'type': 'url', 'url': 'https://example.org/a.json'}], 'block': True}}}})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/b.json']),
+    ('policy-add-source-present', {'composer.json': j({'name': 'acme/app', 'config': {'policy': {'mine': {'sources': [{'url': 'https://example.org/a.json', 'type': 'url', 'note': 'x'}]}}}})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-add-source-sources-string', {'composer.json': j({'name': 'acme/app', 'config': {'policy': {'mine': {'sources': 'nope'}}}})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-add-source-sources-object', {'composer.json': j({'name': 'acme/app', 'config': {'policy': {'mine': {'sources': {'first': {'type': 'url', 'url': 'https://example.org/a.json'}, '3': 'x'}}}}})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/b.json']),
+    ('policy-add-source-other-policy', {'composer.json': j({'name': 'acme/app', 'config': {'policy': {'abandoned': {'block': True}}}})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-add-source-global', PROJECT, ['policy', '-g', 'add-source', 'mine', 'url', 'https://example.org/a.json'], {}, GLOBAL),
+    ('policy-add-source-global-new', PROJECT, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json', '--global']),
+    ('policy-add-source-file', {**PROJECT, 'other.json': j({'name': 'acme/other'})}, ['policy', '--file', 'other.json', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-add-source-composer-env', {'custom.json': j({'name': 'acme/custom'})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json'], {'COMPOSER': 'custom.json'}),
+    ('policy-add-source-config-list', {'composer.json': j({'name': 'acme/app', 'config': []})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    # JsonManipulator refuses a file that isn't an object, for `policy` as for `config`.
+    ('policy-add-source-file-list', {'composer.json': '[]\n'}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('set-file-list', {'composer.json': '[]\n'}, ['config', 'process-timeout', '9']),
+    # Its errors: the arguments, the name, the source (checked before the file is read), and the file.
+    ('policy-no-action', PROJECT, ['policy']),
+    ('policy-unknown-action', PROJECT, ['policy', 'Remove-Source', 'mine']),
+    ('policy-no-name', PROJECT, ['policy', 'add-source']),
+    ('policy-builtin-advisories', PROJECT, ['policy', 'add-source', 'advisories', 'url', 'https://example.org/a.json']),
+    ('policy-builtin-abandoned', PROJECT, ['policy', 'add-source', 'abandoned', 'url', 'https://example.org/a.json']),
+    ('policy-builtin-malware', PROJECT, ['policy', 'add-source', 'malware', 'url', 'https://example.org/a.json']),
+    ('policy-builtin-cooldown', PROJECT, ['policy', 'add-source', 'cooldown', 'url', 'https://example.org/a.json']),
+    ('policy-reserved-prefix', PROJECT, ['policy', 'add-source', 'ignored-ones', 'url', 'https://example.org/a.json']),
+    ('policy-reserved-name', PROJECT, ['policy', 'add-source', 'minimum-release-age', 'url', 'https://example.org/a.json']),
+    ('policy-reserved-name-licences', PROJECT, ['policy', 'add-source', 'licences', 'url', 'https://example.org/a.json']),
+    ('policy-dotted-name', PROJECT, ['policy', 'add-source', 'my.list', 'url', 'https://example.org/a.json']),
+    ('policy-empty-name', PROJECT, ['policy', 'add-source', '', 'url', 'https://example.org/a.json']),
+    ('policy-no-source', PROJECT, ['policy', 'add-source', 'mine']),
+    ('policy-no-url', PROJECT, ['policy', 'add-source', 'mine', 'url']),
+    ('policy-json-invalid', PROJECT, ['policy', 'add-source', 'mine', '{"type": "url",']),
+    ('policy-json-no-type', PROJECT, ['policy', 'add-source', 'mine', '{"url":"https://example.org/a.json"}']),
+    ('policy-json-null-type', PROJECT, ['policy', 'add-source', 'mine', '{"type":null,"url":"https://example.org/a.json"}']),
+    ('policy-type-unsupported', PROJECT, ['policy', 'add-source', 'mine', 'file', 'https://example.org/a.json']),
+    ('policy-json-type-number', PROJECT, ['policy', 'add-source', 'mine', '{"type":5,"url":"https://example.org/a.json"}']),
+    ('policy-json-type-float', PROJECT, ['policy', 'add-source', 'mine', '{"type":1.0,"url":"https://example.org/a.json"}']),
+    ('policy-json-type-true', PROJECT, ['policy', 'add-source', 'mine', '{"type":true,"url":"https://example.org/a.json"}']),
+    ('policy-json-type-false', PROJECT, ['policy', 'add-source', 'mine', '{"type":false,"url":"https://example.org/a.json"}']),
+    ('policy-json-type-array', PROJECT, ['policy', 'add-source', 'mine', '{"type":["url"],"url":"https://example.org/a.json"}']),
+    ('policy-json-no-string-url', PROJECT, ['policy', 'add-source', 'mine', '{"type":"url","url":5}']),
+    ('policy-json-no-url', PROJECT, ['policy', 'add-source', 'mine', '{"type":"url"}']),
+    ('policy-url-not-https', PROJECT, ['policy', 'add-source', 'mine', 'url', 'http://example.org/a.json']),
+    ('policy-url-uppercase-https', PROJECT, ['policy', 'add-source', 'mine', 'url', 'HTTPS://example.org/a.json']),
+    ('policy-source-before-file', {'composer.json': '{\n'}, ['policy', 'add-source', 'mine', 'url', 'http://example.org/a.json']),
+    ('policy-composer-json-invalid', {'composer.json': '{\n'}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-no-composer-json', {}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-no-composer-json-unknown-action', {}, ['policy', 'nope']),
+    ('policy-file-and-global', PROJECT, ['policy', '-g', '--file', 'x.json', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    # `BaseCommand::initialize` tries the project before anything else: JSON it can't read and a refused environment
+    # stop it, a composer.json the schema refuses doesn't; Symfony checks the arguments only after `initialize`.
+    ('policy-no-composer-json-no-action', {}, ['policy']),
+    ('policy-json-syntax-no-action', {'composer.json': '{\n'}, ['policy']),
+    ('policy-schema-refused', {'composer.json': j({'name': 5})}, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json']),
+    ('policy-auth-env', PROJECT, ['policy', 'add-source', 'mine', 'url', 'https://example.org/a.json'], {'COMPOSER_AUTH': '{bad'}),
     ('file-and-global', PROJECT, ['config', '-g', '--file', 'x.json', 'process-timeout']),
     ('no-key', PROJECT, ['config']),
     ('no-composer-json', {}, ['config', 'process-timeout', '600']),
@@ -288,12 +348,12 @@ def exception_message(stderr):
     lines = stderr.splitlines()
     start = next((i for i, l in enumerate(lines) if re.match(r'^In \S+ line \d+:$', l)), None)
     if start is None:
-        if re.search(r'\n\nconfig \[', stderr):
+        if re.search(r'\n\n(config|policy) \[', stderr):
             return [l.strip() for l in stderr.split('\n\n')[0].splitlines() if l.strip()]
         return None
     message = []
     for line in lines[start + 1:]:
-        if line.startswith('config [') or line.startswith('Exception trace:'):
+        if re.match(r'(config|policy) \[', line) or line.startswith('Exception trace:'):
             break
         text = line[2:].rstrip() if line.startswith('  ') else line.rstrip()
         if re.match(r'^In \S+ line \d+:$', text):

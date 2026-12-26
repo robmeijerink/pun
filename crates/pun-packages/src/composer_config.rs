@@ -15,9 +15,11 @@ use std::rc::Rc;
 pub type Env = Rc<dyn Fn(&str) -> Option<String>>;
 
 mod command;
+mod policy;
 mod source;
 
 pub use command::{Dirs, Options, Outcome, run};
+pub use policy::{Words, policy};
 
 /// `Config::$defaultConfig`, in its order.
 const DEFAULTS: &str = r#"{
@@ -123,11 +125,15 @@ fn array_merge(a: &Php, b: &Php) -> Php {
     Php::Array(out)
 }
 
-/// PHP's string conversion of a scalar: true as "1", false and null as "".
+/// PHP's string conversion of a scalar: true as "1", false and null as "", a float at PHP's `precision` (`1.0` as
+/// "1").
 pub(crate) fn php_string(v: &Php) -> String {
     match v {
         Php::Scalar(Value::String(s)) => s.clone(),
         Php::Scalar(Value::Bool(true)) => "1".into(),
+        Php::Scalar(Value::Number(n)) if n.is_f64() => {
+            pun_tokens::php_compat::float_to_string(n.as_f64().unwrap_or_default())
+        }
         Php::Scalar(Value::Number(n)) => n.to_string(),
         _ => String::new(),
     }

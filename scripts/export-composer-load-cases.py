@@ -79,6 +79,8 @@ COMMANDS = [
     ('reinstall', ['reinstall', 'acme/x'], ['composer', 'reinstall', 'acme/x']),
     ('bump', ['bump', '--dry-run'], ['composer', 'bump', '--dry-run']),
     ('clear-cache', ['clear-cache'], ['composer', 'clear-cache']),
+    ('about', ['about'], ['composer', 'about']),
+    ('policy', ['policy', 'add-source', 'mine', 'url', 'https://example.org/list.json'], ['composer', 'policy', 'add-source', 'mine', 'url', 'https://example.org/list.json']),
     # `global` runs its command in Composer's home without loading the project here.
     ('global', ['global', 'config', 'cache-dir'], ['composer', 'global', 'config', 'cache-dir']),
     ('install', ['install', '--dry-run'], ['install', '--dry-run']),
@@ -114,14 +116,15 @@ COMMANDS = [
 
 def exception_message(stderr):
     """The lines of Composer's exception block (each `In X line N:` and its message), without the command's usage
-    (its name, then its options in `[` or its arguments in `<`)."""
+    (its name, then its options in `[` or its arguments in `<`; its name alone for a command that takes neither). The
+    block's own lines are indented, so an unindented word is the usage."""
     lines = stderr.splitlines()
     start = next((i for i, l in enumerate(lines) if re.match(r'^In \S+ line \d+:$', l)), None)
     if start is None:
         return None
     message = []
     for line in lines[start + 1:]:
-        if re.match(r'^[\w:.-]+ [\[<]', line) or line.startswith('Exception trace:'):
+        if re.match(r'^[\w:.-]+ [\[<]', line) or re.fullmatch(r'[\w:.-]+', line) or line.startswith('Exception trace:'):
             break
         text = line[2:].rstrip() if line.startswith('  ') else line.rstrip()
         if re.match(r'^In \S+ line \d+:$', text):

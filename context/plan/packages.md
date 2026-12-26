@@ -72,7 +72,7 @@ These are the gaps, cheapest and most used first:
    repositories the type `git` reads. `svn`, `hg`, `fossil` and `perforce` are not planned.
 4. `--locked` and `--offline` are not built (§7.3).
 5. Pun has not built these commands: `init`, `search`, `diagnose`,
-   `browse`/`home`, `archive`, `about`, `completion`, `policy`, `repository`.
+   `browse`/`home`, `archive`, `completion`, `repository`.
 6. Some commands are partial. Still missing are `show --all` and `--available`, `status` for hg, fossil and svn
    checkouts, `reinstall` from source, and `"lock": false` in every command.
 7. Source installs. Pun installs a package from git when it has no dist archive. `--prefer-source` and

@@ -362,6 +362,24 @@ fn load_manifest(path: &Path, env: pun_packages::Env) -> Result<Map<String, Valu
         .map_err(|e| Unloaded::Refused.error(e.into()))
 }
 
+/// `BaseCommand::initialize`'s `tryComposer`, which every Composer command runs before it reads its arguments: the
+/// project when it loads, none when there is no composer.json or Composer refuses it (the schema, `RootPackageLoader`).
+/// JSON it can't read, or an environment it refuses, stops the command.
+pub(crate) fn try_composer(working_dir: Option<&PathBuf>) -> Result<Option<Project>> {
+    match project_without_lock(working_dir) {
+        Ok(project) => Ok(Some(project)),
+        Err(e)
+            if matches!(
+                Unloaded::of(&e),
+                Some(Unloaded::Missing | Unloaded::Refused)
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Why the project's composer.json didn't load, as `Application::getComposer` tells the cases apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unloaded {

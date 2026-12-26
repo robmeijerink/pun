@@ -2,8 +2,8 @@
 
 use crate::Exit;
 use anyhow::{Context, Result, bail};
-use pun_packages::composer_config::{Dirs, Options, run};
-use std::path::Path;
+use pun_packages::composer_config::{Dirs, Env, Options, run};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 #[derive(clap::Args)]
@@ -73,8 +73,9 @@ fn data_dir(home: &Path) -> String {
     home.to_string_lossy().into_owned()
 }
 
-/// `pun composer config`, in `-d`'s directory when it is given, as Composer changes into it first.
-pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> Result<Exit> {
+/// Where `config` and `policy` run: `-d`'s directory when it is given, as Composer changes into it first, and
+/// Composer's dirs.
+pub(crate) fn here_and_dirs(globals: &crate::composer::Globals) -> Result<(PathBuf, Dirs)> {
     let here = match &globals.working_dir {
         Some(d) => d
             .canonicalize()
@@ -89,6 +90,17 @@ pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> 
         home: home.to_string_lossy().into_owned(),
         cache: cache.to_string_lossy().into_owned(),
     };
+    Ok((here, dirs))
+}
+
+/// The environment the config commands read, through Pun's overlay.
+pub(crate) fn env() -> Env {
+    Rc::new(|k: &str| pun_packages::env::var(k))
+}
+
+/// `pun composer config`.
+pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> Result<Exit> {
+    let (here, dirs) = here_and_dirs(globals)?;
     let options = Options {
         global: a.global,
         editor: a.editor,
@@ -105,7 +117,7 @@ pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> 
     let outcome = run(
         &here,
         &dirs,
-        &(Rc::new(|k: &str| pun_packages::env::var(k)) as pun_packages::composer_config::Env),
+        &env(),
         options,
         a.setting_key.as_deref(),
         &a.setting_value,

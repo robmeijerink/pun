@@ -4713,6 +4713,1357 @@
    }
   },
   {
+   "name": "policy-add-source",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/list.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        },\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/list.json\"\n                    }]\n            }\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":\"url\",\"url\":\"https://example.org/list.json\"}"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        },\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/list.json\"\n                    }]\n            }\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-json-fields",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"url\":\"https://example.org/list.json\",\"type\":\"url\",\"note\":\"kept\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "config.policy.mine.sources[0] : The property note is not defined and the definition does not allow additional properties",
+    "config.policy.mine : Object value found, but a boolean is required",
+    "config.policy.mine : Failed to match exactly one schema",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "name": "policy-add-source-json-spaces",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    " \n\t{\"type\":\"url\",\"url\":\"https://example.org/list.json\"}"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        },\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/list.json\"\n                    }]\n            }\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-json-wins",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":\"url\",\"url\":\"https://example.org/a.json\"}",
+    "https://example.org/b.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        },\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-action-case",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "Add-Source",
+    "mine",
+    "url",
+    "https://example.org/list.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        },\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/list.json\"\n                    }]\n            }\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-second",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [\n                    {\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }\n                ],\n                \"block\": true\n            }\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/b.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }, {\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/b.json\"\n                    }],\n                \"block\": true\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-present",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [\n                    {\n                        \"url\": \"https://example.org/a.json\",\n                        \"type\": \"url\",\n                        \"note\": \"x\"\n                    }\n                ]\n            }\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "Source https://example.org/a.json already present in policy mine\n",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [\n                    {\n                        \"url\": \"https://example.org/a.json\",\n                        \"type\": \"url\",\n                        \"note\": \"x\"\n                    }\n                ]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-sources-string",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": \"nope\"\n            }\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-sources-object",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": {\n                    \"first\": {\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    },\n                    \"3\": \"x\"\n                }\n            }\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/b.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": {\n                    \"first\": {\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    },\n                    \"3\": \"x\"\n                }\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "config.policy.mine.sources : Object value found, but an array is required",
+    "config.policy.mine : Object value found, but a boolean is required",
+    "config.policy.mine : Failed to match exactly one schema",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "name": "policy-add-source-other-policy",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"abandoned\": {\n                \"block\": true\n            }\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"abandoned\": {\n                \"block\": true\n            },\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-global",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {
+    "config.json": "{\n    \"config\": {\n        \"process-timeout\": 900,\n        \"github-protocols\": [\n            \"https\"\n        ]\n    }\n}\n"
+   },
+   "args": [
+    "policy",
+    "-g",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all",
+    "config.json": "{\n    \"config\": {\n        \"process-timeout\": 900,\n        \"github-protocols\": [\n            \"https\"\n        ],\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    }\n}\n"
+   }
+  },
+  {
+   "name": "policy-add-source-global-new",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json",
+    "--global"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all",
+    "config.json": "{\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }}\n}\n"
+   }
+  },
+  {
+   "name": "policy-add-source-file",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n",
+    "other.json": "{\n    \"name\": \"acme/other\"\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "--file",
+    "other.json",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n",
+    "other.json": "{\n    \"name\": \"acme/other\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-composer-env",
+   "files": {
+    "custom.json": "{\n    \"name\": \"acme/custom\"\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "custom.json": "{\n    \"name\": \"acme/custom\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [{\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "env": {
+    "COMPOSER": "custom.json"
+   }
+  },
+  {
+   "name": "policy-add-source-config-list",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": []\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"policy\": {\n            \"mine\": {\n                \"sources\": [\n                    {\n                        \"type\": \"url\",\n                        \"url\": \"https://example.org/a.json\"\n                    }\n                ]\n            }\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   }
+  },
+  {
+   "name": "policy-add-source-file-list",
+   "files": {
+    "composer.json": "[]\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "[]\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "The json file must be an object ({})"
+   ]
+  },
+  {
+   "name": "set-file-list",
+   "files": {
+    "composer.json": "[]\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "process-timeout",
+    "9"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "[]\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "The json file must be an object ({})"
+   ]
+  },
+  {
+   "name": "policy-no-action",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Not enough arguments (missing: \"action\")."
+   ]
+  },
+  {
+   "name": "policy-unknown-action",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "Remove-Source",
+    "mine"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unknown action \"remove-source\". Use add-source."
+   ]
+  },
+  {
+   "name": "policy-no-name",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "You must pass a dependency policy name. Example: composer policy add-source my-policy url https://example.org"
+   ]
+  },
+  {
+   "name": "policy-builtin-advisories",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "advisories",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Built-in dependency policy \"advisories\" does not support sources. Use `composer config policy.advisories.<field>` to configure it."
+   ]
+  },
+  {
+   "name": "policy-builtin-abandoned",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "abandoned",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Built-in dependency policy \"abandoned\" does not support sources. Use `composer config policy.abandoned.<field>` to configure it."
+   ]
+  },
+  {
+   "name": "policy-builtin-malware",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "malware",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Built-in dependency policy \"malware\" does not support sources. Use `composer config policy.malware.<field>` to configure it."
+   ]
+  },
+  {
+   "name": "policy-builtin-cooldown",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "cooldown",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Built-in dependency policy \"cooldown\" does not support sources. Use `composer config policy.cooldown.<field>` to configure it."
+   ]
+  },
+  {
+   "name": "policy-reserved-prefix",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "ignored-ones",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "\"ignored-ones\" starts with reserved prefix \"ignore\"."
+   ]
+  },
+  {
+   "name": "policy-reserved-name",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "minimum-release-age",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "\"minimum-release-age\" is reserved for future use."
+   ]
+  },
+  {
+   "name": "policy-reserved-name-licences",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "licences",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "\"licences\" is reserved for future use."
+   ]
+  },
+  {
+   "name": "policy-dotted-name",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "my.list",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Invalid dependency policy name \"my.list\"."
+   ]
+  },
+  {
+   "name": "policy-empty-name",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Invalid dependency policy name \"\"."
+   ]
+  },
+  {
+   "name": "policy-no-source",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "You must pass the source type and a url, or a JSON string."
+   ]
+  },
+  {
+   "name": "policy-no-url",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "You must pass the source type and a url. Example: composer policy add-source my-policy url https://example.org"
+   ]
+  },
+  {
+   "name": "policy-json-invalid",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\": \"url\","
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "The input does not contain valid JSON",
+    "Parse error on line 1:",
+    "{\"type\": \"url\",",
+    "--------------^",
+    "Expected: 'STRING' - It appears you have an extra trailing comma"
+   ]
+  },
+  {
+   "name": "policy-json-no-type",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source configuration is missing the \"type\" field."
+   ]
+  },
+  {
+   "name": "policy-json-null-type",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":null,\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source configuration is missing the \"type\" field."
+   ]
+  },
+  {
+   "name": "policy-type-unsupported",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "file",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unsupported source type \"file\". Only \"url\" is currently supported."
+   ]
+  },
+  {
+   "name": "policy-json-type-number",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":5,\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unsupported source type \"5\". Only \"url\" is currently supported."
+   ]
+  },
+  {
+   "name": "policy-json-type-float",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":1.0,\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unsupported source type \"1\". Only \"url\" is currently supported."
+   ]
+  },
+  {
+   "name": "policy-json-type-true",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":true,\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unsupported source type \"1\". Only \"url\" is currently supported."
+   ]
+  },
+  {
+   "name": "policy-json-type-false",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":false,\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Unsupported source type \"\". Only \"url\" is currently supported."
+   ]
+  },
+  {
+   "name": "policy-json-type-array",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":[\"url\"],\"url\":\"https://example.org/a.json\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Array to string conversion"
+   ]
+  },
+  {
+   "name": "policy-json-no-string-url",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":\"url\",\"url\":5}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source configuration is missing a string \"url\" field."
+   ]
+  },
+  {
+   "name": "policy-json-no-url",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "{\"type\":\"url\"}"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source configuration is missing a string \"url\" field."
+   ]
+  },
+  {
+   "name": "policy-url-not-https",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "http://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source URL for policy list \"mine\" must start with \"https://\"; got \"http://example.org/a.json\"."
+   ]
+  },
+  {
+   "name": "policy-url-uppercase-https",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "HTTPS://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Source URL for policy list \"mine\" must start with \"https://\"; got \"HTTPS://example.org/a.json\"."
+   ]
+  },
+  {
+   "name": "policy-source-before-file",
+   "files": {
+    "composer.json": "{\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "http://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n"
+   },
+   "home_after": {},
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "{",
+    "^",
+    "Expected one of: 'STRING', '}'"
+   ]
+  },
+  {
+   "name": "policy-composer-json-invalid",
+   "files": {
+    "composer.json": "{\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n"
+   },
+   "home_after": {},
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "{",
+    "^",
+    "Expected one of: 'STRING', '}'"
+   ]
+  },
+  {
+   "name": "policy-no-composer-json",
+   "files": {},
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {},
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "File \"./composer.json\" cannot be found in the current directory"
+   ]
+  },
+  {
+   "name": "policy-no-composer-json-unknown-action",
+   "files": {},
+   "home_files": {},
+   "args": [
+    "policy",
+    "nope"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {},
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "File \"./composer.json\" cannot be found in the current directory"
+   ]
+  },
+  {
+   "name": "policy-file-and-global",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "-g",
+    "--file",
+    "x.json",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "--file and --global can not be combined"
+   ]
+  },
+  {
+   "name": "policy-no-composer-json-no-action",
+   "files": {},
+   "home_files": {},
+   "args": [
+    "policy"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {},
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "File \"./composer.json\" cannot be found in the current directory"
+   ]
+  },
+  {
+   "name": "policy-json-syntax-no-action",
+   "files": {
+    "composer.json": "{\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n"
+   },
+   "home_after": {},
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "{",
+    "^",
+    "Expected one of: 'STRING', '}'"
+   ]
+  },
+  {
+   "name": "policy-schema-refused",
+   "files": {
+    "composer.json": "{\n    \"name\": 5\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": 5\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "name : Integer value found, but a string is required",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "name": "policy-auth-env",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "policy",
+    "add-source",
+    "mine",
+    "url",
+    "https://example.org/a.json"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "env": {
+    "COMPOSER_AUTH": "{bad"
+   },
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
    "name": "file-and-global",
    "files": {
     "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"

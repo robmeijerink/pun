@@ -726,6 +726,11 @@ where
         }
     } else if let ResolutionOrigin::Object { template: Some(parameter), .. } = &classname.origin {
         StaticClassType::Generic((**parameter).clone())
+    } else if matches!(classname.origin, ResolutionOrigin::Object { is_this: false, is_static: false, .. })
+        && let TAtomic::Object(object) = classname.get_object_type(context.codebase)
+    {
+        // Pun: `static` of `$object::create()` is the object's class, as it is of `$object->create()`
+        StaticClassType::Object(object)
     } else if defining_class_metadata.kind.is_enum() {
         StaticClassType::Object(TObject::Enum(TEnum { name: defining_class_metadata.original_name, case: None }))
     } else if !classname.intersections.is_empty() {

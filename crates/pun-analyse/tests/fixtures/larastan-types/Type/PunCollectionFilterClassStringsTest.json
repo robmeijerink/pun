@@ -1,0 +1,22 @@
+{
+    "test": "Type/PunCollectionFilterClassStringsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-collection-filter-class-strings.php",
+            "declares": [
+                "puncollectionfilterclassstrings\\preference",
+                "puncollectionfilterclassstrings\\test"
+            ],
+            "asserts": [
+                16,
+                17,
+                18,
+                19
+            ],
+            "errors": []
+        }
+    ]
+}

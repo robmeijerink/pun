@@ -157,6 +157,8 @@ where
 
             let end_is_reachable = !inner_has_returned || inner_artifacts.has_bare_return;
             let return_type = match return_type {
+                // Pun: ClosureTypeResolver gives the generator of `fn () => yield $value` the return type `void`
+                _ if matches!(function_metadata.kind, FunctionLikeKind::ArrowFunction) => None,
                 Some(return_type) if end_is_reachable => {
                     Some(add_optional_union_type(get_null(), Some(&return_type), context.codebase))
                 }
@@ -810,6 +812,12 @@ where
             } else if parameter_metadata.get_type_metadata().is_none()
                 && parameter_metadata.get_default_type().is_some_and(|default_type| default_type.type_union.is_null())
             {
+                inferred_type.as_nullable()
+            } else if !inferred_type.is_never()
+                && !inferred_type.is_mixed()
+                && parameter_metadata.get_type_declaration_metadata().is_some_and(|native| native.type_union.has_null())
+            {
+                // Pun: `intersectButNotNever()` keeps the `null` of the native type
                 inferred_type.as_nullable()
             } else {
                 inferred_type

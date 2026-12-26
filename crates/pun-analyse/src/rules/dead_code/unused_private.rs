@@ -600,6 +600,35 @@ fn traits<'c>(c: &'c Checker, k: &ClassLikeMetadata) -> Vec<&'c ClassLikeMetadat
     out
 }
 
+fn trait_files(c: &Checker, traits: &[&ClassLikeMetadata]) -> Vec<Arc<File>> {
+    let mut files: Vec<Arc<File>> = Vec::new();
+    for t in traits {
+        if let Some(file) = c.files.get(&t.span.file_id).and_then(|p| c.sources.get(p))
+            && !files.iter().any(|f| f.id == file.id)
+        {
+            files.push(file.clone());
+        }
+    }
+    files
+}
+
+/// Calls `f` with each member of the traits a class uses, and of the traits those use.
+pub(in super::super) fn each_trait_member(
+    c: &Checker,
+    k: &ClassLikeMetadata,
+    f: &mut dyn FnMut(&ClassLikeMember),
+) {
+    let traits = traits(c, k);
+    let spans: Vec<Span> = traits.iter().map(|t| t.span).collect();
+    for file in trait_files(c, &traits) {
+        let arena = LocalArena::new();
+        let (program, _) = parse(&arena, &file);
+        let mut found = Vec::new();
+        traits_in(program.statements.as_slice(), &spans, &mut found);
+        found.iter().flat_map(|t| &t.members).for_each(&mut *f);
+    }
+}
+
 fn traits_in<'p>(statements: &'p [Statement<'p>], spans: &[Span], out: &mut Vec<&'p Trait<'p>>) {
     for s in statements {
         match s {
@@ -710,14 +739,7 @@ pub(in super::super) fn class(
         }
     }
     let traits = traits(c, k);
-    let mut files: Vec<Arc<File>> = Vec::new();
-    for t in &traits {
-        if let Some(file) = c.files.get(&t.span.file_id).and_then(|p| c.sources.get(p))
-            && !files.iter().any(|f| f.id == file.id)
-        {
-            files.push(file.clone());
-        }
-    }
+    let files = trait_files(c, &traits);
     let arenas: Vec<LocalArena> = files.iter().map(|_| LocalArena::new()).collect();
     let parsed: Vec<_> = files
         .iter()

@@ -21,7 +21,8 @@ use mago_codex::ttype::{
 };
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::{
-    BinaryOperator, Call, Expression, Return, Statement, UnaryPrefixOperator, Variable,
+    Access, BinaryOperator, Call, ClassLikeConstantSelector, Expression, Return, Statement,
+    UnaryPrefixOperator, Variable,
 };
 
 use crate::larastan::app::App;
@@ -858,6 +859,41 @@ fn narrow(
                     _ => ty,
                 };
             }
+            // IsSubclassOfFunctionTypeSpecifyingExtension, and IsAFunctionTypeSpecifyingExtension with `true` for
+            // `$allow_string`: a string is a `class-string` of the class
+            if truthy && matches!(function.as_slice(), b"is_subclass_of" | b"is_a") {
+                let (subject, class) = match call.argument_list.arguments.as_slice() {
+                    [subject, class] if function == b"is_subclass_of" => (subject, class),
+                    [subject, class, strings]
+                        if context
+                            .get_expression_type(strings.value())
+                            .is_some_and(TUnion::is_true) =>
+                    {
+                        (subject, class)
+                    }
+                    _ => return ty,
+                };
+                let (Some(path), Some(class)) = (
+                    target(subject.value()),
+                    class_constant(names, class.value()),
+                ) else {
+                    return ty;
+                };
+                let class = object(codebase, &class);
+                return at_offsets(ty, &path, &|ty| {
+                    let kept: Vec<TAtomic> = ty
+                        .types
+                        .iter()
+                        .map(|t| match t {
+                            TAtomic::Scalar(TScalar::String(s)) if !s.is_known_literal() => {
+                                TAtomic::Scalar(TScalar::class_string_of_type(class.clone()))
+                            }
+                            t => t.clone(),
+                        })
+                        .collect();
+                    ty.clone_with_types(kept)
+                });
+            }
             let checked = match function.as_slice() {
                 b"is_int" | b"is_integer" | b"is_long" => vec![TAtomic::Scalar(TScalar::int())],
                 b"is_string" => vec![TAtomic::Scalar(TScalar::string())],
@@ -942,6 +978,26 @@ fn narrow(
         },
         _ => ty,
     }
+}
+
+/// The class `C::class` names.
+fn class_constant(
+    names: &std::collections::HashMap<u32, Vec<u8>>,
+    e: &Expression<'_>,
+) -> Option<String> {
+    let Expression::Access(Access::ClassConstant(access)) = e.unparenthesized() else {
+        return None;
+    };
+    let (Expression::Identifier(class), ClassLikeConstantSelector::Identifier(constant)) =
+        (access.class, &access.constant)
+    else {
+        return None;
+    };
+    if !constant.value.eq_ignore_ascii_case(b"class") {
+        return None;
+    }
+    let class = names.get(&class.span().start.offset)?;
+    Some(String::from_utf8_lossy(class).into_owned())
 }
 
 /// `ty` with `f` applied to the value at `path` in each of its array shapes; a shape whose value becomes `never` is

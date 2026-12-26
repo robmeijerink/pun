@@ -1858,3 +1858,10 @@ unsupported type. `TKeyedArray::at_key()` puts a key, or the bound, in the templ
 array at its bound. `TArray::bound_form()` is `ArrayType::getBoundForm()`. `ttype/combiner.rs` keeps the template only in a
 union of arrays that declare the same one, as `unionEntryTypes()` does.
 `crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1.
+
+## An array with `mixed` keys may be a list
+
+`ttype/comparator/atomic_comparator.rs`, `can_be_identical()`: a keyed array whose key type is `mixed`, which is what
+`is_array()` narrows to, can be identical to a list. Without it `@phpstan-assert-if-true list<mixed> $value` was
+impossible for such an array. `crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers it against
+PHPStan 2.3.5.

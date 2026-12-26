@@ -48,8 +48,9 @@ pub enum ResolutionOrigin {
     Named { is_parent: bool, is_self: bool },
     /// Resolved from the `static` keyword. `can_extend` is true if the class is not final.
     Static { can_extend: bool },
-    /// Resolved from an object instance (e.g., `$obj` in `$obj::foo()`). `is_this` is true for `$this`.
-    Object { is_this: bool, template: Option<Box<TGenericParameter>>, type_parameters: Option<Box<[TUnion]>> },
+    /// Resolved from an object instance (e.g., `$obj` in `$obj::foo()`). `is_this` is true for `$this`, `is_static` for
+    /// an object of the late static bound class.
+    Object { is_this: bool, is_static: bool, template: Option<Box<TGenericParameter>>, type_parameters: Option<Box<[TUnion]>> },
     /// Resolved from a literal string that is known to be a class name (e.g., `MyClass::class`).
     LiteralClassString,
     /// Resolved from a generic `class-string` type where the concrete class is unknown.
@@ -556,7 +557,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     let origin = if let Some(class_string) = active_class_string {
                         ResolutionOrigin::SpecificClassLikeString(class_string.clone())
                     } else {
-                        ResolutionOrigin::Object { is_this: atomic.is_this(), template: None, type_parameters: None }
+                        ResolutionOrigin::Object { is_this: atomic.is_this(), is_static: false, template: None, type_parameters: None }
                     };
 
                     ResolvedClassname::new(Some(enum_object.name), origin, true)
@@ -567,6 +568,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     } else {
                         ResolutionOrigin::Object {
                             is_this: atomic.is_this(),
+                            is_static: named_object.is_static,
                             template: None,
                             type_parameters: named_object.type_parameters.clone(),
                         }
@@ -634,7 +636,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
             }
             TAtomic::Callable(callable) if callable.is_closure() => ResolvedClassname::new(
                 Some(word("Closure")),
-                ResolutionOrigin::Object { is_this: false, template: None, type_parameters: None },
+                ResolutionOrigin::Object { is_this: false, is_static: false, template: None, type_parameters: None },
                 true,
             ),
             TAtomic::Mixed(_) => ResolvedClassname::new(

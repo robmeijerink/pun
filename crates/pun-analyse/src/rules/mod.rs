@@ -64,6 +64,7 @@ mod method_reflection;
 mod missing_types;
 mod named_argument;
 mod names;
+mod native;
 mod new_static_abstract;
 mod operators;
 mod overriding;
@@ -237,6 +238,8 @@ pub(crate) struct Checker<'a, 'arena> {
     types: HashMap<Span, TUnion>,
     keep_void_types: HashMap<Span, TUnion>,
     native_types: HashMap<Span, TUnion>,
+    /// `native_types` with what [`native::complete`] adds; empty when treatPhpDocTypesAsCertain is on.
+    completed_native_types: HashMap<Span, TUnion>,
     nullsafe_method_receiver_types: HashMap<Span, TUnion>,
     property_offset_writes: HashMap<Span, TUnion>,
     variable_writes: HashMap<Span, mago_analyzer::variable_flow::VariableWritesNode>,

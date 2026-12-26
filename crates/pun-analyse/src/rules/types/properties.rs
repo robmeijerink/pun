@@ -891,6 +891,30 @@ fn writes(
     }
 }
 
+/// The names of the properties a write to `target` reaches through `$this`, `self::` or `static::`; none for one the
+/// source does not name.
+pub(super) fn own_names(target: &Expression) -> Vec<Option<Vec<u8>>> {
+    let mut out = Vec::new();
+    targets(target, false, &mut out);
+    if out.is_empty()
+        && matches!(
+            unparen(target),
+            Expression::Access(Access::Property(_) | Access::StaticProperty(_))
+        )
+    {
+        return vec![None];
+    }
+    out.into_iter()
+        .filter(|(f, _)| match (f.holder, f.class) {
+            (Some(holder), _) => {
+                matches!(unparen(holder), Expression::Variable(Variable::Direct(v)) if v.name == b"$this")
+            }
+            (_, class) => matches!(class, Some(Expression::Self_(_) | Expression::Static(_))),
+        })
+        .map(|(f, _)| Some(f.name[1..].to_vec()))
+        .collect()
+}
+
 pub(super) fn written<'a>(
     c: &Checker<'a, '_>,
     target: &Expression,

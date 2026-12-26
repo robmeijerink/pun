@@ -1,0 +1,152 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "conditions.php",
+   "line": 33,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 34,
+   "identifier": "booleanNot.alwaysFalse",
+   "message": "Negated boolean expression is always false.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 35,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 36,
+   "identifier": "booleanNot.alwaysFalse",
+   "message": "Negated boolean expression is always false.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 37,
+   "identifier": "ternary.alwaysTrue",
+   "message": "Ternary operator condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 38,
+   "identifier": "booleanAnd.leftAlwaysTrue",
+   "message": "Left side of && is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 39,
+   "identifier": "booleanAnd.rightAlwaysTrue",
+   "message": "Right side of && is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 40,
+   "identifier": "booleanOr.leftAlwaysTrue",
+   "message": "Left side of || is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 41,
+   "identifier": "booleanOr.rightAlwaysTrue",
+   "message": "Right side of || is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 42,
+   "identifier": "logicalXor.leftAlwaysTrue",
+   "message": "Left side of xor is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 44,
+   "identifier": "booleanNot.alwaysFalse",
+   "message": "Negated boolean expression is always false.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 45,
+   "identifier": "match.alwaysTrue",
+   "message": "Match arm comparison between true and true is always true.",
+   "tip": "Remove remaining cases below this one and this error will disappear too."
+  },
+  {
+   "file": "conditions.php",
+   "line": 51,
+   "identifier": "booleanOr.rightAlwaysTrue",
+   "message": "Right side of || is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 52,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 53,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 54,
+   "identifier": "booleanNot.alwaysFalse",
+   "message": "Negated boolean expression is always false.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 56,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 58,
+   "identifier": "booleanAnd.leftAlwaysTrue",
+   "message": "Left side of && is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 60,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 62,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 63,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": null
+  }
+ ]
+}

@@ -5875,3 +5875,15 @@ answers yes for these calls, and `ImpossibleCheckTypeHelper::isSpecified()` then
 nothing, so `is_array($this->find($key))` after an earlier `if (is_array($this->find($key)))` is not reported
 (shipfastlabs/pun#261). `crates/pun-analyse/tests/fixtures/coverage/remembered-check-arguments` covers it against
 PHPStan 2.3.5.
+
+## Receivers, generators and callback parameters
+
+`crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers these against PHPStan 2.3.5.
+
+- `resolver/class_name.rs`, `resolver/static_method.rs`: `static` returned from `$object::create()` is the object's
+  class, as from `$object->create()`. It stays `static` for `$this` and for an object that is itself `static`
+  (`ResolutionOrigin::Object::is_static`).
+- `statement/function_like/mod.rs`, `resolve_closure_like_type()`: the generator of `fn () => yield $value` returns
+  `void`, as `ClosureTypeResolver` has it.
+- `statement/function_like/mod.rs`, `add_parameter_types_to_context()`: a closure parameter declared `?string` keeps its
+  `null` when the callable it is passed for takes a `string` (`MutatingScope::intersectButNotNever()`).

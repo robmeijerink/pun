@@ -226,6 +226,24 @@ struct LazyDoc {
     entry: OnceLock<Box<DocEntry>>,
 }
 
+/// The end of what stands before the whitespace and the whole-line `//` and `#` comments that end `before`: a doc
+/// comment belongs to the node below them too.
+fn before_line_comments(before: &[u8]) -> usize {
+    let mut before = before.trim_ascii_end();
+    loop {
+        let line = before
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |at| at + 1);
+        let text = before[line..].trim_ascii_start();
+        let comment = text.starts_with(b"//") || text.starts_with(b"#") && !text.starts_with(b"#[");
+        if !comment || text.ends_with(b"*/") {
+            return before.len();
+        }
+        before = before[..line].trim_ascii_end();
+    }
+}
+
 impl Comments {
     pub(crate) fn of(contents: &[u8], analysed: bool) -> Comments {
         let mut out = Comments {
@@ -313,11 +331,7 @@ impl Comments {
     fn doc_index(&self, contents: &[u8], offset: usize) -> Option<usize> {
         let mut end = offset.min(contents.len());
         loop {
-            end -= contents[..end]
-                .iter()
-                .rev()
-                .take_while(|b| b.is_ascii_whitespace())
-                .count();
+            end = before_line_comments(&contents[..end]);
             if !contents[..end].ends_with(b"*/") || end < 4 {
                 return None;
             }
@@ -346,11 +360,7 @@ impl Comments {
     ) -> Option<&'c [u8]> {
         let mut end = offset.min(contents.len());
         loop {
-            end -= contents[..end]
-                .iter()
-                .rev()
-                .take_while(|b| b.is_ascii_whitespace())
-                .count();
+            end = before_line_comments(&contents[..end]);
             if !contents[..end].ends_with(b"*/") {
                 return None;
             }

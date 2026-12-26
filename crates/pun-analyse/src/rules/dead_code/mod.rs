@@ -26,6 +26,7 @@ pub(super) use impure_points::{function as impure_function, method as impure_met
 pub(super) use noop::{FLIP, Function, PURE_UNLESS_CALLABLE_IS_IMPURE, function_of};
 pub(super) use sort::call as sort_call;
 pub(super) use unreachable::{Statements as UnreachableStatements, find as unreachable_statements};
+pub(super) use unused_private::each_trait_member;
 
 use std::collections::HashSet;
 

@@ -35,20 +35,40 @@ const PHPDOC_TIP: &str = "Because the type is coming from a PHPDoc, you can turn
 enum CheckTypes {
     Full,
     Native,
+    /// The native types with those `rules/native.rs` adds.
+    Completed,
 }
 
 impl CheckTypes {
+    /// The types the rules decide on: the native ones when treatPhpDocTypesAsCertain is off.
+    fn of(c: &Checker) -> Self {
+        if c.on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN) {
+            Self::Full
+        } else {
+            Self::Native
+        }
+    }
+
+    /// As [`Self::of`], for the rules that need an answer where Mago's native lane has none.
+    fn completed(c: &Checker) -> Self {
+        match Self::of(c) {
+            Self::Native => Self::Completed,
+            types => types,
+        }
+    }
+
     fn map<'a>(self, c: &'a Checker<'_, '_>) -> &'a HashMap<Span, TUnion> {
         match self {
             Self::Full => &c.types,
             Self::Native => &c.native_types,
+            Self::Completed => &c.completed_native_types,
         }
     }
 
     fn argument(self, c: &Checker, expression: &Expression) -> Option<Type> {
         match self {
             Self::Full => c.phpstan_type(expression),
-            Self::Native => c.phpstan_type_in(expression, &c.native_types),
+            Self::Native | Self::Completed => c.phpstan_type_in(expression, self.map(c)),
         }
     }
 }
@@ -568,8 +588,9 @@ impl Checker<'_, '_> {
     }
 
     fn truthiness(&self, e: &Expression) -> Option<bool> {
-        let t = self
-            .type_of(e)
+        let t = CheckTypes::completed(self)
+            .map(self)
+            .get(&e.span())
             .filter(|t| !t.types.is_empty() && !t.is_never())?;
         if t.is_always_truthy() {
             Some(true)
@@ -579,7 +600,7 @@ impl Checker<'_, '_> {
     }
 
     fn asserted(&self, f: &FunctionLikeMetadata, args: &ArgumentList) -> Option<bool> {
-        self.asserted_with(f, args, CheckTypes::Full)
+        self.asserted_with(f, args, CheckTypes::completed(self))
             .and_then(Verdict::always)
     }
 
@@ -907,11 +928,7 @@ fn compare(c: &mut Checker, b: &Binary) {
     }
     // ImpossibleInstanceOfRule, StrictComparisonOfDifferentTypesRule, ConstantLooseComparisonRule and
     // NumberComparisonOperatorsConstantConditionRule read the native types when treatPhpDocTypesAsCertain is off
-    let types = if c.on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN) {
-        CheckTypes::Full
-    } else {
-        CheckTypes::Native
-    };
+    let types = CheckTypes::of(c);
     let right = match (kind, b.rhs) {
         ("Instanceof", Expression::Identifier(id)) => {
             Some(Type::Object(c.resolved(id), vec![], false))
@@ -925,19 +942,23 @@ fn compare(c: &mut Checker, b: &Binary) {
     let value = match types {
         CheckTypes::Full => c.exact(b.span()),
         // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
-        CheckTypes::Native if kind == "Strict" => c.exact_in(b.span(), types).or_else(|| {
-            let (Some(left), Some(right)) = (&left, &right) else {
-                return None;
-            };
-            if c.in_trait().is_some() {
-                return None;
-            }
-            let identical = super::super::declared::with_classes(c, || identical(left, right))?;
-            Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
-        }),
-        CheckTypes::Native if kind != "Instanceof" => c.exact_in(b.span(), types),
+        CheckTypes::Native | CheckTypes::Completed if kind == "Strict" => {
+            c.exact_in(b.span(), types).or_else(|| {
+                let (Some(left), Some(right)) = (&left, &right) else {
+                    return None;
+                };
+                if c.in_trait().is_some() {
+                    return None;
+                }
+                let identical = super::super::declared::with_classes(c, || identical(left, right))?;
+                Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
+            })
+        }
+        CheckTypes::Native | CheckTypes::Completed if kind != "Instanceof" => {
+            c.exact_in(b.span(), types)
+        }
         // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
-        CheckTypes::Native => c.exact_in(b.span(), types).or_else(|| {
+        CheckTypes::Native | CheckTypes::Completed => c.exact_in(b.span(), types).or_else(|| {
             let (Some(left), Some(right)) = (&left, &right) else {
                 return None;
             };
@@ -1080,8 +1101,9 @@ pub(in super::super) fn binary(c: &mut Checker, b: &Binary) {
         true
     };
     let left = side(c, b.lhs, "left");
-    let skipped = c
-        .types
+    let types = CheckTypes::completed(c);
+    let skipped = types
+        .map(c)
         .get(&b.lhs.span())
         .is_some_and(|t| match b.operator {
             BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => t.is_always_falsy(),
@@ -1092,15 +1114,7 @@ pub(in super::super) fn binary(c: &mut Checker, b: &Binary) {
     if xor || left || right || top_level {
         return;
     }
-    let Some(value) = c.types.get(&b.span()).and_then(|t| {
-        if t.is_true() {
-            Some(true)
-        } else if t.is_false() {
-            Some(false)
-        } else {
-            None
-        }
-    }) else {
+    let Some(value) = c.exact_in(b.span(), types) else {
         return;
     };
     if value && last == Some(true) {
@@ -1130,11 +1144,7 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     let name = c.written(call.function.span());
     let subject = format!("function {}", name.trim_start_matches('\\'));
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
-    let types = if c.on(crate::rules::Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN) {
-        CheckTypes::Full
-    } else {
-        CheckTypes::Native
-    };
+    let types = CheckTypes::of(c);
     let value = c.function_decision(call, types).and_then(Verdict::always);
     let phpdoc = matches!(types, CheckTypes::Full)
         && value.is_some()
@@ -1193,19 +1203,12 @@ fn method_report(
         ),
         _ => return,
     };
+    let types = CheckTypes::completed(c);
     let value = c
-        .exact(span)
+        .exact_in(span, types)
         .filter(|_| !c.has_specified_argument(args))
         .or(asserted);
-    impossible_check(
-        c,
-        span,
-        (value, CheckTypes::Full),
-        identifier,
-        subject,
-        args,
-        false,
-    );
+    impossible_check(c, span, (value, types), identifier, subject, args, false);
 }
 
 fn impossible_check(
@@ -1495,7 +1498,7 @@ impl Checker<'_, '_> {
                             .or(asserted.and_then(Verdict::always))
                             .into(),
                     ),
-                    CheckTypes::Native => asserted,
+                    CheckTypes::Native | CheckTypes::Completed => asserted,
                 }
             }
             noop::Function::Builtin(function) => self.special(
@@ -1573,7 +1576,7 @@ impl Checker<'_, '_> {
                     _ => {
                         return match types {
                             CheckTypes::Full => Some(self.exact(call).into()),
-                            CheckTypes::Native => None,
+                            CheckTypes::Native | CheckTypes::Completed => None,
                         };
                     }
                 };
@@ -2290,6 +2293,10 @@ pub(in super::super) fn match_expression(c: &mut Checker, m: &Match) {
     if !c.conditions_checked() {
         return;
     }
+    // the arms are told apart by the full types; an arm is only reported when the native ones decide the same
+    let types = CheckTypes::completed(c);
+    let mut native = matches!(types, CheckTypes::Completed)
+        .then(|| types.argument(c, m.expression).map(void_null));
     let Some(mut remaining) = c
         .phpstan_type(m.expression)
         .map(void_null)
@@ -2320,12 +2327,25 @@ pub(in super::super) fn match_expression(c: &mut Checker, m: &Match) {
             if single(&value) {
                 remaining = c.remove(remaining, &value);
             }
+            let decided = native.as_mut().map(|subject| {
+                let value = types.argument(c, cond).map(void_null)?;
+                let current = subject.take()?;
+                let decided = identical(&current, &value);
+                *subject = Some(if single(&value) {
+                    c.remove(current, &value)
+                } else {
+                    current
+                });
+                decided
+            });
             let Some(result) = identical(&subject, &value) else {
                 c.no_condition(cond.span(), "match.alwaysTrue");
                 continue;
             };
             dead |= result;
-            if constant_subject && c.constant(cond).is_none()
+            let certain = decided.is_none_or(|decided| decided == Some(result));
+            if !certain
+                || constant_subject && c.constant(cond).is_none()
                 || c.deferred(cond)
                 || result && i == last_arm
             {

@@ -676,6 +676,14 @@ fn checker<'a, 'arena>(
             types.remove(&span);
         }
     }
+    let completed_native_types = if project
+        .switches
+        .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
+    {
+        HashMap::new()
+    } else {
+        super::native::complete(&run, &types, native_types.clone())
+    };
     Checker {
         anonymous: anonymous::names(file, program, names, &project.relative_path),
         property_access: property_access::state(program),
@@ -684,6 +692,7 @@ fn checker<'a, 'arena>(
         types,
         keep_void_types,
         native_types,
+        completed_native_types,
         nullsafe_method_receiver_types,
         property_offset_writes,
         variable_writes,

@@ -956,6 +956,8 @@ pub(crate) fn can_be_identical(
 
         if let Some((key_type, _)) = keyed_array.parameters.as_ref()
             && !key_type.has_int()
+            // Pun: `is_array()` narrows to `array<mixed, mixed>`, whose keys may be ints
+            && !key_type.has_mixed()
         {
             return false;
         }

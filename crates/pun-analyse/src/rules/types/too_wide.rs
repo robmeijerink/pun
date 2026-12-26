@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
@@ -5,6 +7,7 @@ use mago_syntax::walker::MutWalker;
 use pun_phpstan::types::{Type, is_super_type_of, mixed, recommended_level, union};
 
 use super::super::assign::{Callee, by_ref_arguments, by_ref_call_arguments};
+use super::super::dead_code::each_trait_member;
 use super::super::declarations::has_tag;
 use super::super::missing_types::declaring;
 use super::super::{Checker, declared};
@@ -285,6 +288,47 @@ fn without_null(t: &Type) -> Type {
     }
 }
 
+/// The properties the class's traits write, whose types the class's own walk does not see; none where a trait writes
+/// one it does not name.
+fn written_in_traits(c: &Checker, k: &ClassLikeMetadata) -> Option<HashSet<Vec<u8>>> {
+    let mut names = Some(HashSet::new());
+    if k.used_traits.is_empty() {
+        return names;
+    }
+    each_trait_member(c, k, &mut |member| {
+        let mut w = Writes::default();
+        w.walk_class_like_member(member, &mut ());
+        // which arguments are taken by reference needs the trait's own types
+        let arguments = w.calls.iter().flat_map(|call| {
+            let arguments = match call {
+                Callee::Function(f) => Some(&f.argument_list),
+                Callee::Method(m) => Some(&m.argument_list),
+                Callee::StaticMethod(m) => Some(&m.argument_list),
+                Callee::New(n) => n.argument_list.as_ref(),
+            };
+            arguments
+                .into_iter()
+                .flat_map(|a| a.arguments.iter().map(|a| a.value()))
+        });
+        let targets = w.assignments.iter().map(|a| a.lhs);
+        for name in targets
+            .chain(w.others.iter().copied())
+            .flat_map(super::properties::own_names)
+        {
+            match (name, &mut names) {
+                (Some(name), Some(names)) => {
+                    names.insert(name);
+                }
+                _ => names = None,
+            }
+        }
+        if let Some(names) = &mut names {
+            names.extend(arguments.flat_map(super::properties::own_names).flatten());
+        }
+    });
+    names
+}
+
 pub(in super::super) fn properties(
     c: &mut Checker,
     k: &ClassLikeMetadata,
@@ -359,6 +403,9 @@ pub(in super::super) fn properties(
             }
         }
     }
+    let Some(in_traits) = written_in_traits(c, k) else {
+        return;
+    };
     let display = c.display(k);
     for m in members {
         let ClassLikeMember::Property(p) = m else {
@@ -376,7 +423,7 @@ pub(in super::super) fn properties(
             let name = &item.variable().name[1..];
             let text = String::from_utf8_lossy(name).into_owned();
             let mut types = Vec::new();
-            let mut known = true;
+            let mut known = !in_traits.contains(name);
             let ret = declared::with_classes(c, || {
                 late(
                     c,

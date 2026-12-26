@@ -262,6 +262,32 @@ pub(crate) fn project(working_dir: Option<&PathBuf>, create: bool) -> Result<Pro
     open_project(working_dir, create, true)
 }
 
+/// `Factory::createComposer`: Composer stops before it reads anything else when the file `COMPOSER` names (else
+/// composer.json) is not a file in `here`, and `getComposerFile` before that when `COMPOSER` names a directory.
+pub(crate) fn require_composer_file(here: &Path) -> Result<()> {
+    let env = |k: &str| pun_packages::env::var(k);
+    let file = pun_packages::paths::composer_file(&env);
+    if env("COMPOSER").is_some_and(|v| !v.trim().is_empty()) && here.join(&file).is_dir() {
+        bail!(
+            "The COMPOSER environment variable is set to {file} which is a directory, this variable should point to a composer.json or be left unset."
+        );
+    }
+    if here.join(&file).is_file() {
+        return Ok(());
+    }
+    let message = if file == "composer.json" || file == "./composer.json" {
+        format!(
+            "Composer could not find a composer.json file in {}",
+            here.display()
+        )
+    } else {
+        format!("Composer could not find the config file: {file}")
+    };
+    bail!(
+        "{message}\nTo initialize a project, please create a composer.json file. See https://getcomposer.org/basic-usage"
+    )
+}
+
 /// The project without its lock read yet, for a command that reads it only when it needs it, as Composer's `Locker`
 /// does: [`Project::read_lock`] then reads it.
 pub(crate) fn project_without_lock(working_dir: Option<&PathBuf>) -> Result<Project> {
@@ -316,17 +342,18 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
         )));
     };
     let use_lock = lock_enabled(&manifest)?;
-    let lock = if !read_lock {
-        None
-    } else if use_lock {
+    // `Factory::createComposer` says so whether or not the command reads the lock, naming it after the composer
+    // file as `getComposerFile` gives it (`./composer.json`, else `COMPOSER`'s value).
+    if !use_lock && lock_path.exists() {
+        let shown = match env("COMPOSER").map(|v| v.trim().to_string()) {
+            Some(f) if !f.is_empty() => pun_packages::paths::lock_file(&f),
+            _ => "./composer.lock".to_string(),
+        };
+        eprintln!(" ! {shown} is present but ignored as the \"lock\" config option is disabled");
+    }
+    let lock = if read_lock && use_lock {
         Lock::read_file(&lock_path)?
     } else {
-        if lock_path.exists() {
-            eprintln!(
-                " ! {} is present but ignored as the \"lock\" config option is disabled",
-                lock_path.display()
-            );
-        }
         None
     };
     let manifest = match &workspace {

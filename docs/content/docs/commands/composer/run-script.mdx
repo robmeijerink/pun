@@ -50,10 +50,7 @@ Scripts named after a Composer event, such as `post-autoload-dump`, or after a C
 - Without a script name, in a terminal, asks which script to run.
 - `@composer` runs the `composer` on your `PATH`.
 - A command that is a binary of composer.json's own `bin` runs through the interpreter its shebang names, else `php`, as in Composer.
-
-## Limitations
-
-- Without a script name, outside a terminal or with `-n`, exits 2.
+- Without a script name, outside a terminal or with `-n`, stops with Composer's error, `Missing required argument "script"`.
 
 ## Exit codes
 

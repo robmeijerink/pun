@@ -28,7 +28,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Gives the same result as Composer 2.11.2: the same funding links and exit codes. The output is Pun's own, also with `--format=json`.
+- Gives the same result as Composer 2.11.2: the same funding links and exit codes. The text output is Pun's own. The JSON is Composer's, laid out as Composer lays it out.
 - Reads the installed packages from `vendor/composer/installed.json`.
 - Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - Asks the project's repositories for the packages it needs only, all in one batch, through Composer's cache.

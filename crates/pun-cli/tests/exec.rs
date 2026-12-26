@@ -171,29 +171,84 @@ fn exec_asks_which_binary_in_a_terminal() {
     assert!(out.trim_end().ends_with("ran second"), "{out:?}");
 }
 
-/// Composer's `--help` and `--profile` after the binary print its help or its timings; Pun doesn't take them there
-/// and says so (a run error).
+/// A word before `--` that is `--help` or `-h`, or starts with it, shows the command's help and exits 0 whatever else
+/// the words hold (an unknown option too), the binary unrun and no composer.json needed, once `-d` names a directory;
+/// nothing under `-q`. A `h` among other shortcuts (`-nh`) and a `-h` after `--` don't; `--profile` changes nothing
+/// about the run, as before the command. Each outcome is Composer 2.11.2's; Pun's help is the one
+/// `pun composer exec --help` shows.
 #[test]
-fn exec_refuses_composer_options_it_does_not_take() {
-    let dir = scratch("exec", "refuses");
+fn exec_takes_composer_help_and_profile_after_the_binary() {
+    let dir = scratch("exec", "help");
+    let bare = scratch("exec", "help-bare");
     std::fs::write(dir.join("composer.json"), r#"{"name":"acme/app"}"#).unwrap();
-    for option in ["--help", "-h", "--profile"] {
+    std::fs::create_dir_all(dir.join("vendor/bin")).unwrap();
+    let tool = dir.join("vendor/bin/tool");
+    std::fs::write(&tool, "#!/bin/sh\necho \"tool got: $*\"\n").unwrap();
+    std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let run = |cwd: &std::path::Path, args: &[&str]| {
         let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
-            .args(["composer", "exec", "tool", option])
-            .current_dir(&dir)
+            .arg("composer")
+            .args(args)
+            .current_dir(cwd)
             .env("PUN_AGENT", "0")
             .output()
             .unwrap();
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(2), "{option}: {stderr}");
-        let name = match option {
-            "-h" => "help",
-            o => o.trim_start_matches('-'),
-        };
-        assert!(
-            stderr.contains(&format!("`pun composer exec` doesn't take --{name}")),
-            "{option}: {stderr}"
-        );
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let shown = |cwd: &std::path::Path, args: &[&str]| {
+        let (code, stdout, _) = run(cwd, args);
+        (code, stdout)
+    };
+    let (code, help) = shown(&dir, &["exec", "--help"]);
+    assert_eq!(code, Some(0));
+    assert!(help.contains("pun composer exec"), "{help}");
+    for cwd in [&dir, &bare] {
+        for option in ["--help", "-h", "-hello", "--help=1"] {
+            assert_eq!(
+                shown(cwd, &["exec", "tool", option]),
+                (Some(0), help.clone()),
+                "{option}"
+            );
+        }
+    }
+    for words in [
+        &["exec", "tool", "--help", "--bogus"][..],
+        &["exec", "tool", "--bogus", "--help"],
+        &["exec", "tool", "-h", "--", "x"],
+        &["exec", "tool", "--help", "-d"],
+    ] {
+        assert_eq!(shown(&dir, words), (Some(0), help.clone()), "{words:?}");
+    }
+    for words in [
+        &["exec", "tool", "--help", "-q"][..],
+        &["-q", "exec", "tool", "--help"],
+        &["exec", "tool", "-qh"],
+    ] {
+        assert_eq!(shown(&dir, words), (Some(0), String::new()), "{words:?}");
+    }
+    for (words, got) in [
+        (&["exec", "tool", "--profile"][..], "tool got: \n"),
+        (&["exec", "tool", "-nh"], "tool got: \n"),
+        (&["exec", "tool", "--", "-h"], "tool got: -h\n"),
+    ] {
+        assert_eq!(shown(&dir, words), (Some(0), got.to_string()), "{words:?}");
+    }
+    for (words, dir_named) in [
+        (
+            &["exec", "tool", "--help", "-d", "/nonexistent"][..],
+            "/nonexistent",
+        ),
+        (&["exec", "tool", "--help", "-d", "-q"], "-q"),
+    ] {
+        let (code, stdout, stderr) = run(&dir, words);
+        assert_eq!((code, stdout.as_str()), (Some(2), ""), "{words:?}");
+        let message = format!("Invalid working directory specified, {dir_named} does not exist.");
+        assert!(stderr.contains(&message), "{words:?}: {stderr}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&bare).unwrap();
 }

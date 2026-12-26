@@ -127,6 +127,14 @@ COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
     config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
 
 # (name, files, argv after the global options, options)
+# Installed for another PHP (locked with --ignore-platform-reqs): the installed version needs a PHP no one runs. With
+# no target, `findLatestPackage` looks at every version and takes an older one that meets the platform; when none
+# does, the installed one stays the latest.
+OFF_PLATFORM = {'composer.json': j(manifest(require={'off/lib': '^1.0', 'off/none': '^1.0'}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('off/lib', '1.0.0', description='Runs here'),
+    pkg('off/lib', '1.1.0', description='Needs a newer PHP', require={'php': '>=99'}),
+    pkg('off/none', '0.9.0', require={'ext-pun-missing': '*'}),
+    pkg('off/none', '1.0.0', require={'ext-pun-missing': '*'})]}]))}
 BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
 
 CASES = [
@@ -147,6 +155,10 @@ CASES = [
     ('platform-json-provided', PLATFORM_OK, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed', PLATFORM, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--no-dev'], {}),
+    # Only a missing extension: nothing in the JSON depends on this machine's PHP, so its layout is compared too.
+    ('platform-json-missing-only', {'composer.json': j(manifest(require={'ext-pun-missing': '*'}, require_dev={}))},
+     ['check-platform-reqs', '--format=json'], {}),
+    ('platform-json-failed-no-dev-env', PLATFORM, ['check-platform-reqs', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
     ('platform-json-lock', PLATFORM, ['check-platform-reqs', '--format=json', '--lock'], {'installed': False}),
     ('platform-json-lock-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--lock', '--no-dev'], {}),
     ('platform-json-no-vendor', APP, ['check-platform-reqs', '--format=json', '--no-dev'], {'installed': False}),
@@ -171,6 +183,16 @@ CASES = [
     # show
     ('show-json', PINNED, ['show', '--format=json'], {}),
     ('show-json-no-dev', PINNED, ['show', '--format=json', '--no-dev'], {}),
+    # The environment turns options on as `BaseCommand::initialize` does: `COMPOSER_NO_DEV` --no-dev (PHP's truth, so
+    # not `0`), `COMPOSER_IGNORE_PLATFORM_REQS` --ignore-platform-reqs, `COMPOSER_IGNORE_PLATFORM_REQ` the list.
+    ('show-json-no-dev-env', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-no-dev-env-zero', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '0'}}),
+    ('outdated-json-no-dev-env', PINNED, ['outdated', '--format=json'], {'env': {'COMPOSER_NO_DEV': 'yes'}}),
+    ('licenses-json-no-dev-env', APP, ['licenses', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('suggests-no-dev-env', PINNED, ['suggests', '--all'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-latest-ignore-platform-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQS': '1'}}),
+    ('show-json-latest-ignore-php-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
+    ('show-json-latest-ignore-php-env-flag', PINNED, ['show', '--format=json', '--latest', '--ignore-platform-req=ext-*', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
     ('show-json-locked', PINNED, ['show', '--format=json', '--locked'], {'installed': False}),
     ('show-json-locked-no-dev-self', PINNED, ['show', '--format=json', '--locked', '--no-dev', '--self'], {}),
     ('show-json-self', PINNED, ['show', '--format=json', '--self'], {}),
@@ -186,6 +208,12 @@ CASES = [
     ('show-json-replaced', PINNED, ['show', '--format=json', 'acme/old-util'], {}),
     ('show-json-package-version', PINNED, ['show', '--format=json', 'acme/lib', '^1.0'], {}),
     ('show-package-path', PINNED, ['show', '--path', 'acme/lib'], {}),
+    ('show-json-latest-off-platform', OFF_PLATFORM, ['show', '--format=json', '--latest'], {}),
+    ('show-json-latest-off-platform-verbose', OFF_PLATFORM, ['show', '--format=json', '--latest', '-v'], {}),
+    ('outdated-json-off-platform', OFF_PLATFORM, ['outdated', '--format=json'], {}),
+    ('show-json-latest-off-platform-minor', OFF_PLATFORM, ['show', '--format=json', '--latest', '--minor-only'], {}),
+    ('show-json-latest-off-platform-package', OFF_PLATFORM, ['show', '--format=json', '--latest', 'off/lib'], {}),
+    ('show-json-latest-off-platform-ignored', OFF_PLATFORM, ['show', '--format=json', '--latest', '--ignore-platform-req=php'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),
     ('show-json-latest', PINNED, ['show', '--format=json', '--latest'], {}),
@@ -274,9 +302,9 @@ CASES = [
 ]
 
 
-def composer(cwd, args, home):
+def composer(cwd, args, home, extra=None):
     env = {'PATH': os.environ['PATH'], 'HOME': home, 'COMPOSER_HOME': os.path.join(home, '.composer'),
-           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500'}
+           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500', **(extra or {})}
     return subprocess.run([*COMPOSER, '--no-interaction', *args], cwd=cwd, env=env, capture_output=True, text=True)
 
 
@@ -325,10 +353,13 @@ def record(name, files, args, options):
                 del files['composer.lock']
                 os.remove(os.path.join(work, 'composer.lock'))
             write(work, files)
-        r = composer(work, args, home)
+        r = composer(work, args, home, options.get('env'))
         here = lambda text: text.replace(os.path.realpath(work), '{dir}')
-        return {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
+        case = {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
                 'stderr': here(r.stderr)}
+        if options.get('env'):
+            case['env'] = options['env']
+        return case
     finally:
         shutil.rmtree(home)
         shutil.rmtree(work)

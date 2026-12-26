@@ -497,7 +497,13 @@ fn run() -> ExitCode {
     if let Err(e) = composer_verb(&mut args) {
         return report::fail(e, &other).into();
     }
-    let matches = command().get_matches_from(args);
+    let matches = match command().try_get_matches_from(&args) {
+        Ok(matches) => matches,
+        Err(e) => match composer::input_error(&args, &e) {
+            Some(message) => return report::fail(anyhow::anyhow!(message), &other).into(),
+            None => e.exit(),
+        },
+    };
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Some((_, sub)) = matches.subcommand() {
         match &mut cli.cmd {

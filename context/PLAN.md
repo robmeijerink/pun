@@ -440,7 +440,7 @@ status is `todo`, `doing`, `blocked (on what)` or `needs Pushpak`.
 | Analyse 6 follow-up. Support aliases from dynamic config, provider and bootstrap code, programmatic AliasLoader changes, custom application paths and real-time facades. Keep the cold case-sensitive lookup order and the collisions with unloaded real classes, instead of activating aliases across the whole graph and giving real declarations precedence. | todo |
 | Lint (from config). `pun migrate` writes Rector configurations as rule options, and the lint rules should read them. Analyse already reads its `[phpstan-parameters]` options through `Analyse::parameters`. | todo |
 | Analyse (config). For a stub of an analysed class, Mago leaves a user-defined class unpatched (`apply_patches_pass`), while in PHPStan the stub wins. Stubs of vendor classes apply the same way in both. | todo |
-| Analyse (config). `pun check` (run.rs) drops `Analysed.general`, which holds unmatched `[[analyse.ignore]]` entries without a file path, and doesn't stop on "No rules detected". `pun analyse` reports both. | todo |
+| Analyse (config). `pun check` doesn't stop on "No rules detected", which `pun analyse` reports. | todo |
 | Analyse (config). bleedingEdge's behaviour toggles (`internalTag`, `checkGenericIterableClasses` and others) stay off. Rule-gating toggles follow the rule. Inference toggles (`unresolvedTemplateArguments`, `closureSignaturesFromUsages`) follow `[analyse] bleeding-edge`, which migrate writes for a bleedingEdge.neon include. Next, rerun Pinkary at `level: max` with Larastan and bleedingEdge against PHPStan. | todo |
 | Analyse with PHPStan level 1 and `checkUninitializedProperties` against the `basic` preset, on laravel-framework. PHPStan reports `unset.possiblyHookedProperty` (Route.php:1568), which Pun misses, and Pun reports an extra `method.nameCase` (MySqlGrammar::compileFullText). | todo |
 
@@ -450,8 +450,8 @@ status is `todo`, `doing`, `blocked (on what)` or `needs Pushpak`.
 
 | Work | Status |
 | --- | --- |
-| Check 3 and 5. Parse each file once, with Mago's tree shared by lint and analyse and an index pass before checking. After `--fix` writes, re-index only the changed files. Today analyse re-reads every path. | todo |
-| Check. Read each file once and share the source between format, lint and analyse, because `open` is on the critical path of lint's reader threads. pun-analyse needs a `run` that takes the sources of the analysed files. | todo |
+| Check 3 and 5. Parse each file once, with Mago's tree shared by lint and analyse and an index pass before checking. After `--fix` writes, re-index only the changed files. Low value: on Koel (2026-12-26, Linux) the whole format command, which reads, parses and fixes every file, takes a few percent of a cold check. The type analysis takes most of it, and an unchanged project now comes from the result caches. | todo |
+| Check. Read each file once and share the source between format, lint and analyse. Low value: reading Koel's files a second time takes under 1% of a cold check on Linux, and sharing keeps every source in memory. Measure on macOS, where `open` costs more, before building it. | todo |
 
 **Gate.** `pun check --fix` on a pint.json project gives the same result as `pint`. On every corpus project it gives
 the same result as running the three commands one after the other.

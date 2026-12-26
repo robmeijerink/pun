@@ -3,6 +3,7 @@
 //! it was edited) or the archive, then writes the autoloader. The report is Pun's own.
 
 use crate::Exit;
+use crate::composer::check_prefer_install;
 use crate::composer::{Globals, color, pun_cache};
 use crate::install::{InstallArgs, apcu, fetcher, project, scan};
 use crate::render::{Look, Role};
@@ -27,13 +28,13 @@ pub(crate) struct ReinstallArgs {
     types: Vec<String>,
     /// Composer installs from source; Pun installs the dist archive of a package that has one, so a package with both
     /// is an error.
-    #[arg(long, conflicts_with = "prefer_install")]
+    #[arg(long)]
     prefer_source: bool,
     /// Install from dist archives, as Pun does whenever a package has one.
-    #[arg(long, conflicts_with = "prefer_install")]
+    #[arg(long)]
     prefer_dist: bool,
     /// `dist`, `source` (as --prefer-source) or `auto`.
-    #[arg(long, value_name = "TYPE", value_parser = ["dist", "source", "auto"])]
+    #[arg(long, value_name = "TYPE")]
     prefer_install: Option<String>,
     /// Skip writing the autoloader.
     #[arg(long)]
@@ -84,6 +85,7 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         eprintln!(" {warn} Found no packages to reinstall, aborting.");
         return Ok(Exit::Failure);
     }
+    check_prefer_install(a.prefer_source, a.prefer_dist, a.prefer_install.as_deref())?;
 
     // The install installs what installed.json holds, in the dev mode it was installed in.
     let dev_mode = repo.get("dev").and_then(Value::as_bool).unwrap_or(true);

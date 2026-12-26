@@ -770,7 +770,8 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     Ok(exit)
 }
 
-/// `ShowCommand::getPackage` among the listed packages: the packages named `name` that match `version`, and the one to show: the last when no version is given, else the newest.
+/// `ShowCommand::getPackage` among the listed packages: those [`in_pool`] for `name` and `version`, and the one to
+/// show: the last when no version is given, else the newest.
 fn find<'v>(
     views: &[View<'v>],
     name: &str,
@@ -780,13 +781,8 @@ fn find<'v>(
     let constraint = version.map(constraint::parse).transpose()?;
     let mut matches: Vec<View> = vec![];
     for v in views {
-        // The pool Composer builds for one name holds only the packages of that name.
         let p = v.package;
-        if p.name != name
-            || !constraint
-                .as_ref()
-                .is_none_or(|c| c.matches(&Constraint::exact(&p.version)))
-        {
+        if !in_pool(p, &name, constraint.as_ref()) {
             continue;
         }
         // A default branch's alias stands for the branch.
@@ -828,6 +824,19 @@ fn find<'v>(
 /// A package's versions: each pretty version with its normalized one, the newest first.
 type Versions = Vec<(String, String)>;
 
+/// Whether `whatProvides(name, constraint)` returns `p` in the pool `getPackage` builds. For a package name the pool
+/// holds only the packages of that name (`createPoolForPackage`); for a platform name it holds every package
+/// (`createPoolWithAllPackages`), so one that provides or replaces the name counts too, when the asked constraint
+/// meets the link's (`Pool::match`).
+fn in_pool(p: &Package, name: &str, constraint: Option<&Constraint>) -> bool {
+    if p.name == name {
+        return constraint.is_none_or(|c| c.matches(&Constraint::exact(&p.version)));
+    }
+    is_platform(name)
+        && (p.provides.iter().chain(&p.replaces))
+            .any(|l| l.target == name && constraint.is_none_or(|c| c.matches(&l.constraint)))
+}
+
 /// The package `--all` or `--available` shows: one of the installed side's, or one a repository has.
 enum Shown<'v> {
     Installed(View<'v>),
@@ -835,8 +844,8 @@ enum Shown<'v> {
 }
 
 /// `ShowCommand::getPackage` with `--all` or `--available`, in the pool Composer builds for `name`: the installed
-/// side's packages of that name first with `--all`, then the versions of the first repository that has it (none
-/// for a platform package), each default branch's alias as its branch. Of those that match `version`, the one shown
+/// side's packages of that name first with `--all`, then the versions of the first repository that has it (for a
+/// platform name, every package of every repository, see [`in_pool`]), each default branch's alias as its branch. Of those that match `version`, the one shown
 /// is the last that is installed when no version is given, else the newest (an alias before its branch, else the
 /// first). Also whether it counts as installed: the installed side has that name and version.
 fn find_in_repositories<'v>(
@@ -848,9 +857,7 @@ fn find_in_repositories<'v>(
 ) -> Result<Option<(Shown<'v>, Versions, bool)>> {
     let name = name.to_ascii_lowercase();
     let constraint = version.map(constraint::parse).transpose()?;
-    let (arena, found) = if is_platform(&name) {
-        (vec![], vec![])
-    } else {
+    let (arena, found) = {
         let fetcher = fetcher(&cx.project.root, &cx.project.manifest)?;
         let global = crate::update::global_config()?;
         let env = |k: &str| pun_packages::env::var(k);
@@ -866,20 +873,26 @@ fn find_in_repositories<'v>(
             minimum: pun_packages::resolver::package::stability_value("dev"),
             flags: HashMap::new(),
         };
-        let loaded = load_remote(&mut repos, &[(name.clone(), Constraint::Any)], &stabilities);
-        print_warnings(&fetcher);
-        loaded?
+        if is_platform(&name) {
+            // `createPoolWithAllPackages`: every package of every repository.
+            let (mut arena, mut found) = (vec![], vec![]);
+            for (index, repo) in repos.iter_mut().enumerate() {
+                let all = repo.all_packages(index, &mut arena);
+                print_warnings(&fetcher);
+                found.extend(all?);
+            }
+            (arena, found)
+        } else {
+            let loaded = load_remote(&mut repos, &[(name.clone(), Constraint::Any)], &stabilities);
+            print_warnings(&fetcher);
+            loaded?
+        }
     };
     // The pool's packages of that name, in its order: a view of the installed side, or a package of the arena.
     let pool: Vec<(&Package, Option<View>, usize)> = (installed.iter().filter(|_| pooled))
         .map(|v| (v.package, Some(*v), 0))
         .chain(found.iter().map(|i| (&arena[*i], None, *i)))
-        .filter(|(p, _, _)| {
-            p.name == name
-                && constraint
-                    .as_ref()
-                    .is_none_or(|c| c.matches(&Constraint::exact(&p.version)))
-        })
+        .filter(|(p, _, _)| in_pool(p, &name, constraint.as_ref()))
         .map(|(p, view, i)| match (p.alias_of, view) {
             // A default branch's alias stands for the branch.
             (Some(_), Some(v)) if p.version == "9999999-dev" => {

@@ -60,6 +60,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Writes Composer's warnings about the versions it passes over, for the platform or the cooldown: with `-v` every one, else only the first about a version no newer than the installed one.
 - `--sort-by-age` sorts by the release time once the latest versions are known, and the text shows each installed version's age.
 - `--all <package>` and `--available <package>` ask the project's repositories for that package only, every version at any stability; the first repository that has it gives its versions, as in Composer. They show the installed (or, with `--all`, locked) version when no version is given, else the newest that matches it, and list every version, a default branch under its own name.
+- For a platform name such as `ext-foo`, a package that provides or replaces it counts as that package, with its own versions, as in Composer: among the installed packages, and with `--all` and `--available` among every package of every repository. A Composer repository without `available-packages` or packages of its own can't list them all, and stops with Composer's error.
 - Without a composer.json, `--all <package>` and `--available <package>` read the global config's repositories and packagist.org, and say so, as Composer does. `--latest` is then left out, with Composer's note.
 
 ## Limitations

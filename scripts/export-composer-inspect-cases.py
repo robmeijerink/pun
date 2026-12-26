@@ -127,6 +127,12 @@ COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
     config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
 
 # (name, files, argv after the global options, options)
+# Packages that provide or replace a platform name: `getPackage` finds them for that name (`whatProvides` in a pool of
+# every package), the installed one first.
+PROVIDER = {'composer.json': j(manifest(require={'prov/ext': '1.0.0'}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('prov/ext', '1.0.0', description='Provides it', provide={'ext-pun-nope': '1.2.0'}, replace={'lib-pun-gone': '2.0.0'}),
+    pkg('prov/ext', '2.0.0', description='Provides it newer', provide={'ext-pun-nope': '3.0.0'}),
+    pkg('prov/other', '1.5.0', description='Provides it too', provide={'ext-pun-nope': '1.0.0'})]}]))}
 # A branch whose alias has the version another release of the package has: `getPackage` takes the alias.
 TIE = {'composer.json': j(manifest(require={}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
     pkg('acme/tie', '1.0.x-dev', description='The release'),
@@ -218,6 +224,14 @@ CASES = [
         {'type': 'package', 'url': 'https://Url.example.org/a', 'package': [pkg('x/c', '1.0.0')]}]})}}),
     ('show-json-all-without-project', {}, ['show', '--format=json', '--all', 'acme/extra', '2.0.0'],
      {'home_files': {'config.json': j({'repositories': [{'packagist.org': False}, {'type': 'package', 'package': PACKAGES}]})}}),
+    ('show-json-platform-provider', PROVIDER, ['show', '--format=json', 'ext-pun-nope'], {}),
+    ('show-json-platform-provider-constraint', PROVIDER, ['show', '--format=json', 'ext-pun-nope', '^1.0'], {}),
+    ('show-platform-provider-missed', PROVIDER, ['show', 'ext-pun-nope', '^2.0'], {}),
+    ('show-json-platform-replacer', PROVIDER, ['show', '--format=json', 'lib-pun-gone'], {}),
+    ('show-json-all-platform-provider', PROVIDER, ['show', '--format=json', '--all', 'ext-pun-nope'], {}),
+    ('show-json-available-platform-provider', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {}),
+    ('show-json-available-platform-provider-version', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope', '^3.0'], {}),
+    ('show-json-available-platform-provider-none', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {'installed': False}),
     ('show-json-available-alias-tie', TIE, ['show', '--format=json', '--available', 'acme/tie'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),

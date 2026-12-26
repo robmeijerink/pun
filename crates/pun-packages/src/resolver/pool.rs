@@ -63,6 +63,12 @@ pub trait Repository {
     fn default_branches(&mut self, _names: &[String]) -> Result<Vec<Map<String, Value>>> {
         Ok(vec![])
     }
+
+    /// `getPackages`: every package of this repository, aliases among them, put in `arena` as `load` puts them; what
+    /// `RepositorySet::createPoolWithAllPackages` reads, as `composer show --all` does for a platform package.
+    fn all_packages(&mut self, _index: usize, _arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        bail!("Pun can't read every package of this repository")
+    }
 }
 
 #[derive(Default)]
@@ -124,6 +130,14 @@ impl ArrayRepository {
 }
 
 impl Repository for ArrayRepository {
+    fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        for data in std::mem::take(&mut self.pending) {
+            self.packages
+                .extend(load(data, Origin::Repository(index), arena)?);
+        }
+        Ok(self.packages.clone())
+    }
+
     fn load(
         &mut self,
         index: usize,
@@ -253,6 +267,15 @@ impl Filtered<'_> {
 }
 
 impl Repository for Filtered<'_> {
+    /// `FilterRepository::getPackages`: the repository's packages, but the names it may not supply.
+    fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        let found = self.inner.all_packages(index, arena)?;
+        Ok(found
+            .into_iter()
+            .filter(|i| self.allowed(&arena[*i].name))
+            .collect())
+    }
+
     fn load(
         &mut self,
         index: usize,

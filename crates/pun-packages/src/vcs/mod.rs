@@ -741,4 +741,8 @@ impl Repository for VcsRepository<'_> {
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
         self.packages()?.default_branches(names)
     }
+
+    fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        self.packages()?.all_packages(index, arena)
+    }
 }

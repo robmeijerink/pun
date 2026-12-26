@@ -532,7 +532,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             withheld.as_ref(),
         );
         if json {
-            println!("{}", crate::composer::php_json(&Value::Object(details)));
+            println!("{}", crate::composer::encode_json(&Value::Object(details)));
         } else {
             print_details(&details);
         }
@@ -708,7 +708,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 rows.into_iter().map(Value::Object).collect(),
             );
         }
-        println!("{}", crate::composer::php_json(&Value::Object(out)));
+        println!("{}", crate::composer::encode_json(&Value::Object(out)));
     } else {
         print_rows(&rows, write_latest, a.outdated, a.direct);
     }
@@ -1259,7 +1259,7 @@ fn print_trees(trees: &[Value], json: bool) {
     if json {
         println!(
             "{}",
-            crate::composer::php_json(&json!({ "installed": trees }))
+            crate::composer::encode_json(&json!({ "installed": trees }))
         );
         return;
     }

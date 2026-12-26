@@ -298,6 +298,10 @@ def main():
         result = {"exit": run.returncode}
         try:
             result["report"] = summarize(run.stdout)
+            # Composer's layout (`JsonFile::encode`), but where the cooldown counts from now, or an unreachable
+            # repository is named (Pun names it in its own words).
+            if not result["report"]["cooldown"] and not result["report"]["unreachable"]:
+                result["stdout"] = run.stdout
         except ValueError:
             lines = [l.strip() for l in run.stderr.splitlines() if l.strip() and not l.strip().startswith(("In ", "audit [", "Composer could not", "Warning:"))]
             result["stderr"] = lines[0] if lines else ""

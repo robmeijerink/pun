@@ -597,6 +597,23 @@ fn the_environment_turns_options_on() {
         err.contains("You can not use both --no-dev and --dev as they conflict with each other."),
         "{err}"
     );
+    // dump-autoload writes no platform check for the requirements the environment ignores, as Composer does.
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "require": {"php": ">=99"}}"#,
+    )
+    .unwrap();
+    let check = dir.join("vendor/composer/platform_check.php");
+    for (env, written) in [
+        (&[][..], true),
+        (&[("COMPOSER_IGNORE_PLATFORM_REQS", "1")], false),
+        (&[("COMPOSER_IGNORE_PLATFORM_REQ", "php")], false),
+    ] {
+        let _ = std::fs::remove_dir_all(dir.join("vendor"));
+        let (code, _, err) = run(env, &["dump-autoload"]);
+        assert_eq!(code, Some(0), "{env:?}: {err}");
+        assert_eq!(check.exists(), written, "{env:?}");
+    }
     let (code, _, err) = run(
         &[("COMPOSER_IGNORE_PLATFORM_REQS", "1")],
         &["reinstall", "x/y"],

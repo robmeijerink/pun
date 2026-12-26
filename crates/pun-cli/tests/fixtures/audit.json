@@ -801,6 +801,333 @@
    "name": "no-dev"
   },
   {
+   "args": [],
+   "composer": {
+    "exit": 1,
+    "report": {
+     "abandoned": {
+      "acme/gone": null,
+      "acme/old": "acme/new"
+     },
+     "advisories": {
+      "acme/log": [
+       "PKSA-bbbb-0001"
+      ],
+      "acme/web": [
+       "PKSA-aaaa-0001",
+       "PKSA-aaaa-0002"
+      ]
+     },
+     "cooldown": {},
+     "filter": {
+      "acme/evil": [
+       [
+        "malware",
+        "MAL-1"
+       ]
+      ]
+     },
+     "ignored": {},
+     "shape": {
+      "abandoned": "map",
+      "advisories": "map",
+      "cooldown": "list",
+      "filter": "map"
+     },
+     "unreachable": 0
+    }
+   },
+   "env": {
+    "COMPOSER_NO_DEV": "1"
+   },
+   "files": {
+    "composer.json": {
+     "config": {
+      "secure-http": false
+     },
+     "name": "acme/app",
+     "repositories": [
+      {
+       "type": "composer",
+       "url": "http://127.0.0.1:{port}"
+      },
+      {
+       "packagist.org": false
+      }
+     ],
+     "require": {
+      "acme/bundle": "*",
+      "acme/evil": "*",
+      "acme/gone": "*",
+      "acme/old": "*",
+      "acme/web": "^1.0",
+      "php": ">=8.0"
+     },
+     "require-dev": {
+      "acme/dev-only": "dev-main"
+     },
+     "version": "1.0.0"
+    },
+    "composer.lock": {
+     "aliases": [],
+     "content-hash": "00000000000000000000000000000000",
+     "minimum-stability": "stable",
+     "packages": [
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/web.zip"
+       },
+       "name": "acme/web",
+       "require": {
+        "acme/log": "^2.0",
+        "acme/util": "^4.0"
+       },
+       "type": "library",
+       "version": "1.1.0",
+       "version_normalized": "1.1.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/log.zip"
+       },
+       "name": "acme/log",
+       "type": "library",
+       "version": "2.5.0",
+       "version_normalized": "2.5.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/util.zip"
+       },
+       "name": "acme/util",
+       "type": "library",
+       "version": "4.0.0",
+       "version_normalized": "4.0.0.0"
+      },
+      {
+       "abandoned": "acme/new",
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/old.zip"
+       },
+       "name": "acme/old",
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      },
+      {
+       "abandoned": true,
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/gone.zip"
+       },
+       "name": "acme/gone",
+       "type": "library",
+       "version": "2.0.0",
+       "version_normalized": "2.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/evil.zip"
+       },
+       "name": "acme/evil",
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/bundle.zip"
+       },
+       "name": "acme/bundle",
+       "replace": {
+        "acme/legacy": "0.9.5"
+       },
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      }
+     ],
+     "packages-dev": [
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/test.zip"
+       },
+       "name": "acme/test",
+       "type": "library",
+       "version": "8.0.0",
+       "version_normalized": "8.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/dev-only.zip"
+       },
+       "name": "acme/dev-only",
+       "require": {
+        "acme/test": "*"
+       },
+       "type": "library",
+       "version": "dev-main",
+       "version_normalized": "dev-main"
+      }
+     ],
+     "platform": {},
+     "platform-dev": {},
+     "plugin-api-version": "2.6.0",
+     "prefer-lowest": false,
+     "prefer-stable": false,
+     "stability-flags": {}
+    },
+    "vendor/composer/installed.json": {
+     "dev": true,
+     "dev-package-names": [
+      "acme/test",
+      "acme/dev-only"
+     ],
+     "packages": [
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/web.zip"
+       },
+       "install-path": "../acme/web",
+       "name": "acme/web",
+       "require": {
+        "acme/log": "^2.0",
+        "acme/util": "^4.0"
+       },
+       "type": "library",
+       "version": "1.1.0",
+       "version_normalized": "1.1.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/log.zip"
+       },
+       "install-path": "../acme/log",
+       "name": "acme/log",
+       "type": "library",
+       "version": "2.5.0",
+       "version_normalized": "2.5.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/util.zip"
+       },
+       "install-path": "../acme/util",
+       "name": "acme/util",
+       "type": "library",
+       "version": "4.0.0",
+       "version_normalized": "4.0.0.0"
+      },
+      {
+       "abandoned": "acme/new",
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/old.zip"
+       },
+       "install-path": "../acme/old",
+       "name": "acme/old",
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      },
+      {
+       "abandoned": true,
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/gone.zip"
+       },
+       "install-path": "../acme/gone",
+       "name": "acme/gone",
+       "type": "library",
+       "version": "2.0.0",
+       "version_normalized": "2.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/evil.zip"
+       },
+       "install-path": "../acme/evil",
+       "name": "acme/evil",
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/bundle.zip"
+       },
+       "install-path": "../acme/bundle",
+       "name": "acme/bundle",
+       "replace": {
+        "acme/legacy": "0.9.5"
+       },
+       "type": "library",
+       "version": "1.0.0",
+       "version_normalized": "1.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/test.zip"
+       },
+       "install-path": "../acme/test",
+       "name": "acme/test",
+       "type": "library",
+       "version": "8.0.0",
+       "version_normalized": "8.0.0.0"
+      },
+      {
+       "dist": {
+        "reference": "abc",
+        "type": "zip",
+        "url": "https://example.com/acme/dev-only.zip"
+       },
+       "install-path": "../acme/dev-only",
+       "name": "acme/dev-only",
+       "require": {
+        "acme/test": "*"
+       },
+       "type": "library",
+       "version": "dev-main",
+       "version_normalized": "dev-main"
+      }
+     ]
+    }
+   },
+   "missing": [],
+   "name": "no-dev-env"
+  },
+  {
    "args": [
     "--locked"
    ],

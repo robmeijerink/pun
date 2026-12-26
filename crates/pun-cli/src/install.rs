@@ -263,9 +263,15 @@ pub(crate) fn project(working_dir: Option<&PathBuf>, create: bool) -> Result<Pro
 }
 
 /// `Factory::createComposer`: Composer stops before it reads anything else when the file `COMPOSER` names (else
-/// composer.json) is not a file in `here`.
+/// composer.json) is not a file in `here`, and `getComposerFile` before that when `COMPOSER` names a directory.
 pub(crate) fn require_composer_file(here: &Path) -> Result<()> {
-    let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
+    let env = |k: &str| pun_packages::env::var(k);
+    let file = pun_packages::paths::composer_file(&env);
+    if env("COMPOSER").is_some_and(|v| !v.trim().is_empty()) && here.join(&file).is_dir() {
+        bail!(
+            "The COMPOSER environment variable is set to {file} which is a directory, this variable should point to a composer.json or be left unset."
+        );
+    }
     if here.join(&file).is_file() {
         return Ok(());
     }

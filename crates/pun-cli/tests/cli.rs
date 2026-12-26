@@ -422,6 +422,24 @@ fn diffs_like_pint() {
     );
 }
 
+/// PHP-CS-Fixer imports the namespace's own `Resource`, a reserved name it can't shorten, and its `no_unused_imports`
+/// takes the import out again. That rule is lint in Pun, so `pun format` must not add the import (#390).
+#[test]
+fn imports_no_reserved_name_of_its_own_namespace_like_pint() {
+    let Some(oracle) = oracle() else { return };
+    let cx = Ctx { oracle };
+    let dir = scratch("cli", "reserved");
+    let tree = [
+        ("composer.json", r#"{"require":{"php":"^8.4"}}"#),
+        ("pint.json", r#"{"preset":"laravel"}"#),
+        (
+            "app/Plan.php",
+            "<?php\n\nnamespace App;\n\nclass Plan\n{\n    public const A = [\\App\\Resource::B];\n\n    /** @param \\App\\Resource $a The one to read */\n    public function a(\\App\\Resource $a, \\App\\Widget $b, \\Lib\\Resource $c): \\App\\Sub\\Resource\n    {\n        return $a->b($b, $c);\n    }\n}\n",
+        ),
+    ];
+    cx.same(&dir, &tree, &[], &[], &[], b"");
+}
+
 /// `"=" = "align"` re-tokenizes each file mid-run; on these two (from #39 and #40) the transformers then read block
 /// pairs left over from the previous code, so `format` hung on the first and panicked on the second. Pint's
 /// `no_unused_imports` is off because in Pun it is a lint rule.

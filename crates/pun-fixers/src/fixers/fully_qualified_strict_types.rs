@@ -515,7 +515,12 @@ impl FullyQualifiedStrictTypesFixer {
         for (_, fqcn) in &discovered_fqcn_by_short_name_lower {
             let shortened = self.shorten_symbol(st, fqcn, &OMap::default(), namespace_name);
             let shortened_name = ltrim_chars(&shortened, b"\\");
-            if shortened_name.contains(&b'\\') {
+            // The namespace's own class with a reserved name (`Resource`) can't be shortened. PHP-CS-Fixer imports it, and
+            // no_unused_imports removes that import again; that rule is lint in Pun, so `pun format` adds none.
+            let own = (fqcn.strip_prefix(namespace_name))
+                .and_then(|rest| rest.strip_prefix(b"\\"))
+                .is_some_and(|name| !name.contains(&b'\\'));
+            if shortened_name.contains(&b'\\') && !own {
                 let short_end_name = fqcn[last_backslash(fqcn).unwrap() + 1..].to_vec();
                 uses.insert(fqcn.clone(), short_end_name.clone());
                 st.symbols_for_import.insert(short_end_name, fqcn.clone());

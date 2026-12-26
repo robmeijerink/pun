@@ -53,6 +53,13 @@ pub(crate) struct AuditArgs {
     no_scripts: bool,
 }
 
+impl AuditArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
+}
+
 /// The project's merged config (defaults, the global config.json, composer.json): its `audit` and `policy`.
 pub(crate) fn audit_policy(project: &Project) -> Result<Policy> {
     let env = |k: &str| pun_packages::env::var(k);

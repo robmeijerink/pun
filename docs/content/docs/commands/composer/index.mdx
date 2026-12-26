@@ -73,6 +73,8 @@ Every command takes these, before or after its name:
 | `--no-plugins`, `--no-scripts` | Taken by every command, as in Composer. A command that reads the installed packages loads no plugins with `--no-plugins`. |
 | `-V`, `--version` | Print Composer's version line, `Composer version 2.11.2 2026-11-10 10:09:37` (the Composer version Pun matches), and exit 0 without running the command, as Composer does. Nothing is printed under `-q`. |
 
+As in Composer, the environment turns on the options of each command that has them: `COMPOSER_NO_DEV` gives `--no-dev` (in `show`, `outdated`, `licenses`, `check-platform-reqs`, `audit`, `suggests`, `dump-autoload` and `run-script`), `COMPOSER_IGNORE_PLATFORM_REQS` gives `--ignore-platform-reqs`, and `COMPOSER_IGNORE_PLATFORM_REQ` (a comma list) gives `--ignore-platform-req` when none is given (in `show`, `outdated`, `dump-autoload` and `reinstall`), each with Composer's warning. A value counts as set as PHP reads it: not empty and not `0`.
+
 ## How packages are read
 
 Commands that report on installed packages, such as `show`, `outdated` and `audit`, all read them the same way, as Composer does:

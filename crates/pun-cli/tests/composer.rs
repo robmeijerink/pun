@@ -545,3 +545,64 @@ fn version_matches_composer() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The environment turns on the options of the commands that have them, as `BaseCommand::initialize` does, each as
+/// Composer 2.11.2 does it: `COMPOSER_NO_DEV` turns a script's dev mode off unless `--dev` (and `0` is off), makes
+/// `dump-autoload --dev` its error, and `COMPOSER_IGNORE_PLATFORM_REQS` warns once in `reinstall`.
+#[test]
+fn the_environment_turns_options_on() {
+    let dir = scratch("composer", "env-options");
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "scripts": {"mode": "echo dev mode: $COMPOSER_DEV_MODE"}}"#,
+    )
+    .unwrap();
+    let run = |env: &[(&str, &str)], args: &[&str]| -> (Option<i32>, String, String) {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .arg("composer")
+            .args(args)
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .env("PUN_AGENT", "0")
+            .envs(env.iter().copied());
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for (env, args, mode) in [
+        (&[][..], &["run-script", "mode"][..], "1"),
+        (&[("COMPOSER_NO_DEV", "1")], &["run-script", "mode"], "0"),
+        (&[("COMPOSER_NO_DEV", "0")], &["run-script", "mode"], "1"),
+        (
+            &[("COMPOSER_NO_DEV", "1")],
+            &["run-script", "mode", "--dev"],
+            "1",
+        ),
+    ] {
+        let (code, out, err) = run(env, args);
+        assert_eq!(code, Some(0), "{env:?} {args:?}: {err}");
+        assert!(
+            out.contains(&format!("dev mode: {mode}\n")),
+            "{env:?} {args:?}: {out}"
+        );
+    }
+    let (code, _, err) = run(&[("COMPOSER_NO_DEV", "1")], &["dump-autoload", "--dev"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("You can not use both --no-dev and --dev as they conflict with each other."),
+        "{err}"
+    );
+    let (code, _, err) = run(
+        &[("COMPOSER_IGNORE_PLATFORM_REQS", "1")],
+        &["reinstall", "x/y"],
+    );
+    assert_eq!(code, Some(1), "{err}");
+    let warning = "COMPOSER_IGNORE_PLATFORM_REQS is set. You may experience unexpected errors.";
+    assert_eq!(err.matches(warning).count(), 1, "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

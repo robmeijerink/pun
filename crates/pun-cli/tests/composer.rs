@@ -546,6 +546,115 @@ fn version_matches_composer() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Words a command's definition refuses get Symfony's message, as Composer 2.11.2 prints it (each checked with it),
+/// as a run error: an option it doesn't have (long, short, in a cluster, with a value), an argument too many (the
+/// command named as typed), a missing one, an option without its value, a flag with one. `audit` judges its format
+/// itself. Another command keeps clap's error, and `--help` its help.
+#[test]
+fn refused_words_get_symfony_messages() {
+    let dir = scratch("composer", "refused-words");
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "repositories": [{"packagist.org": false}]}"#,
+    )
+    .unwrap();
+    // An installed package, so that `audit` gets as far as its format.
+    std::fs::create_dir_all(dir.join("vendor/acme/lib")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor/composer")).unwrap();
+    std::fs::write(
+        dir.join("vendor/composer/installed.json"),
+        r#"{"packages": [{"name": "acme/lib", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "library", "install-path": "../acme/lib"}], "dev": true, "dev-package-names": []}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .args(args)
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .env("PUN_AGENT", "0");
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for (args, message) in [
+        (
+            &["show", "a", "b", "c"][..],
+            r#"Too many arguments to "show" command, expected arguments "package" "version"."#,
+        ),
+        (
+            &["info", "a", "b", "c"],
+            r#"Too many arguments to "info" command, expected arguments "package" "version"."#,
+        ),
+        (
+            &["-d", ".", "show", "a", "b", "c"],
+            r#"Too many arguments to "show" command, expected arguments "package" "version"."#,
+        ),
+        (
+            &["licenses", "x"],
+            r#"No arguments expected for "licenses" command, got "x"."#,
+        ),
+        (
+            &["check-platform-reqs", "a"],
+            r#"No arguments expected for "check-platform-reqs" command, got "a"."#,
+        ),
+        (
+            &["depends"],
+            r#"Not enough arguments (missing: "package")."#,
+        ),
+        (
+            &["prohibits", "x"],
+            r#"Not enough arguments (missing: "version")."#,
+        ),
+        (
+            &["show", "--format"],
+            r#"The "--format" option requires a value."#,
+        ),
+        (
+            &["show", "-f"],
+            r#"The "--format" option requires a value."#,
+        ),
+        (
+            &["show", "-nf"],
+            r#"The "--format" option requires a value."#,
+        ),
+        (
+            &["show", "--name-only=1"],
+            r#"The "--name-only" option does not accept a value."#,
+        ),
+        (
+            &["depends", "--tree=x", "acme/lib"],
+            r#"The "--tree" option does not accept a value."#,
+        ),
+        (&["show", "-Z"], r#"The "-Z" option does not exist."#),
+        (&["show", "-nZ"], r#"The "-Z" option does not exist."#),
+        (
+            &["show", "--nope=1"],
+            r#"The "--nope" option does not exist."#,
+        ),
+        (&["fund", "--dev"], r#"The "--dev" option does not exist."#),
+        (
+            &["audit", "-f", "xml"],
+            "--format must be one of table, plain, json, summary.",
+        ),
+    ] {
+        let words: Vec<&str> = std::iter::once("composer")
+            .chain(args.iter().copied())
+            .collect();
+        let (code, err) = run(&words);
+        assert_eq!(code, Some(2), "{args:?}: {err}");
+        assert!(err.contains(message), "{args:?}: {err}");
+    }
+    let (code, err) = run(&["format", "--nope"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("unexpected argument '--nope' found"), "{err}");
+    assert_eq!(run(&["composer", "show", "--help"]).0, Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// With `config.lock` false and a lock there, every command that loads the project says once that the lock is
 /// ignored (`Factory::createComposer`), whether it reads the lock or not, naming it as Composer 2.11.2 does:
 /// `./composer.lock`, or after `COMPOSER` (`other.json` gives `other.lock`). Nothing without the file, nor with the

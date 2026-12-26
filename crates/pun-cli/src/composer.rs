@@ -166,6 +166,96 @@ pub(crate) fn php_json(value: &Value) -> Value {
     pun_packages::manifest_edit::Php::assoc(value).to_value()
 }
 
+/// Symfony's message for the words of a `pun composer` command that its definition refuses (`ArgvInput::parse`
+/// and `Input::validate`), in place of clap's: an option it doesn't have, an argument too many, a missing one, an
+/// option without its value or a flag given one. Composer names the command as it was typed. `None` for any other
+/// error, and for a command other than `pun composer`'s.
+pub(crate) fn input_error(args: &[std::ffi::OsString], e: &clap::Error) -> Option<String> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    if args.get(1).is_none_or(|a| a != "composer") {
+        return None;
+    }
+    // The command's name: the first word after the global options (`-d` takes the next word).
+    let mut at = 2;
+    while let Some(word) = args.get(at).map(|a| a.to_string_lossy()) {
+        match word.as_ref() {
+            "--" => return None,
+            "-d" | "--working-dir" => at += 2,
+            w if w.starts_with('-') => at += 1,
+            _ => break,
+        }
+    }
+    let name = args.get(at)?.to_string_lossy().into_owned();
+    let command = crate::command();
+    let sub = command
+        .find_subcommand("composer")?
+        .find_subcommand(&name)?;
+    let strings = |kind: ContextKind| -> Vec<String> {
+        match e.get(kind) {
+            Some(ContextValue::String(s)) => vec![s.clone()],
+            Some(ContextValue::Strings(v)) => v.clone(),
+            _ => vec![],
+        }
+    };
+    let arg = strings(ContextKind::InvalidArg)
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    // An option as clap names it (`--format <FORMAT>`, `--name-only`): its long name.
+    let option = arg.split([' ', '=']).next().unwrap_or_default().to_string();
+    match e.kind() {
+        ErrorKind::UnknownArgument if arg.starts_with('-') && arg != "-" => {
+            Some(format!("The \"{option}\" option does not exist."))
+        }
+        ErrorKind::UnknownArgument => {
+            let expected: Vec<String> = (sub.get_positionals())
+                .map(|p| p.get_id().as_str().replace('_', "-"))
+                .collect();
+            Some(if expected.is_empty() {
+                format!("No arguments expected for \"{name}\" command, got \"{arg}\".")
+            } else {
+                format!(
+                    "Too many arguments to \"{name}\" command, expected arguments \"{}\".",
+                    expected.join("\" \"")
+                )
+            })
+        }
+        ErrorKind::MissingRequiredArgument => {
+            let missing: Vec<String> = (strings(ContextKind::InvalidArg).iter())
+                .map(|m| m.trim_matches(['<', '>']).to_ascii_lowercase())
+                .collect();
+            Some(format!(
+                "Not enough arguments (missing: \"{}\").",
+                missing.join(", ")
+            ))
+        }
+        // `--format` or `-f` alone, also last in a cluster (`-nf`), which Symfony names by its long name;
+        // `--format=` gives the command an empty value, which it judges itself.
+        ErrorKind::InvalidValue
+            if strings(ContextKind::InvalidValue)
+                .iter()
+                .all(String::is_empty) =>
+        {
+            let short = (sub.get_arguments())
+                .find(|a| a.get_long().is_some_and(|l| option == format!("--{l}")))
+                .and_then(clap::Arg::get_short);
+            args.iter()
+                .map(|a| a.to_string_lossy())
+                .any(|a| {
+                    a == option
+                        || (!a.starts_with("--")
+                            && a.starts_with('-')
+                            && short.is_some_and(|s| a.ends_with(s)))
+                })
+                .then(|| format!("The \"{option}\" option requires a value."))
+        }
+        ErrorKind::TooManyValues if option.starts_with("--") => {
+            Some(format!("The \"{option}\" option does not accept a value."))
+        }
+        _ => None,
+    }
+}
+
 /// `BaseCommand::getPreferredInstallOptions`' checks, for a command with --prefer-source, --prefer-dist and
 /// --prefer-install: a --prefer-install given (any value, `0` too) takes neither of the others, and only `dist`,
 /// `source` or `auto`.

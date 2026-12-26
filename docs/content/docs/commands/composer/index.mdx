@@ -73,6 +73,8 @@ Every command takes these, before or after its name:
 | `--no-plugins`, `--no-scripts` | Taken by every command, as in Composer. A command that reads the installed packages loads no plugins with `--no-plugins`. |
 | `-V`, `--version` | Print Composer's version line, `Composer version 2.11.2 2026-11-10 10:09:37` (the Composer version Pun matches), and exit 0 without running the command, as Composer does. Nothing is printed under `-q`. |
 
+An option a command doesn't have, an argument too many or missing, an option without its value, or a flag given one stops the command with Composer's message (`The "--nope" option does not exist.`, `Not enough arguments (missing: "package").`, …) and exits 2.
+
 ## How packages are read
 
 Commands that report on installed packages, such as `show`, `outdated` and `audit`, all read them the same way, as Composer does:

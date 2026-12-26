@@ -368,8 +368,6 @@ impl Multi {
     }
 }
 
-/// `config`: run with `key` and `values` from the directory `cwd`, Composer's files in `dirs`, the composer file
-/// `COMPOSER` names (else composer.json), and the environment `env`.
 /// What `BaseConfigCommand::initialize` sets up for `config` and `policy`: the merged config, and the file the
 /// command edits (composer.json, `--file`'s, or config.json with `--global`) as Composer names it, and on disk.
 pub(super) struct Base {
@@ -427,6 +425,8 @@ pub(super) fn initialize(
     })
 }
 
+/// `config`: run with `key` and `values` from the directory `cwd`, Composer's files in `dirs`, the composer file
+/// `COMPOSER` names (else composer.json), and the environment `env`.
 pub fn run(
     cwd: &Path,
     dirs: &Dirs,

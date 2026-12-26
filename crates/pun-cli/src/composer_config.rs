@@ -98,7 +98,8 @@ pub(crate) fn env() -> Env {
     Rc::new(|k: &str| pun_packages::env::var(k))
 }
 
-/// `pun composer config`.
+/// `pun composer config`, in `-d`'s directory when it is given, as Composer changes into it first
+/// ([`here_and_dirs`]).
 pub(crate) fn run_config(a: &ConfigArgs, globals: &crate::composer::Globals) -> Result<Exit> {
     let (here, dirs) = here_and_dirs(globals)?;
     let options = Options {

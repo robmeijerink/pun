@@ -113,6 +113,10 @@ pub(crate) fn run(a: &SearchArgs, globals: &Globals) -> Result<Exit> {
     )?;
     for (index, repository) in repositories.iter_mut().enumerate() {
         results.extend(repository.search(index + 1, &mut arena, &query)?);
+        // The warnings its answers carried, as Composer prints them when they come.
+        for notice in repository.take_notices() {
+            eprintln!("{notice}");
+        }
     }
     print_warnings(&downloads);
     let mut out = std::io::stdout().lock();

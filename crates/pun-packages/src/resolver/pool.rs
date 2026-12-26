@@ -65,6 +65,12 @@ pub trait Repository {
         Ok(vec![])
     }
 
+    /// The warnings and notices this repository's answers carried since it was last asked (Composer's
+    /// `ResponseWarnings`), for the command to print.
+    fn take_notices(&mut self) -> Vec<String> {
+        vec![]
+    }
+
     /// `search`: what this repository finds for `query`, as `composer search` reports it. Its packages go in `arena`,
     /// as `load` puts them there.
     fn search(
@@ -339,6 +345,10 @@ impl Repository for Filtered<'_> {
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
         let names: Vec<String> = names.iter().filter(|n| self.allowed(n)).cloned().collect();
         self.inner.default_branches(&names)
+    }
+
+    fn take_notices(&mut self) -> Vec<String> {
+        self.inner.take_notices()
     }
 
     /// `FilterRepository::search`: what the repository finds, but the names it may not supply.

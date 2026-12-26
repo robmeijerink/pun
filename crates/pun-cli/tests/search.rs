@@ -2,9 +2,9 @@
 //! (written by `scripts/export-search-cases.py`) holds the local Composer repositories this test serves (their files,
 //! and the search API's answers by query and type), and per case a project and a `COMPOSER_HOME`, the words after
 //! `composer`, its environment, and Composer's exit code, stdout and stderr. Pun must print the same stdout (the text
-//! list or the JSON) and exit the same way, with Composer's other lines on stderr (its warning about plain HTTP is
-//! Pun's own), except where Composer stops with an error of its own: that is a run error, which Pun prints in its own
-//! form with Composer's lines, in order, and exits 2.
+//! list or the JSON) and stderr (its warning about plain HTTP aside, which is Pun's own) and exit the same way, except
+//! where Composer stops with an error of its own: that is a run error, which Pun prints in its own form with Composer's
+//! lines, in order, and exits 2.
 
 mod common;
 
@@ -80,12 +80,37 @@ fn serve(served: Value) -> u16 {
                     .find(|(k, _)| *k == key)
                     .map_or_else(String::new, |(_, v)| decode(v))
             };
-            let body = if path == "/search.json" {
-                let (q, kind) = (param("q"), param("type"));
-                let results = (served["search"].as_array().unwrap().iter())
-                    .find(|s| s["q"] == q.as_str() && s["type"] == kind.as_str())
-                    .map_or(json!([]), |s| s["results"].clone());
-                Some(json!({"results": results}))
+            if let Some(error) =
+                (served["errors"].as_array().unwrap().iter()).find(|e| e["path"] == path)
+            {
+                let (status, text) = (
+                    error["status"].as_u64().unwrap(),
+                    error["body"].as_str().unwrap(),
+                );
+                // The reason Python's server sends with the status, as the export script served it.
+                let reason = match status {
+                    400 => "Bad Request",
+                    401 => "Unauthorized",
+                    403 => "Forbidden",
+                    _ => "Error",
+                };
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                        text.len()
+                    )
+                    .as_bytes(),
+                );
+                continue;
+            }
+            let (q, kind) = (param("q"), param("type"));
+            let answer = (served["search"].as_array().unwrap().iter())
+                .find(|s| s["path"] == path && s["q"] == q.as_str() && s["type"] == kind.as_str())
+                .map(|s| s["body"].clone());
+            let body = if let Some(answer) = answer {
+                Some(answer)
+            } else if path == "/search.json" {
+                Some(json!({"results": []}))
             } else if path.ends_with("/list.json") && !query.is_empty() {
                 let filter = param("filter");
                 let names: Vec<Value> = (served["files"][path]["packageNames"]
@@ -244,17 +269,23 @@ fn difference(case: &Value, got: &Outcome) -> Option<String> {
     }
     let want_exit = case["exit"].as_i64().and_then(|c| i32::try_from(c).ok());
     let want_stdout = case["stdout"].as_str().unwrap();
-    let want_stderr: Vec<&str> = (case["stderr"].as_str().unwrap().lines())
-        .filter(|l| !l.is_empty() && !l.starts_with("Warning: Accessing "))
-        .collect();
-    (got.exit != want_exit || got.stdout != want_stdout || !in_order(&want_stderr, &got.stderr))
-        .then(|| {
+    // Both warn about plain HTTP, each in its own form; every other line must be the same, each as often.
+    let lines = |text: &str| -> Vec<String> {
+        (text.lines())
+            .filter(|l| !l.is_empty() && !l.contains("over http which is an insecure protocol"))
+            .map(String::from)
+            .collect()
+    };
+    let want_stderr = lines(case["stderr"].as_str().unwrap());
+    (got.exit != want_exit || got.stdout != want_stdout || lines(&got.stderr) != want_stderr).then(
+        || {
             format!(
                 "want exit {want_exit:?}\nstdout:\n{want_stdout}\nstderr lines:\n{}\n{}",
                 want_stderr.join("\n"),
                 shown()
             )
-        })
+        },
+    )
 }
 
 /// Every case, so one run reports every difference rather than the first.

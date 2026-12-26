@@ -4,7 +4,7 @@ use super::pool::{Found, Loaded, Repository, Stabilities};
 use super::search::{self, Mode, Query, grep, named, urlencode};
 use crate::constraint::Constraint;
 use crate::error::{Context, Error, Result, bail};
-use crate::fetch::{Fetched, Fetcher, redact};
+use crate::fetch::{Api, Fetched, Fetcher, redact};
 use crate::kept::{Reader, Writer};
 use crate::version::{branch_alias, is_platform, name_matches, normalize, stability_of};
 use pcre2::bytes::Regex;
@@ -60,6 +60,8 @@ pub struct ComposerRepository<'a> {
     /// The names of the root's own packages (`initializePartialPackages`): each version's name in lowercase, each
     /// once, in their order.
     inline_names: Vec<String>,
+    /// The warnings and notices `search`'s answers carried, for the command to print.
+    notices: std::cell::RefCell<Vec<String>>,
 }
 
 /// A metadata request's answer before it touches the cache: the cached text it was sent with, what Pun's own cache
@@ -356,6 +358,119 @@ fn last_modified(text: &[u8]) -> Option<Option<String>> {
     Some(stamp.modified.and_then(|m| m.as_str().map(String::from)))
 }
 
+/// `ResponseWarnings::output` for an answer of `url`: its `warning` and `info` (unless their `-versions` leave
+/// Composer 2.11.2 out), then the `warnings` and `infos` it lists for versions that take Composer 2.11.2 in, as the
+/// lines Composer prints on stderr, each set once per host and content. Without a terminal, colour codes come out.
+fn response_warnings(url: &str, data: &Map<String, Value>) -> Vec<String> {
+    static SHOWN: LazyLock<std::sync::Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+    const KEYS: [&str; 6] = [
+        "warning",
+        "warning-versions",
+        "info",
+        "info-versions",
+        "warnings",
+        "infos",
+    ];
+    let picked: Map<String, Value> = (data.iter())
+        .filter(|(k, _)| KEYS.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    // The host and port, `repo.packagist.org` as `packagist.org`.
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = if authority.is_empty() { url } else { authority };
+    let host = if host == "repo.packagist.org" {
+        "packagist.org"
+    } else {
+        host
+    };
+    let shown = format!("{host}:{}", Value::Object(picked));
+    if SHOWN.lock().is_ok_and(|seen| seen.contains(&shown)) {
+        return vec![];
+    }
+    let composer = normalize(super::platform::COMPOSER).map(|v| Constraint::exact(&v));
+    let takes = |versions: &Value| {
+        (versions.as_str()).is_some_and(|v| {
+            crate::constraint::parse(v)
+                .is_ok_and(|c| composer.as_ref().is_ok_and(|composer| c.matches(composer)))
+        })
+    };
+    let text = |v: &Value| {
+        let text = v.as_str().map_or_else(|| v.to_string(), String::from);
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            text
+        } else {
+            strip_colours(&text)
+        }
+    };
+    let mut lines = vec![];
+    for (kind, shown_as) in [("warning", "Warning"), ("info", "Info")] {
+        let Some(message) = data.get(kind).filter(|m| truthy(m)) else {
+            continue;
+        };
+        let versions = data.get(&format!("{kind}-versions")).filter(|v| truthy(v));
+        if versions.is_some_and(|v| !takes(v)) {
+            continue;
+        }
+        lines.push(format!(
+            "{shown_as} from {}: {}",
+            sanitized(url),
+            text(message)
+        ));
+    }
+    for (key, shown_as) in [("warnings", "Warning"), ("infos", "Info")] {
+        let Some(list) = data
+            .get(key)
+            .filter(|l| truthy(l))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        for spec in list
+            .iter()
+            .filter(|spec| spec.get("versions").is_some_and(takes))
+        {
+            let message = spec.get("message").unwrap_or(&Value::Null);
+            lines.push(format!(
+                "{shown_as} from {}: {}",
+                sanitized(url),
+                text(message)
+            ));
+        }
+    }
+    if !lines.is_empty()
+        && let Ok(mut seen) = SHOWN.lock()
+    {
+        seen.insert(shown);
+    }
+    lines
+}
+
+/// `Preg::replace('{\x1b\[[;\d]*m}u', '', $text)`: the text without its colour codes.
+fn strip_colours(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("\x1b[") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        let codes = after.len()
+            - after
+                .trim_start_matches(|c: char| c == ';' || c.is_ascii_digit())
+                .len();
+        if after[codes..].starts_with('m') {
+            rest = &after[codes + 1..];
+        } else {
+            out.push_str("\x1b[");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A package list's `packageNames`, as strings.
 fn names_of(list: &Map<String, Value>) -> Vec<String> {
     (list
@@ -562,6 +677,7 @@ impl<'a> ComposerRepository<'a> {
             list_url: None,
             available: None,
             inline_names: vec![],
+            notices: std::cell::RefCell::default(),
         }
     }
 
@@ -682,14 +798,38 @@ impl<'a> ComposerRepository<'a> {
         Ok(())
     }
 
-    /// A JSON object `search` asks the server for, uncached: Composer stops when it can't download it.
+    /// A JSON object `search` asks the server for, uncached, with the warnings it carries printed for the repository
+    /// (`ResponseWarnings::output`). An answer but a 2xx stops it: a 401 or 403 with `AuthHelper::promptAuthIfNeeded`'s
+    /// message where nobody can be asked, any other with `CurlDownloader::failResponse`'s, the status line and, for a
+    /// JSON answer, `:` and the first 200 bytes of its body.
     fn fetch_json(&self, url: &str) -> Result<Map<String, Value>> {
-        match self.fetcher.metadata(url, None)? {
-            Fetched::Body(text, _) => object(&text, url),
-            _ => bail!(
-                "The \"{}\" file could not be downloaded (HTTP/1.1 404 Not Found)",
+        match self.fetcher.repo_api(url)? {
+            Api::Body(text) => {
+                let data = object(&text, url)?;
+                (self.notices.borrow_mut()).extend(response_warnings(&self.url, &data));
+                Ok(data)
+            }
+            Api::Failed { code: 401, .. } => bail!(
+                "The '{}' URL required authentication (HTTP 401).\nYou must be using the interactive console to authenticate",
                 sanitized(url)
             ),
+            Api::Failed {
+                code: 403, status, ..
+            } => bail!(
+                "The '{}' URL could not be accessed (HTTP 403): {status}",
+                sanitized(url)
+            ),
+            Api::Failed { status, json, .. } => {
+                let details = json.map_or_else(String::new, |body| {
+                    let more = if body.len() > 200 { "..." } else { "" };
+                    let start = String::from_utf8_lossy(&body[..body.len().min(200)]).into_owned();
+                    format!(":\n{start}{more}")
+                });
+                bail!(
+                    "The \"{}\" file could not be downloaded ({status}){details}",
+                    sanitized(url)
+                )
+            }
         }
     }
 
@@ -1204,6 +1344,10 @@ impl Repository for ComposerRepository<'_> {
             .iter()
             .map(|n| Value::Object(named(n)))
             .collect())
+    }
+
+    fn take_notices(&mut self) -> Vec<String> {
+        std::mem::take(self.notices.get_mut())
     }
 
     fn published_time_required(&self) -> Option<String> {

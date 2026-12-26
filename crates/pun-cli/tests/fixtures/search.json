@@ -42,6 +42,42 @@
     "metadata-url": "/broken/p2/%package%.json",
     "search": "/missing-search.json?q=%query%"
    },
+   "/warned/packages.json": {
+    "metadata-url": "/warned/p2/%package%.json",
+    "search": "/warned/search.json?q=%query%"
+   },
+   "/shared1/packages.json": {
+    "metadata-url": "/shared1/p2/%package%.json",
+    "list": "/shared1/list.json"
+   },
+   "/shared1/list.json": {
+    "packageNames": [
+     "kappa/widget"
+    ],
+    "warning": "The same warning from both lists"
+   },
+   "/shared2/packages.json": {
+    "metadata-url": "/shared2/p2/%package%.json",
+    "list": "/shared2/list.json"
+   },
+   "/shared2/list.json": {
+    "packageNames": [
+     "lambda/widget"
+    ],
+    "warning": "The same warning from both lists"
+   },
+   "/json-error/packages.json": {
+    "metadata-url": "/json-error/p2/%package%.json",
+    "search": "/json-error/search.json?q=%query%"
+   },
+   "/json-short/packages.json": {
+    "metadata-url": "/json-short/p2/%package%.json",
+    "search": "/json-short/search.json?q=%query%"
+   },
+   "/locked/packages.json": {
+    "metadata-url": "/locked/p2/%package%.json",
+    "search": "/locked/search.json?q=%query%"
+   },
    "/inline/packages.json": {
     "metadata-url": "/inline/p2/%package%.json",
     "packages": {
@@ -56,115 +92,183 @@
   },
   "search": [
    {
+    "path": "/search.json",
     "q": "widget",
     "type": "",
-    "results": [
-     {
-      "name": "acme/widget",
-      "description": "A widget from the search API",
-      "url": "https://example.org/acme/widget",
-      "repository": "https://github.com/acme/widget",
-      "downloads": 1200,
-      "favers": 3
-     },
-     {
-      "name": "acme/widget-pro",
-      "description": "The widget, abandoned",
-      "url": "https://example.org/acme/widget-pro",
-      "repository": "https://github.com/acme/widget-pro",
-      "downloads": 5,
-      "favers": 0,
-      "abandoned": "acme/widget"
-     },
-     {
-      "name": "acme/widget-virtual",
-      "description": "Virtual",
-      "virtual": true
-     },
-     {
-      "name": "gamma/widget",
-      "description": "Gamma widget, abandoned for nothing",
-      "abandoned": true
-     }
-    ]
+    "body": {
+     "results": [
+      {
+       "name": "acme/widget",
+       "description": "A widget from the search API",
+       "url": "https://example.org/acme/widget",
+       "repository": "https://github.com/acme/widget",
+       "downloads": 1200,
+       "favers": 3
+      },
+      {
+       "name": "acme/widget-pro",
+       "description": "The widget, abandoned",
+       "url": "https://example.org/acme/widget-pro",
+       "repository": "https://github.com/acme/widget-pro",
+       "downloads": 5,
+       "favers": 0,
+       "abandoned": "acme/widget"
+      },
+      {
+       "name": "acme/widget-virtual",
+       "description": "Virtual",
+       "virtual": true
+      },
+      {
+       "name": "gamma/widget",
+       "description": "Gamma widget, abandoned for nothing",
+       "abandoned": true
+      }
+     ]
+    }
    },
    {
+    "path": "/search.json",
     "q": "widget",
     "type": "project",
-    "results": [
-     {
-      "name": "acme/widget-project",
-      "description": "A widget project"
-     }
-    ]
+    "body": {
+     "results": [
+      {
+       "name": "acme/widget-project",
+       "description": "A widget project"
+      }
+     ]
+    }
    },
    {
+    "path": "/search.json",
     "q": "widget thing",
     "type": "",
-    "results": [
-     {
-      "name": "acme/thing",
-      "description": "Words, as one query"
-     }
-    ]
+    "body": {
+     "results": [
+      {
+       "name": "acme/thing",
+       "description": "Words, as one query"
+      }
+     ]
+    }
    },
    {
+    "path": "/search.json",
     "q": "abandoned-values",
     "type": "",
-    "results": [
-     {
-      "name": "acme/abandoned-zero",
-      "description": "zero",
-      "abandoned": 0
-     },
-     {
-      "name": "acme/abandoned-empty-list",
-      "description": "empty-list",
-      "abandoned": []
-     },
-     {
-      "name": "acme/abandoned-object",
-      "description": "object",
-      "abandoned": {
-       "x": 1
+    "body": {
+     "results": [
+      {
+       "name": "acme/abandoned-zero",
+       "description": "zero",
+       "abandoned": 0
+      },
+      {
+       "name": "acme/abandoned-empty-list",
+       "description": "empty-list",
+       "abandoned": []
+      },
+      {
+       "name": "acme/abandoned-object",
+       "description": "object",
+       "abandoned": {
+        "x": 1
+       }
+      },
+      {
+       "name": "acme/abandoned-zero-string",
+       "description": "zero-string",
+       "abandoned": "0"
+      },
+      {
+       "name": "acme/abandoned-false",
+       "description": "false",
+       "abandoned": false
       }
-     },
-     {
-      "name": "acme/abandoned-zero-string",
-      "description": "zero-string",
-      "abandoned": "0"
-     },
-     {
-      "name": "acme/abandoned-false",
-      "description": "false",
-      "abandoned": false
-     }
-    ]
+     ]
+    }
    },
    {
+    "path": "/search.json",
     "q": "longname",
     "type": "",
-    "results": [
-     {
-      "name": "acme/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-      "description": "A name past the width leaves less than nothing"
-     }
-    ]
+    "body": {
+     "results": [
+      {
+       "name": "acme/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "description": "A name past the width leaves less than nothing"
+      }
+     ]
+    }
    },
    {
+    "path": "/search.json",
     "q": "long",
     "type": "",
-    "results": [
-     {
-      "name": "acme/long",
-      "description": "A description long enough to be cut at a width of eighty: it goes on and on, past the end of the line"
-     },
-     {
-      "name": "acme/long-abandoned",
-      "abandoned": "acme/long",
-      "description": "An abandoned package whose description is cut earlier, by the warning tags"
-     }
-    ]
+    "body": {
+     "results": [
+      {
+       "name": "acme/long",
+       "description": "A description long enough to be cut at a width of eighty: it goes on and on, past the end of the line"
+      },
+      {
+       "name": "acme/long-abandoned",
+       "abandoned": "acme/long",
+       "description": "An abandoned package whose description is cut earlier, by the warning tags"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/warned/search.json",
+    "q": "widget",
+    "type": "",
+    "body": {
+     "results": [
+      {
+       "name": "iota/widget",
+       "description": "With warnings"
+      }
+     ],
+     "warning": "Search is \u001b[31mslow\u001b[0m today",
+     "warning-versions": ">=2.0",
+     "info": "Only for Composer 1",
+     "info-versions": "<2.0",
+     "warnings": [
+      {
+       "message": "Listed warning",
+       "versions": ">=2.11"
+      },
+      {
+       "message": "Old Composer only",
+       "versions": "<2"
+      }
+     ],
+     "infos": [
+      {
+       "message": "Listed info",
+       "versions": "*"
+      }
+     ]
+    }
+   }
+  ],
+  "errors": [
+   {
+    "path": "/json-error/search.json",
+    "status": 400,
+    "body": "{\"status\": \"error\", \"message\": \"The search is down: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+   },
+   {
+    "path": "/json-short/search.json",
+    "status": 403,
+    "body": "{\"message\": \"Forbidden here\"}"
+   },
+   {
+    "path": "/locked/search.json",
+    "status": 401,
+    "body": "{\"message\": \"Log in first\"}"
    }
   ]
  },
@@ -780,6 +884,98 @@
    "message": [
     "preg_grep(): Compilation failed: missing closing parenthesis at offset 8"
    ]
+  },
+  {
+   "name": "search-api-error-json",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/json-error\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 100,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "The \"{url}/json-error/search.json?q=widget\" file could not be downloaded (HTTP/1.1 400 Bad Request):",
+    "{\"status\": \"error\", \"message\": \"The search is down: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+   ]
+  },
+  {
+   "name": "search-api-forbidden",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/json-short\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 100,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "The '{url}/json-short/search.json?q=widget' URL could not be accessed (HTTP 403): HTTP/1.1 403 Forbidden"
+   ]
+  },
+  {
+   "name": "search-api-unauthorized",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/locked\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 100,
+   "stdout": "",
+   "stderr": "",
+   "message": [
+    "The '{url}/locked/search.json?q=widget' URL required authentication (HTTP 401).",
+    "You must be using the interactive console to authenticate"
+   ]
+  },
+  {
+   "name": "warnings",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/warned\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/shared1\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/shared2\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "iota/widget   With warnings\nkappa/widget  \nlambda/widget \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\nWarning from {url}/warned: Search is slow today\nWarning from {url}/warned: Listed warning\nInfo from {url}/warned: Listed info\nWarning from {url}/shared1: The same warning from both lists\n"
+  },
+  {
+   "name": "warnings-lists",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"repositories\": [\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/warned\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/shared1\"\n        },\n        {\n            \"type\": \"composer\",\n            \"url\": \"{url}/shared2\"\n        },\n        {\n            \"packagist.org\": false\n        }\n    ],\n    \"config\": {\n        \"secure-http\": false\n    }\n}\n"
+   },
+   "home_files": null,
+   "env": {},
+   "git": [],
+   "args": [
+    "search",
+    "-N",
+    "widget"
+   ],
+   "exit": 0,
+   "stdout": "kappa/widget  \nlambda/widget \n",
+   "stderr": "Warning: Accessing 127.0.0.1 over http which is an insecure protocol.\nWarning from {url}/shared1: The same warning from both lists\n"
   },
   {
    "name": "name-past-width",

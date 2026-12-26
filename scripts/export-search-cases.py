@@ -41,8 +41,34 @@ SERVED = {
     '/bare/packages.json': {'metadata-url': '/bare/p2/%package%.json'},
     # A search API the server doesn't have.
     '/broken/packages.json': {'metadata-url': '/broken/p2/%package%.json', 'search': '/missing-search.json?q=%query%'},
+    # A search API whose answer carries warnings, and two lists with the same one, which Composer prints once.
+    '/warned/packages.json': {'metadata-url': '/warned/p2/%package%.json', 'search': '/warned/search.json?q=%query%'},
+    '/shared1/packages.json': {'metadata-url': '/shared1/p2/%package%.json', 'list': '/shared1/list.json'},
+    '/shared1/list.json': {'packageNames': ['kappa/widget'], 'warning': 'The same warning from both lists'},
+    '/shared2/packages.json': {'metadata-url': '/shared2/p2/%package%.json', 'list': '/shared2/list.json'},
+    '/shared2/list.json': {'packageNames': ['lambda/widget'], 'warning': 'The same warning from both lists'},
+    # Search APIs that answer with an error and a JSON body, which Composer quotes (its first 200 bytes).
+    '/json-error/packages.json': {'metadata-url': '/json-error/p2/%package%.json', 'search': '/json-error/search.json?q=%query%'},
+    '/json-short/packages.json': {'metadata-url': '/json-short/p2/%package%.json', 'search': '/json-short/search.json?q=%query%'},
+    '/locked/packages.json': {'metadata-url': '/locked/p2/%package%.json', 'search': '/locked/search.json?q=%query%'},
     '/inline/packages.json': {'metadata-url': '/inline/p2/%package%.json',
                               'packages': {'theta/widget': {'1.0.0': {'name': 'theta/widget', 'version': '1.0.0'}}}},
+}
+# The answers of the search APIs that fail: their status and JSON body.
+ERRORS = {
+    '/json-error/search.json': (400, json.dumps({'status': 'error', 'message': 'The search is down: ' + 'x' * 250})),
+    '/json-short/search.json': (403, json.dumps({'message': 'Forbidden here'})),
+    '/locked/search.json': (401, json.dumps({'message': 'Log in first'})),
+}
+# Whole answers of a search API, by path, query and type.
+BODIES = {
+    ('/warned/search.json', 'widget', ''): {
+        'results': [{'name': 'iota/widget', 'description': 'With warnings'}],
+        'warning': 'Search is \u001b[31mslow\u001b[0m today', 'warning-versions': '>=2.0',
+        'info': 'Only for Composer 1', 'info-versions': '<2.0',
+        'warnings': [{'message': 'Listed warning', 'versions': '>=2.11'}, {'message': 'Old Composer only', 'versions': '<2'}],
+        'infos': [{'message': 'Listed info', 'versions': '*'}],
+    },
 }
 # The search API's answers, by query and type.
 SEARCH = {
@@ -106,6 +132,11 @@ def project(*repositories):
 ONLY = project({'type': 'composer', 'url': '{url}/listed', 'only': ['delta/*']})
 EXCLUDE = project({'type': 'composer', 'url': '{url}/listed', 'exclude': ['delta/whatever']})
 BROKEN = project({'type': 'composer', 'url': '{url}/broken'})
+WARNED = project({'type': 'composer', 'url': '{url}/warned'}, {'type': 'composer', 'url': '{url}/shared1'},
+                 {'type': 'composer', 'url': '{url}/shared2'})
+JSON_ERROR = project({'type': 'composer', 'url': '{url}/json-error'})
+JSON_SHORT = project({'type': 'composer', 'url': '{url}/json-short'})
+LOCKED = project({'type': 'composer', 'url': '{url}/locked'})
 UNLISTED = project({'type': 'composer', 'url': '{url}/bare'}, {'type': 'composer', 'url': '{url}/inline'})
 # A git repository the case makes (`git`), tagged 1.0.0, as a vcs repository.
 VCS = {**project({'type': 'vcs', 'url': '{dir}/vcs/omega-widget'}),
@@ -151,6 +182,12 @@ CASES = [
     # A search API the server doesn't answer; a full-text query no list can take as a pattern.
     ('search-api-missing', BROKEN, ['search', 'widget']),
     ('regex-invalid', PROJECT, ['search', 'wid(']),
+    ('search-api-error-json', JSON_ERROR, ['search', 'widget']),
+    ('search-api-forbidden', JSON_SHORT, ['search', 'widget']),
+    ('search-api-unauthorized', LOCKED, ['search', 'widget']),
+    # The warnings a repository's answers carry, each set once per host.
+    ('warnings', WARNED, ['search', 'widget']),
+    ('warnings-lists', WARNED, ['search', '-N', 'widget']),
     # A name past the terminal's width: PHP's `substr` with a negative length.
     ('name-past-width', PROJECT, ['search', 'longname'], NARROW),
     # A vcs repository: every version it reads.
@@ -182,7 +219,19 @@ def serve():
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
             params = {k: v[0] for k, v in urllib.parse.parse_qs(url.query, keep_blank_values=True).items()}
-            if url.path == '/search.json':
+            if url.path in ERRORS:
+                status, text = ERRORS[url.path]
+                data = text.encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            key = (url.path, params.get('q', ''), params.get('type', ''))
+            if key in BODIES:
+                body = BODIES[key]
+            elif url.path == '/search.json':
                 body = {'results': SEARCH.get((params.get('q', ''), params.get('type', '')), [])}
             elif url.path.endswith('/list.json') and url.query:
                 names = SERVED[url.path]['packageNames']
@@ -271,7 +320,10 @@ def main():
     server = serve()
     url = f'http://127.0.0.1:{server.server_address[1]}'
     cases = [record(url, *c) for c in CASES]
-    served = {'files': SERVED, 'search': [{'q': q, 'type': t, 'results': r} for (q, t), r in SEARCH.items()]}
+    served = {'files': SERVED,
+              'search': [{'path': '/search.json', 'q': q, 'type': t, 'body': {'results': r}} for (q, t), r in SEARCH.items()]
+              + [{'path': p, 'q': q, 'type': t, 'body': b} for (p, q, t), b in BODIES.items()],
+              'errors': [{'path': p, 'status': s, 'body': b} for p, (s, b) in ERRORS.items()]}
     with open(OUT, 'w') as f:
         json.dump({'served': served, 'cases': cases}, f, indent=1, ensure_ascii=False)
         f.write('\n')

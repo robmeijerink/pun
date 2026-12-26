@@ -38,11 +38,8 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 - Matches the words as a pattern, case-insensitively, as Composer does. In a name or vendor search, and against packages Pun reads itself, the words are literal.
 - Prints each name padded to the longest, then `! Abandoned !` for an abandoned package, then the description, cut to the terminal's width (at least 80 columns). With `--format=json`, it prints what each source returned, as Composer encodes it.
 - Keeps a repository's package list and vendor list in Composer's cache for 600 seconds, as Composer does.
-
-## Limitations
-
-- A warning or notice in a repository's answer (Composer's `ResponseWarnings`) isn't printed.
-- When a repository's search API answers with an HTTP error, the error doesn't include the body the server sent.
+- Prints the warnings and notices a repository's answers carry (`warning`, `info`, `warnings`, `infos`), for this Composer version, each once per host, as Composer does.
+- Stops with Composer's error when a repository's search API or list answers with an HTTP error, including the start of a JSON answer's body.
 
 ## Exit codes
 

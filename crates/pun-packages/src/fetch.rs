@@ -370,6 +370,47 @@ fn passing(error: Error) -> Result<Error> {
 const MAX_ANSWER: u64 = 256 << 20;
 
 /// The body of `res`, at most `limit` bytes. A timeout is the transport's error, as one before the body is.
+/// What [`Fetcher::repo_api`] gets back.
+pub enum Api {
+    Body(Vec<u8>),
+    /// An answer but a 2xx: its code, its status line (`HTTP/1.1 404 Not Found`), and its body when the answer is
+    /// JSON.
+    Failed {
+        code: u16,
+        status: String,
+        json: Option<Vec<u8>>,
+    },
+}
+
+/// A failed answer as Composer reports it: curl's status line (no reason after an HTTP/2 or HTTP/3 code), and the body
+/// of an `application/json` answer (`CurlDownloader::failResponse` checks the type in lowercase, with or without
+/// `; charset=utf-8`).
+fn failed(res: ureq::http::Response<ureq::Body>) -> Api {
+    use ureq::http::Version;
+    let status = res.status();
+    let reason = status.canonical_reason().unwrap_or_default();
+    let line = match res.version() {
+        Version::HTTP_09 => format!("HTTP/0.9 {} {reason}", status.as_u16()),
+        Version::HTTP_10 => format!("HTTP/1.0 {} {reason}", status.as_u16()),
+        Version::HTTP_2 => format!("HTTP/2 {}", status.as_u16()),
+        Version::HTTP_3 => format!("HTTP/3 {}", status.as_u16()),
+        _ => format!("HTTP/1.1 {} {reason}", status.as_u16()),
+    };
+    let kind = (res.headers().get("content-type"))
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_ascii_lowercase);
+    let is_json = matches!(
+        kind.as_deref(),
+        Some("application/json" | "application/json; charset=utf-8")
+    );
+    let json = is_json.then(|| body(res, MAX_ANSWER).unwrap_or_default());
+    Api::Failed {
+        code: status.as_u16(),
+        status: line,
+        json,
+    }
+}
+
 fn body(mut res: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Vec<u8>> {
     let mut body = vec![];
     let read = (res.body_mut().with_config().limit(limit))
@@ -939,6 +980,36 @@ impl Fetcher {
                         bail!("HTTP {status} from {}", redact(url));
                     }
                     Error::msg(format!("HTTP {status} from {}", redact(url)))
+                }
+                Err(e) => passing(e)?,
+            };
+            self.again(&mut attempt, error)?;
+        }
+    }
+
+    /// GETs `url` as Composer's `HttpDownloader::get` asks a repository's search API or package list: a 2xx answer's
+    /// body; for any other answer its status line and, when it is JSON, its body, which Composer's
+    /// `CurlDownloader::failResponse` puts in its error. A passing failure is tried again as
+    /// `CurlDownloader::isStatusCodeRetryNeeded` picks them, as [`Fetcher::api`] does.
+    pub fn repo_api(&self, url: &str) -> Result<Api> {
+        let mut attempt = 0;
+        loop {
+            let error = match self.send(url, None, None, Some(REQUEST_TIMEOUT)) {
+                Ok(res) if res.status().is_success() => match body(res, MAX_ANSWER) {
+                    Ok(body) => return Ok(Api::Body(body)),
+                    Err(e) => passing(e)?,
+                },
+                Ok(res) => {
+                    let code = res.status().as_u16();
+                    let wait = (res.headers().get("retry-after"))
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|v| v.parse::<u64>().ok());
+                    let transient = matches!(code, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
+                        || code == 429 && wait.is_some_and(|w| w <= 60);
+                    if !(transient && RETRIES.get(attempt).is_some()) {
+                        return Ok(failed(res));
+                    }
+                    Error::msg(format!("HTTP {code} from {}", redact(url)))
                 }
                 Err(e) => passing(e)?,
             };

@@ -9,6 +9,7 @@ use crate::analyzers::import_processor::ImportProcessor;
 use crate::analyzers::namespace_uses_analyzer::NamespaceUsesAnalyzer;
 use pun_tokens::NamespacesAnalyzer;
 use crate::analyzers::preg::Preg;
+use crate::no_unused_imports::is_import_used;
 use anyhow::Result;
 use indexmap::IndexMap;
 use pun_format::{Fixer, WhitespacesFixerConfig};
@@ -233,6 +234,7 @@ impl Fixer for FullyQualifiedStrictTypesFixer {
                 }
             }
 
+            retain_used_imports(&mut st.symbols_for_import, tokens, namespace_index);
             if !st.symbols_for_import.is_empty() {
                 let at_index = if let Some(last_use) = &last_use {
                     last_use.end_index + 1
@@ -263,6 +265,30 @@ impl Fixer for FullyQualifiedStrictTypesFixer {
             }
         }
     }
+}
+
+/// A name that can't be shortened, such as `\Lib\Resource`, stays as it is, and PHP-CS-Fixer imports it all the same;
+/// `no_unused_imports` then removes that import. That rule is lint in Pun, so `pun format` leaves out what it removes.
+fn retain_used_imports(imports: &mut OMap, tokens: &Tokens, namespace_index: usize) {
+    if imports.is_empty() {
+        return;
+    }
+    let namespace = (NamespacesAnalyzer.get_declarations(tokens)).swap_remove(namespace_index);
+    let mut ignored = vec![0; tokens.count()];
+    for u in NamespaceUsesAnalyzer.get_declarations_in_namespace(tokens, &namespace, true) {
+        ignored[u.start_index] = u.end_index + 1;
+    }
+    let own = [&namespace.full_name[..], b"\\"].concat();
+    imports.retain(|short_name, fqcn| {
+        (fqcn.strip_prefix(&own[..])).is_none_or(|name| name.contains(&b'\\'))
+            && is_import_used(
+                tokens,
+                &namespace,
+                short_name,
+                NamespaceUseType::Class,
+                &ignored,
+            )
+    });
 }
 
 fn refresh_uses_cache(st: &State, uses: &OMap) -> std::rc::Rc<UsesCache> {
@@ -515,12 +541,7 @@ impl FullyQualifiedStrictTypesFixer {
         for (_, fqcn) in &discovered_fqcn_by_short_name_lower {
             let shortened = self.shorten_symbol(st, fqcn, &OMap::default(), namespace_name);
             let shortened_name = ltrim_chars(&shortened, b"\\");
-            // The namespace's own class with a reserved name (`Resource`) can't be shortened. PHP-CS-Fixer imports it, and
-            // no_unused_imports removes that import again; that rule is lint in Pun, so `pun format` adds none.
-            let own = (fqcn.strip_prefix(namespace_name))
-                .and_then(|rest| rest.strip_prefix(b"\\"))
-                .is_some_and(|name| !name.contains(&b'\\'));
-            if shortened_name.contains(&b'\\') && !own {
+            if shortened_name.contains(&b'\\') {
                 let short_end_name = fqcn[last_backslash(fqcn).unwrap() + 1..].to_vec();
                 uses.insert(fqcn.clone(), short_end_name.clone());
                 st.symbols_for_import.insert(short_end_name, fqcn.clone());

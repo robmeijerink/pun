@@ -43,7 +43,7 @@ impl Fixer for NoUnusedImportsFixer {
                 indices[u.start_index] = u.end_index + 1;
             }
             for u in &current {
-                if !is_import_used(tokens, &namespace, u, &indices) {
+                if !is_import_used(tokens, &namespace, &u.short_name, u.type_, &indices) {
                     remove_use_declaration(tokens, u, false);
                 }
             }
@@ -52,10 +52,12 @@ impl Fixer for NoUnusedImportsFixer {
     }
 }
 
-fn is_import_used(
+/// Whether `namespace` uses the import of `short_name`; `ignored` holds, at the start of each import, the index after it.
+pub(crate) fn is_import_used(
     tokens: &Tokens,
     namespace: &NamespaceAnalysis,
-    import: &NamespaceUseAnalysis,
+    short_name: &[u8],
+    type_: NamespaceUseType,
     ignored: &[usize],
 ) -> bool {
     let end = namespace.scope_end_index;
@@ -63,7 +65,7 @@ fn is_import_used(
     let mut index = namespace.scope_start_index;
     let comment_pattern = [
         &br"/(?<![[:alnum:]\$_])(?<!\\)"[..],
-        &import.short_name,
+        short_name,
         br"(?![[:alnum:]_])/i",
     ]
     .concat();
@@ -84,7 +86,7 @@ fn is_import_used(
             continue;
         }
         if token.is_kind(Kind::T_STRING) {
-            if strcasecmp(&import.short_name, token.get_content()) != 0 {
+            if strcasecmp(short_name, token.get_content()) != 0 {
                 index += 1;
                 continue;
             }
@@ -129,14 +131,14 @@ fn is_import_used(
             } else {
                 NamespaceUseType::Class
             };
-            if import.type_ == ty {
+            if type_ == ty {
                 return true;
             }
             index += 1;
             continue;
         }
         if token.is_comment()
-            && may_mention(token.get_content(), &import.short_name)
+            && may_mention(token.get_content(), short_name)
             && Preg::r#match(&comment_pattern, token.get_content())
         {
             return true;

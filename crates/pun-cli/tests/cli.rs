@@ -422,10 +422,11 @@ fn diffs_like_pint() {
     );
 }
 
-/// PHP-CS-Fixer imports the namespace's own `Resource`, a reserved name it can't shorten, and its `no_unused_imports`
-/// takes the import out again. That rule is lint in Pun, so `pun format` must not add the import (#390).
+/// PHP-CS-Fixer imports a name it doesn't shorten, such as the reserved `\Lib\Resource`, and its `no_unused_imports`
+/// takes the import out again unless something else in the file uses the short name. That rule is lint in Pun, so
+/// `pun format` must add only the imports it would keep (#390).
 #[test]
-fn imports_no_reserved_name_of_its_own_namespace_like_pint() {
+fn imports_only_what_is_used_like_pint() {
     let Some(oracle) = oracle() else { return };
     let cx = Ctx { oracle };
     let dir = scratch("cli", "reserved");
@@ -436,6 +437,31 @@ fn imports_no_reserved_name_of_its_own_namespace_like_pint() {
             "app/Plan.php",
             "<?php\n\nnamespace App;\n\nclass Plan\n{\n    public const A = [\\App\\Resource::B];\n\n    /** @param \\App\\Resource $a The one to read */\n    public function a(\\App\\Resource $a, \\App\\Widget $b, \\Lib\\Resource $c): \\App\\Sub\\Resource\n    {\n        return $a->b($b, $c);\n    }\n}\n",
         ),
+        (
+            "app/Other.php",
+            "<?php\n\nnamespace App;\n\nuse Lib\\Resource\\Disk;\n\nclass Other\n{\n    public const A = [\\Lib\\Resource::B, \\Lib\\Mixed::B, \\Lib\\Widget::B, Disk::B];\n\n    /** @param \\Lib\\Resource $a The one to read */\n    public function a($a, \\Lib\\Resource $b)\n    {\n        return new \\Lib\\Resource($a, $b);\n    }\n}\n",
+        ),
+        (
+            "app/Used.php",
+            "<?php\n\nnamespace App;\n\nclass Used\n{\n    public const A = [\\Lib\\Resource::B, Resource::C];\n}\n",
+        ),
+        (
+            "app/Below.php",
+            "<?php\n\nnamespace App;\n\nclass Below\n{\n    public const A = [\\Lib\\Resource::B, \\Lib\\Resource\\Disk::C];\n}\n",
+        ),
+        (
+            "app/Comment.php",
+            "<?php\n\nnamespace App;\n\nclass Comment\n{\n    // The Resource to read.\n    public const A = [\\Lib\\Resource::B];\n}\n",
+        ),
+        (
+            "app/Template.php",
+            "<?php\n\nnamespace App;\n\nclass Template\n{\n    /**\n     * @template T\n     *\n     * @param  T  $a\n     */\n    public function a($a, \\Lib\\T $b) {}\n}\n",
+        ),
+        (
+            "app/Attribute.php",
+            "<?php\n\nnamespace App;\n\n// #[\\Lib\\Widget]\nclass Attribute\n{\n    public $a = 1;\n}\n",
+        ),
+        ("script.php", "<?php\n\nfunction a(\\Lib\\Resource $a) {}\n"),
     ];
     cx.same(&dir, &tree, &[], &[], &[], b"");
 }

@@ -24,6 +24,8 @@ it caches compiled code, serves with more than one worker, and will ship a tuned
 - FrankenPHP serves: the one on the PATH, else a pinned release with its SHA-256 in the source. It carries one PHP
   version, so a project whose `php` or `ext-*` requirements it can't meet gets PHP's own server with several workers.
   So does an Intel Mac, which has no FrankenPHP build.
+- FrankenPHP's nightly workflow rebuilds the files of its latest release in place, so the pinned digests go stale. Pun
+  never runs a build it didn't pin: it uses PHP's own server then, until a Pun release updates the digests.
 - FrankenPHP is not used for commands. Its `php-cli` starts slower than PHP, and `artisan test` fails because
   `PHP_BINARY` is FrankenPHP itself.
 

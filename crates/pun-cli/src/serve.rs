@@ -16,7 +16,8 @@ use std::process::Command;
 
 /// The FrankenPHP release Pun downloads. A new one changes every value down to `EXTENSIONS`: the digests are in
 /// `gh api repos/php/frankenphp/releases/tags/v<version>`, and `frankenphp php-cli -r` prints PHP's version and
-/// extensions.
+/// extensions. FrankenPHP rebuilds a release's files in place, so the digests of one version can go stale too; until
+/// they are updated, `pun serve` uses PHP's own server.
 const FRANKENPHP: &str = "1.14.2";
 const PHP: &str = "8.6.1";
 const EXTENSIONS: &str = "Core date random lexbor pcre sqlite3 zlib amqp apcu ast bcmath brotli bz2 calendar ctype \
@@ -33,28 +34,28 @@ struct Build {
 
 const LINUX_X86_64: Build = Build {
     asset: "frankenphp-linux-x86_64",
-    size: 182_305_808,
-    sha256: "881eb3c042470b9518f91ebc6e9262ba27b45ee5c0d1c813ca7511d9a0c87934",
+    size: 182_313_328,
+    sha256: "241f2c595e7fb1b449e2952632ea35250073ca47e2d8a7f286dca6efd94d16b7",
 };
 const LINUX_X86_64_GNU: Build = Build {
     asset: "frankenphp-linux-x86_64-gnu",
-    size: 187_849_400,
-    sha256: "a842255776f334d8b1ebc1e2184e6dc15ed78fd0f0a0e342248227d8aa6eb2c6",
+    size: 187_897_720,
+    sha256: "cf4569143134a90e23a0c5603ec6d5b3971edbb818c5d3921137890bb21751d9",
 };
 const LINUX_ARM64: Build = Build {
     asset: "frankenphp-linux-aarch64",
-    size: 178_345_152,
-    sha256: "31a7a5857ef3d11339c85efdafa3c782754f70c46238cdbfc01bfaeb30efd40e",
+    size: 178_352_704,
+    sha256: "a2fd834344da9835a6f4820d7022e7c016801a5f37ae4bfea119cca9820243a6",
 };
 const LINUX_ARM64_GNU: Build = Build {
     asset: "frankenphp-linux-aarch64-gnu",
-    size: 182_377_472,
-    sha256: "8cf6d9cddc2d3120d4abe70d5693b38985fdafc62e5575f0003ce62b54d9e99a",
+    size: 182_376_672,
+    sha256: "3c954ff5bcbd279d92b85608c496a9634831899084eb535d96cbd4bbd31481a2",
 };
 const MACOS_ARM64: Build = Build {
     asset: "frankenphp-mac-arm64",
-    size: 210_110_376,
-    sha256: "6507056ce318ad41afab877e45ff26b1e68c1a5ecc5227df5919268ca9af84e5",
+    size: 210_290_872,
+    sha256: "15706a330ec1535ed7279a13e83e526baaccba13cb220d6c3b7a66648a3a3558",
 };
 
 /// The folders frameworks serve, in the order Pun looks for an index.php.
@@ -297,12 +298,11 @@ fn frankenphp(
             "https://github.com/php/frankenphp/releases/download/v{FRANKENPHP}/{}",
             build.asset
         );
-        download(
-            &crate::self_update::agent(true),
-            &url,
-            build.sha256,
-            &binary,
-        )?;
+        if !download(&crate::self_update::agent(true), &url, build, &binary)? {
+            return Ok(Err(format!(
+                "FrankenPHP {FRANKENPHP}'s download is not the build this version of Pun checked"
+            )));
+        }
         // The releases of older versions of Pun.
         for old in std::fs::read_dir(&releases)?.flatten() {
             if old.file_name() != FRANKENPHP {
@@ -339,18 +339,22 @@ fn build() -> Option<&'static Build> {
     }
 }
 
-/// Downloads an executable to `target`, which exists only when its SHA-256 is the expected one.
-fn download(agent: &ureq::Agent, url: &str, sha256: &str, target: &Path) -> Result<()> {
+/// Downloads an executable to `target`, which exists only when it is the pinned build. False when it is another one,
+/// which the size mostly tells before the download.
+fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Result<bool> {
     let dir = target.parent().context("a file in a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("can't write to {}", dir.display()))?;
     let part = dir.join(format!(".{}.part", std::process::id()));
     let result = (|| {
-        let mut body = agent
+        let body = agent
             .get(url)
             .call()
             .with_context(|| format!("download failed: {url}"))?
-            .into_body()
-            .into_reader();
+            .into_body();
+        if body.content_length().is_some_and(|n| n != build.size) {
+            return Ok(false);
+        }
+        let mut body = body.into_reader();
         let mut file = std::fs::File::options()
             .write(true)
             .create(true)
@@ -370,14 +374,14 @@ fn download(agent: &ureq::Agent, url: &str, sha256: &str, target: &Path) -> Resu
             file.write_all(&buffer[..n])
                 .with_context(|| format!("can't write to {}", dir.display()))?;
         }
-        let actual = crate::self_update::hex(&hash.finalize());
-        if actual != sha256 {
-            bail!("checksum mismatch for {url} (expected {sha256}, got {actual})");
-        }
         drop(file);
-        Ok(std::fs::rename(&part, target)?)
+        if crate::self_update::hex(&hash.finalize()) != build.sha256 {
+            return Ok(false);
+        }
+        std::fs::rename(&part, target)?;
+        Ok(true)
     })();
-    if result.is_err() {
+    if !matches!(result, Ok(true)) {
         let _ = std::fs::remove_file(&part);
     }
     result
@@ -448,20 +452,29 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_download_only_with_the_right_checksum() {
+    fn keeps_a_download_only_when_it_is_the_pinned_build() {
         let dir = std::env::temp_dir().join(format!("pun-serve-{}", std::process::id()));
         let target = dir.join("1.0/frankenphp");
-        let url = release("abc", 2);
+        let url = release("abc", 3);
         // `printf abc | sha256sum`
-        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let wrong = abc.replace("ba78", "0000");
+        let pinned = Build {
+            asset: "frankenphp",
+            size: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
         let agent = crate::self_update::agent(false);
-        let error = download(&agent, &url, &wrong, &target)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(&format!("expected {wrong}, got {abc}")));
-        assert_eq!(std::fs::read_dir(dir.join("1.0")).unwrap().count(), 0);
-        download(&agent, &url, abc, &target).unwrap();
+        // A rebuilt file has another size, or the same size and another digest.
+        for other in [
+            Build { size: 4, ..pinned },
+            Build {
+                sha256: "0000",
+                ..pinned
+            },
+        ] {
+            assert!(!download(&agent, &url, &other, &target).unwrap());
+            assert_eq!(std::fs::read_dir(dir.join("1.0")).unwrap().count(), 0);
+        }
+        assert!(download(&agent, &url, &pinned, &target).unwrap());
         assert_eq!(std::fs::read(&target).unwrap(), b"abc");
         assert_eq!(
             target.metadata().unwrap().permissions().mode() & 0o777,

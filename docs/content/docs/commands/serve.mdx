@@ -35,7 +35,7 @@ Pun takes the first of these that fits:
 
 1. **The `frankenphp` on your `PATH`**, when its PHP can run your project.
 2. **Pun's own copy.** Pun downloads FrankenPHP once (about 180 MB), checks its SHA-256, and keeps it in `$PUN_CACHE_DIR/frankenphp`. It has PHP 8.6 and the common extensions, databases included.
-3. **PHP's own server** with several workers, on the `php` you have. Pun uses it when your project or one of its packages needs another PHP version or an extension that FrankenPHP lacks, and on Macs with an Intel processor. Pun prints the reason.
+3. **PHP's own server** with several workers, on the `php` you have. Pun uses it when your project or one of its packages needs another PHP version or an extension that FrankenPHP lacks, and on Macs with an Intel processor. Pun also uses it when FrankenPHP's download is not the build that Pun checked. Pun prints the reason.
 
 FrankenPHP has its own PHP, so your `php.ini` doesn't apply to it. To serve with the PHP you have, use PHP's own server, or `pun artisan serve` in a Laravel app:
 
@@ -43,6 +43,6 @@ FrankenPHP has its own PHP, so your `php.ini` doesn't apply to it. To serve with
 pun -S localhost:8000 -t public
 ```
 
-If FrankenPHP doesn't download, or its checksum is wrong, `pun serve` stops with an error. The command above needs no download.
+If FrankenPHP doesn't download, `pun serve` stops with an error. The command above needs no download.
 
 `pun serve` is for development. For production, see [FrankenPHP's documentation](https://frankenphp.dev/docs/production/).

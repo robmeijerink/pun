@@ -4295,6 +4295,101 @@
    }
   },
   {
+   "name": "auth-env-settings",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "--list"
+   ],
+   "exit": 0,
+   "stdout": "[repositories.packagist.org.type] composer\n[repositories.packagist.org.url] https://repo.packagist.org\n[process-timeout] 300\n[use-include-path] false\n[allow-plugins.acme/plugin] true\n[use-parent-dir] prompt\n[preferred-install] dist\n[audit.abandoned] fail\n[policy] true\n[notify-on-install] true\n[github-protocols] [https, ssh]\n[gitlab-protocol] \n[vendor-dir] lib/vendor ({dir}/lib/vendor)\n[bin-dir] {$vendor-dir}/bin ({dir}/lib/vendor/bin)\n[cache-dir] {user}/.cache\n[data-dir] {home}\n[cache-files-dir] {$cache-dir}/files ({user}/.cache/files)\n[cache-repo-dir] {$cache-dir}/repo ({user}/.cache/repo)\n[cache-vcs-dir] {$cache-dir}/vcs ({user}/.cache/vcs)\n[cache-ttl] 15552000\n[cache-files-ttl] 15552000\n[cache-files-maxsize] 300MiB (314572800)\n[cache-read-only] false\n[bin-compat] auto\n[discard-changes] false\n[autoloader-suffix] \n[sort-packages] true\n[optimize-autoloader] false\n[strict-psr-autoloader] false\n[classmap-authoritative] false\n[apcu-autoloader] false\n[prepend-autoloader] true\n[update-with-minimal-changes] false\n[github-domains] [github.com, git.example.org]\n[bitbucket-expose-hostname] true\n[disable-tls] false\n[secure-http] true\n[cafile] \n[capath] \n[github-expose-hostname] true\n[gitlab-domains] [gitlab.com, git.example.com]\n[store-auths] prompt\n[archive-format] tar\n[archive-dir] .\n[htaccess-protect] true\n[use-github-api] true\n[lock] true\n[platform-check] php-only\n[bump-after-update] false\n[allow-missing-requirements] false\n[forgejo-domains] [codeberg.org]\n[source-fallback] false\n[home] {home}\n",
+   "stderr": "Ignoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"foo\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"foo\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"foo\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "env": {
+    "COMPOSER_AUTH": "{\"process-timeout\": 5, \"vendor-dir\": \"v\", \"foo\": 1, \"github-domains\": [\"github.com\", \"git.example.org\"], \"gitlab-domains\": [\"git.example.com\"]}"
+   }
+  },
+  {
+   "name": "auth-env-list",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "--list"
+   ],
+   "exit": 0,
+   "stdout": "[repositories.packagist.org.type] composer\n[repositories.packagist.org.url] https://repo.packagist.org\n[process-timeout] 300\n[use-include-path] false\n[allow-plugins.acme/plugin] true\n[use-parent-dir] prompt\n[preferred-install] dist\n[audit.abandoned] fail\n[policy] true\n[notify-on-install] true\n[github-protocols] [https, ssh]\n[gitlab-protocol] \n[vendor-dir] lib/vendor ({dir}/lib/vendor)\n[bin-dir] {$vendor-dir}/bin ({dir}/lib/vendor/bin)\n[cache-dir] {user}/.cache\n[data-dir] {home}\n[cache-files-dir] {$cache-dir}/files ({user}/.cache/files)\n[cache-repo-dir] {$cache-dir}/repo ({user}/.cache/repo)\n[cache-vcs-dir] {$cache-dir}/vcs ({user}/.cache/vcs)\n[cache-ttl] 15552000\n[cache-files-ttl] 15552000\n[cache-files-maxsize] 300MiB (314572800)\n[cache-read-only] false\n[bin-compat] auto\n[discard-changes] false\n[autoloader-suffix] \n[sort-packages] true\n[optimize-autoloader] false\n[strict-psr-autoloader] false\n[classmap-authoritative] false\n[apcu-autoloader] false\n[prepend-autoloader] true\n[update-with-minimal-changes] false\n[github-domains] [github.com]\n[bitbucket-expose-hostname] true\n[disable-tls] false\n[secure-http] true\n[cafile] \n[capath] \n[github-expose-hostname] true\n[gitlab-domains] [gitlab.com]\n[store-auths] prompt\n[archive-format] tar\n[archive-dir] .\n[htaccess-protect] true\n[use-github-api] true\n[lock] true\n[platform-check] php-only\n[bump-after-update] false\n[allow-missing-requirements] false\n[forgejo-domains] [codeberg.org]\n[source-fallback] false\n[home] {home}\n",
+   "stderr": "\"COMPOSER_AUTH\" does not match the expected JSON schema, this may result in errors and should be resolved:\n - Array value found, but an object is required\nIgnoring the \"0\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"1\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n\"COMPOSER_AUTH\" does not match the expected JSON schema, this may result in errors and should be resolved:\n - Array value found, but an object is required\nIgnoring the \"0\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"1\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n\"COMPOSER_AUTH\" does not match the expected JSON schema, this may result in errors and should be resolved:\n - Array value found, but an object is required\nIgnoring the \"0\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"1\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "env": {
+    "COMPOSER_AUTH": "[1, 2]"
+   }
+  },
+  {
+   "name": "auth-env-get",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "process-timeout"
+   ],
+   "exit": 0,
+   "stdout": "300\n",
+   "stderr": "Ignoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"process-timeout\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all"
+   },
+   "env": {
+    "COMPOSER_AUTH": "{\"process-timeout\": 5}"
+   }
+  },
+  {
+   "name": "auth-env-global",
+   "files": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_files": {},
+   "args": [
+    "config",
+    "-g",
+    "vendor-dir"
+   ],
+   "exit": 0,
+   "stdout": "vendor\n",
+   "stderr": "Ignoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\nIgnoring the \"vendor-dir\" config set in COMPOSER_AUTH, only authentication settings can be set there.\n",
+   "after": {
+    "composer.json": "{\n    \"name\": \"acme/app\",\n    \"description\": \"The application\",\n    \"require\": {\n        \"php\": \">=8.1\"\n    },\n    \"config\": {\n        \"sort-packages\": true,\n        \"vendor-dir\": \"lib/vendor\",\n        \"allow-plugins\": {\n            \"acme/plugin\": true\n        }\n    },\n    \"extra\": {\n        \"laravel\": {\n            \"dont-discover\": []\n        }\n    }\n}\n"
+   },
+   "home_after": {
+    ".htaccess": "Deny from all",
+    "auth.json": "{\n    \"bitbucket-oauth\": {},\n    \"github-oauth\": {},\n    \"gitlab-oauth\": {},\n    \"gitlab-token\": {},\n    \"http-basic\": {},\n    \"bearer\": {},\n    \"forgejo-token\": {}\n}\n",
+    "config.json": "{\n    \"config\": {}\n}\n"
+   },
+   "env": {
+    "COMPOSER_AUTH": "{\"vendor-dir\": \"v\"}"
+   }
+  },
+  {
    "name": "merge-project-over-global",
    "files": {
     "composer.json": "{\n    \"name\": \"acme/app\",\n    \"config\": {\n        \"preferred-install\": \"source\",\n        \"audit\": {\n            \"ignore\": [\n                \"CVE-2\"\n            ]\n        },\n        \"policy\": {\n            \"abandoned\": {\n                \"ignore\": [\n                    \"a/b\"\n                ]\n            }\n        }\n    },\n    \"repositories\": {\n        \"packagist.org\": false,\n        \"mine\": {\n            \"type\": \"composer\",\n            \"url\": \"https://packagist.org\"\n        }\n    }\n}\n"

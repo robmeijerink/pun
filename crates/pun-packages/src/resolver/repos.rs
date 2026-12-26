@@ -145,52 +145,64 @@ pub fn open_keeping<'a>(
     sources.extend(manifest.get("repositories"));
     let mut out: Vec<Box<dyn Repository + 'a>> = vec![];
     for config in configs(&sources)? {
-        let kind = config["type"].as_str().unwrap_or_default();
-        let repo: Box<dyn Repository + 'a> = match kind {
-            "composer" => {
-                let Some(url) = config.get("url").and_then(Value::as_str) else {
-                    bail!("A repository of type \"composer\" needs a url");
-                };
-                let mut repo = ComposerRepository::open(fetcher, url);
-                repo.require_published_time =
-                    config.get("require-published-time") != Some(&Value::Bool(false));
-                Box::new(repo)
-            }
-            "package" => Box::new(ArrayRepository::from_config(&config)?),
-            "path" => {
-                let packages = path_packages(root, &config, env)?;
-                Box::new(ArrayRepository::of(packages))
-            }
-            "vcs" | "git" | "github" | "gitlab" => {
-                let Some(url) = config.get("url").and_then(Value::as_str) else {
-                    bail!("A repository of type \"{kind}\" needs a url");
-                };
-                Box::new(VcsRepository::new(fetcher, &config, expand_path(url, env)))
-            }
-            "bitbucket" | "git-bitbucket" | "forgejo" | "svn" | "fossil" | "perforce" | "hg"
-            | "artifact" | "pear" => {
-                let shown = config
-                    .get("url")
-                    .and_then(Value::as_str)
-                    .map_or_else(|| kind.to_string(), crate::fetch::redact);
-                let names = (kept.zip(config.get("url").and_then(Value::as_str)))
-                    .map_or_else(Vec::new, |(lock, url)| locked_from(lock, url));
-                if names.is_empty() {
-                    bail!(
-                        "Pun does not read {kind} repositories yet ({shown}); publish the package to a Composer repository, or use a path repository"
-                    );
-                }
-                Box::new(UnreadRepository {
-                    kind: kind.to_string(),
-                    url: shown,
-                    names,
-                })
-            }
-            other => bail!("Repository type is not registered: {other}"),
-        };
-        out.push(filtered(repo, &config)?);
+        out.push(open_one(root, &config, fetcher, env, kept)?);
     }
     Ok(out)
+}
+
+/// One repository of [`configs`]: what `open_keeping` makes of each, which a command that looks the repositories up
+/// one by one (as Composer initializes each only once it is asked) opens as it gets to it.
+pub fn open_one<'a>(
+    root: &Path,
+    config: &Map<String, Value>,
+    fetcher: &'a Fetcher,
+    env: Env,
+    kept: Option<&Lock>,
+) -> Result<Box<dyn Repository + 'a>> {
+    let kind = config["type"].as_str().unwrap_or_default();
+    let repo: Box<dyn Repository + 'a> = match kind {
+        "composer" => {
+            let Some(url) = config.get("url").and_then(Value::as_str) else {
+                bail!("A repository of type \"composer\" needs a url");
+            };
+            let mut repo = ComposerRepository::open(fetcher, url);
+            repo.require_published_time =
+                config.get("require-published-time") != Some(&Value::Bool(false));
+            Box::new(repo)
+        }
+        "package" => Box::new(ArrayRepository::from_config(config)?),
+        "path" => {
+            let packages = path_packages(root, config, env)?;
+            Box::new(ArrayRepository::of(packages))
+        }
+        "vcs" | "git" | "github" | "gitlab" => {
+            let Some(url) = config.get("url").and_then(Value::as_str) else {
+                bail!("A repository of type \"{kind}\" needs a url");
+            };
+            Box::new(VcsRepository::new(fetcher, config, expand_path(url, env)))
+        }
+        "bitbucket" | "git-bitbucket" | "forgejo" | "svn" | "fossil" | "perforce" | "hg"
+        | "artifact" | "pear" => {
+            let shown = config
+                .get("url")
+                .and_then(Value::as_str)
+                .map_or_else(|| kind.to_string(), crate::fetch::redact);
+            let names = (kept.zip(config.get("url").and_then(Value::as_str)))
+                .map_or_else(Vec::new, |(lock, url)| locked_from(lock, url));
+            if names.is_empty() {
+                bail!(
+                    "Pun does not read {kind} repositories yet ({shown}); publish the package to a Composer repository, or use a path repository"
+                );
+            }
+            Box::new(UnreadRepository {
+                kind: kind.to_string(),
+                url: shown,
+                names,
+            })
+        }
+        other => bail!("Repository type is not registered: {other}"),
+    };
+    filtered(repo, config)
 }
 
 /// The names of the locked packages whose source or dist is `url`, the packages the repository at `url` gave.

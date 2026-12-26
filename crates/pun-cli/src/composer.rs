@@ -359,6 +359,10 @@ enum ComposerCmd {
     Reinstall(crate::composer_reinstall::ReinstallArgs),
     /// Raise the lower bound of composer.json's requirements to the locked versions, as `composer bump` does.
     Bump(crate::composer_bump::BumpArgs),
+    /// Open a package's repository URL or homepage in the browser (or with --show print it), as `composer browse`
+    /// does.
+    #[command(visible_alias = "home")]
+    Browse(crate::composer_browse::BrowseArgs),
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
@@ -541,6 +545,7 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Status(s) => crate::composer_status::run(&s, &globals),
         ComposerCmd::Reinstall(r) => crate::composer_reinstall::run(&r, &globals),
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
+        ComposerCmd::Browse(b) => crate::composer_browse::run(&b, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
         // `pun composer` runs the command `global` names; here there is none.

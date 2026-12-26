@@ -14,6 +14,12 @@ use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::LazyLock;
 
+/// `ValidatingArrayLoader::filterUrl` with its default schemes: empty, or an http or https URL with a host. The loader
+/// drops a `homepage` or `support` URL that fails it, as `PackageRepository` loads its packages.
+pub fn http_url(value: &str) -> bool {
+    loader::filter_url(value, &loader::HTTP)
+}
+
 /// What `ConfigValidator::validate` finds in a composer.json, in Composer's order within each list.
 #[derive(Debug, Default, PartialEq)]
 pub struct Findings {

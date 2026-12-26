@@ -242,7 +242,7 @@ fn perforce_port(url: &str) -> bool {
 }
 
 /// `ValidatingArrayLoader::filterUrl`.
-fn filter_url(value: &str, schemes: &[&str]) -> bool {
+pub(super) fn filter_url(value: &str, schemes: &[&str]) -> bool {
     if value.is_empty() {
         return true;
     }
@@ -259,7 +259,7 @@ fn filter_url(value: &str, schemes: &[&str]) -> bool {
         .is_some_and(|s| schemes.contains(&s.as_str()))
 }
 
-const HTTP: [&str; 2] = ["http", "https"];
+pub(super) const HTTP: [&str; 2] = ["http", "https"];
 
 impl Loader {
     fn get(&self, key: &str) -> Option<&Value> {

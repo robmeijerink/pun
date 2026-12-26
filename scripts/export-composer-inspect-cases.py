@@ -155,6 +155,7 @@ CASES = [
     ('platform-json-provided', PLATFORM_OK, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed', PLATFORM, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--no-dev'], {}),
+    ('platform-json-failed-no-dev-env', PLATFORM, ['check-platform-reqs', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
     ('platform-json-lock', PLATFORM, ['check-platform-reqs', '--format=json', '--lock'], {'installed': False}),
     ('platform-json-lock-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--lock', '--no-dev'], {}),
     ('platform-json-no-vendor', APP, ['check-platform-reqs', '--format=json', '--no-dev'], {'installed': False}),
@@ -179,6 +180,16 @@ CASES = [
     # show
     ('show-json', PINNED, ['show', '--format=json'], {}),
     ('show-json-no-dev', PINNED, ['show', '--format=json', '--no-dev'], {}),
+    # The environment turns options on as `BaseCommand::initialize` does: `COMPOSER_NO_DEV` --no-dev (PHP's truth, so
+    # not `0`), `COMPOSER_IGNORE_PLATFORM_REQS` --ignore-platform-reqs, `COMPOSER_IGNORE_PLATFORM_REQ` the list.
+    ('show-json-no-dev-env', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-no-dev-env-zero', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '0'}}),
+    ('outdated-json-no-dev-env', PINNED, ['outdated', '--format=json'], {'env': {'COMPOSER_NO_DEV': 'yes'}}),
+    ('licenses-json-no-dev-env', APP, ['licenses', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('suggests-no-dev-env', PINNED, ['suggests', '--all'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-latest-ignore-platform-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQS': '1'}}),
+    ('show-json-latest-ignore-php-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
+    ('show-json-latest-ignore-php-env-flag', PINNED, ['show', '--format=json', '--latest', '--ignore-platform-req=ext-*', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
     ('show-json-locked', PINNED, ['show', '--format=json', '--locked'], {'installed': False}),
     ('show-json-locked-no-dev-self', PINNED, ['show', '--format=json', '--locked', '--no-dev', '--self'], {}),
     ('show-json-self', PINNED, ['show', '--format=json', '--self'], {}),
@@ -288,9 +299,9 @@ CASES = [
 ]
 
 
-def composer(cwd, args, home):
+def composer(cwd, args, home, extra=None):
     env = {'PATH': os.environ['PATH'], 'HOME': home, 'COMPOSER_HOME': os.path.join(home, '.composer'),
-           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500'}
+           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500', **(extra or {})}
     return subprocess.run([*COMPOSER, '--no-interaction', *args], cwd=cwd, env=env, capture_output=True, text=True)
 
 
@@ -339,10 +350,13 @@ def record(name, files, args, options):
                 del files['composer.lock']
                 os.remove(os.path.join(work, 'composer.lock'))
             write(work, files)
-        r = composer(work, args, home)
+        r = composer(work, args, home, options.get('env'))
         here = lambda text: text.replace(os.path.realpath(work), '{dir}')
-        return {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
+        case = {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
                 'stderr': here(r.stderr)}
+        if options.get('env'):
+            case['env'] = options['env']
+        return case
     finally:
         shutil.rmtree(home)
         shutil.rmtree(work)

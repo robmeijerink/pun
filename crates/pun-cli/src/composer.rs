@@ -166,6 +166,31 @@ pub(crate) fn php_json(value: &Value) -> Value {
     pun_packages::manifest_edit::Php::assoc(value).to_value()
 }
 
+/// `(bool) Platform::getEnv($name)`, as `BaseCommand::initialize` reads the variables that turn options on.
+pub(crate) fn env_on(name: &str) -> bool {
+    pun_packages::php::truthy(pun_packages::env::var(name).as_deref())
+}
+
+/// `BaseCommand::initialize` for a command with --ignore-platform-reqs and --ignore-platform-req:
+/// `COMPOSER_IGNORE_PLATFORM_REQS` turns the first on, else `COMPOSER_IGNORE_PLATFORM_REQ` (a comma list) gives the
+/// second when none is given, each with Composer's warning.
+pub(crate) fn platform_env(reqs: &mut bool, req: &mut Vec<String>) {
+    if !*reqs && env_on("COMPOSER_IGNORE_PLATFORM_REQS") {
+        *reqs = true;
+        eprintln!(" ! COMPOSER_IGNORE_PLATFORM_REQS is set. You may experience unexpected errors.");
+    }
+    if let Some(list) =
+        pun_packages::env::var("COMPOSER_IGNORE_PLATFORM_REQ").filter(|l| !l.is_empty())
+        && !*reqs
+        && req.is_empty()
+    {
+        *req = list.split(',').map(String::from).collect();
+        eprintln!(
+            " ! COMPOSER_IGNORE_PLATFORM_REQ is set to ignore {list}. You may experience unexpected errors."
+        );
+    }
+}
+
 /// Symfony's message for the words of a `pun composer` command that its definition refuses (`ArgvInput::parse`
 /// and `Input::validate`), in place of clap's: an option it doesn't have, an argument too many, a missing one, an
 /// option without its value or a flag given one. Composer names the command as it was typed. `None` for any other
@@ -615,7 +640,27 @@ impl ComposerArgs {
     }
 }
 
-pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
+/// The options Composer's environment variables turn on for the commands that have them (`BaseCommand::initialize`),
+/// before the command looks at its options.
+fn apply_env(cmd: &mut ComposerCmd) {
+    match cmd {
+        ComposerCmd::DumpAutoload(d) => {
+            d.no_dev |= env_on("COMPOSER_NO_DEV");
+            platform_env(&mut d.ignore_platform_reqs, &mut d.ignore_platform_req);
+        }
+        ComposerCmd::RunScript(r) => r.no_dev |= env_on("COMPOSER_NO_DEV"),
+        ComposerCmd::Licenses(l) => l.apply_env(),
+        ComposerCmd::CheckPlatformReqs(c) => c.apply_env(),
+        ComposerCmd::Suggests(s) => s.apply_env(),
+        ComposerCmd::Show(s) => s.apply_env(),
+        ComposerCmd::Outdated(o) => o.apply_env(),
+        ComposerCmd::Audit(a) => a.apply_env(),
+        ComposerCmd::Reinstall(r) => r.apply_env(),
+        _ => {}
+    }
+}
+
+pub(crate) fn run(mut a: ComposerArgs) -> Result<Exit> {
     let globals = a.globals;
     // Under -q Composer prints only errors. `run-script`, `exec` and a script's own command keep the scripts'
     // warnings and the failed binary's line, and silence the rest themselves; `config` prints a setting's value
@@ -629,6 +674,7 @@ pub(crate) fn run(a: ComposerArgs) -> Result<Exit> {
     ) {
         silence();
     }
+    apply_env(&mut a.cmd);
     match a.cmd {
         ComposerCmd::DumpAutoload(d) => dump(&d, &globals),
         ComposerCmd::RunScript(r) => {

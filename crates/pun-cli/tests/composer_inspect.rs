@@ -56,6 +56,19 @@ fn run_in(case: &Value, args: &[&str], setup: impl FnOnce(&mut Command, &Path)) 
         .env("HOME", &dir)
         .env("COMPOSER_HOME", dir.join(".composer"))
         .env("COMPOSER_CACHE_DIR", dir.join(".cache"));
+    // The case's environment, which turns options on as in Composer.
+    for (name, value) in case
+        .get("env")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        // A null leaves the variable out.
+        match value.as_str() {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     setup(&mut command, &dir);
     let out = command.output().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();

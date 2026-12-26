@@ -68,6 +68,16 @@ pub(crate) struct ReinstallArgs {
     no_scripts: bool,
 }
 
+impl ReinstallArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        crate::composer::platform_env(
+            &mut self.ignore_platform_reqs,
+            &mut self.ignore_platform_req,
+        );
+    }
+}
+
 /// `pun composer reinstall`.
 pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;

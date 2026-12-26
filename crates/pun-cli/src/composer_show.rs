@@ -110,6 +110,17 @@ pub(crate) struct ShowArgs {
     ignore_platform_reqs: bool,
 }
 
+impl ShowArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+        crate::composer::platform_env(
+            &mut self.ignore_platform_reqs,
+            &mut self.ignore_platform_req,
+        );
+    }
+}
+
 #[derive(clap::Args)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -165,6 +176,17 @@ pub(crate) struct OutdatedArgs {
     /// Ignore every platform requirement of the newer versions.
     #[arg(long)]
     ignore_platform_reqs: bool,
+}
+
+impl OutdatedArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+        crate::composer::platform_env(
+            &mut self.ignore_platform_reqs,
+            &mut self.ignore_platform_req,
+        );
+    }
 }
 
 /// `OutdatedCommand`: `show --latest`, with `--outdated` unless `--all`.

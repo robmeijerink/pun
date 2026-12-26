@@ -25,6 +25,13 @@ pub(crate) struct LicensesArgs {
     locked: bool,
 }
 
+impl LicensesArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
+}
+
 pub(crate) fn run(a: &LicensesArgs, globals: &Globals) -> Result<Exit> {
     let project = project(globals.working_dir.as_ref(), false)?;
     let env = |k: &str| pun_packages::env::var(k);

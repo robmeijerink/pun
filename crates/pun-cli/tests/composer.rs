@@ -546,6 +546,84 @@ fn version_matches_composer() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The environment turns on the options of the commands that have them, as `BaseCommand::initialize` does, each as
+/// Composer 2.11.2 does it: `COMPOSER_NO_DEV` turns a script's dev mode off unless `--dev` (and `0` is off), makes
+/// `dump-autoload --dev` its error, and `COMPOSER_IGNORE_PLATFORM_REQS` warns once in `reinstall`.
+#[test]
+fn the_environment_turns_options_on() {
+    let dir = scratch("composer", "env-options");
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "scripts": {"mode": "echo dev mode: $COMPOSER_DEV_MODE"}}"#,
+    )
+    .unwrap();
+    let run = |env: &[(&str, &str)], args: &[&str]| -> (Option<i32>, String, String) {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .arg("composer")
+            .args(args)
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .env("PUN_AGENT", "0")
+            .envs(env.iter().copied());
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for (env, args, mode) in [
+        (&[][..], &["run-script", "mode"][..], "1"),
+        (&[("COMPOSER_NO_DEV", "1")], &["run-script", "mode"], "0"),
+        (&[("COMPOSER_NO_DEV", "0")], &["run-script", "mode"], "1"),
+        (
+            &[("COMPOSER_NO_DEV", "1")],
+            &["run-script", "mode", "--dev"],
+            "1",
+        ),
+    ] {
+        let (code, out, err) = run(env, args);
+        assert_eq!(code, Some(0), "{env:?} {args:?}: {err}");
+        assert!(
+            out.contains(&format!("dev mode: {mode}\n")),
+            "{env:?} {args:?}: {out}"
+        );
+    }
+    let (code, _, err) = run(&[("COMPOSER_NO_DEV", "1")], &["dump-autoload", "--dev"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("You can not use both --no-dev and --dev as they conflict with each other."),
+        "{err}"
+    );
+    // dump-autoload writes no platform check for the requirements the environment ignores, as Composer does.
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "require": {"php": ">=99"}}"#,
+    )
+    .unwrap();
+    let check = dir.join("vendor/composer/platform_check.php");
+    for (env, written) in [
+        (&[][..], true),
+        (&[("COMPOSER_IGNORE_PLATFORM_REQS", "1")], false),
+        (&[("COMPOSER_IGNORE_PLATFORM_REQ", "php")], false),
+    ] {
+        let _ = std::fs::remove_dir_all(dir.join("vendor"));
+        let (code, _, err) = run(env, &["dump-autoload"]);
+        assert_eq!(code, Some(0), "{env:?}: {err}");
+        assert_eq!(check.exists(), written, "{env:?}");
+    }
+    let (code, _, err) = run(
+        &[("COMPOSER_IGNORE_PLATFORM_REQS", "1")],
+        &["reinstall", "x/y"],
+    );
+    assert_eq!(code, Some(1), "{err}");
+    let warning = "COMPOSER_IGNORE_PLATFORM_REQS is set. You may experience unexpected errors.";
+    assert_eq!(err.matches(warning).count(), 1, "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Words a command's definition refuses get Symfony's message, as Composer 2.11.2 prints it (each checked with it),
 /// as a run error: an option it doesn't have (long, short, in a cluster, with a value), an argument too many (the
 /// command named as typed), a missing one, an option without its value, a flag with one. `audit` judges its format

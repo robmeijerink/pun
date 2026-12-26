@@ -152,6 +152,8 @@ def cases(port):
     return [
         case("installed"),
         case("no-dev", ["--no-dev"]),
+        # The environment turns --no-dev on, as `BaseCommand::initialize` does.
+        case("no-dev-env", [], env={"COMPOSER_NO_DEV": "1"}),
         case("locked", ["--locked"]),
         case("locked-no-dev", ["--locked", "--no-dev"]),
         case("direct", ["--direct"]),

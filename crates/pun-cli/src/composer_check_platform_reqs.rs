@@ -30,6 +30,13 @@ pub(crate) struct CheckPlatformReqsArgs {
     format: String,
 }
 
+impl CheckPlatformReqsArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
+}
+
 /// A requirement and the package that has it: `requires`, or `requires (for development)` for the root's dev.
 struct Requirement<'r> {
     source: &'r str,

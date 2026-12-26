@@ -614,6 +614,14 @@ fn refused_words_get_symfony_messages() {
             r#"The "--format" option requires a value."#,
         ),
         (
+            &["show", "-f"],
+            r#"The "--format" option requires a value."#,
+        ),
+        (
+            &["show", "-nf"],
+            r#"The "--format" option requires a value."#,
+        ),
+        (
             &["show", "--name-only=1"],
             r#"The "--name-only" option does not accept a value."#,
         ),

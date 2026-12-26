@@ -229,14 +229,25 @@ pub(crate) fn input_error(args: &[std::ffi::OsString], e: &clap::Error) -> Optio
                 missing.join(", ")
             ))
         }
-        // `--format` alone; `--format=` gives the command an empty value, which it judges itself.
+        // `--format` or `-f` alone, also last in a cluster (`-nf`), which Symfony names by its long name;
+        // `--format=` gives the command an empty value, which it judges itself.
         ErrorKind::InvalidValue
             if strings(ContextKind::InvalidValue)
                 .iter()
-                .all(String::is_empty)
-                && args.iter().any(|a| a.to_string_lossy() == option) =>
+                .all(String::is_empty) =>
         {
-            Some(format!("The \"{option}\" option requires a value."))
+            let short = (sub.get_arguments())
+                .find(|a| a.get_long().is_some_and(|l| option == format!("--{l}")))
+                .and_then(clap::Arg::get_short);
+            args.iter()
+                .map(|a| a.to_string_lossy())
+                .any(|a| {
+                    a == option
+                        || (!a.starts_with("--")
+                            && a.starts_with('-')
+                            && short.is_some_and(|s| a.ends_with(s)))
+                })
+                .then(|| format!("The \"{option}\" option requires a value."))
         }
         ErrorKind::TooManyValues if option.starts_with("--") => {
             Some(format!("The \"{option}\" option does not accept a value."))

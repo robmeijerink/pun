@@ -48,7 +48,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Gives the same result as Composer 2.11.2: the same packages, versions, licenses, latest versions and the same exit codes. The text output is Pun's own. The JSON keeps Composer's field names.
+- Gives the same result as Composer 2.11.2: the same packages, versions, licenses, latest versions and the same exit codes. The text output is Pun's own. The JSON is Composer's, laid out as Composer lays it out.
 - Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`.
 - Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - `--platform` also works without a composer.json, or with one Composer refuses for its schema or its root package. It then ignores `config.platform`, as Composer does.

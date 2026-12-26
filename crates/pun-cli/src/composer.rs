@@ -166,6 +166,12 @@ pub(crate) fn php_json(value: &Value) -> Value {
     pun_packages::manifest_edit::Php::assoc(value).to_value()
 }
 
+/// `JsonFile::encode`, as Composer prints a command's JSON: PHP's arrays (see [`php_json`]) pretty printed with four
+/// spaces, slashes and Unicode unescaped.
+pub(crate) fn encode_json(value: &Value) -> String {
+    pun_packages::php::json_pretty(&php_json(value))
+}
+
 /// `(bool) Platform::getEnv($name)`, as `BaseCommand::initialize` reads the variables that turn options on.
 pub(crate) fn env_on(name: &str) -> bool {
     pun_packages::php::truthy(pun_packages::env::var(name).as_deref())

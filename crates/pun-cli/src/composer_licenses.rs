@@ -106,7 +106,7 @@ pub(crate) fn run(a: &LicensesArgs, globals: &Globals) -> Result<Exit> {
                 "license": root.licenses(),
                 "dependencies": dependencies,
             });
-            let _ = writeln!(out, "{}", crate::composer::php_json(&report));
+            let _ = writeln!(out, "{}", crate::composer::encode_json(&report));
         }
         "summary" => {
             let mut used: Vec<(&str, usize)> = vec![];

@@ -155,6 +155,9 @@ CASES = [
     ('platform-json-provided', PLATFORM_OK, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed', PLATFORM, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--no-dev'], {}),
+    # Only a missing extension: nothing in the JSON depends on this machine's PHP, so its layout is compared too.
+    ('platform-json-missing-only', {'composer.json': j(manifest(require={'ext-pun-missing': '*'}, require_dev={}))},
+     ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed-no-dev-env', PLATFORM, ['check-platform-reqs', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
     ('platform-json-lock', PLATFORM, ['check-platform-reqs', '--format=json', '--lock'], {'installed': False}),
     ('platform-json-lock-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--lock', '--no-dev'], {}),

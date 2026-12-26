@@ -265,11 +265,7 @@ fn requires(project: &Project, dev: bool) -> Vec<String> {
 pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
     if format == "json" {
         let report = serde_json::to_value(report).expect("a report serializes");
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&crate::composer::php_json(&report))
-                .expect("a value serializes")
-        );
+        println!("{}", crate::composer::encode_json(&report));
         return;
     }
     let look = if format == "plain" {

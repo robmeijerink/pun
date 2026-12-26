@@ -332,11 +332,12 @@ fn check(case: &Value, pun: &Outcome) {
             let expected: Value = serde_json::from_str(stdout).unwrap();
             let got: Value = serde_json::from_str(&pun.stdout)
                 .unwrap_or_else(|e| panic!("{name}: {e}\n{}", pun.stdout));
-            assert_eq!(
-                normalize(args[0], got),
-                normalize(args[0], expected),
-                "{name}"
-            );
+            let shown = normalize(args[0], expected.clone());
+            assert_eq!(normalize(args[0], got), shown, "{name}");
+            // Composer's layout too (`JsonFile::encode`), where nothing in it differs by machine or by time.
+            if shown == expected {
+                assert_eq!(pun.stdout, stdout, "{name}: the layout");
+            }
         }
         ("licenses", false) if args.contains(&"--format=summary") => {
             // The header, then each license and its number of dependencies.

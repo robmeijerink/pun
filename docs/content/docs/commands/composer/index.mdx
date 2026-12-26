@@ -73,6 +73,10 @@ Every command takes these, before or after its name:
 | `--no-plugins`, `--no-scripts` | Taken by every command, as in Composer. A command that reads the installed packages loads no plugins with `--no-plugins`. |
 | `-V`, `--version` | Print Composer's version line, `Composer version 2.11.2 2026-11-10 10:09:37` (the Composer version Pun matches), and exit 0 without running the command, as Composer does. Nothing is printed under `-q`. |
 
+As in Composer, the environment turns on the options of each command that has them: `COMPOSER_NO_DEV` gives `--no-dev` (in `show`, `outdated`, `licenses`, `check-platform-reqs`, `audit`, `suggests`, `dump-autoload` and `run-script`), `COMPOSER_IGNORE_PLATFORM_REQS` gives `--ignore-platform-reqs`, and `COMPOSER_IGNORE_PLATFORM_REQ` (a comma list) gives `--ignore-platform-req` when none is given (in `show`, `outdated`, `dump-autoload` and `reinstall`), each with Composer's warning. A value counts as set as PHP reads it: not empty and not `0`.
+
+An option a command doesn't have, an argument too many or missing, an option without its value, or a flag given one stops the command with Composer's message (`The "--nope" option does not exist.`, `Not enough arguments (missing: "package").`, …) and exits 2.
+
 ## How packages are read
 
 Commands that report on installed packages, such as `show`, `outdated` and `audit`, all read them the same way, as Composer does:
@@ -81,6 +85,7 @@ Commands that report on installed packages, such as `show`, `outdated` and `audi
 - A package whose folder is gone is left out. The folder is `vendor/<name>`, or the path `installed.json` records when an installer plugin loads.
 - `allow-plugins` decides which plugins load. `--no-plugins` loads none.
 - Without `allow-plugins`, the lock is read to decide, so a broken lock stops the command.
+- With `config.lock` set to `false`, a `composer.lock` that is there is ignored, and every command that loads the project says so once, as Composer does.
 
 ## Limitations
 

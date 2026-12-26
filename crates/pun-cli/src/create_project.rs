@@ -77,13 +77,13 @@ pub(crate) struct CreateProjectArgs {
     #[arg(long)]
     ignore_platform_reqs: bool,
     /// Taken, as in Composer: Pun installs packages from their dist archives.
-    #[arg(long, conflicts_with = "prefer_install")]
+    #[arg(long)]
     prefer_dist: bool,
     /// Taken, as in Composer; Pun installs from dist archives (sources aren't supported yet).
-    #[arg(long, conflicts_with = "prefer_install")]
+    #[arg(long)]
     prefer_source: bool,
     /// `dist`, `source` or `auto`: taken, as in Composer; Pun installs from dist archives.
-    #[arg(long, value_name = "TYPE", value_parser = ["dist", "source", "auto"])]
+    #[arg(long, value_name = "TYPE")]
     prefer_install: Option<String>,
     /// Taken, as in Composer. Pun downloads no VCS history.
     #[arg(long)]
@@ -127,6 +127,11 @@ pub(crate) fn run(a: &CreateProjectArgs, globals: &Globals) -> Result<Exit> {
     if let Some(d) = &globals.working_dir {
         std::env::set_current_dir(d).with_context(|| format!("can't open {}", d.display()))?;
     }
+    crate::composer::check_prefer_install(
+        a.prefer_source,
+        a.prefer_dist,
+        a.prefer_install.as_deref(),
+    )?;
     if a.dev {
         eprintln!(
             "You are using the deprecated option \"dev\". Dev packages are installed by default now."

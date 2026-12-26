@@ -30,6 +30,13 @@ pub(crate) struct CheckPlatformReqsArgs {
     format: String,
 }
 
+impl CheckPlatformReqsArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
+}
+
 /// A requirement and the package that has it: `requires`, or `requires (for development)` for the root's dev.
 struct Requirement<'r> {
     source: &'r str,
@@ -216,7 +223,7 @@ pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> 
                 })
             })
             .collect();
-        let _ = writeln!(out, "{}", crate::composer::php_json(&Value::Array(rows)));
+        let _ = writeln!(out, "{}", crate::composer::encode_json(&Value::Array(rows)));
     } else {
         let name = lines.iter().map(|l| l.name.len()).max().unwrap_or(0);
         let version = lines.iter().map(|l| l.version.len()).max().unwrap_or(0);

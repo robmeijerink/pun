@@ -342,17 +342,18 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
         )));
     };
     let use_lock = lock_enabled(&manifest)?;
-    let lock = if !read_lock {
-        None
-    } else if use_lock {
+    // `Factory::createComposer` says so whether or not the command reads the lock, naming it after the composer
+    // file as `getComposerFile` gives it (`./composer.json`, else `COMPOSER`'s value).
+    if !use_lock && lock_path.exists() {
+        let shown = match env("COMPOSER").map(|v| v.trim().to_string()) {
+            Some(f) if !f.is_empty() => pun_packages::paths::lock_file(&f),
+            _ => "./composer.lock".to_string(),
+        };
+        eprintln!(" ! {shown} is present but ignored as the \"lock\" config option is disabled");
+    }
+    let lock = if read_lock && use_lock {
         Lock::read_file(&lock_path)?
     } else {
-        if lock_path.exists() {
-            eprintln!(
-                " ! {} is present but ignored as the \"lock\" config option is disabled",
-                lock_path.display()
-            );
-        }
         None
     };
     let manifest = match &workspace {

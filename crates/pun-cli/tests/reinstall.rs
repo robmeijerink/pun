@@ -209,3 +209,92 @@ fn reinstall_matches_composer() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// `getPreferredInstallOptions`' checks, each with Composer 2.11.2's message (checked with it): `reinstall` makes them
+/// once it has found what to reinstall, so a pattern that matches nothing aborts first; `create-project` makes them
+/// before anything else. Any value of --prefer-install counts, `0` too.
+#[test]
+fn prefer_install_is_checked_as_composer_checks_it() {
+    let dir = scratch("reinstall", "prefer-install");
+    std::fs::write(
+        dir.join("composer.json"),
+        r#"{"name": "acme/app", "repositories": [{"packagist.org": false}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("vendor/acme/lib")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor/composer")).unwrap();
+    std::fs::write(
+        dir.join("vendor/composer/installed.json"),
+        r#"{"packages": [{"name": "acme/lib", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "library", "install-path": "../acme/lib"}], "dev": true, "dev-package-names": []}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let mut command = Command::new(PUN);
+        common::clean_env(&mut command, &["PATH"])
+            .arg("composer")
+            .args(args)
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("COMPOSER_HOME", dir.join(".composer"))
+            .env("PUN_AGENT", "0");
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let accepts = r#"--prefer-install accepts one of "dist", "source" or "auto", got"#;
+    for (args, message) in [
+        (
+            &["reinstall", "acme/lib", "--prefer-install=zip"][..],
+            format!("{accepts} zip"),
+        ),
+        (
+            &["reinstall", "acme/lib", "--prefer-install=0"],
+            format!("{accepts} 0"),
+        ),
+        (
+            &[
+                "reinstall",
+                "acme/lib",
+                "--prefer-source",
+                "--prefer-install=dist",
+            ],
+            "--prefer-source can not be used together with --prefer-install".into(),
+        ),
+        (
+            &[
+                "reinstall",
+                "acme/lib",
+                "--prefer-dist",
+                "--prefer-install=auto",
+            ],
+            "--prefer-dist can not be used together with --prefer-install".into(),
+        ),
+        (
+            &["create-project", "acme/lib", "x", "--prefer-install=zip"],
+            format!("{accepts} zip"),
+        ),
+        (
+            &[
+                "create-project",
+                "acme/lib",
+                "x",
+                "--prefer-source",
+                "--prefer-install=zip",
+            ],
+            "--prefer-source can not be used together with --prefer-install".into(),
+        ),
+    ] {
+        let (code, err) = run(args);
+        assert_eq!(code, Some(2), "{args:?}: {err}");
+        assert!(err.contains(&message), "{args:?}: {err}");
+    }
+    let (code, err) = run(&["reinstall", "nope/x", "--prefer-install=zip"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(
+        err.contains("Found no packages to reinstall, aborting."),
+        "{err}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

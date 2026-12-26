@@ -111,6 +111,17 @@ pub(crate) struct ShowArgs {
     ignore_platform_reqs: bool,
 }
 
+impl ShowArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+        crate::composer::platform_env(
+            &mut self.ignore_platform_reqs,
+            &mut self.ignore_platform_req,
+        );
+    }
+}
+
 #[derive(clap::Args)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -166,6 +177,17 @@ pub(crate) struct OutdatedArgs {
     /// Ignore every platform requirement of the newer versions.
     #[arg(long)]
     ignore_platform_reqs: bool,
+}
+
+impl OutdatedArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+        crate::composer::platform_env(
+            &mut self.ignore_platform_reqs,
+            &mut self.ignore_platform_req,
+        );
+    }
 }
 
 /// `OutdatedCommand`: `show --latest`, with `--outdated` unless `--all`.
@@ -587,7 +609,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
             withheld.as_ref(),
         );
         if json {
-            println!("{}", crate::composer::php_json(&Value::Object(details)));
+            println!("{}", crate::composer::encode_json(&Value::Object(details)));
         } else {
             print_details(&details);
         }
@@ -763,7 +785,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
                 rows.into_iter().map(Value::Object).collect(),
             );
         }
-        println!("{}", crate::composer::php_json(&Value::Object(out)));
+        println!("{}", crate::composer::encode_json(&Value::Object(out)));
     } else {
         print_rows(&rows, write_latest, a.outdated, a.direct);
     }
@@ -1018,6 +1040,8 @@ fn latests(
     static TRAILING_ZEROS: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"(\.0)+$").expect("valid pattern"));
     let (minimum, flags) = root_stabilities(&cx.project.manifest)?;
+    let detected: Vec<Map<String, Value>> = platform.packages().map(|v| v.data.clone()).collect();
+    let platform = platform_constraints(&detected);
     let prefer_stable = cx.project.manifest.get("prefer-stable") == Some(&Value::Bool(true));
     let mut batch: Vec<(String, Constraint)> = vec![];
     // Each package's target constraint, or `None` when it has no candidate to look for.
@@ -1058,9 +1082,23 @@ fn latests(
         };
         let constraint = text.as_deref().map(constraint::parse).transpose()?;
         // Only the versions that can be the answer are loaded: the target's, else those from the installed one up
-        // (the installed version meets the platform, so no older one is ever picked).
+        // (when the installed version meets the platform, no older one is ever picked).
         let loaded = match &constraint {
             Some(c) => c.clone(),
+            // Without a target Composer looks at every version: only an older one can be the answer when the
+            // installed one doesn't meet the platform (installed for another PHP), so only then are they loaded.
+            None if best_candidate(
+                std::slice::from_ref(p.package),
+                &[0],
+                &platform,
+                ignore,
+                &|_| false,
+            )
+            .chosen
+            .is_none() =>
+            {
+                Constraint::Any
+            }
             None => constraint::parse(&format!(">={version}"))?,
         };
         if !batch.iter().any(|(n, _)| *n == p.package.name) {
@@ -1090,8 +1128,6 @@ fn latests(
     let required: Vec<Option<String>> = (repos.iter())
         .map(|r| r.published_time_required())
         .collect();
-    let detected: Vec<Map<String, Value>> = platform.packages().map(|v| v.data.clone()).collect();
-    let platform = platform_constraints(&detected);
     let now = crate::composer::now();
 
     let mut out = vec![];
@@ -1479,7 +1515,7 @@ fn print_trees(trees: &[Value], json: bool) {
     if json {
         println!(
             "{}",
-            crate::composer::php_json(&json!({ "installed": trees }))
+            crate::composer::encode_json(&json!({ "installed": trees }))
         );
         return;
     }

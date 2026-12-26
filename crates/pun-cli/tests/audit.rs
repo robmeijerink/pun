@@ -171,6 +171,17 @@ fn audit_matches_composer() {
         let want_exit = i32::try_from(want["exit"].as_i64().unwrap()).unwrap();
         let problem = if let Some(report) = want.get("report") {
             match serde_json::from_str::<Value>(&stdout) {
+                // Composer's layout too, where the fixture holds it (`JsonFile::encode`).
+                Ok(_)
+                    if want
+                        .get("stdout")
+                        .is_some_and(|s| s.as_str() != Some(&stdout)) =>
+                {
+                    Some(format!(
+                        "want Composer's layout:\n{}\ngot:\n{stdout}",
+                        want["stdout"].as_str().unwrap_or_default()
+                    ))
+                }
                 Ok(got) if summarize(&got) == *report && out.status.code() == Some(want_exit) => {
                     None
                 }

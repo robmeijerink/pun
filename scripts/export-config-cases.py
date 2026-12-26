@@ -247,6 +247,12 @@ CASES = [
     ('merge-global', PROJECT, ['config', '--list', '--source'], {'COMPOSER_AUTH': '{"github-oauth": {"github.com": "t"}}'},
      {'config.json': j({'config': {'preferred-install': {'acme/*': 'source'}, 'gitlab-domains': ['gitlab.com', 'git.example.org'], 'audit': {'ignore': ['CVE-1']}, 'policy': {'abandoned': {'ignore': ['x/y']}, 'mine': False}, 'allow-plugins': {'z/z': False}, 'github-oauth': {'example.org': 'u'}}, 'repositories': [{'packagist': False}, {'type': 'composer', 'url': 'https://repo.example.org'}]}),
       'auth.json': j({'http-basic': {'repo.example.org': {'username': 'u', 'password': 'p'}}})}),
+    # `COMPOSER_AUTH` sets only the authentication settings (`Factory::filterAuthConfig`). Composer warns about the
+    # others, each time it loads its config; Pun doesn't, and the test leaves those warnings out.
+    ('auth-env-settings', PROJECT, ['config', '--list'], {'COMPOSER_AUTH': '{"process-timeout": 5, "vendor-dir": "v", "foo": 1, "github-domains": ["github.com", "git.example.org"], "gitlab-domains": ["git.example.com"]}'}),
+    ('auth-env-list', PROJECT, ['config', '--list'], {'COMPOSER_AUTH': '[1, 2]'}),
+    ('auth-env-get', PROJECT, ['config', 'process-timeout'], {'COMPOSER_AUTH': '{"process-timeout": 5}'}),
+    ('auth-env-global', PROJECT, ['config', '-g', 'vendor-dir'], {'COMPOSER_AUTH': '{"vendor-dir": "v"}'}),
     ('merge-project-over-global', {'composer.json': j({'name': 'acme/app', 'config': {'preferred-install': 'source', 'audit': {'ignore': ['CVE-2']}, 'policy': {'abandoned': {'ignore': ['a/b']}}}, 'repositories': {'packagist.org': False, 'mine': {'type': 'composer', 'url': 'https://packagist.org'}}})}, ['config', '--list'], {},
      {'config.json': j({'config': {'preferred-install': {'acme/*': 'source'}, 'audit': {'ignore': ['CVE-1']}, 'policy': {'abandoned': {'ignore': ['x/y']}}}})}),
     ('get-env-settings', PROJECT, ['config', '--list'], {'COMPOSER_VENDOR_DIR': 'v', 'COMPOSER_HTACCESS_PROTECT': '0', 'COMPOSER_BIN_COMPAT': 'full', 'COMPOSER_AUDIT_ABANDONED': 'ignore', 'COMPOSER_PROCESS_TIMEOUT': '7'}),

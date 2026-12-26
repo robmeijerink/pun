@@ -79,6 +79,22 @@ fn dirname(path: &str) -> String {
     }
 }
 
+/// `Factory::AUTH_CONFIG_KEYS`: the settings `COMPOSER_AUTH` may set.
+const AUTH_CONFIG_KEYS: [&str; 12] = [
+    "bitbucket-oauth",
+    "github-oauth",
+    "gitlab-oauth",
+    "gitlab-token",
+    "http-basic",
+    "bearer",
+    "custom-headers",
+    "client-certificate",
+    "forgejo-token",
+    "github-domains",
+    "gitlab-domains",
+    "forgejo-domains",
+];
+
 /// `Factory::createConfig`: the defaults, the dirs, then the global config.json and auth.json, then `COMPOSER_AUTH`.
 fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
     let mut config = Config::new(Some(cwd.to_string_lossy().into_owned()), Rc::clone(env));
@@ -111,8 +127,14 @@ fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
         else {
             bail!("COMPOSER_AUTH environment variable is malformed, should be a valid JSON object");
         };
+        // `filterAuthConfig`: only the authentication settings count (Composer warns about each other one; Pun
+        // doesn't). Composer crashes on a value that isn't an array or object, which sets nothing here.
+        let kept = (entries(&Php::assoc(&value)).iter())
+            .filter(|(key, _)| AUTH_CONFIG_KEYS.contains(&key.as_str()))
+            .cloned()
+            .collect();
         config.merge(
-            &Php::Array(vec![("config".into(), Php::assoc(&value))]),
+            &Php::Array(vec![("config".into(), Php::Array(kept))]),
             "COMPOSER_AUTH",
         );
     }

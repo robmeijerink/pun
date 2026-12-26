@@ -85,7 +85,7 @@ Commands that report on installed packages, such as `show`, `outdated` and `audi
 ## Limitations
 
 - Besides `install`, `update`, `require` and `remove`, only the commands on this page exist. A Composer command Pun hasn't built exits 2 and says so.
-- A `COMPOSER_AUTH` that is JSON but not an object: Composer warns that it doesn't match its schema; Pun doesn't.
+- `COMPOSER_AUTH` gets no warnings. Composer warns, each time it loads its config, when the value doesn't match its schema (JSON that isn't an object) and for each setting it ignores there (anything but the authentication settings); Pun ignores the same settings without a word.
 - These commands send no `command` event to Composer plugins.
 
 ## Exit codes

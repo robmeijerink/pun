@@ -132,12 +132,9 @@ impl Line {
             "no-cache" => self.no_cache = true,
             "ansi" => self.ansi = Some(true),
             "no-ansi" => self.ansi = Some(self.ansi.unwrap_or(false)),
-            "help" | "profile" => {
-                bail!(
-                    "`pun composer exec` doesn't take --{name}; put it before `exec`, or after `--` for the binary"
-                )
-            }
-            // `--no-plugins` and `--no-scripts` change nothing here, nor does a `V` among other shortcuts (`-nV`).
+            // `--profile` changes nothing here, as before the command (Pun always reports the time a command takes);
+            // nor do `--no-plugins` and `--no-scripts`, nor an `h` or a `V` among other shortcuts (`-nh`, `-nV`): Symfony
+            // looks for help and the version in the words themselves ([`run`]).
             _ => {}
         }
         Ok(())
@@ -145,6 +142,30 @@ impl Line {
 }
 
 pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
+    // A word before `--` that is `--help` or `-h`, or starts with it (`-hx`, `--help=x`), shows the command's help
+    // whatever else the words hold (Symfony's `hasParameterOption`), once Composer has checked `-d`; nothing under -q
+    // (a word that is `--quiet` or starts with `-q`, as Symfony's `configureIO` reads it). It is the help
+    // `pun composer exec --help` shows.
+    if crate::composer::has_option(&a.words, &["--help", "-h"]) {
+        let dir = crate::composer::option_value(&a.words, &["--working-dir", "-d"])
+            .map(PathBuf::from)
+            .or_else(|| globals.working_dir.clone());
+        if let Some(dir) = dir.filter(|d| !d.is_dir()) {
+            bail!(
+                "Invalid working directory specified, {} does not exist.",
+                dir.display()
+            );
+        }
+        // A -q before `exec` has set `SHELL_VERBOSITY` to -1, as Symfony's `configureIO` does.
+        if !crate::composer::has_option(&a.words, &["--quiet", "-q"])
+            && crate::composer::shell_verbosity() > -1
+            && let Err(help) =
+                crate::command().try_get_matches_from(["pun", "composer", "exec", "--help"])
+        {
+            help.print()?;
+        }
+        return Ok(Exit::Success);
+    }
     let line = Line::read(&a.words)?;
     // Composer's global options after `exec` apply as they do before it.
     let common = crate::composer::Common {

@@ -4,7 +4,7 @@
 use crate::Exit;
 use crate::composer::Globals;
 use crate::install::{Project, Unloaded, fetcher, print_warnings, project_without_lock};
-use anyhow::{Result, bail};
+use anyhow::Result;
 use pun_packages::constraint::Constraint;
 use pun_packages::resolver::package::{Package, stability_value};
 use pun_packages::resolver::pool::{Loaded, Repository, Stabilities};
@@ -144,27 +144,12 @@ fn root_name(manifest: &Map<String, Value>) -> String {
 /// `requireComposer`: the project, or the error Composer stops with: `Factory::createComposer`'s where the file
 /// `COMPOSER` names (else composer.json) isn't there, otherwise the one the project didn't load with.
 fn require_project(dir: Option<&PathBuf>) -> Result<Project> {
-    match project_without_lock(dir) {
-        Err(e) if Unloaded::of(&e) == Some(Unloaded::Missing) => {
-            let here = match dir {
-                Some(d) => d.canonicalize()?,
-                None => std::env::current_dir()?,
-            };
-            let file = pun_packages::paths::composer_file(&|k| pun_packages::env::var(k));
-            let message = if file == "composer.json" || file == "./composer.json" {
-                format!(
-                    "Composer could not find a composer.json file in {}",
-                    here.display()
-                )
-            } else {
-                format!("Composer could not find the config file: {file}")
-            };
-            bail!(
-                "{message}\nTo initialize a project, please create a composer.json file. See https://getcomposer.org/basic-usage"
-            )
-        }
-        other => other,
-    }
+    let here = match dir {
+        Some(d) => d.canonicalize()?,
+        None => std::env::current_dir()?,
+    };
+    crate::install::require_composer_file(&here)?;
+    project_without_lock(dir)
 }
 
 /// The repositories a lookup goes through: their configs, those opened so far (with what they loaded in `arena`,

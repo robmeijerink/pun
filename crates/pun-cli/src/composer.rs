@@ -167,7 +167,7 @@ pub(crate) fn php_json(value: &Value) -> Value {
 }
 
 /// `SHELL_VERBOSITY`, which Symfony's `Application::configureIO` starts from.
-fn shell_verbosity() -> i32 {
+pub(crate) fn shell_verbosity() -> i32 {
     i32::from(pun_packages::scripts::shell_verbosity(
         pun_packages::env::var("SHELL_VERBOSITY").as_deref(),
     ))
@@ -203,14 +203,14 @@ pub(crate) fn version(args: &[std::ffi::OsString]) -> Option<Result<Exit>> {
 
 /// Symfony's `ArgvInput::hasParameterOption($values, true)`: a word before `--` that is one of `values`, or starts
 /// with it (`-Vx`), or with `--name=` for a long one.
-fn has_option(words: &[String], values: &[&str]) -> bool {
+pub(crate) fn has_option(words: &[String], values: &[&str]) -> bool {
     (words.iter().take_while(|w| *w != "--"))
         .any(|w| values.iter().any(|v| w == v || w.starts_with(&leading(v))))
 }
 
 /// Symfony's `ArgvInput::getParameterOption($values, null, true)`: the value of the first of `values` before `--`,
 /// the next word after the option alone, else what follows `-d` or `--working-dir=` in the same word.
-fn option_value(words: &[String], values: &[&str]) -> Option<String> {
+pub(crate) fn option_value(words: &[String], values: &[&str]) -> Option<String> {
     let mut rest = words.iter();
     while let Some(word) = rest.next() {
         if word == "--" {

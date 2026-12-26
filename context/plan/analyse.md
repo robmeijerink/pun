@@ -90,7 +90,7 @@ preset and source, run `python3 -I scripts/check-rule-mapping.py`.
 | `--generate-baseline` | `pun analyse --generate-baseline`, which writes pun-baseline.toml |
 | `--error-format=json/github/gitlab/checkstyle/junit/raw/teamcity` | `--format` or `--error-format`, with the same formats except `table` and `prettyJson` |
 | `--memory-limit`, `--xdebug`, `--debug` | Pun does not need them |
-| `clear-result-cache` | Pun does not need it, because analyse has no result cache |
+| `clear-result-cache` | `--no-cache` |
 | `--pro`, `--watch` | `pun analyse` has no `--watch` yet |
 
 ## 6. Build
@@ -185,7 +185,10 @@ Pushpak:
 - **No `warn` in analyse.** A rule is on, off, or a table of options, and every finding is an error. `off` stays for
   migrated rule sets.
 - Analyse never edits files. `pun check` runs it after lint and format.
-- Analyse has no result cache.
+- **Analyse reuses its last result while nothing changed** (2026-12-26, replaces "no result cache"). The errors come
+  from the cache when Pun, the config, the paths and every file an analysis can read are the same (`engine` in
+  pun-cli's analyse.rs). One change analyses the whole project again: a cache per file needs each file's dependencies,
+  and #195 showed how much code that takes. A config that names a path outside the project gets no cache.
 - Extensions are built-in only (extensions.md). They are Laravel (§8), Pest with its PHPUnit part after 1.0, and
   deprecation rules and strict-rules (§9). Migrate names a project's own PHPStan PHP code as unsupported.
 - **All seven Larastan improvements (§8.3) ship in 1.0.**

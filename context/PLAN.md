@@ -96,7 +96,8 @@ gives another date. Code cites some decisions by their date.
   config, the flags, the verbosity and agent mode, the PHP version and binary, and a project fingerprint for lint
   results that read the codebase. Pun does not keep the result of a file that a fix run wrote, a run error, or a Mago
   panic that Pun caught. Each project has one cache file under `<cache dir>/results/`. `--no-cache` or
-  `PUN_NO_CACHE=1` turns the cache off. `pun analyse` has no cache yet.
+  `PUN_NO_CACHE=1` turns the cache off. `pun analyse` (2026-12-26) keeps the errors of its last run and reuses them
+  when no file, setting or Pun version changed (plan/analyse.md).
 - **No LSP** until after 1.0's commands.
 - **No compatibility-only flags** (Pushpak, 2026-11-23). `pun format`, `lint` and `check` have none of these flags:
   `--bail`, `--cache-file`, `--ansi`/`--no-ansi` (`--color` covers them), `--format=txt|xml`, `--stdin` (`-` is the

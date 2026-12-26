@@ -27,6 +27,7 @@ pun analyse --generate-baseline   # accept current errors
 | `--generate-baseline [<file>]` | Save every current error to a baseline and exit 0. |
 | `--config <path>` | Use this `pun.toml`. |
 | `--format=<fmt>` | Report as `raw`, `json`, `checkstyle`, `junit`, `gitlab`, `github` or `teamcity`. Alias: `--error-format`. |
+| `--no-cache` | Analyse again, even if nothing changed. |
 | `--concise` | One line per error. |
 | `--max-processes=<n>` | Limit threads. Default: one per core. |
 | `--color=<when>` | `auto`, `always` or `never`. |
@@ -42,6 +43,7 @@ pun analyse --generate-baseline   # accept current errors
 - Hides errors listed in the baseline (`[analyse] baseline`).
 - With the `laravel` extension on, also runs Larastan's checks.
 - If a file has a syntax error, reports only syntax errors.
+- If nothing changed since the last run, prints the same errors again without checking (cached).
 
 ```toml pun.toml
 [analyse]

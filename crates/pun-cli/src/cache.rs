@@ -70,6 +70,12 @@ pub(crate) fn stat(path: &Path) -> Vec<u8> {
     [m.len().to_le_bytes().as_slice(), &mtime.to_le_bytes()].concat()
 }
 
+/// Whether `PUN_NO_CACHE` or `PUN_PROFILE` turns every result cache off.
+pub(crate) fn disabled() -> bool {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0");
+    set("PUN_NO_CACHE") || std::env::var_os("PUN_PROFILE").is_some()
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Entry {
     digest: Digest,

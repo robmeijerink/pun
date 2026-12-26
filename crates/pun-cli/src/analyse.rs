@@ -1,3 +1,4 @@
+use crate::cache::{self, Cache};
 use crate::finder::{Command, Exclusions};
 use crate::render::{Look, Renderer, Summary};
 use crate::report::Abort;
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Args, Default, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "one per flag")]
 pub(crate) struct AnalyseArgs {
     /// The files or directories to analyse (default: `[analyse] paths`, else `[files] paths`, else the project).
     paths: Vec<PathBuf>,
@@ -35,6 +37,9 @@ pub(crate) struct AnalyseArgs {
     /// The number of threads (default: one per core).
     #[arg(long)]
     max_processes: Option<std::num::NonZeroUsize>,
+    /// Analyse again, without reading or writing the result cache (also `PUN_NO_CACHE=1`).
+    #[arg(long)]
+    no_cache: bool,
     /// Print each finding on one line.
     #[arg(long)]
     concise: bool,
@@ -301,9 +306,171 @@ fn project(
     Ok(project)
 }
 
+/// The engine's errors and PHPStan's not-file-specific ones: the last run's when nothing it read has changed since,
+/// else a new analysis. `@pun-ignore` comments and the baseline apply afterwards, so the cache doesn't know them.
+fn engine(
+    cfg: &Config,
+    project: &pun_analyse::Project,
+    paths: &[PathBuf],
+    no_cache: bool,
+) -> Result<(Vec<pun_analyse::Error>, Vec<String>)> {
+    let cache = if no_cache {
+        None
+    } else {
+        open_cache(cfg, paths)
+    };
+    let before = cache.as_ref().map(|_| fingerprint(cfg, project));
+    if let (Some(cache), Some(before)) = (&cache, &before)
+        && let Some(found) = cache.hit("", before)
+        && let Some(found) = decode(&found)
+    {
+        return Ok(found);
+    }
+    let analysis =
+        pun_analyse::analyse_project(project).map_err(|e| run_error(e.to_string(), None))?;
+    let mut errors = analysis.errors;
+    errors.extend(syntax_errors(&project.analysed, &errors));
+    // A file saved during the analysis may have been read before or after the save.
+    if let (Some(cache), Some(before)) = (cache, before)
+        && fingerprint(cfg, project) == before
+    {
+        cache.keep("", &before, false, encode(&errors, &analysis.general));
+        cache.save(&std::collections::HashSet::from([""]));
+    }
+    Ok((errors, analysis.general))
+}
+
+/// The analysis cache, in its own file beside the other commands' cache. The key covers everything besides the files:
+/// the binary, the config and the paths. None when a cache is off or can't be sound: a setting names a path outside
+/// the project, which the fingerprint does not walk.
+fn open_cache(cfg: &Config, paths: &[PathBuf]) -> Option<Cache> {
+    if cache::disabled() || names_outside_path(cfg) {
+        return None;
+    }
+    let file = Cache::default_file(&cfg.root)?.with_extension("analyse.bin");
+    let exe = std::env::current_exe().ok()?;
+    let mut key = cache::Key::default();
+    key.add("pun", env!("CARGO_PKG_VERSION"))
+        .add("exe", cache::stat(&exe))
+        .add("config", format!("{cfg:?}"))
+        .add("paths", format!("{paths:?}"));
+    Some(Cache::open(file, &cfg.root, key.digest(), None))
+}
+
+/// Whether an analyse setting (a migrations or view folder, a stub file) names an existing path outside the project.
+fn names_outside_path(cfg: &Config) -> bool {
+    use pun_phpstan::Value;
+    fn outside(value: &Value, root: &Path) -> bool {
+        match value {
+            Value::Str(s) => {
+                let path = PathBuf::from(normalize_path(s));
+                path.is_absolute() && !path.starts_with(root) && path.exists()
+            }
+            Value::Array(a) => a.values().any(|v| outside(v, root)),
+            _ => false,
+        }
+    }
+    let params = cfg.analyse.parameters_with_lint(&cfg.root, |_| false);
+    params.values().any(|v| outside(v, &cfg.root))
+}
+
+/// The size and modification time of every file an analysis can read: the project's own (rules read views,
+/// migrations, translations, .env and more, and look whether an included file exists), the ones that declare symbols,
+/// wherever they are, and Composer's record of the installed packages.
+fn fingerprint(cfg: &Config, project: &pun_analyse::Project) -> cache::Digest {
+    let cache = pun_config::cache_dir().map(|d| cfg.root.join(d));
+    let mut files = own_files(&cfg.root, cache.as_deref());
+    files.extend(crate::run::linked_packages(&cfg.root));
+    files.extend((project.analysed.iter()).chain(&project.scanned).cloned());
+    files.extend(project.autoloaded.iter().map(|a| a.path.clone()));
+    files.extend(project.stubs.iter().cloned());
+    files.extend(crate::run::COMPOSER_FILES.map(|f| cfg.root.join(f)));
+    files.par_sort_unstable();
+    files.dedup();
+    let stats: Vec<_> = files.par_iter().map(|f| cache::stat(f)).collect();
+    let mut key = cache::Key::default();
+    for (file, stat) in files.iter().zip(stats) {
+        key.add(&file.to_string_lossy(), stat);
+    }
+    key.digest()
+}
+
+/// The files below `dir` but for Pun's cache, the installed packages, git's files, and those that running the app or
+/// its tests writes.
+fn own_files(dir: &Path, cache: Option<&Path>) -> Vec<PathBuf> {
+    const SKIPPED: [&str; 10] = [
+        "vendor",
+        "node_modules",
+        ".git",
+        ".idea",
+        ".phpunit.cache",
+        ".phpunit.result.cache",
+        "storage/app",
+        "storage/framework",
+        "storage/logs",
+        "storage/debugbar",
+    ];
+    let entries: Vec<_> = (std::fs::read_dir(dir).into_iter().flatten())
+        .flatten()
+        .collect();
+    (entries.into_par_iter())
+        .flat_map_iter(|e| {
+            let path = e.path();
+            if cache == Some(&path) || SKIPPED.iter().any(|s| path.ends_with(s)) {
+                vec![]
+            } else if e.file_type().is_ok_and(|t| t.is_dir()) {
+                own_files(&path, cache)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}
+
+type Row = (String, i64, String, String, Option<String>, bool, bool);
+
+fn encode(errors: &[pun_analyse::Error], general: &[String]) -> Vec<u8> {
+    let rows: Vec<_> = (errors.iter())
+        .map(|e| {
+            let (file, id, message) = (&e.file, &e.identifier, &e.message);
+            (
+                file,
+                e.line,
+                id,
+                message,
+                &e.tip,
+                e.can_be_ignored,
+                e.fixable,
+            )
+        })
+        .collect();
+    serde_json::to_vec(&(rows, general)).expect("strings, numbers and bools are JSON")
+}
+
+fn decode(found: &[u8]) -> Option<(Vec<pun_analyse::Error>, Vec<String>)> {
+    let (rows, general): (Vec<Row>, _) = serde_json::from_slice(found).ok()?;
+    let errors = rows.into_iter().map(
+        |(file, line, identifier, message, tip, can_be_ignored, fixable)| pun_analyse::Error {
+            file,
+            line,
+            identifier,
+            message,
+            tip,
+            can_be_ignored,
+            fixable,
+        },
+    );
+    Some((errors.collect(), general))
+}
+
 /// Analyse `paths` (or the configured paths) under `cfg`: enabled rules only, `@pun-ignore` comments and the
 /// baseline applied (unless `baseline` is false, for `--generate-baseline`).
-pub(crate) fn analyse(cfg: &Config, paths: &[PathBuf], use_baseline: bool) -> Result<Analysed> {
+pub(crate) fn analyse(
+    cfg: &Config,
+    paths: &[PathBuf],
+    use_baseline: bool,
+    no_cache: bool,
+) -> Result<Analysed> {
     // mimalloc returns freed pages to the OS after 100 ms instead of 1 s: the parse trees and scratch of one phase
     // are gone before the next one peaks, which takes 5-7% off the peak RSS of laravel-pint and larastan. A purge
     // already scheduled keeps its 1 s deadline, so the collection runs those now.
@@ -332,11 +499,7 @@ pub(crate) fn analyse(cfg: &Config, paths: &[PathBuf], use_baseline: bool) -> Re
         paths.push(cfg.root.clone());
     }
     let project = project(cfg, files, &paths)?;
-    let analysis =
-        pun_analyse::analyse_project(&project).map_err(|e| run_error(e.to_string(), None))?;
-    let mut errors = analysis.errors;
-    errors.extend(syntax_errors(&project.analysed, &errors));
-    let mut general = analysis.general;
+    let (mut errors, mut general) = engine(cfg, &project, &paths, no_cache)?;
     let severe = errors.iter().any(|e| e.identifier == "phpstan.parse");
     if severe {
         let mut seen = std::collections::HashSet::new();
@@ -520,7 +683,7 @@ pub(crate) fn run(a: &AnalyseArgs) -> Result<Exit> {
     if let Some(path) = &a.generate_baseline {
         return generate_baseline(a, &cfg, path.as_deref(), started);
     }
-    let analysed = analyse(&cfg, &a.paths, true)?;
+    let analysed = analyse(&cfg, &a.paths, true, a.no_cache)?;
     present(a, &cfg, &analysed, started)
 }
 
@@ -616,7 +779,7 @@ fn generate_baseline(
             (cfg.analyse.baseline.as_deref()).unwrap_or(baseline::Kind::Analyse.default_file()),
         ),
     };
-    let mut analysed = analyse(cfg, &a.paths, false)?;
+    let mut analysed = analyse(cfg, &a.paths, false, a.no_cache)?;
     if analysed
         .findings
         .iter()

@@ -77,6 +77,68 @@ fn a_cached_warning_stays_a_warning() {
     assert_eq!(code(&d, &["lint", "--deny-warnings"]), Some(1));
 }
 
+/// `pun analyse` prints the last run's errors while nothing it read has changed: the edit that keeps b.php's size and
+/// time is the one it can't see, which shows that the result came from the cache. A change to the class a.php uses, a
+/// new file or `--no-cache` analyses again, and the baseline applies to a cached result.
+#[test]
+fn an_unchanged_project_is_not_analysed_again() {
+    let class = |name: &str| format!("<?php\n\nclass B\n{{\n    const {name} = 1;\n}}\n");
+    let d = project(
+        "cache",
+        "analyse",
+        &[
+            ("pun.toml", "[analyse]\npreset = \"phpstan/level_0\"\n"),
+            ("a.php", "<?php\n\necho B::ONE;\nrequire 'c.txt';\n"),
+            ("b.php", &class("ONE")),
+            ("c.txt", ""),
+        ],
+    );
+    let b = d.join("b.php");
+    let undefined = |args: &[&str]| {
+        let (out, code) = pun(&d, args, &[]);
+        assert_eq!(code, Some(i32::from(out.contains("error"))), "{out}");
+        out.contains("undefined constant B::ONE")
+    };
+    assert!(!undefined(&["analyse"]));
+
+    let time = b.metadata().unwrap().modified().unwrap();
+    std::fs::write(&b, class("TWO")).unwrap();
+    let file = std::fs::File::options().write(true).open(&b).unwrap();
+    file.set_modified(time).unwrap();
+    assert!(!undefined(&["analyse"]));
+    assert!(!undefined(&["check"]));
+    assert!(undefined(&["analyse", "--no-cache"]));
+    assert!(undefined(&["check", "--no-cache"]));
+    assert!(undefined(&["analyse", "a.php", "b.php"]), "other paths");
+
+    file.set_modified(time + std::time::Duration::from_secs(1))
+        .unwrap();
+    for _ in 0..2 {
+        assert!(undefined(&["analyse"]));
+    }
+    std::fs::write(&b, class("ONE")).unwrap();
+    assert!(!undefined(&["analyse"]));
+
+    // The rule for a missing included file only looks whether it is there.
+    std::fs::remove_file(d.join("c.txt")).unwrap();
+    for _ in 0..2 {
+        let (out, code) = pun(&d, &["analyse"], &[]);
+        assert!(out.contains("c.txt"), "{out}");
+        assert_eq!(code, Some(1));
+    }
+    assert_eq!(
+        code(&d, &["analyse", "--generate-baseline=b.toml"]),
+        Some(0)
+    );
+    let config = "[analyse]\npreset = \"phpstan/level_0\"\nbaseline = \"b.toml\"\n";
+    std::fs::write(d.join("pun.toml"), config).unwrap();
+    for _ in 0..2 {
+        assert_eq!(code(&d, &["analyse"]), Some(0));
+    }
+    std::fs::write(d.join("b.toml"), "variant = \"loose\"\nissues = []\n").unwrap();
+    assert_eq!(code(&d, &["analyse"]), Some(1));
+}
+
 /// The output without its timings (the last word of a line, such as `0.06s`).
 fn untimed(out: &str) -> String {
     let line = |l: &'_ str| match l.rsplit_once(' ') {

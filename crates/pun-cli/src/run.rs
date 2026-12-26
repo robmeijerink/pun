@@ -322,7 +322,7 @@ pub(crate) fn stage_settling(
         && selected.as_ref().is_none_or(|(_, s)| !s.is_empty())
     {
         let paths = selected.as_ref().map_or(&a.paths, |(_, s)| s);
-        let analysed = crate::analyse::analyse(&cfg, paths, true)?;
+        let analysed = crate::analyse::analyse(&cfg, paths, true, a.pun.no_cache)?;
         unmatched_analyse = analysed.unmatched_baseline;
         general.clone_from(&analysed.general);
         total = total.max(analysed.files);
@@ -625,8 +625,7 @@ fn open_cache(
     prettier: &str,
     project: Option<&[PathBuf]>,
 ) -> Option<Cache> {
-    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0");
-    if a.pun.no_cache || set("PUN_NO_CACHE") || std::env::var_os("PUN_PROFILE").is_some() {
+    if a.pun.no_cache || cache::disabled() {
         return None;
     }
     let file = Cache::default_file(&cfg.root)?;
@@ -672,7 +671,7 @@ const PRETTIER_FILES: [&str; 12] = [
 ];
 
 /// Composer's files that change when the packages or the autoloader change, and Pest's global `uses()`.
-const COMPOSER_FILES: [&str; 9] = [
+pub(crate) const COMPOSER_FILES: [&str; 9] = [
     "tests/Pest.php",
     "composer.json",
     "composer.lock",
@@ -703,7 +702,7 @@ fn project_fingerprint(root: &Path, files: &[PathBuf]) -> cache::Digest {
 
 /// The PHP files of the packages Composer linked into `vendor/` (`path` repositories): their source changes in place,
 /// without a change to Composer's files, and the project scan reads it.
-fn linked_packages(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn linked_packages(root: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let mut entries: Vec<_> = (std::fs::read_dir(dir).into_iter().flatten())
             .flatten()

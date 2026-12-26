@@ -66,7 +66,9 @@ fn run_in(case: &Value, args: &[&str], setup: impl FnOnce(&mut Command, &Path)) 
         stdout: String::from_utf8(out.stdout)
             .unwrap()
             .replace(&here, "{dir}"),
-        stderr: String::from_utf8(out.stderr).unwrap(),
+        stderr: String::from_utf8(out.stderr)
+            .unwrap()
+            .replace(&here, "{dir}"),
     }
 }
 
@@ -294,6 +296,23 @@ fn check(case: &Value, pun: &Outcome) {
     let stdout = case["stdout"].as_str().unwrap();
     if composer_failed(case) {
         assert_eq!(pun.exit, 2, "{name}: a run error\n{}", pun.stderr);
+        // The exception's message: the line after `In <file> line <n>:` (and its class, with -v).
+        let class = Regex::new(r"^\[[\w\\]+\]$").unwrap();
+        let lines: Vec<&str> = (case["stderr"].as_str().unwrap().lines())
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !class.is_match(l.as_bytes()).unwrap())
+            .collect();
+        if let Some(at) = lines
+            .iter()
+            .position(|l| l.starts_with("In ") && l.ends_with(':'))
+        {
+            assert!(
+                pun.stderr.contains(lines[at + 1]),
+                "{name}: the message {:?}\n{}",
+                lines[at + 1],
+                pun.stderr
+            );
+        }
         return;
     }
     assert_eq!(
@@ -308,6 +327,18 @@ fn check(case: &Value, pun: &Outcome) {
             passed_over(&pun.stderr),
             passed_over(case["stderr"].as_str().unwrap()),
             "{name}: warnings"
+        );
+        // What Composer says it does without a composer.json: which repositories it reads, or that it drops --latest.
+        let notes = |text: &str| -> Vec<String> {
+            (text.lines())
+                .filter(|l| l.starts_with("No composer.json found"))
+                .map(String::from)
+                .collect()
+        };
+        assert_eq!(
+            notes(&pun.stderr),
+            notes(case["stderr"].as_str().unwrap()),
+            "{name}: notes"
         );
     }
     let json = args.contains(&"--format=json");

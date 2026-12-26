@@ -2,7 +2,7 @@
 //! local repository (`vendor/composer/installed.json`), its locked repository (composer.lock) and its root package,
 //! loaded as the resolver loads a package, with each package's JSON kept beside it for the fields the commands print.
 
-use crate::error::{Context, Result, bail};
+use crate::error::{Result, bail};
 use crate::installed::Root;
 use crate::lock::Lock;
 use crate::resolver::package::Origin;
@@ -61,7 +61,14 @@ impl<'a> Repo<'a> {
                 path.display()
             )
         };
-        let json: Value = serde_json::from_slice(&text).with_context(invalid)?;
+        // `FilesystemRepository::initialize`: `JsonFile::read`'s error, which names jsonlint's exception.
+        let json =
+            crate::validate::parse_json(&text, Some(&path.to_string_lossy())).map_err(|e| {
+                crate::error::Error::msg(format!(
+                    "{}: [Seld\\JsonLint\\ParsingException] {e}",
+                    invalid()
+                ))
+            })?;
         let (packages, dev_names) = match json {
             Value::Object(mut m) => {
                 let names = (m.get("dev-package-names").and_then(Value::as_array))

@@ -16,7 +16,6 @@ use mago_collector::Collector;
 use mago_database::file::File;
 use mago_names::ResolvedNames;
 use mago_names::scope::NamespaceScope;
-use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::Element;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -231,7 +230,7 @@ where
     pub fn get_parsed_docblocks(&mut self) -> Vec<Element<'arena>> {
         let mut elements = vec![];
         for trivia in PrecedingDocblocks::new(self.comments, self.statement_span.start.offset) {
-            let document = PHPDocParser::parse_without_trivia(self.arena, trivia.value, trivia.span);
+            let document = mago_codex::scanner::parse_phpdoc(self.arena, trivia.value, trivia.span);
 
             for error in document.errors {
                 let error_span = error.span();

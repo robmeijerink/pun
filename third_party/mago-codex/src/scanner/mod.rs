@@ -91,6 +91,8 @@ mod class_like_constant;
 mod constant;
 mod docblock;
 mod enum_case;
+
+pub use crate::scanner::docblock::parse_phpdoc;
 mod function_like;
 
 pub mod inference;

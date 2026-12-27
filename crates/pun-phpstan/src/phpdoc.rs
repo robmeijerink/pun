@@ -948,7 +948,8 @@ fn parse_callable_return(t: &mut Tokens) -> R<Node> {
     t.push();
     if t.try_consume(Tok::Ident) {
         if !t.is(Tok::DoubleColon) {
-            t.drop_save();
+            // phpdoc-parser's parseCallableReturnType() keeps this save point, so a later rollback, such as
+            // parseTagValue()'s for an invalid tag, returns to the one an enclosing tryParseCallable() pushed.
             let mut ty = Node::Ident(name.clone());
             if t.is(Tok::OpenAngle) {
                 let generic = parse_generic(t, name)?;

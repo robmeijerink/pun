@@ -5963,3 +5963,11 @@ where PHPStan has `int<-1, 1>`, and `1.5 <=> 1` was `-1|0|1` where PHPStan has `
 `if (($high <=> $low) === 1)` Pun reported `identical.alwaysTrue`. A float compared with a non-numeric string is spelled
 by `concat.rs`'s `php_float_string()`. The range checks still report their redundant comparisons. `crates/pun-analyse/tests/fixtures/coverage/spaceship-types` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#429).
+
+## PHPDoc tags phpdoc-parser rejects, in inline docblocks
+
+`context/mod.rs` `get_parsed_docblocks()` and `statement/function_like/mod.rs` (the declared `@phpstan-assert` tags)
+parse with mago-codex's `scanner::parse_phpdoc()`, which leaves out the tags phpdoc-parser rejects (see mago-codex's
+PATCHES.md, "PHPDoc tags phpdoc-parser rejects"). PHPStan drops `/** @var A|B&C $x */` and keeps the assigned
+`null`, where Pun read `A|(B&C)`. `crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#427).

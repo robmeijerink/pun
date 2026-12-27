@@ -56,7 +56,6 @@ use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::feature::Feature;
-use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::TagValue;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -2370,7 +2369,7 @@ pub fn check_function_like_types<A>(
     {
         let mut declared = [false; 3];
         for trivia in PrecedingDocblocks::new(comments, metadata.span.start.offset).important_only(&[b"assert"]) {
-            let document = PHPDocParser::parse_without_trivia(context.arena, trivia.value, trivia.span);
+            let document = mago_codex::scanner::parse_phpdoc(context.arena, trivia.value, trivia.span);
             for tag in document.tags() {
                 match tag.value {
                     TagValue::Assert(_) => declared[0] = true,

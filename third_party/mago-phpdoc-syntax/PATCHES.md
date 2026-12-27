@@ -47,3 +47,12 @@ without templates. `crates/pun-analyse/tests/generic_type_aliases.rs` covers it 
 declare a template, `array<K of string, Box<K>>`, as phpdoc-parser 2.4's `tryParseTemplateDeclaration()` reads it. It is
 `Type::TemplateDeclaration`, a type of its own as upstream's `TemplateDeclarationTypeNode` is.
 `crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1 (shipfastlabs/pun#298).
+
+## A union beside an unparenthesized intersection
+
+`parser/internal/type/composite.rs`, `parse_type_with_precedence_inner()`: a union with an unparenthesized intersection
+on either side (`A&B|C`, `A|B&C`) is a parse error, as phpdoc-parser's `TypeParser::parse()` reads a union, or an
+intersection, of atomic types. PHPStan drops such a tag, and codex now does too. `(A&B)|C` and `A|(B&C)` stay valid.
+Mockery's `mock()` declares `@param array<class-string<TMock>|TMock|Closure(…):LegacyMockInterface&MockInterface&TMock|array<TMock>> $args`,
+which no longer infers `TMock`. `crates/pun-analyse/tests/fixtures/coverage/mixed-union-intersection-tags` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#427).

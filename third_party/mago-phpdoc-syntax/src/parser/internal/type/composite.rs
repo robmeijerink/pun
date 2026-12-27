@@ -40,6 +40,12 @@ where
 
             inner = match token.kind {
                 TokenKind::Pipe if !is_inner_nullable && min_precedence <= TypePrecedence::Union => {
+                    // phpdoc-parser's TypeParser reads a union of atomic types, so an intersection beside `|` needs
+                    // parentheses: `A&B|C` and `A|B&C` are parse errors there, and PHPStan drops the tag.
+                    if matches!(inner, Type::Intersection(_)) {
+                        return Err(ParseError::UnexpectedToken(token.span_for(self.file_id())));
+                    }
+
                     let pipe = self.stream.consume_span()?;
 
                     if self.is_at_union_closing_token() {
@@ -47,6 +53,9 @@ where
                     }
 
                     let right = self.parse_type_with_precedence(TypePrecedence::Union)?;
+                    if let Type::Intersection(intersection) = right {
+                        return Err(ParseError::UnexpectedToken(intersection.ampersand));
+                    }
                     if let Type::TrailingPipe(trailing) = right {
                         let union =
                             self.alloc(Type::Union(UnionType { left: self.alloc(inner), pipe, right: trailing.inner }));

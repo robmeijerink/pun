@@ -1,0 +1,131 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "tags.php",
+   "line": 18,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A|B&C $unionThenIntersection): Unexpected token \"&\", expected variable at offset 17 on line 2",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 19,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A&B|C $intersectionThenUnion): Unexpected token \"|\", expected variable at offset 56 on line 3",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 22,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (array<A|B&C> $insideGeneric): Unexpected token \"&\", expected '>' at offset 176 on line 6",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 24,
+   "identifier": "missingType.parameter",
+   "message": "Function MixedUnionIntersectionTags\\params() has parameter $insideGeneric with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 24,
+   "identifier": "missingType.parameter",
+   "message": "Function MixedUnionIntersectionTags\\params() has parameter $intersectionThenUnion with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 24,
+   "identifier": "missingType.parameter",
+   "message": "Function MixedUnionIntersectionTags\\params() has parameter $unionThenIntersection with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (MixedUnionIntersectionTags\\A&MixedUnionIntersectionTags\\B)|MixedUnionIntersectionTags\\C",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MixedUnionIntersectionTags\\A|(MixedUnionIntersectionTags\\B&MixedUnionIntersectionTags\\C)",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 34,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value (A|B&C): Unexpected token \"&\", expected TOKEN_OTHER at offset 18 on line 2",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 36,
+   "identifier": "missingType.return",
+   "message": "Function MixedUnionIntersectionTags\\returned() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 43,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (array<class-string<T>|T|A&B|array<T>> $args): Unexpected token \"&\", expected '>' at offset 64 on line 3",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 46,
+   "identifier": "missingType.parameter",
+   "message": "Function MixedUnionIntersectionTags\\mock() has parameter $args with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 46,
+   "identifier": "method.templateTypeNotInParameter",
+   "message": "Template type T of function MixedUnionIntersectionTags\\mock() is not referenced in a parameter.",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "tags.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object",
+   "tip": null
+  }
+ ]
+}

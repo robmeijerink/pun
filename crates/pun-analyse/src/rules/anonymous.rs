@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use mago_allocator::LocalArena;
 use mago_codex::get_anonymous_class_name;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_database::file::{File, FileId};
 use mago_names::ResolvedNames;
 use mago_span::HasSpan;
@@ -36,6 +37,7 @@ pub(crate) fn names(
     program: &Program,
     names: &ResolvedNames,
     relative: &RelativePath,
+    codebase: &CodebaseMetadata,
 ) -> HashMap<Vec<u8>, String> {
     let mut collect = Collect {
         classes: Vec::new(),
@@ -58,7 +60,16 @@ pub(crate) fn names(
             .and_then(|e| e.types.first())
             .or_else(|| a.implements.as_ref().and_then(|i| i.types.first()))
             .map_or_else(
-                || "class".to_string(),
+                // BetterReflection's interface names end with the `Stringable` PHP adds for a `__toString()`, the
+                // class's own or a trait's
+                || {
+                    let name = get_anonymous_class_name(file, a.span());
+                    if codebase.method_exists(name.as_bytes(), b"__toString") {
+                        "Stringable".to_string()
+                    } else {
+                        "class".to_string()
+                    }
+                },
                 |t| String::from_utf8_lossy(names.get(t)).into_owned(),
             );
         let mut display = format!("{parent}@anonymous/{path}:{line}");
@@ -87,6 +98,7 @@ impl Cache {
         id: FileId,
         file: impl FnOnce() -> Option<Arc<File>>,
         relative: &RelativePath,
+        codebase: &CodebaseMetadata,
     ) -> Option<Arc<HashMap<Vec<u8>, String>>> {
         if let Some(found) = self.0.lock().expect("anonymous names").get(&id) {
             return found.clone();
@@ -94,7 +106,7 @@ impl Cache {
         let found = file().map(|file| {
             let arena = LocalArena::new();
             let (program, resolved) = crate::codebase::parse(&arena, &file);
-            Arc::new(names(&file, program, &resolved, relative))
+            Arc::new(names(&file, program, &resolved, relative, codebase))
         });
         (self.0.lock().expect("anonymous names")).insert(id, found.clone());
         found

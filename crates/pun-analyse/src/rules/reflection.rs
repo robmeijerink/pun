@@ -27,6 +27,7 @@ impl Checker<'_, '_> {
                         self.sources.get(path).cloned()
                     },
                     self.relative_path,
+                    self.codebase,
                 )
                 .and_then(|names| names.get(name).cloned())
         {

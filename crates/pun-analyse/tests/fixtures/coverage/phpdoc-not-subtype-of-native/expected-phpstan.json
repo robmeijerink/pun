@@ -1,0 +1,75 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "types.php",
+   "line": 16,
+   "identifier": "parameter.phpDocType",
+   "message": "PHPDoc tag @param for parameter $values with type array|PhpdocNotSubtypeOfNative\\Arrayable is not subtype of native type array|string.",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|string",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 24,
+   "identifier": "parameter.phpDocType",
+   "message": "PHPDoc tag @param for parameter $value with type int is incompatible with native type float.",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 32,
+   "identifier": "parameter.phpDocType",
+   "message": "PHPDoc tag @param for parameter $value with type mixed is not subtype of native type string.",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocNotSubtypeOfNative\\Child",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>|null",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 56,
+   "identifier": "return.phpDocType",
+   "message": "PHPDoc tag @return with type int is incompatible with native type string.",
+   "tip": null
+  },
+  {
+   "file": "types.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  }
+ ]
+}

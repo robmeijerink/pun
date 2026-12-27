@@ -644,10 +644,12 @@ fn readable(
     date: &TUnion,
     codebase: &CodebaseMetadata,
 ) -> TUnion {
-    let ty = if m.dates.contains(&name) {
-        date.clone()
-    } else if let Some(cast) = m.casts.get(name) {
+    // ModelPropertyHelper: a date column's cast gives its readable type when it has one; Eloquent runs fromDateTime()
+    // before any cast only when writing.
+    let ty = if let Some(cast) = m.casts.get(name) {
         cast_type(cast, column_type(&column.readable_type), date, codebase)
+    } else if m.dates.contains(&name) {
+        date.clone()
     } else if matches!(column.readable_type.as_str(), "enum" | "set") {
         match &column.options {
             Some(options) if !options.is_empty() => TUnion::from_vec(

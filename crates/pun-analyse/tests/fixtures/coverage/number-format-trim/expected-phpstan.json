@@ -175,6 +175,41 @@
    "identifier": "notIdentical.alwaysTrue",
    "message": "Strict comparison using !== between numeric-string and '' will always evaluate to true.",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ab'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: '  ab'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'rrayObject'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'rrayObjec'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
   }
  ]
 }

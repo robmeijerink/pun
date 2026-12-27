@@ -40,4 +40,9 @@ function f(float $f, string $s, string $n, string $low, string $up, ?string $dec
     if ($price !== '') {
         echo $price;
     }
+    \PHPStan\dumpType(chop('  ab ', ' '));
+    \PHPStan\dumpType(rtrim('  ab ', ' '));
+    \PHPStan\dumpType(ltrim(\ArrayObject::class, 'A'));
+    \PHPStan\dumpType(trim(\ArrayObject::class, 'At'));
+    \PHPStan\dumpType(trim(\ArrayObject::class));
 }

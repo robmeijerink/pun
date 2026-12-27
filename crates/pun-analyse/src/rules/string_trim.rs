@@ -115,7 +115,8 @@ impl FunctionReturnTypeProvider for Trim {
         let name = invocation.function_name().to_ascii_lowercase();
         let side = match name.as_str() {
             "ltrim" => Side::Left,
-            "rtrim" | "chop" => Side::Right,
+            "rtrim" => Side::Right,
+            // PHPStan evaluates `chop()` on constant strings as `trim()`
             _ => Side::Both,
         };
         let values = literal_strings(string);
@@ -167,7 +168,13 @@ fn string_of(atomic: &TAtomic) -> Option<&TString> {
 fn literal_strings(t: &TUnion) -> Option<Vec<Vec<u8>>> {
     t.types
         .iter()
-        .map(|a| a.get_literal_string_value().map(<[u8]>::to_vec))
+        .map(|a| {
+            // `Foo::class` is a ConstantStringType too
+            let class = || a.get_class_string_value().map(|c| c.as_bytes().to_vec());
+            a.get_literal_string_value()
+                .map(<[u8]>::to_vec)
+                .or_else(class)
+        })
         .collect::<Option<Vec<_>>>()
         .filter(|v| !v.is_empty())
 }

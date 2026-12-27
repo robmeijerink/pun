@@ -1,0 +1,68 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 9
+    },
+    "files": {
+        "ClassStrings.php": {
+            "errors": 9,
+            "messages": [
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<static(Base)>, 'nope'} given.",
+                    "line": 30,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{'FinalBase', 'nope'} given.",
+                    "line": 41,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Two>, 'instance'} given.",
+                    "line": 56,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Two>, 'missing'} given.",
+                    "line": 57,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string, 'whatever'} given.",
+                    "line": 60,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Magic>, 'anything'} given.",
+                    "line": 61,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Three>|class-string<Two>, 'isType'} given.",
+                    "line": 62,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Three>|class-string<Two>, 's3'} given.",
+                    "line": 63,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<Three>, 'missing'} given.",
+                    "line": 65,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

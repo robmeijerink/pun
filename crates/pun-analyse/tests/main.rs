@@ -49,6 +49,7 @@ mod call_site_variance_callbacks;
 mod callable_array_description;
 mod callable_array_values;
 mod callable_branches;
+mod callable_class_strings;
 mod callable_origins;
 mod callable_string_intersections;
 mod callable_string_zero;

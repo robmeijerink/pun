@@ -107,7 +107,6 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug3506
 5 Methods/CallMethodsRuleTest::testBug14549
 5 Methods/CallMethodsRuleTest::testBug14893
-5 Methods/CallStaticMethodsRuleTest::testBug1971Php8
 9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
 9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
@@ -121,9 +120,7 @@
 9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 9 Functions/CallToFunctionParametersRuleTest::testBug12317
-9 Functions/CallToFunctionParametersRuleTest::testBug2846
 9 Functions/CallToFunctionParametersRuleTest::testBug3506
-9 Functions/CallToFunctionParametersRuleTest::testBug3608
 9 Functions/CallToFunctionParametersRuleTest::testBug3920
 9 Methods/CallMethodsRuleTest::testBug14549
 9 Methods/CallMethodsRuleTest::testBug14893

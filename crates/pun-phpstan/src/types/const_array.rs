@@ -113,6 +113,12 @@ impl ConstArray {
         match &self.values[0] {
             Type::ConstString(n) => Some((std::str::from_utf8(n).ok()?, true, methods)),
             Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n) => Some((n, false, methods)),
+            Type::ClassString(Some(object)) => match &**object {
+                Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n) => {
+                    Some((n, true, methods))
+                }
+                _ => None,
+            },
             _ => None,
         }
     }

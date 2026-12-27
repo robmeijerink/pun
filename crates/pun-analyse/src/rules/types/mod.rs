@@ -12,6 +12,7 @@ pub(super) mod dynamic_names;
 pub(super) mod flow;
 mod inc_dec;
 mod level;
+mod literal_throws;
 mod missing_return;
 mod nullsafe;
 mod offsets;

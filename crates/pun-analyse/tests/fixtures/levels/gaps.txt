@@ -533,7 +533,7 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug8954
 # an-dead: NullCoalesceRule: Mago keeps no assigned offset as its own expression, narrows offsets differently (after `?? null` comparisons, `non-empty-array` after a write), and loses a property's type on the right side of `??=`
 4 Variables/NullCoalesceRuleTest::testBug13488Loose
-# array_combine()'s dynamic throw type extension (ValueError on PHP 8) is not read.
+# ThrowsVoid*WithExplicitThrowPointRule walks its own throw points, without the ones built-in functions declare.
 3 Exceptions/ThrowsVoidMethodWithExplicitThrowPointRuleTest::testBug13642
 # Other rules' identifiers (resultUnused, property.notFound, assign.propertyType, deadCode.unreachable and more).
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRule

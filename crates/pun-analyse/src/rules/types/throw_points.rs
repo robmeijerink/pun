@@ -20,6 +20,7 @@ use serde_json::Value;
 use super::super::members::{self, Method as Member};
 use super::super::{Checker, declared, invalid_throws, var_tags};
 use super::flow::unparen;
+use super::literal_throws::{Thrown, thrown};
 
 #[derive(Clone, Debug)]
 pub(in super::super) struct Point {
@@ -494,6 +495,7 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             | "fprintf" | "vsprintf" | "vprintf" | "vfprintf" => {
                 self.value_error_extension(at, key, list)
             }
+            "intdiv" | "array_combine" => self.literal_extension(at, key, Some(list)),
             "assert" => {
                 let custom = args.get(1).and_then(|e| self.type_of(e));
                 let thrown = custom
@@ -830,6 +832,26 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
         Some(Ok((!classes.is_empty()).then(|| thrown(classes))))
     }
 
+    /// The extensions `literal_throws` ports, for a function, a constructor or a method.
+    fn literal_extension(
+        &self,
+        at: Span,
+        key: &str,
+        args: Option<&ArgumentList>,
+    ) -> Option<Option<Point>> {
+        let explicit = |ty| Some(Point::explicit(at, ty, false));
+        Some(match thrown(self.c, key, args)? {
+            Thrown::Nothing => None,
+            Thrown::Unknown => Some(Point::unknown(at)),
+            Thrown::Class(class) => explicit(Type::Object(class.into(), vec![], false)),
+            Thrown::Declared => match key.split_once("::") {
+                Some((class, method)) => builtin_method_throws(self.c, class, method),
+                None => (self.c.natives.throws.functions.get(key)).map(|t| resolve_str(t, None)),
+            }
+            .and_then(explicit),
+        })
+    }
+
     /// DsMapDynamicMethodThrowTypeExtension: `Ds\Map::get()` and `remove()` throw nothing when given a default.
     fn ds_map_extension(
         &self,
@@ -1076,6 +1098,7 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             && let Some(point) = self
                 .date_extension(at, key, args)
                 .or_else(|| self.ds_map_extension(at, key, args))
+                .or_else(|| self.literal_extension(at, key, args))
         {
             self.points.extend(point);
             return;
@@ -1753,7 +1776,9 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Points<'_, '_, 'arena> {
             self.callbacks(l, &params);
         }
         if let Callee::Builtin { key, .. } = &callee
-            && let Some(point) = self.date_extension(at, key, n.argument_list.as_ref())
+            && let Some(point) = self
+                .date_extension(at, key, n.argument_list.as_ref())
+                .or_else(|| self.literal_extension(at, key, n.argument_list.as_ref()))
         {
             self.points.extend(point);
             return;

@@ -203,6 +203,48 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: CatchVariableType\\SomeInterface&Error",
    "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 104,
+   "identifier": "class.notFound",
+   "message": "Caught class CatchVariableType\\Missing not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "catch.php",
+   "line": 105,
+   "identifier": "class.notFound",
+   "message": "Call to method getMessage() on an unknown class CatchVariableType\\Missing.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "catch.php",
+   "line": 105,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 106,
+   "identifier": "class.notFound",
+   "message": "Call to method getPrevious() on an unknown class CatchVariableType\\Missing.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "catch.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Throwable|null",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 108,
+   "identifier": "class.notFound",
+   "message": "Call to method unknown() on an unknown class CatchVariableType\\Missing.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
   }
  ]
 }

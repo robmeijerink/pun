@@ -96,3 +96,15 @@ function narrowed(\Throwable $t, \DateTimeInterface $d, \Exception $e, $both): i
 
     return 1;
 }
+
+function caughtUnknownClass(): void
+{
+    try {
+        maybe();
+    } catch (Missing $e) {
+        \PHPStan\dumpType($e->getMessage());
+        \PHPStan\dumpType($e->getPrevious());
+        takesThrowable($e);
+        $e->unknown();
+    }
+}

@@ -5985,3 +5985,11 @@ alone) where PHPStan has `NotAnException&Throwable`, or `*NEVER*` for a final cl
 (`ObjectType::tryRemove()` with `UnionType::EQUAL_UNION_CLASSES`), keeping the other members of an intersection. This
 types a Throwable catch below an Exception one. `crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers
 it against PHPStan 2.3.5 (shipfastlabs/pun#443).
+
+## An unknown class leaves the method to the other members of an intersection
+
+`resolver/method.rs` `with_intersection_candidates()`: where the first class of an intersection is unknown
+(`Missing&Throwable`, a caught class of a package that is not installed), the method is still looked up on the other
+members, as `IntersectionType::getMethod()` does, so `$e->getMessage()` is `string`. Upstream stopped at the unknown
+class and gave `mixed`; it already looked further when the unknown class came second.
+`crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers it against PHPStan 2.3.5.

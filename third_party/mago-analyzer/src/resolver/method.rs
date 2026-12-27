@@ -736,7 +736,20 @@ where
     let Some(class_metadata) = context.codebase.get_class_like_by_name(name) else {
         result.has_invalid_target = true;
         report_non_existent_class_like(context, object.span(), name);
-        return candidates;
+
+        // Pun: an unknown class leaves the method to the other members, as PHPStan's IntersectionType::getMethod() does.
+        return with_intersection_candidates(
+            candidates,
+            context,
+            block_context,
+            object,
+            selector,
+            object_type,
+            method_name,
+            access_span,
+            has_magic_call,
+            result,
+        );
     };
 
     let mut visibility_id = MethodIdentifier::new(class_metadata.original_name, method_name);
@@ -946,6 +959,36 @@ where
         }
     }
 
+    with_intersection_candidates(
+        candidates,
+        context,
+        block_context,
+        object,
+        selector,
+        object_type,
+        method_name,
+        access_span,
+        has_magic_call,
+        result,
+    )
+}
+
+/// Adds the methods the other members of `object_type`'s intersection declare to `candidates`.
+fn with_intersection_candidates<'ctx, 'ast, 'arena, A>(
+    mut candidates: Vec<MethodCandidate<'ctx>>,
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    object: &'ast Expression<'arena>,
+    selector: &'ast ClassLikeMemberSelector<'arena>,
+    object_type: &TObject,
+    method_name: Word,
+    access_span: Span,
+    has_magic_call: bool,
+    result: &mut MethodResolutionResult,
+) -> Vec<MethodCandidate<'ctx>>
+where
+    A: Arena,
+{
     if let Some(intersection_types) = object_type.get_intersection_types() {
         for intersected_atomic in intersection_types {
             match intersected_atomic {

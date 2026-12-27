@@ -22,6 +22,9 @@ pub(super) struct Acceptor {
     pub builtin: bool,
     pub accepts_named_arguments: Tri,
     pub param_types: Vec<ParamType>,
+    /// A built-in's parameter defaults, as `symbols.json` describes them: GenericParametersAcceptorResolver
+    /// passes them for the arguments a call leaves out. A user function's come from its metadata instead.
+    pub builtin_defaults: Vec<Option<String>>,
     pub by_ref: Vec<ByRef>,
     pub closure_this: BitSet,
     pub class: Option<String>,
@@ -139,6 +142,7 @@ impl Acceptor {
             builtin: false,
             accepts_named_arguments: Tri::Yes,
             param_types: vec![ParamType::User; f.parameters.len()],
+            builtin_defaults: Vec::new(),
             by_ref: f
                 .parameters
                 .iter()
@@ -179,6 +183,7 @@ impl Acceptor {
                 .iter()
                 .map(|p| ParamType::Builtin(p.ty.clone(), p.allowed_constants.clone()))
                 .collect(),
+            builtin_defaults: v.params.iter().map(|p| p.default.clone()).collect(),
             by_ref: v.params.iter().map(|p| p.by_ref).collect(),
             closure_this: BitSet::new(v.params.len()),
             class: None,
@@ -423,6 +428,7 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
             .iter()
             .fold(Tri::No, |accepts, v| accepts.or(v.accepts_named_arguments)),
         param_types: Vec::new(),
+        builtin_defaults: Vec::new(),
         by_ref: Vec::new(),
         closure_this: BitSet::default(),
         class: variants.first().and_then(|v| v.class.clone()),
@@ -437,6 +443,9 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
                 combined.variadics.push(v.variadics.get(i));
                 combined.optional.push(i + 1 > min);
                 combined.param_types.push(v.param_types[i].clone());
+                combined
+                    .builtin_defaults
+                    .push(v.builtin_defaults.get(i).cloned().flatten());
                 combined.by_ref.push(v.by_ref[i]);
                 combined.closure_this.push(v.closure_this.get(i));
                 continue;
@@ -461,6 +470,13 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
                 (ParamType::Builtin(a, _), _) => ParamType::Builtin(a.clone(), None),
                 (a, _) => a.clone(),
             };
+            // ParametersAcceptorSelector::combineAcceptors(): the union of both defaults, none when either lacks one
+            combined.builtin_defaults[i] =
+                match (&combined.builtin_defaults[i], v.builtin_defaults.get(i)) {
+                    (Some(a), Some(Some(b))) if a == b => Some(a.clone()),
+                    (Some(a), Some(Some(b))) => Some(format!("{a}|{b}")),
+                    _ => None,
+                };
             let bound = combined.closure_this.get(i) && v.closure_this.get(i);
             combined.closure_this.set(i, bound);
             let rank = |b: ByRef| {

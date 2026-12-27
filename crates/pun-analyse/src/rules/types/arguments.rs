@@ -184,10 +184,12 @@ fn infer(
     let callee = acceptor.user(c);
     for (p, passed) in passed.iter_mut().enumerate().filter(|(_, t)| t.is_none()) {
         let default = callee.and_then(|(f, _)| f.parameters.get(p)?.default_type.as_ref());
-        *passed = match default {
-            Some(d) => Some(c.to_phpstan(&d.type_union)),
-            None if acceptor.variadics.get(p) => Some(Type::Never(NeverKind::Explicit)),
-            None => None,
+        let builtin = acceptor.builtin_defaults.get(p).cloned().flatten();
+        *passed = match (default, builtin) {
+            (Some(d), _) => Some(c.to_phpstan(&d.type_union)),
+            (None, Some(d)) => Some(pun_phpstan::resolve::resolve_str(&d, None)),
+            (None, None) if acceptor.variadics.get(p) => Some(Type::Never(NeverKind::Explicit)),
+            (None, None) => None,
         };
     }
     let map = if !any_template {

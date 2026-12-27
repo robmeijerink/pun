@@ -1464,6 +1464,29 @@ impl From<Option<bool>> for Verdict {
     }
 }
 
+/// IsAFunctionTypeSpecifyingExtension (PHPStan 2.3.5): what `is_a()` is true for, from constant class names:
+/// `ConstantStringType::toObjectTypeForIsACheck()` gives each class's object, and its class-string unless
+/// `$allow_string` is false, as it is when left out. Any other class type leaves the call's own type to decide.
+fn is_a_type(class: &Type, allow_string: Option<Option<Type>>) -> Option<Type> {
+    let classes = constant_strings(class);
+    if classes.is_empty() {
+        return None;
+    }
+    let allow_string = match allow_string {
+        None => false,
+        Some(t) => t? != Type::ConstBool(false),
+    };
+    let mut sure = Vec::new();
+    for name in classes {
+        let object = Type::Object(name, Vec::new(), false);
+        if allow_string {
+            sure.push(Type::ClassString(Some(Box::new(object.clone()))));
+        }
+        sure.push(object);
+    }
+    Some(union(sure))
+}
+
 fn decided(t: Tri) -> Option<bool> {
     (!t.maybe()).then(|| t.yes())
 }
@@ -1562,6 +1585,14 @@ impl Checker<'_, '_> {
                 (!strings.is_empty() && strings.iter().all(wrong_kind)).then_some(false)
             }
             _ if specified => None,
+            "is_a"
+                if let Some(sure) = is_a_type(&arg(1)?, args.arguments.get(2).map(|_| arg(2))) =>
+            {
+                let argument = arg(0)?;
+                super::super::declared::with_classes(self, || {
+                    decided(is_super_type_of(&sure, &argument))
+                })
+            }
             _ => {
                 let mixed = || Box::new(pun_phpstan::types::mixed());
                 let sure = match name {

@@ -112,8 +112,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
 9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceArrowFunctionCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceCallback
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
@@ -166,7 +164,6 @@
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
 5 Functions/CallToFunctionParametersRuleTest::testBug12676
-5 Functions/CallToFunctionParametersRuleTest::testBug4371
 5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
@@ -208,7 +205,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
 9 Functions/CallToFunctionParametersRuleTest::testBug2911
-9 Functions/CallToFunctionParametersRuleTest::testBug4371
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
 9 Functions/CallToFunctionParametersRuleTest::testBug7156
 9 Functions/CallToFunctionParametersRuleTest::testBug7823
@@ -438,7 +434,6 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testObjectShapes
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testLooseComparisonAgainstEnums
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug10502
-4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBugPR3404
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug12755
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug14873
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug2730

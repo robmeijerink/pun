@@ -22,8 +22,8 @@ RUN ln -s pun /usr/local/bin/punx && pun --version
 WORKDIR /app
 CMD ["pun"]
 
-FROM php:8.3-cli-trixie@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a AS php8.3-base
-FROM php:8.4-cli-trixie@sha256:150f2510d8d74a01a9dffa2fcaf1ec59050b9b8d6cf5c29ffa32b668f4fa0f01 AS php8.4-base
+FROM php:8.3-cli-trixie@sha256:19b402dd653a148ab6f93d2d7e001d17dab084563d6236c357539e105947e6be AS php8.3-base
+FROM php:8.4-cli-trixie@sha256:d651ca5519da2540f5c7c90488f6e6296a8a768abe6d379a6f53b73d5c413b89 AS php8.4-base
 FROM php:8.5-cli-trixie@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 AS php8.5-base
 
 FROM php${PHP_VERSION}-base AS php

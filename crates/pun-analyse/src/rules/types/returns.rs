@@ -89,7 +89,11 @@ fn check(
     of: &str,
     generator: bool,
 ) {
-    if matches!(ret, Type::Never(NeverKind::Explicit)) {
+    // FunctionReturnTypeCheck: an explicit `never`, which a PHPDoc `never` is too (NonAcceptingNeverType)
+    if matches!(
+        ret,
+        Type::Never(NeverKind::Explicit | NeverKind::NonAccepting)
+    ) {
         let message = format!("{of} should never return but return statement found.");
         c.report(at, "return.never", message, None);
         return;

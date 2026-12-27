@@ -28,7 +28,6 @@
 2 Operators/InvalidComparisonOperationRuleTest::testRule
 2 Operators/InvalidComparisonOperationRuleTest::testBug11119
 3 Functions/ClosureReturnTypeRuleTest::testClosureReturnTypeRule
-3 Functions/ReturnTypeRuleTest::testReturnTypeRule
 3 Functions/ReturnTypeRuleTest::testBug11301
 3 Methods/ReturnTypeRuleTest::testReturnTypeRule
 3 Methods/ReturnTypeRuleTest::testBug3523

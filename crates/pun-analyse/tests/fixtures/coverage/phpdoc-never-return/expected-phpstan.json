@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "never.php",
+   "line": 13,
+   "identifier": "return.never",
+   "message": "Method PhpdocNeverReturn\\Command::handle() should never return but return statement found.",
+   "tip": null
+  },
+  {
+   "file": "never.php",
+   "line": 15,
+   "identifier": "return.never",
+   "message": "Method PhpdocNeverReturn\\Command::handle() should never return but return statement found.",
+   "tip": null
+  },
+  {
+   "file": "never.php",
+   "line": 21,
+   "identifier": "return.never",
+   "message": "Method PhpdocNeverReturn\\Command::native() should never return but return statement found.",
+   "tip": null
+  },
+  {
+   "file": "never.php",
+   "line": 30,
+   "identifier": "return.never",
+   "message": "Function PhpdocNeverReturn\\stop() should never return but return statement found.",
+   "tip": null
+  }
+ ]
+}

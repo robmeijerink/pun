@@ -676,13 +676,16 @@ fn checker<'a, 'arena>(
             types.remove(&span);
         }
     }
-    let completed_native_types = if project
+    // The throw-type extensions in `types/throw_points.rs` read native types whatever treatPhpDocTypesAsCertain is;
+    // only a dead catch (level 4) asks what a call throws, so a file without a `try` skips them.
+    let completed_native_types = if !project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
+        || (project.level >= 4 && super::types::throw_points::has_try(program))
     {
-        HashMap::new()
-    } else {
         super::native::complete(&run, &types, native_types.clone())
+    } else {
+        HashMap::new()
     };
     Checker {
         anonymous: anonymous::names(file, program, names, &project.relative_path),

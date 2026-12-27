@@ -591,12 +591,6 @@
 # so Pun keeps an unknown throw point there and reports none of those dead catches
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testBug9066
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testTriggerErrorThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testMinMaxThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testArrayChunkThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testPrintfThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testGetClassThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRoundThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testStrSplitThrowType
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testDsMapVoidThrowType
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testUnserializeThrowType
 # throws.void of a call to a conditional `@throws ($x is 0 ? Exception : void)`: ConditionalTypeResolver::resolveForCall()

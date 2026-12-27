@@ -489,6 +489,8 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
                     None => Some(Point::unknown(at)),
                 })
             }
+            "intdiv" => Some(self.intdiv_extension(at, key, &args)),
+            "array_combine" => Some(self.array_combine_extension(at, key, list)),
             "assert" => {
                 let custom = args.get(1).and_then(|e| self.type_of(e));
                 let thrown = custom
@@ -501,6 +503,255 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             }
             _ => None,
         }
+    }
+
+    /// IntdivThrowTypeExtension: `ArithmeticError` when the dividend may be `PHP_INT_MIN` and the divisor `-1`,
+    /// `DivisionByZeroError` when the divisor may be `0`. Its `toInteger()` of other types isn't ported: they keep
+    /// the function's own throw type.
+    fn intdiv_extension(&self, at: Span, key: &str, args: &[&Expression]) -> Option<Point> {
+        let declared = || self.declared_function_throw(at, key);
+        let [value, divisor, ..] = args else {
+            return declared();
+        };
+        let (Some(value), Some(divisor)) = (self.type_of(value), self.type_of(divisor)) else {
+            return declared();
+        };
+        if !value.is_integer().yes() || !divisor.is_integer().yes() {
+            return declared();
+        }
+        let may_be =
+            |t: &Type, n: i64| self.with_classes(|| !is_super_type_of(t, &Type::ConstInt(n)).no());
+        let object = |class: &str| {
+            Some(Point::explicit(
+                at,
+                Type::Object(class.into(), vec![], false),
+                false,
+            ))
+        };
+        if may_be(&value, i64::MIN) && may_be(&divisor, -1) {
+            return object("ArithmeticError");
+        }
+        if may_be(&divisor, 0) {
+            return object("DivisionByZeroError");
+        }
+        None
+    }
+
+    /// ArrayCombineFunctionThrowTypeExtension with ArrayCombineHelper: no `ValueError` for constant arrays of equal
+    /// sizes with constant keys, or for the same variable twice.
+    fn array_combine_extension(&self, at: Span, key: &str, list: &ArgumentList) -> Option<Point> {
+        let declared = || self.declared_function_throw(at, key);
+        let [keys, values, ..] = list.arguments.iter().map(|a| a.value()).collect::<Vec<_>>()[..]
+        else {
+            return declared();
+        };
+        if let (
+            Expression::Variable(Variable::Direct(k)),
+            Expression::Variable(Variable::Direct(v)),
+        ) = (unparen(keys), unparen(values))
+            && k.name == v.name
+        {
+            return None;
+        }
+        let (Some(keys), Some(values)) = (self.type_of(keys), self.type_of(values)) else {
+            return declared();
+        };
+        let (keys, values) = (keys.constant_arrays(), values.constant_arrays());
+        if keys.is_empty() || keys.len() != values.len() {
+            return declared();
+        }
+        let mut combined = false;
+        for (k, v) in keys.iter().zip(&values) {
+            if k.values.len() != v.values.len() {
+                return declared();
+            }
+            let Some(sanitized) = combine_keys(&k.values) else {
+                continue;
+            };
+            if sanitized > v.values.len() {
+                return declared();
+            }
+            combined = true;
+        }
+        if combined { None } else { declared() }
+    }
+
+    fn declared_function_throw(&self, at: Span, key: &str) -> Option<Point> {
+        let ty = self
+            .c
+            .natives
+            .throws
+            .functions
+            .get(key)
+            .map(|t| resolve_str(t, None))?;
+        Some(Point::explicit(at, ty, false))
+    }
+
+    /// DomDocumentCreateElementDynamicThrowTypeExtension: `DOMDocument::createElement()` throws nothing for a
+    /// constant valid element name.
+    fn dom_extension(
+        &self,
+        at: Span,
+        key: &str,
+        args: Option<&ArgumentList>,
+    ) -> Option<Option<Point>> {
+        if key != "domdocument::createelement" {
+            return None;
+        }
+        let exception = Some(Point::explicit(
+            at,
+            Type::Object("DOMException".into(), vec![], false),
+            false,
+        ));
+        let Some(name) = args.and_then(|a| a.arguments.first()) else {
+            return Some(exception);
+        };
+        let names = self
+            .type_of(name.value())
+            .map(|t| only_constant_strings(&t))
+            .unwrap_or_default();
+        Some(match names {
+            Some(names) if names.iter().all(|n| is_xml_name(n)) => None,
+            _ => exception,
+        })
+    }
+
+    /// The `Reflection*ConstructorThrowTypeExtension`s: a constructor throws nothing for a class-string or object, or
+    /// constant names of a class, function and member that exist.
+    fn reflection_extension(
+        &self,
+        at: Span,
+        key: &str,
+        args: Option<&ArgumentList>,
+    ) -> Option<Option<Point>> {
+        let class = key.strip_suffix("::__construct").filter(|c| {
+            matches!(
+                *c,
+                "reflectionclass"
+                    | "reflectionclassconstant"
+                    | "reflectionfunction"
+                    | "reflectionmethod"
+                    | "reflectionproperty"
+            )
+        })?;
+        let c = self.c;
+        let declared =
+            builtin_method_throws(c, class, "__construct").map(|ty| Point::explicit(at, ty, false));
+        let args: Vec<&Expression> = args
+            .map(|a| a.arguments.iter().map(|a| a.value()).collect())
+            .unwrap_or_default();
+        let needs = if matches!(class, "reflectionclass" | "reflectionfunction") {
+            1
+        } else {
+            2
+        };
+        if args.len() < needs {
+            return Some(declared);
+        }
+        let Some(first) = self.type_of(args[0]) else {
+            return Some(declared);
+        };
+        let class_exists = |name: &[u8]| {
+            c.codebase
+                .class_like_exists(name.strip_prefix(b"\\").unwrap_or(name))
+        };
+        let member = |names: &Option<Vec<Vec<u8>>>, exists: &dyn Fn(&[u8]) -> bool| {
+            names
+                .as_ref()
+                .is_some_and(|names| names.iter().all(|n| exists(n)))
+        };
+        let thrown = match class {
+            "reflectionclass" => {
+                let class_or_object = pun_phpstan::types::union(vec![
+                    Type::ClassString(None),
+                    Type::ObjectWithoutClass,
+                ]);
+                !self.with_classes(|| is_super_type_of(&class_or_object, &first).yes())
+            }
+            "reflectionfunction" => match only_constant_strings(&first) {
+                Some(names) if names.iter().any(Vec::is_empty) => false,
+                Some(names) => !names.iter().all(|n| {
+                    c.codebase
+                        .function_exists(n.strip_prefix(b"\\").unwrap_or(n))
+                }),
+                None => true,
+            },
+            _ => {
+                let names = self
+                    .type_of(args[1])
+                    .and_then(|t| only_constant_strings(&t));
+                let classes: Option<Vec<Vec<u8>>> = if class == "reflectionmethod" {
+                    let members = match &first {
+                        Type::Union(members) => members.clone(),
+                        other => vec![other.clone()],
+                    };
+                    members
+                        .iter()
+                        .map(|t| match t {
+                            Type::ClassString(Some(object)) => match object.as_ref() {
+                                Type::Object(name, _, _) => Some(name.as_bytes().to_vec()),
+                                _ => None,
+                            },
+                            Type::ConstString(name) if class_exists(name) => Some(name.clone()),
+                            _ => None,
+                        })
+                        .collect()
+                } else {
+                    only_constant_strings(&first)
+                        .filter(|names| names.iter().all(|n| class_exists(n)))
+                };
+                match classes {
+                    None => true,
+                    Some(classes) => !classes.iter().all(|k| {
+                        let k = k.strip_prefix(b"\\").unwrap_or(k);
+                        match class {
+                            "reflectionclassconstant" => {
+                                member(&names, &|n| c.codebase.class_constant_exists(k, n))
+                            }
+                            "reflectionproperty" => member(&names, &|n| {
+                                c.codebase
+                                    .get_declaring_property(k, &[b"$".as_slice(), n].concat())
+                                    .is_some_and(|p| !p.flags.is_static())
+                            }),
+                            _ => member(&names, &|n| {
+                                c.codebase
+                                    .get_class_like(k)
+                                    .is_some_and(|meta| members::method(c, meta, n).is_some())
+                            }),
+                        }
+                    }),
+                }
+            }
+        };
+        Some(if thrown { declared } else { None })
+    }
+
+    /// SimpleXMLElementConstructorThrowTypeExtension: `new SimpleXMLElement()` throws nothing for constant strings
+    /// that parse. PHPStan parses them with libxml; roxmltree is at least as strict, so a string libxml rejects never
+    /// counts as safe.
+    fn simplexml_extension(
+        &self,
+        at: Span,
+        key: &str,
+        args: Option<&ArgumentList>,
+    ) -> Option<Option<Point>> {
+        if key != "simplexmlelement::__construct" {
+            return None;
+        }
+        let declared = builtin_method_throws(self.c, "simplexmlelement", "__construct")
+            .map(|ty| Point::explicit(at, ty, false));
+        let Some(data) = args.and_then(|a| a.arguments.first()) else {
+            return Some(declared);
+        };
+        let strings = self
+            .type_of(data.value())
+            .and_then(|t| only_constant_strings(&t));
+        let parses = strings.is_some_and(|strings| {
+            strings.iter().all(|s| {
+                std::str::from_utf8(s).is_ok_and(|s| roxmltree::Document::parse(s).is_ok())
+            })
+        });
+        Some(if parses { None } else { declared })
     }
 
     fn date_extension(
@@ -727,7 +978,9 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             return;
         }
         if let Callee::Builtin { key, .. } = &callee
-            && let Some(point) = self.date_extension(at, key, args)
+            && let Some(point) = self
+                .date_extension(at, key, args)
+                .or_else(|| self.dom_extension(at, key, args))
         {
             self.points.extend(point);
             return;
@@ -1405,7 +1658,10 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Points<'_, '_, 'arena> {
             self.callbacks(l, &params);
         }
         if let Callee::Builtin { key, .. } = &callee
-            && let Some(point) = self.date_extension(at, key, n.argument_list.as_ref())
+            && let Some(point) = self
+                .date_extension(at, key, n.argument_list.as_ref())
+                .or_else(|| self.reflection_extension(at, key, n.argument_list.as_ref()))
+                .or_else(|| self.simplexml_extension(at, key, n.argument_list.as_ref()))
         {
             self.points.extend(point);
             return;
@@ -1736,4 +1992,64 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Typed {
             }
         }
     }
+}
+
+/// The constant strings `t` is made of, or `None` when it has another member: `getConstantStrings()` with the
+/// extensions' check that removing them leaves `never`.
+fn only_constant_strings(t: &Type) -> Option<Vec<Vec<u8>>> {
+    match t {
+        Type::ConstString(s) => Some(vec![s.clone()]),
+        Type::Union(members) => members
+            .iter()
+            .map(|m| match m {
+                Type::ConstString(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+/// ArrayCombineHelper's `sanitizeConstantArrayKeyTypes()`: how many keys constant array values give, `None` when one
+/// isn't a constant scalar that becomes an `int` or `string`.
+fn combine_keys(values: &[Type]) -> Option<usize> {
+    let mut count = 0;
+    for value in values {
+        let scalars = match value {
+            Type::Union(members) => members.clone(),
+            other => vec![other.clone()],
+        };
+        for scalar in scalars {
+            match scalar {
+                Type::ConstInt(_)
+                | Type::ConstString(_)
+                | Type::ConstBool(_)
+                | Type::ConstFloat(_)
+                | Type::Null => {
+                    count += 1;
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(count)
+}
+
+/// libxml's `xmlValidateName()`, as `DOMDocument::createElement()` checks it: an XML 1.0 Name.
+fn is_xml_name(name: &[u8]) -> bool {
+    let Ok(name) = std::str::from_utf8(name) else {
+        return false;
+    };
+    let start = |c: char| {
+        matches!(c, ':' | 'A'..='Z' | '_' | 'a'..='z' | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
+            | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}' | '\u{2070}'..='\u{218F}'
+            | '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}' | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}'
+            | '\u{10000}'..='\u{EFFFF}')
+    };
+    let rest = |c: char| {
+        start(c)
+            || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
+    };
+    let mut chars = name.chars();
+    chars.next().is_some_and(start) && chars.all(rest)
 }

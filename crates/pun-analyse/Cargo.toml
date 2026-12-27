@@ -21,6 +21,7 @@ pun-phpstan.workspace = true
 pun-tokens = { workspace = true, features = ["mago"] }
 pcre2.workspace = true
 regex-automata.workspace = true
+roxmltree.workspace = true
 mago-allocator.workspace = true
 mago-analyzer.workspace = true
 mago-codex = { workspace = true, features = ["serde"] }

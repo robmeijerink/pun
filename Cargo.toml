@@ -86,6 +86,8 @@ pprof = { version = "0.15", default-features = false }
 rayon = "1"
 regex = "1"
 regex-automata = "0.4"
+# pun-analyse: SimpleXMLElementConstructorThrowTypeExtension parses a constant XML string, where PHPStan runs libxml.
+roxmltree = "0.20"
 # Safe system calls: the scripts' kill and waitid, the store's umask and copy-on-write clones, `-q`'s stream swap.
 rustix = { version = "1.1.6", features = ["fs", "process", "stdio"] }
 # pun-phpstan: thread-locals that hold a borrowed callback while a closure runs.

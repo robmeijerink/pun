@@ -242,6 +242,7 @@ fn implode(c: &Checker, args: &[Arg], variants: Variants) -> Variants {
             .into_iter()
             .map(|(_, t)| ParamType::Typed(t))
             .collect(),
+        builtin_defaults: Vec::new(),
         by_ref: vec![ByRef::No; n],
         ..acceptor
     };

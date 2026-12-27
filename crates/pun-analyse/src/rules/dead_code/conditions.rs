@@ -1031,9 +1031,10 @@ fn compare(c: &mut Checker, b: &Binary) {
     if kind == "Strict"
         && [(b.lhs, &right), (b.rhs, &left)].iter().any(|(expression, other)| {
             let Expression::Call(Call::Function(call)) = unparen(expression) else { return false };
-            !other.is_integer().no()
-                && matches!(function_of(c, call.function), Some(noop::Function::Builtin(function))
-            if function.name.eq_ignore_ascii_case("count") || function.name.eq_ignore_ascii_case("sizeof"))
+            let is = |function: &str, name: &str| function.eq_ignore_ascii_case(name);
+            matches!(function_of(c, call.function), Some(noop::Function::Builtin(function))
+                if (is(&function.name, "count") || is(&function.name, "sizeof")) && !other.is_integer().no()
+                    || is(&function.name, "strval") && !other.is_string().no())
         })
     {
         tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");

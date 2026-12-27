@@ -67,6 +67,10 @@ pub(super) fn registry(
     registry.register_function_provider(
         mago_analyzer::plugin::libraries::stdlib::json::JsonEncodeProvider,
     );
+    // StrvalFamilyFunctionReturnTypeExtension: `strval()` gives the type of a `(string)` cast
+    registry.register_function_provider(
+        mago_analyzer::plugin::libraries::stdlib::string::StrvalProvider,
+    );
     registry.register_function_provider(super::array_column::ArrayColumn);
     registry.register_function_provider(ParseUrl);
     registry.register_function_provider(MinMax);

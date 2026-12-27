@@ -1219,15 +1219,16 @@ fn strings_can_be_identical(lhs: &TString, rhs: &TString) -> bool {
     }
 
     let literal_value = match (&lhs.literal, &rhs.literal) {
-        (Some(TStringLiteral::Value(v)), _) => Some((v.as_bytes(), rhs)),
-        (_, Some(TStringLiteral::Value(v))) => Some((v.as_bytes(), lhs)),
+        (Some(TStringLiteral::Value(v)), _) => Some((v.as_bytes(), lhs, rhs)),
+        (_, Some(TStringLiteral::Value(v))) => Some((v.as_bytes(), rhs, lhs)),
         _ => None,
     };
 
-    if let Some((value, constraints)) = literal_value {
+    if let Some((value, literal, constraints)) = literal_value {
         if constraints.is_non_empty && value.is_empty()
             || constraints.is_truthy && matches!(value, b"" | b"0")
             || constraints.is_numeric && !str_is_numeric(value)
+            || constraints.decimal_integer.is_some_and(|decimal| literal.is_decimal_integer() != Some(decimal))
         {
             return false;
         }

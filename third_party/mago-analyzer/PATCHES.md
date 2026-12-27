@@ -5924,3 +5924,28 @@ constant string it is, as PHPStan's `ConstantStringType` with its class-string f
 string literals were compared before and these stayed `bool`.
 `crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#448).
+
+## Concatenation and `(string)` give PHPStan's string accessories
+
+`expression/binary/concat.rs`, `resolve_concat_type()` ports PHPStan 2.3.5's
+`InitializerExprTypeResolver::resolveConcatType()` for one pair of sides:
+
+- `''` on one side gives the other side's `toString()`, so `$int . ''` is `decimal-int-string`.
+- Two sides of constant strings give every combination, up to 128.
+- Any other pair gives one string with the accessories both sides guarantee. It is a `numeric-string` when the left side
+  is numeric (or `''`) and the right side appends only digits: a non-negative integer, or constants that match
+  `#^\d+$#`. After an integer, any numeric constant without a leading `-` counts.
+
+Each concat node reads the types of its own two sides. Upstream folded the flattened chain from the left, which gave
+`$a .= $b . $c` the type of `($a . $b) . $c`.
+
+`to_string_type()` and `get_operand_strings()` are `Type::toString()`. An integer uses `TInteger::to_string_type()`. A
+float is `numeric-string&uppercase-string`, and `0.0` is `'0'|'-0'`. A `class-string` stays one, a `callable-string`
+loses the callable accessory, and a template type gives its bound's strings. These callers share them:
+
+- `expression/unary.rs`, the `(string)` cast.
+- `expression/composite_string.rs`, which concatenates the `toString()` of each part as `InterpolatedStringHandler` does.
+- `plugin/libraries/stdlib/string/strval.rs`, which Pun registers for `StrvalFamilyFunctionReturnTypeExtension`. It
+  returned duplicate and unmerged members for a union.
+
+`crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it against PHPStan 2.3.5 at level 8.

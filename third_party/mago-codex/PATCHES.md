@@ -1865,3 +1865,9 @@ union of arrays that declare the same one, as `unionEntryTypes()` does.
 `is_array()` narrows to, can be identical to a list. Without it `@phpstan-assert-if-true list<mixed> $value` was
 impossible for such an array. `crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers it against
 PHPStan 2.3.5.
+
+## A constant string that is no decimal integer is never a `decimal-int-string`
+
+`ttype/comparator/atomic_comparator.rs`, `strings_can_be_identical()`: a constant string equals a `decimal-int-string`
+only when it is one, so `$int . '' === '05'` and `$int . '' === '1E5'` are always false, as in PHPStan 2.3.5.
+`crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it.

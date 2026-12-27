@@ -3,19 +3,22 @@ use std::rc::Rc;
 
 use mago_word::Word;
 use mago_word::concat_word;
-use mago_word::i64_word;
 use mago_word::word;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
+use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_string;
-use mago_codex::ttype::get_string_with_props;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::utils::str_is_numeric;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -30,6 +33,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
+use crate::settings::Settings;
 
 /// Iteratively collects all operands in a string concatenation chain.
 ///
@@ -60,7 +64,7 @@ fn collect_concat_operands<'ast, 'arena>(binary: &'ast Binary<'arena>) -> Vec<&'
 /// function for nested concatenations), we:
 /// 1. Flatten the concatenation chain into a list of leaf operands
 /// 2. Analyze each leaf operand (non-concat expressions don't cause deep recursion)
-/// 3. Validate and compute the result type by folding left-to-right
+/// 3. Validate them and compute the type of each concat node, children before parents
 #[inline(never)]
 pub fn analyze_string_concat_operation<'ctx, 'arena, A>(
     binary: &Binary<'arena>,
@@ -114,12 +118,11 @@ where
         }
     }
     for inner in inner_nodes {
-        let inner_type =
-            fold_concat_operands(&[inner.lhs, inner.rhs], artifacts, context.settings.string_combination_threshold);
+        let inner_type = concat_type(inner, context, artifacts);
         artifacts.set_rc_expression_type(inner, Rc::new(inner_type));
     }
 
-    let result_type = fold_concat_operands(&operands, artifacts, context.settings.string_combination_threshold);
+    let result_type = concat_type(binary, context, artifacts);
     artifacts.set_rc_expression_type(binary, Rc::new(result_type));
 
     Ok(())
@@ -482,114 +485,162 @@ fn analyze_string_concat_operand<'arena, A>(
     }
 }
 
-/// Folds multiple operands into a single result type by concatenating left-to-right.
-///
-/// This is used by the iterative concat analysis to compute the final type from
-/// a flattened list of operands.
-fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifacts, threshold: u16) -> TUnion {
-    if operands.is_empty() {
-        return get_string();
-    }
+/// `InitializerExprTypeResolver::getConcatType()`: the type of one concat node, from the types of its two sides.
+fn concat_type<A>(binary: &Binary<'_>, context: &Context<'_, '_, A>, artifacts: &AnalysisArtifacts) -> TUnion
+where
+    A: Arena,
+{
+    let general = get_string();
+    let left = artifacts.get_expression_type(binary.lhs).unwrap_or(&general);
+    let right = artifacts.get_expression_type(binary.rhs).unwrap_or(&general);
 
-    // Get strings for the first operand
-    let first_type = artifacts.get_expression_type(operands[0]);
-    let mut current_strings = match first_type {
-        Some(t) => get_operand_strings(t),
-        None => vec![TString::general()],
-    };
-
-    // Fold each subsequent operand
-    for operand in &operands[1..] {
-        let operand_type = artifacts.get_expression_type(*operand);
-        let operand_strings = match operand_type {
-            Some(t) => get_operand_strings(t),
-            None => vec![TString::general()],
-        };
-
-        current_strings = concat_string_lists(current_strings, &operand_strings, threshold);
-    }
-
-    if current_strings.is_empty() {
-        return get_string();
-    }
-
-    if current_strings.iter().all(|s| !s.is_literal_origin()) {
-        let is_non_empty = current_strings.iter().all(|s| s.is_non_empty);
-        let is_truthy = current_strings.iter().all(|s| s.is_truthy);
-        let casing = TStringCasing::from_guarantees(
-            current_strings.iter().all(|s| s.is_lowercase()),
-            current_strings.iter().all(|s| s.is_uppercase()),
-        );
-
-        // Only a string concatenated with `''` keeps its numeric flag; joining two drops it.
-        let is_numeric = current_strings.iter().all(|s| s.is_numeric);
-
-        // lose the callable flag on concat.
-        return get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing);
-    }
-
-    TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
+    resolve_concat_type(left, right, context)
 }
 
-/// Concatenates two lists of string types, producing all possible combinations.
-fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], threshold: u16) -> Vec<TString> {
-    let is_empty_literal = |string: &TString| string.get_known_literal_value() == Some(b"");
-    if right_strings.iter().all(is_empty_literal) {
-        return left_strings;
+/// `InitializerExprTypeResolver::resolveConcatType()`.
+pub(crate) fn resolve_concat_type<A>(left: &TUnion, right: &TUnion, context: &Context<'_, '_, A>) -> TUnion
+where
+    A: Arena,
+{
+    let left_strings = get_operand_strings(left);
+    let right_strings = get_operand_strings(right);
+    if left_strings.iter().all(TString::is_empty) {
+        return to_string_type(right, context.codebase, context.settings);
     }
 
-    if left_strings.iter().all(is_empty_literal) {
-        return right_strings.to_vec();
+    if right_strings.iter().all(TString::is_empty) {
+        return to_string_type(left, context.codebase, context.settings);
     }
 
-    let has_literals =
-        left_strings.iter().any(|s| s.literal.is_some()) || right_strings.iter().any(|s| s.literal.is_some());
-
-    if !has_literals || left_strings.len().saturating_mul(right_strings.len()) > threshold as usize {
-        let left_is_non_empty = left_strings.iter().all(|s| s.is_non_empty);
-        let right_is_non_empty = right_strings.iter().all(|s| s.is_non_empty);
-        let is_non_empty = left_is_non_empty || right_is_non_empty;
-        let is_truthy = (left_is_non_empty && right_is_non_empty)
-            || left_strings.iter().all(|s| s.is_truthy)
-            || right_strings.iter().all(|s| s.is_truthy);
-        let casing = TStringCasing::from_guarantees(
-            left_strings.iter().all(|s| s.is_lowercase()) && right_strings.iter().all(|s| s.is_lowercase()),
-            left_strings.iter().all(|s| s.is_uppercase()) && right_strings.iter().all(|s| s.is_uppercase()),
-        );
-
-        let mut string = TString::general_with_props(false, is_truthy, is_non_empty, false, casing);
-        // Too many to list, but still made only of literals.
-        if left_strings.iter().chain(right_strings).all(|string| string.literal.is_some()) {
-            string.literal = Some(TStringLiteral::Unspecified);
+    let left_constants = constant_strings(&left_strings);
+    let right_constants = constant_strings(&right_strings);
+    let combinations = left_constants.len().saturating_mul(right_constants.len());
+    if combinations > 0 && combinations <= context.settings.string_combination_threshold as usize {
+        let mut strings = Vec::with_capacity(combinations);
+        for left_constant in &left_constants {
+            for right_constant in &right_constants {
+                strings.push(TString::known_literal(concat_word!(left_constant, right_constant)));
+            }
         }
 
-        return vec![string];
+        return union_of_strings(strings.into_iter().map(string_atomic).collect(), context.codebase, context.settings);
     }
 
-    let mut result_strings = Vec::new();
-    for left_string in left_strings {
-        for right_string in right_strings {
-            let mut resulting_string = TString::general();
-            resulting_string.is_non_empty = left_string.is_non_empty || right_string.is_non_empty;
-            resulting_string.is_truthy = left_string.is_truthy
-                || right_string.is_truthy
-                || (left_string.is_non_empty && right_string.is_non_empty);
-            resulting_string.casing = left_string.casing.join(right_string.casing);
-            resulting_string.literal = match (&left_string.literal, &right_string.literal) {
-                (Some(TStringLiteral::Value(left_literal)), Some(TStringLiteral::Value(right_literal))) => {
-                    result_strings.push(TString::known_literal(concat_word!(left_literal, right_literal)));
+    let both = |is: fn(&TString) -> bool| left_strings.iter().all(is) && right_strings.iter().all(is);
+    let either = |is: fn(&TString) -> bool| left_strings.iter().all(is) || right_strings.iter().all(is);
+    let is_truthy = both(TString::is_non_empty) || either(TString::is_truthy);
+    let casing = TStringCasing::from_guarantees(both(TString::is_lowercase), both(TString::is_uppercase));
 
-                    continue;
-                }
-                (Some(_), Some(_)) => Some(TStringLiteral::Unspecified),
-                _ => None,
-            };
+    // The result is numeric when the right side only appends digits to a numeric left side.
+    let is_numeric = left_strings.iter().all(|string| string.is_empty() || string.is_known_numeric())
+        && (appends_only_digits(&right_constants, is_integer(left)) || is_non_negative_integer(right));
 
-            result_strings.push(resulting_string);
+    let mut string =
+        TString::general_with_props(is_numeric, is_truthy, either(TString::is_non_empty), false, casing);
+    if both(TString::is_literal_origin) {
+        string.literal = Some(TStringLiteral::Unspecified);
+    }
+
+    TUnion::from_atomic(TAtomic::Scalar(TScalar::String(string)))
+}
+
+/// `Type::getConstantStrings()`: the values of a type made of constant strings only, else none.
+fn constant_strings(strings: &[TString]) -> Vec<Word> {
+    strings.iter().map(TString::get_known_literal_atom).collect::<Option<_>>().unwrap_or_default()
+}
+
+/// `$allRightConstantsZeroOrMore` of `resolveConcatType()`: after an int, any numeric string without a `-` counts.
+fn appends_only_digits(right_constants: &[Word], left_is_integer: bool) -> bool {
+    let mut non_empty = right_constants.iter().map(|constant| constant.as_bytes()).filter(|v| !v.is_empty()).peekable();
+
+    non_empty.peek().is_some()
+        && non_empty.all(|value| {
+            if left_is_integer {
+                return str_is_numeric(value) && !value.starts_with(b"-");
+            }
+
+            // `#^\d+$#`: `$` also matches before a final newline.
+            let digits = value.strip_suffix(b"\n").unwrap_or(value);
+            !digits.is_empty() && digits.iter().all(u8::is_ascii_digit)
+        })
+}
+
+fn is_integer(operand_type: &TUnion) -> bool {
+    operand_type.types.iter().all(|atomic| match atomic {
+        TAtomic::Scalar(TScalar::Integer(_)) => true,
+        TAtomic::GenericParameter(parameter) => is_integer(&parameter.constraint),
+        _ => false,
+    })
+}
+
+fn is_non_negative_integer(operand_type: &TUnion) -> bool {
+    operand_type.types.iter().all(|atomic| match atomic {
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.is_non_negative(),
+        // PHPStan has no template type of an integer range: its bound is `int`.
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().all(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::Integer(TInteger::Literal(value))) if *value >= 0)
+        }),
+        _ => false,
+    })
+}
+
+/// `Type::toString()` of a scalar type or `null`. Any other type gives what [`get_operand_strings`] does.
+pub(crate) fn to_string_type(operand_type: &TUnion, codebase: &CodebaseMetadata, settings: &Settings) -> TUnion {
+    let mut types = Vec::new();
+    for atomic in operand_type.types.as_ref() {
+        match atomic {
+            TAtomic::Scalar(TScalar::ClassLikeString(class)) if class.literal_value().is_none() => {
+                types.push(atomic.clone());
+            }
+            TAtomic::GenericParameter(parameter) => {
+                types.extend(to_string_type(&parameter.constraint, codebase, settings).types.into_owned());
+            }
+            _ => types.extend(get_atomic_strings(atomic).into_iter().map(string_atomic)),
         }
     }
 
-    result_strings
+    union_of_strings(types, codebase, settings)
+}
+
+const fn string_atomic(string: TString) -> TAtomic {
+    TAtomic::Scalar(TScalar::String(string))
+}
+
+/// `TypeCombinator::union()` of strings, which keeps every constant string.
+fn union_of_strings(types: Vec<TAtomic>, codebase: &CodebaseMetadata, settings: &Settings) -> TUnion {
+    let mut options = settings.combiner_options();
+    options.string_combination_threshold = u16::MAX;
+
+    TUnion::from_vec(if types.len() == 1 { types } else { combine(types, codebase, options) })
+}
+
+/// `StringType::toString()`. A `callable-string` gives a `string` with its other accessories:
+/// `CallableType::toString()` is an error, which the intersection drops.
+pub(crate) fn string_to_string(string: TString) -> TString {
+    if !string.is_callable {
+        return string;
+    }
+
+    TString {
+        decimal_integer: string.decimal_integer,
+        ..TString::new(
+            string.literal,
+            string.is_numeric,
+            string.has_non_falsy_accessory(),
+            string.has_non_empty_accessory(),
+            false,
+            string.casing,
+        )
+    }
+}
+
+/// `FloatType::toString()` and `ConstantFloatType::toString()`.
+pub(crate) fn float_strings(float: TFloat) -> Vec<TString> {
+    match float.get_literal_value() {
+        Some(0.0) => vec![TString::known_literal(word("0")), TString::known_literal(word("-0"))],
+        Some(value) => vec![TString::known_literal(php_float_string(value))],
+        None => vec![TString::general_with_props(true, false, false, false, TStringCasing::Uppercase)],
+    }
 }
 
 /// The text PHP gives a float converted to a string (`precision` = 14): `100`, `0.3`, `1.0E+15`, `-INF`, `NAN`.
@@ -635,97 +686,38 @@ pub(crate) fn php_float_string(value: f64) -> Word {
 
 #[inline]
 pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
-    let mut operand_strings = vec![];
+    operand_type.types.iter().flat_map(get_atomic_strings).collect()
+}
 
-    for operand_atomic_type in operand_type.types.as_ref() {
-        match operand_atomic_type {
-            TAtomic::Array(_) => {
-                operand_strings.push(TString::known_literal(word("Array")));
+fn get_atomic_strings(atomic: &TAtomic) -> Vec<TString> {
+    let scalar = match atomic {
+        TAtomic::Scalar(scalar) => scalar,
+        TAtomic::GenericParameter(parameter) => return get_operand_strings(&parameter.constraint),
+        TAtomic::Array(_) => return vec![TString::known_literal(word("Array"))],
+        TAtomic::Never | TAtomic::Null | TAtomic::Void => return vec![TString::known_literal(word(""))],
+        TAtomic::Resource(_) => return vec![TString::truthy()],
+        _ => return vec![TString::general()],
+    };
 
-                continue;
-            }
-            TAtomic::Never | TAtomic::Null | TAtomic::Void => {
-                operand_strings.push(TString::known_literal(word("")));
-
-                continue;
-            }
-            TAtomic::Resource(_) => {
-                operand_strings.push(TString::general_with_props(false, true, true, false, TStringCasing::Unspecified));
-
-                continue;
-            }
-            _ => {}
+    match scalar {
+        TScalar::Bool(boolean) if boolean.is_true() => vec![TString::known_literal(word("1"))],
+        TScalar::Bool(boolean) if boolean.is_false() => vec![TString::known_literal(word(""))],
+        TScalar::Bool(_) => vec![TString::known_literal(word("1")), TString::known_literal(word(""))],
+        TScalar::Integer(integer) => integer
+            .to_string_type()
+            .types
+            .iter()
+            .filter_map(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::String(string)) => Some(*string),
+                _ => None,
+            })
+            .collect(),
+        TScalar::Float(float) => float_strings(*float),
+        TScalar::Numeric => vec![TString::numeric()],
+        TScalar::String(string) => vec![string_to_string(*string)],
+        TScalar::ClassLikeString(class) => {
+            vec![class.literal_value().map_or_else(TString::truthy, TString::known_literal)]
         }
-
-        let TAtomic::Scalar(operand_scalar) = operand_atomic_type else {
-            operand_strings.push(TString::general_with_props(false, false, false, false, TStringCasing::Unspecified));
-
-            continue;
-        };
-
-        match operand_scalar {
-            TScalar::Bool(boolean) => {
-                if boolean.is_true() {
-                    operand_strings.push(TString::known_literal(word("1")));
-                } else if boolean.is_false() {
-                    operand_strings.push(TString::known_literal(word("")));
-                } else {
-                    operand_strings.push(TString::known_literal(word("1")));
-                    operand_strings.push(TString::known_literal(word("")));
-                }
-            }
-            TScalar::Integer(tint) => {
-                if let Some(v) = tint.get_literal_value() {
-                    operand_strings.push(TString::known_literal(i64_word(v)));
-                } else if let (Some(from), Some(to)) = tint.get_bounds()
-                    && to.checked_sub(from).is_some_and(|span| (0..10).contains(&span))
-                {
-                    operand_strings.extend((from..=to).map(|v| TString::known_literal(i64_word(v))));
-                } else {
-                    operand_strings.push(TString::general_with_props(
-                        true,
-                        tint.is_positive() || tint.is_negative(),
-                        true,
-                        false,
-                        TStringCasing::Lowercase,
-                    ));
-                }
-            }
-            TScalar::Float(tfloat) => {
-                if let Some(v) = tfloat.get_literal_value() {
-                    operand_strings.push(TString::known_literal(php_float_string(v)));
-                } else {
-                    // A finite float prints as a number, like `1.5`, `-0` or `1.0E+25`.
-                    operand_strings.push(TString::general_with_props(
-                        tfloat.is_finite(),
-                        false,
-                        true,
-                        false,
-                        TStringCasing::Unspecified,
-                    ));
-                }
-            }
-            TScalar::String(operand_string) => {
-                operand_strings.push(*operand_string);
-            }
-            TScalar::ClassLikeString(tclass_like_string) => {
-                if let Some(id) = tclass_like_string.literal_value() {
-                    operand_strings.push(TString::known_literal(id));
-                } else {
-                    operand_strings.push(TString::general_with_props(
-                        false,
-                        true,
-                        true,
-                        false,
-                        TStringCasing::Unspecified,
-                    ));
-                }
-            }
-            _ => {
-                operand_strings.push(TString::general());
-            }
-        }
+        _ => vec![TString::general()],
     }
-
-    operand_strings
 }

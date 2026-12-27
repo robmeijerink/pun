@@ -186,13 +186,26 @@ impl Type {
                             params: vec![],
                             ret: mixed(),
                             templates: vec![],
+                            is_static: false,
                         }),
                     )
                 },
             ),
-            Type::Closure(sig) => {
-                level.handle(|| "Closure".into(), || print_callable("Closure", sig))
-            }
+            // ClosureType::describe(): `static-` only at the precise level
+            Type::Closure(sig) => level.handle3(
+                || "Closure".into(),
+                || print_callable("Closure", sig),
+                || {
+                    print_callable(
+                        if sig.is_static {
+                            "static-Closure"
+                        } else {
+                            "Closure"
+                        },
+                        sig,
+                    )
+                },
+            ),
             Type::Union(types) => describe_union(types, level),
             Type::Benevolent(types) => description!("(", describe_union(types, level), ")"),
             Type::Intersection(types) => match level {

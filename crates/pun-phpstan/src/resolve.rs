@@ -448,6 +448,7 @@ pub fn resolve_in(node: &Node, scope: &dyn Scope) -> Type {
                 params,
                 ret,
                 templates,
+                is_static: false,
             });
             match main {
                 Type::Callable(_) => Type::Callable(Some(sig)),

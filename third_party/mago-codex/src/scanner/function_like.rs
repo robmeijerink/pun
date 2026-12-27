@@ -287,6 +287,11 @@ where
         flags |= MetadataFlags::BY_REFERENCE;
     }
 
+    // ClosureType::$isStatic: `static function`, described as `static-Closure`
+    if closure.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
+    }
+
     let synthetic_name = functionlike_id.1;
 
     let mut metadata =
@@ -345,6 +350,11 @@ where
 
     if arrow_function.ampersand.is_some() {
         flags |= MetadataFlags::BY_REFERENCE;
+    }
+
+    // ClosureType::$isStatic: `static fn`, described as `static-Closure`
+    if arrow_function.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
     }
 
     let synthetic_name = functionlike_id.1;

@@ -1865,3 +1865,11 @@ union of arrays that declare the same one, as `unionEntryTypes()` does.
 `is_array()` narrows to, can be identical to a list. Without it `@phpstan-assert-if-true list<mixed> $value` was
 impossible for such an array. `crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers it against
 PHPStan 2.3.5.
+
+## Static closures
+
+`scanner/function_like.rs` `scan_closure()` and `scan_arrow_function()`: a `static function` or `static fn` gets
+`MetadataFlags::STATIC`, as a static method does. Pun reads it to describe the closure as `static-Closure(…)` at the
+precise level (`ClosureType::$isStatic`). The analyser keeps taking a closure's scope from its `static` keyword.
+`crates/pun-analyse/tests/fixtures/coverage/static-closure-description` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#434).

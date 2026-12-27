@@ -126,6 +126,7 @@ fn value_type(c: &Checker, t: &TUnion) -> Type {
                                 .as_deref()
                                 .map_or_else(mixed, |t| value_type(c, t)),
                             templates: vec![],
+                            is_static: false,
                         });
                         if sig.is_closure {
                             Type::Closure(signature)

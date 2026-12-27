@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "identity.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: true",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 13,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: false",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 14,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Other' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: true",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 15,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: true",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 16,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: false",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 17,
+   "identifier": "notIdentical.alwaysFalse",
+   "message": "Strict comparison using !== between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 19,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to true.",
+   "tip": null
+  }
+ ]
+}

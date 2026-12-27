@@ -5915,3 +5915,12 @@ false, and nothing at all after `$v = !(<condition>)`, whose formula is the nega
 `if ($missing) return;`, `$date->format()` was reported as `method.nonObject`. A side that assigns what another one
 tests (`short_circuit_assignment_types`) is not split.
 `crates/pun-analyse/tests/fixtures/coverage/assigned-condition-sides` covers it against PHPStan 2.3.5 at level 8.
+
+## Equal class names are always identical
+
+`expression/binary/utils.rs` `is_always_identical_to()`: a class name literal (`X::class`, `self::class`) counts as the
+constant string it is, as PHPStan's `ConstantStringType` with its class-string flag. So `self::class === Base::class`,
+`Base::class === Base::class` and `'App\Base' === Base::class` are `true` (and `identical.alwaysTrue`), where only plain
+string literals were compared before and these stayed `bool`.
+`crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#448).

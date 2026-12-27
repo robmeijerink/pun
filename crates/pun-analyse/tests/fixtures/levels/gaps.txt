@@ -132,15 +132,11 @@
 9 Methods/CallMethodsRuleTest::testPureCallable
 # an-types2: anonymous-class display names (`Stringable@anonymous`, the exporter's absolute paths)
 5 Classes/InstantiationRuleTest::testInstantiation
-5 Functions/CallToFunctionParametersRuleTest::testBug6560#0
-5 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 5 Methods/CallMethodsRuleTest::testBug11559c
 5 Methods/CallMethodsRuleTest::testBug4608
 5 Properties/AccessPropertiesRuleTest::testAccessProperties
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesOnThisOnly
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesWithoutUnionTypes
-9 Functions/CallToFunctionParametersRuleTest::testBug6560#0
-9 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 9 Methods/CallMethodsRuleTest::testBug11559c
 9 Methods/CallMethodsRuleTest::testBug4608
 # an-types2: `Foo::class` of an unknown class is no class-string (Pun's constant strings carry no isClassString), Closure::bind()

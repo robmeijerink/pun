@@ -685,7 +685,7 @@ fn checker<'a, 'arena>(
         super::native::complete(&run, &types, native_types.clone())
     };
     Checker {
-        anonymous: anonymous::names(file, program, names, &project.relative_path),
+        anonymous: anonymous::names(file, program, names, &project.relative_path, codebase),
         property_access: property_access::state(program),
         relative_path: &project.relative_path,
         file,

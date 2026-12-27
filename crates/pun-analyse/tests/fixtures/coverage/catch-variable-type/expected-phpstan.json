@@ -1,0 +1,208 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "catch.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RuntimeException",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Exception~RuntimeException",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 28,
+   "identifier": "catch.alreadyCaught",
+   "message": "Dead catch - LogicException is already caught above.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\SomeInterface&Throwable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 31,
+   "identifier": "catch.notThrowable",
+   "message": "Caught class CatchVariableType\\FinalNot is not an exception.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 31,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - CatchVariableType\\FinalNot is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Error",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\SomeInterface&Throwable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Error|InvalidArgumentException",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 47,
+   "identifier": "catch.notThrowable",
+   "message": "Caught class CatchVariableType\\NotAnException is not an exception.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 47,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - CatchVariableType\\NotAnException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 47,
+   "identifier": "catch.alreadyCaught",
+   "message": "Dead catch - CatchVariableType\\SomeInterface is already caught above.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\NotAnException&Throwable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 49,
+   "identifier": "catch.alreadyCaught",
+   "message": "Dead catch - CatchVariableType\\SomeInterface is already caught above.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\ExtendsThrowable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Throwable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 60,
+   "identifier": "catch.alreadyCaught",
+   "message": "Dead catch - InvalidArgumentException is already caught above.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: InvalidArgumentException",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 69,
+   "identifier": "class.notFound",
+   "message": "Caught class CatchVariableType\\Missing not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "catch.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\Missing&Throwable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 71,
+   "identifier": "catch.notThrowable",
+   "message": "Caught class CatchVariableType\\Suit is not an exception.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 71,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - CatchVariableType\\Suit is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Error",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Exception",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTimeImmutable",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Exception~RuntimeException",
+   "tip": null
+  },
+  {
+   "file": "catch.php",
+   "line": 94,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: CatchVariableType\\SomeInterface&Error",
+   "tip": null
+  }
+ ]
+}

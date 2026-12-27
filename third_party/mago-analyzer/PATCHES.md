@@ -5915,3 +5915,17 @@ false, and nothing at all after `$v = !(<condition>)`, whose formula is the nega
 `if ($missing) return;`, `$date->format()` was reported as `method.nonObject`. A side that assigns what another one
 tests (`short_circuit_assignment_types`) is not split.
 `crates/pun-analyse/tests/fixtures/coverage/assigned-condition-sides` covers it against PHPStan 2.3.5 at level 8.
+
+## The type of a catch variable
+
+`statement/try.rs` `catch_variable_type()`: a catch variable holds the clause's classes without those of the clauses
+above it (TryCatchHandler's `TypeCombinator::remove($catchType, $pastCatchTypes)`), intersected with Throwable
+(`MutatingScope::enterCatchType()`). A catch no throw point reaches keeps its own classes when the clauses above catch
+all of them, as TryCatchHandler's dead catch scope does. The two steps go through the reconcilers of `!instanceof` and
+`instanceof`. Upstream assigned the clause's valid classes, or Throwable when none was valid. So a caught interface was
+not a Throwable (`argument.type` when passed on as one), and a non-exception class was left out (Throwable when it stood
+alone) where PHPStan has `NotAnException&Throwable`, or `*NEVER*` for a final class or an enum.
+`reconciler/negated_assertion_reconciler.rs`: removing Exception from Throwable leaves Error, and the other way round
+(`ObjectType::tryRemove()` with `UnionType::EQUAL_UNION_CLASSES`), keeping the other members of an intersection. This
+types a Throwable catch below an Exception one. `crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers
+it against PHPStan 2.3.5 (shipfastlabs/pun#443).

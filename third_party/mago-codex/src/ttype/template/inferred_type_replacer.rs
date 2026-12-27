@@ -567,13 +567,40 @@ fn replace_atomic(
                 named_object.variances = Some(Box::new(variances));
             }
 
-            if let Some(intersection_types) = named_object.get_intersection_types_mut() {
-                let old_intersection_types = TUnion::from_vec(intersection_types.clone());
-
-                *intersection_types =
-                    replace_with_polarity(&old_intersection_types, template_result, codebase, polarity)
-                        .types
-                        .into_owned();
+            // TypeCombinator::intersect() of the replaced members, one by one: replacing them as a union would merge one
+            // into another it contains (`Mock|object` is `object`), so `Legacy&Mock&T` with `T` as its bound `object`
+            // lost `Mock`. An `object` member adds nothing to a class.
+            if let Some(intersection_types) = named_object.intersection_types.as_deref() {
+                let members: Option<Vec<TAtomic>> = intersection_types
+                    .iter()
+                    .map(|member| {
+                        let replaced = replace_with_polarity(
+                            &TUnion::from_atomic(member.clone()),
+                            template_result,
+                            codebase,
+                            polarity,
+                        );
+                        match replaced.types.as_ref() {
+                            [replaced] => Some(replaced.clone()),
+                            _ => None,
+                        }
+                    })
+                    .collect();
+                let members = match members {
+                    Some(members) => {
+                        members.into_iter().filter(|member| !matches!(member, TAtomic::Object(TObject::Any))).collect()
+                    }
+                    // more alternatives than distribute_intersections() spreads
+                    None => replace_with_polarity(
+                        &TUnion::from_vec(intersection_types.to_vec()),
+                        template_result,
+                        codebase,
+                        polarity,
+                    )
+                    .types
+                    .into_owned(),
+                };
+                named_object.intersection_types = (!members.is_empty()).then(|| Box::new(members));
             }
         }
         TAtomic::Object(TObject::WithProperties(shape)) => {

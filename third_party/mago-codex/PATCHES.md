@@ -1865,3 +1865,16 @@ union of arrays that declare the same one, as `unionEntryTypes()` does.
 `is_array()` narrows to, can be identical to a list. Without it `@phpstan-assert-if-true list<mixed> $value` was
 impossible for such an array. `crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers it against
 PHPStan 2.3.5.
+
+## Intersection members replaced one by one
+
+`ttype/template/inferred_type_replacer.rs`, `replace_atomic()`'s named-object arm: an intersection's members are
+replaced one by one, as PHPStan's `TypeCombinator::intersect()` combines them and as the `TDerived::Intersection` arm
+already did. Replaced as one union, a member merged into another that contains it: `Legacy&Mock&T` with `T` as its
+`object` bound became `Legacy&object`, so `Legacy` instead of `Mock` (`Mockery::mock()`'s
+`LegacyMockInterface&MockInterface&TMock` when `TMock` is not inferred).
+- An `object` member is dropped.
+- A member with several alternatives beyond what `distribute_intersections()` spreads keeps the union path.
+
+`crates/pun-analyse/tests/fixtures/coverage/template-intersection-members` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#426).

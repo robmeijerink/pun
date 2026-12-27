@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "intersections.php",
+   "line": 19,
+   "identifier": "method.templateTypeNotInParameter",
+   "message": "Template type T of function TemplateIntersectionMembers\\unresolved() is not referenced in a parameter.",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 38,
+   "identifier": "method.templateTypeNotInParameter",
+   "message": "Template type T of function TemplateIntersectionMembers\\unresolvedMixed() is not referenced in a parameter.",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Box&TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "intersections.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  }
+ ]
+}

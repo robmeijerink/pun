@@ -35,6 +35,13 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, class@anonymous/names.php:51 given.",
    "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 62,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, class@anonymous/names.php:62 given.",
+   "tip": null
   }
  ]
 }

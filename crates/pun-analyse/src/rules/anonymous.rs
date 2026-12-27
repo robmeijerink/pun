@@ -32,6 +32,19 @@ fn start(a: &AnonymousClass) -> u32 {
         .offset
 }
 
+/// BetterReflection's `ReflectionClass::addStringableInterfaceClassName()`: a class counts as `Stringable` for its own
+/// `__toString()` or one declared in a trait it uses itself, not for one from a trait's trait.
+fn implicitly_stringable(class: &[u8], codebase: &CodebaseMetadata) -> bool {
+    let to_string = mago_word::word("__tostring");
+    codebase.get_class_like(class).is_some_and(|class| {
+        class.methods.contains(&to_string)
+            || class.direct_trait_names().any(|name| {
+                (codebase.get_class_like(name.as_bytes()))
+                    .is_some_and(|used| used.methods.contains(&to_string))
+            })
+    })
+}
+
 pub(crate) fn names(
     file: &File,
     program: &Program,
@@ -60,11 +73,9 @@ pub(crate) fn names(
             .and_then(|e| e.types.first())
             .or_else(|| a.implements.as_ref().and_then(|i| i.types.first()))
             .map_or_else(
-                // BetterReflection's interface names end with the `Stringable` PHP adds for a `__toString()`, the
-                // class's own or a trait's
                 || {
                     let name = get_anonymous_class_name(file, a.span());
-                    if codebase.method_exists(name.as_bytes(), b"__toString") {
+                    if implicitly_stringable(name.as_bytes(), codebase) {
                         "Stringable".to_string()
                     } else {
                         "class".to_string()

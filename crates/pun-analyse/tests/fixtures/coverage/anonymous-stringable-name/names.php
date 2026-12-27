@@ -51,3 +51,15 @@ function check(): void
     takesInt(new class {
     });
 }
+
+trait Nested
+{
+    use ToString;
+}
+
+function nested(): void
+{
+    takesInt(new class {
+        use Nested;
+    });
+}

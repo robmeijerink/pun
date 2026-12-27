@@ -12,6 +12,7 @@ const ATTRIBUTE: &[u8] = b"illuminate\\database\\eloquent\\casts\\attribute";
 const SCOPE_ATTRIBUTE: &str = "Illuminate\\Database\\Eloquent\\Attributes\\Scope";
 
 pub(crate) fn class<'arena>(c: &mut Checker<'_, 'arena>, class: &Class<'arena>) {
+    super::relations::model_defaults(c, class);
     let Some(k) = c.larastan.and(c.class_scope()) else {
         return;
     };

@@ -1,7 +1,5 @@
 # Larastan 3.14.0 rule-fixture cases (test::method) whose errors for ported identifiers still differ (tests/larastan.rs).
 # The list must be exact.
-# ModelRelationDefaultsRule (new in 3.14: relations named by a model's $with defaults) is not ported
-Rules/ModelRelationDefaultsRuleTest::testDefaults
 # the expected error is on the view of the Larastan checkout's vendor/orchestra/testbench-core, an absolute path outside
 # the fixture
 Rules/NoMissingTranslationsRuleTest::testRule

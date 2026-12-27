@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::expander::{TypeExpansionOptions, expand_union};
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
@@ -213,6 +214,67 @@ fn check<'arena>(
     for message in messages {
         c.report(at, "larastan.relationExistence", message, None);
     }
+}
+
+/// Larastan 3.14's ModelRelationDefaultsRule: a concrete model's `$with` and `$withCount` defaults name its
+/// relations. An error is reported on the default when the model declares it, and on the class when the default comes
+/// from a parent or a trait, as the concrete child may supply the relation.
+pub(super) fn model_defaults<'arena>(c: &mut Checker<'_, 'arena>, class: &Class<'arena>) {
+    let Some(k) = c.larastan.and(c.class_scope()) else {
+        return;
+    };
+    // An abstract model is left out by `model()` below, as by findModelReflectionFromType().
+    if !is_a(c, k.name.as_bytes(), MODEL) {
+        return;
+    }
+    let model = k.name.as_str_lossy().into_owned();
+    for (property, aggregate) in [(&b"$with"[..], false), (&b"$withCount"[..], true)] {
+        let Some(declaring) = c
+            .codebase
+            .get_declaring_property_class(k.name.as_bytes(), property)
+        else {
+            continue;
+        };
+        let Some(default) = c
+            .codebase
+            .get_declaring_property(k.name.as_bytes(), property)
+            .and_then(|p| p.default_type_metadata.as_ref())
+        else {
+            continue;
+        };
+        // InitializerExprTypeResolver reads a constant such as `self::RELATIONS` in the declaring class.
+        let mut default = default.type_union.clone();
+        let options = TypeExpansionOptions {
+            self_class: Some(declaring),
+            ..Default::default()
+        };
+        expand_union(c.codebase, &mut default, &options);
+        let names = relation_names(&default, false, "");
+        let messages = missing_relations(c, &CalledOn::Class(model.clone()), names, aggregate);
+        let span = own_default(class, property).unwrap_or_else(|| class.span());
+        for message in messages {
+            c.report(span, "larastan.relationExistence", message, None);
+        }
+    }
+}
+
+/// The default value of `property` when the class itself declares it.
+fn own_default(class: &Class, property: &[u8]) -> Option<mago_span::Span> {
+    class.members.iter().find_map(|member| {
+        let ClassLikeMember::Property(p) = member else {
+            return None;
+        };
+        let items: Vec<&PropertyItem> = match p {
+            Property::Plain(p) => p.items.iter().collect(),
+            Property::Hooked(h) => vec![&h.item],
+        };
+        items.into_iter().find_map(|item| match item {
+            PropertyItem::Concrete(item) if item.variable.name == property => {
+                Some(item.value.span())
+            }
+            _ => None,
+        })
+    })
 }
 
 /// RelationExistenceHelper::check(): one error per model and relation, each path followed until a relation is

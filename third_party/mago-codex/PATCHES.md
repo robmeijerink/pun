@@ -1881,3 +1881,41 @@ checks. PHPStan maps a stub's parameters by position onto `functionMap.php`, whi
 `array_udiff(array $array, ...$rest)`. The closure passed to it then gets the callable's parameter types.
 `crates/pun-analyse/tests/fixtures/coverage/array-callback-parameters` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#423).
+
+## A template replaced inside an intersection
+
+`ttype/template/inferred_type_replacer.rs` `replace_atomic()`: the members of a named object's intersection are replaced
+one by one, as PHPStan's `IntersectionType::traverse()` intersects the replaced members with
+`TypeCombinator::intersect()`. Upstream replaced them as one union, which merged a member into another that contains it:
+in `Legacy&Mock&T` with `T` at its bound `object`, `Mock|object` is `object`, so the type was `Legacy&object`, read
+as `Legacy`, where PHPStan has `Mock`. A member replaced by `mixed` is dropped. A member a template replaces with a
+union still distributes the intersection (`distribute_intersections()`). This is Mockery's
+`LegacyMockInterface&MockInterface&TMock` when `TMock` is not inferred.
+`crates/pun-analyse/tests/fixtures/coverage/template-intersection-members` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#426).
+
+## PHPDoc tags phpdoc-parser rejects
+
+`scanner/docblock.rs` `parse_phpdoc()`, which `parse_docblock_trivia()` and mago-analyzer's inline docblocks use: a tag
+phpdoc-parser cannot parse is left out of the document, as PHPStan reads an `InvalidTagValueNode` for it, so a
+parameter, return or variable keeps its native type. Mago's parser reads types by precedence and accepts some that
+phpdoc-parser rejects: a union or an intersection there holds only atomic types, so `A|B&C`, `A&B|C`, `?A|B` and `A|?B`
+are parse errors, in a tag, a generic argument, an array shape item, a conditional type or a callable's parameter alike.
+`pun_phpstan::phpdoc::tags()`, the port of phpdoc-parser that the `phpDoc.parseError` rule reads, decides which tags are
+invalid; they are matched by line and name. The parser crate is unchanged, so pun-lint's own PHPDoc reads see the same
+documents as before; its type-aware rules read this metadata, as Rector reads PHPStan's. Mockery's `mock()` declares
+`@param array<class-string<TMock>|TMock|Closure(LegacyMockInterface&MockInterface&TMock):LegacyMockInterface&MockInterface&TMock|array<TMock>> $args`,
+which phpdoc-parser rejects (`Unexpected token "&", expected '>'`): PHPStan infers no `TMock` from it, and
+`Mockery::mock(Song::class)` is `Mockery\MockInterface`, where Pun read the tag and gave `Song&MockInterface`. The float
+shape keys of "Decoded quoted PHPDoc array keys" are such tags, so `duplicate_array_keys.rs` now checks that the
+parameter keeps its native `array`. `Cargo.toml` depends on `punphp-phpstan` for the port.
+`crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it against PHPStan 2.3.5, in vendor code too
+(shipfastlabs/pun#427).
+
+## Static closures
+
+`scanner/function_like.rs` `scan_closure()` and `scan_arrow_function()`: a `static function` or `static fn` gets
+`MetadataFlags::STATIC`, as a static method does. Pun reads it to describe the closure as `static-Closure(…)` at the
+precise level (`ClosureType::$isStatic`). The analyser keeps taking a closure's scope from its `static` keyword.
+`crates/pun-analyse/tests/fixtures/coverage/static-closure-description` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#434).

@@ -5949,3 +5949,47 @@ loses the callable accessory, and a template type gives its bound's strings. The
   returned duplicate and unmerged members for a union.
 
 `crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it against PHPStan 2.3.5 at level 8.
+
+## The type of the spaceship operator
+
+`expression/binary/spaceship.rs` `get_spaceship_type()`: `$a <=> $b` is PHPStan's
+`InitializerExprTypeResolver::getSpaceshipType()`. With constant scalar values on both sides (literals, `bool` as `true`
+and `false`, `null`, a literal class string, a template's bound), up to 128 pairs, it is the union of their comparisons
+by PHP 8's `zend_compare()` rules: numeric strings compare as numbers, an int or float with a non-numeric string as
+strings, `null` with a string as `''`, `null` and booleans with anything else as booleans, and `NAN` on either side
+gives `1`. Otherwise it is `int<-1, 1>`, whatever ranges the operands have; a `never` operand gives `never`. Upstream
+gave `-1|0|1`, or `1`, `0` or `-1` when its range checks decided the outcome, so `int<5, 10> <=> int<0, 3>` was `1`
+where PHPStan has `int<-1, 1>`, and `1.5 <=> 1` was `-1|0|1` where PHPStan has `1`; after
+`if (($high <=> $low) === 1)` Pun reported `identical.alwaysTrue`. A float compared with a non-numeric string is spelled
+by `concat.rs`'s `php_float_string()`. The range checks still report their redundant comparisons. `crates/pun-analyse/tests/fixtures/coverage/spaceship-types` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#429).
+
+## PHPDoc tags phpdoc-parser rejects, in inline docblocks
+
+`context/mod.rs` `get_parsed_docblocks()` and `statement/function_like/mod.rs` (the declared `@phpstan-assert` tags)
+parse with mago-codex's `scanner::parse_phpdoc()`, which leaves out the tags phpdoc-parser rejects (see mago-codex's
+PATCHES.md, "PHPDoc tags phpdoc-parser rejects"). PHPStan drops `/** @var A|B&C $x */` and keeps the assigned
+`null`, where Pun read `A|(B&C)`. `crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#427).
+
+## The type of a catch variable
+
+`statement/try.rs` `catch_variable_type()`: a catch variable holds the clause's classes without those of the clauses
+above it (TryCatchHandler's `TypeCombinator::remove($catchType, $pastCatchTypes)`), intersected with Throwable
+(`MutatingScope::enterCatchType()`). A catch no throw point reaches keeps its own classes when the clauses above catch
+all of them, as TryCatchHandler's dead catch scope does. The two steps go through the reconcilers of `!instanceof` and
+`instanceof`. Upstream assigned the clause's valid classes, or Throwable when none was valid. So a caught interface was
+not a Throwable (`argument.type` when passed on as one), and a non-exception class was left out (Throwable when it stood
+alone) where PHPStan has `NotAnException&Throwable`, or `*NEVER*` for a final class or an enum.
+`reconciler/negated_assertion_reconciler.rs`: removing Exception from Throwable leaves Error, and the other way round
+(`ObjectType::tryRemove()` with `UnionType::EQUAL_UNION_CLASSES`), keeping the other members of an intersection. This
+types a Throwable catch below an Exception one. `crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers
+it against PHPStan 2.3.5 (shipfastlabs/pun#443).
+
+## An unknown class leaves the method to the other members of an intersection
+
+`resolver/method.rs` `with_intersection_candidates()`: where the first class of an intersection is unknown
+(`Missing&Throwable`, a caught class of a package that is not installed), the method is still looked up on the other
+members, as `IntersectionType::getMethod()` does, so `$e->getMessage()` is `string`. Upstream stopped at the unknown
+class and gave `mixed`; it already looked further when the unknown class came second.
+`crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers it against PHPStan 2.3.5.

@@ -1156,6 +1156,7 @@ dependencies = [
  "mago-word",
  "memchr",
  "ordered-float",
+ "punphp-phpstan",
  "punphp-tokens",
  "rayon",
  "ryu",

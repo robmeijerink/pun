@@ -209,6 +209,8 @@ pub struct Signature {
     pub params: Vec<Param>,
     pub ret: Type,
     pub templates: Vec<Template>,
+    /// `ClosureType::$isStatic`: a `static function` or `static fn`, described as `static-Closure`.
+    pub is_static: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

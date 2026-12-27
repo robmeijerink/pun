@@ -568,12 +568,21 @@ fn replace_atomic(
             }
 
             if let Some(intersection_types) = named_object.get_intersection_types_mut() {
-                let old_intersection_types = TUnion::from_vec(intersection_types.clone());
-
-                *intersection_types =
-                    replace_with_polarity(&old_intersection_types, template_result, codebase, polarity)
-                        .types
-                        .into_owned();
+                // Pun: each member is replaced on its own, as PHPStan intersects the replaced members. One union of
+                // them merged a member into another that contains it: `Mock|object` is `object`. A member replaced
+                // by `mixed` adds nothing.
+                *intersection_types = intersection_types
+                    .iter()
+                    .flat_map(|member| {
+                        replace_with_polarity(&TUnion::from_atomic(member.clone()), template_result, codebase, polarity)
+                            .types
+                            .into_owned()
+                    })
+                    .filter(|member| !matches!(member, TAtomic::Mixed(_)))
+                    .collect();
+                if intersection_types.is_empty() {
+                    named_object.intersection_types = None;
+                }
             }
         }
         TAtomic::Object(TObject::WithProperties(shape)) => {

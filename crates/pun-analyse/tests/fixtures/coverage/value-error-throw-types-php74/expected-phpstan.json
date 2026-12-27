@@ -1,0 +1,40 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 15,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 19,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 23,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 27,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 31,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - TypeError is never thrown in the try block.",
+   "tip": null
+  }
+ ]
+}

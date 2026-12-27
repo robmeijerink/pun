@@ -479,6 +479,7 @@ pub(super) fn specialize_signature(ours: &Signature, theirs: &Signature) -> Sign
             .collect(),
         ret: resolve_template_types(&theirs.ret, &map),
         templates: theirs.templates.clone(),
+        is_static: theirs.is_static,
     }
 }
 
@@ -500,6 +501,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
                     .collect(),
                 ret: crate::resolve::resolve_str(&v.ret, None),
                 templates: vec![],
+                is_static: false,
             })
             .collect()
     };
@@ -538,6 +540,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
             params: vec![],
             ret: mixed(),
             templates: vec![],
+            is_static: false,
         });
     }
     variants

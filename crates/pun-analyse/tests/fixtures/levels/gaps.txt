@@ -92,33 +92,13 @@
 9 Methods/CallStaticMethodsRuleTest::testBug6249
 9 Methods/CallStaticMethodsRuleTest::testBug7489
 # an-types2: callbacks: a closure's parameter types are not narrowed by the callable it is passed to (ClosureTypeResolver),
-# Mago's closure return types differ (`<=>` is -1|0|1)
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
+# Mago's closure return types differ
 5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 5 Functions/CallToFunctionParametersRuleTest::testBug12317
 5 Functions/CallToFunctionParametersRuleTest::testBug3506
 5 Methods/CallMethodsRuleTest::testBug14549
 5 Methods/CallMethodsRuleTest::testBug14893
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceArrowFunctionCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 9 Functions/CallToFunctionParametersRuleTest::testBug12317
 9 Functions/CallToFunctionParametersRuleTest::testBug3506
 9 Functions/CallToFunctionParametersRuleTest::testBug3920
@@ -159,13 +139,11 @@
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
 5 Functions/CallToFunctionParametersRuleTest::testBug12676
-5 Functions/CallToFunctionParametersRuleTest::testBug4371
 5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
 5 Functions/ParameterCastableToStringRuleTest::testEnum
 5 Functions/ParameterCastableToStringRuleTest::testRule
-5 Methods/CallMethodsRuleTest::testAcceptThrowable
 5 Methods/CallMethodsRuleTest::testBug13171
 5 Methods/CallMethodsRuleTest::testBug13993
 5 Methods/CallMethodsRuleTest::testBug1661
@@ -200,7 +178,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug12676
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
-9 Functions/CallToFunctionParametersRuleTest::testBug4371
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
 9 Functions/CallToFunctionParametersRuleTest::testBug7823
 9 Functions/CallToFunctionParametersRuleTest::testBug8389
@@ -208,7 +185,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift
 9 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
-9 Methods/CallMethodsRuleTest::testAcceptThrowable
 9 Methods/CallMethodsRuleTest::testBug10719
 9 Methods/CallMethodsRuleTest::testBug13171
 9 Methods/CallMethodsRuleTest::testBug13272
@@ -429,7 +405,6 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testObjectShapes
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testLooseComparisonAgainstEnums
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug10502
-4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBugPR3404
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug12755
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug14873
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug2730
@@ -536,7 +511,7 @@
 # an-types: property writes: trait context, `already assigned`, WeakMap's template default, array offset and list values, generic declaring-class display, set-hook parameter types, accepts tips, @param-out values, clone with, constant/range types where Mago's differ
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ
 # an-types: a namespaced @param class that does not exist replaces the native \SplObjectStorage, so foreach reports it
-# an-dead: MatchExpressionRule: Mago's types differ (rand() and <=> are int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
+# an-dead: MatchExpressionRule: Mago's types differ (rand() is int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
 4 Comparison/MatchExpressionRuleTest::testEnums
 4 Comparison/MatchExpressionRuleTest::testBug8614
 4 Comparison/MatchExpressionRuleTest::testBug9436
@@ -577,19 +552,6 @@
 # Mago's explicit mixed and benevolent unions describe differently.
 # cross-branch after the nullsafe + NullCoalesce + templateType merges (owners notified)
 9 Functions/CallToFunctionParametersRuleTest::testBug10297
-# catch.neverThrown: the call's throw point comes from a dynamic throw type extension Pun does not port (trigger_error,
-# min/max, array_chunk, printf, get_class, round, str_split, unserialize, Ds\Map; only json_* and assert are ported),
-# so Pun keeps an unknown throw point there and reports none of those dead catches
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testBug9066
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testTriggerErrorThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testMinMaxThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testArrayChunkThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testPrintfThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testGetClassThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRoundThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testStrSplitThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testDsMapVoidThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testUnserializeThrowType
 # throws.void of a call to a conditional `@throws ($x is 0 ? Exception : void)`: ConditionalTypeResolver::resolveForCall()
 # against the arguments is not ported in ThrowsVoid*WithExplicitThrowPointRule
 4 Exceptions/MissingCheckedExceptionInFunctionThrowsRuleTest::testConditionalThrows
@@ -597,9 +559,6 @@
 # paramOut.type after `unset($p[1])` on a list<int>: PHPStan's unset narrows the key type to 0|int<2, max> (and
 # int<0, max> one level down), Mago's keeps array<int, int>
 3 Variables/ParameterOutAssignedTypeRuleTest::testRule
-# a caught class extending an unknown class: PHPStan types the catch variable Bug10684\HookBreaker, Mago Throwable,
-# so Pun reports parameterByRef.type for `$brokenBy = $e` and method.notFound for `$e->getReturnValue()`
-4 TooWideTypehints/TooWideMethodParameterOutTypeRuleTest::testBug10684
 # batch-offsets: the cases of the newly exported ArrayDestructuringRule and NonexistentOffsetInArrayDimFetchRule
 # tests that differ by inference or another rule: explode() of a constant string is not folded to a
 # constant array (bug-15013, PHPStan's ExplodeFunctionDynamicReturnTypeExtension); `$mixed - $mixed` is mixed, not

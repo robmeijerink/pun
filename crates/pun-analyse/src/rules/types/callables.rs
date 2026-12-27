@@ -221,6 +221,7 @@ fn of_signature(c: &Checker, s: &Signature, source: Span) -> Acceptor {
                 }))
             })
             .collect(),
+        builtin_defaults: Vec::new(),
         by_ref: references,
         closure_this: bindings,
         class: None,
@@ -239,6 +240,7 @@ fn inaccessible() -> Acceptor {
         builtin: false,
         accepts_named_arguments: pun_phpstan::types::Tri::Yes,
         param_types: vec![],
+        builtin_defaults: Vec::new(),
         by_ref: vec![],
         closure_this: Default::default(),
         class: None,

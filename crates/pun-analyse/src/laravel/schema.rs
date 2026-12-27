@@ -330,7 +330,7 @@ impl<'a> SchemaAggregator<'a> {
                         let table = self.table(&table_name);
                         match method.to_ascii_lowercase().as_str() {
                             "remembertoken" => {
-                                table.set_column("remember_token", "string", nullable, None);
+                                table.set_column("remember_token", "string", true, None);
                             }
                             "timestamps" | "timestampstz" | "nullabletimestamps" => {
                                 table.set_column("created_at", "string", true, None);

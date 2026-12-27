@@ -489,8 +489,9 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
                     None => Some(Point::unknown(at)),
                 })
             }
-            "min" | "max" | "round" | "array_chunk" | "str_split" | "get_class" | "sprintf"
-            | "printf" | "fprintf" | "vsprintf" | "vprintf" | "vfprintf" => {
+            "min" | "max" | "round" | "array_chunk" | "str_split" | "get_class"
+            | "trigger_error" | "unserialize" | "version_compare" | "sprintf" | "printf"
+            | "fprintf" | "vsprintf" | "vprintf" | "vfprintf" => {
                 self.value_error_extension(at, key, list)
             }
             "assert" => {
@@ -507,7 +508,8 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
         }
     }
 
-    /// PHPStan 2.3.5's MinMax, Round, ArrayChunk, StrSplit, GetClass and Printf `FunctionThrowTypeExtension`s: what a call throws for its
+    /// PHPStan 2.3.5's MinMax, Round, ArrayChunk, StrSplit, TriggerError, VersionCompare, Unserialize, GetClass and
+    /// Printf `FunctionThrowTypeExtension`s: what a call throws for its
     /// arguments, from their native types. `Some(None)` throws nothing, and the function's own throw type is for
     /// arguments they can't judge. Without an argument's native type (`native::complete()`), `None` leaves the call
     /// to the built-in's throw data.
@@ -595,6 +597,104 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
                     None
                 } else {
                     declared()
+                }
+            }
+            "trigger_error" => {
+                let Some(level) = args.get(1) else {
+                    return Some(match args.first() {
+                        None => declared(),
+                        // the error handler may throw
+                        Some(_) => self
+                            .implicit_throws()
+                            .then(|| object("Throwable"))
+                            .flatten(),
+                    });
+                };
+                let handler = self.implicit_throws();
+                let invalid = !c.surely_below(80000);
+                let levels = constant_scalars(
+                    &self
+                        .type_of(level.value())
+                        .unwrap_or_else(pun_phpstan::types::mixed),
+                );
+                if levels.is_empty() {
+                    return Some(match (handler, invalid) {
+                        (true, _) => object("Throwable"),
+                        (false, true) => object("ValueError"),
+                        (false, false) => None,
+                    });
+                }
+                let mut thrown = Vec::new();
+                for level in levels {
+                    match level {
+                        // E_USER_ERROR
+                        Type::ConstInt(256) => thrown.push("Throwable"),
+                        // E_USER_WARNING, E_USER_NOTICE and E_USER_DEPRECATED
+                        Type::ConstInt(512 | 1024 | 16384) => {
+                            if handler {
+                                thrown.push("Throwable");
+                            }
+                        }
+                        _ if invalid => thrown.push("ValueError"),
+                        _ => {}
+                    }
+                }
+                let types: Vec<Type> = thrown
+                    .into_iter()
+                    .map(|k| Type::Object(k.into(), vec![], false))
+                    .collect();
+                (!types.is_empty())
+                    .then(|| Point::explicit(at, pun_phpstan::types::union(types), false))
+            }
+            // VersionCompareFunctionDynamicThrowTypeExtension: an operator PHP doesn't know throws a ValueError
+            "version_compare" => {
+                if c.surely_below(80000) {
+                    return Some(None);
+                }
+                let Some(operator) = args.get(2) else {
+                    return Some(None);
+                };
+                let operators = self
+                    .type_of(operator.value())
+                    .map(|t| t.constant_strings())
+                    .unwrap_or_default();
+                let valid: [&[u8]; 14] = [
+                    b"<", b"lt", b"<=", b"le", b">", b"gt", b">=", b"ge", b"==", b"=", b"eq",
+                    b"!=", b"<>", b"ne",
+                ];
+                if operators.is_empty() || operators.iter().any(|o| !valid.contains(&o.as_slice()))
+                {
+                    declared()
+                } else {
+                    None
+                }
+            }
+            "unserialize" => {
+                if c.surely_below(80000) {
+                    return Some(None);
+                }
+                if args.iter().any(unpacked_or_named) {
+                    return Some(declared());
+                }
+                let Some(options) = args.get(1) else {
+                    return Some(object("TypeError"));
+                };
+                let t = native(options.value())?;
+                let shapes = t.constant_arrays();
+                if !t.is_array().yes() || shapes.is_empty() {
+                    return Some(declared());
+                }
+                let mut no_classes = true;
+                for shape in &shapes {
+                    match unserialize_options(shape) {
+                        None => return Some(declared()),
+                        Some(allows_none) => no_classes &= allows_none,
+                    }
+                }
+                if no_classes {
+                    None
+                } else {
+                    object("TypeError")
                 }
             }
             "get_class" => {
@@ -728,6 +828,25 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             classes.push("ValueError");
         }
         Some(Ok((!classes.is_empty()).then(|| thrown(classes))))
+    }
+
+    /// DsMapDynamicMethodThrowTypeExtension: `Ds\Map::get()` and `remove()` throw nothing when given a default.
+    fn ds_map_extension(
+        &self,
+        at: Span,
+        key: &str,
+        args: Option<&ArgumentList>,
+    ) -> Option<Option<Point>> {
+        let method = key
+            .strip_prefix("ds\\map::")
+            .filter(|m| matches!(*m, "get" | "remove"))?;
+        if args.is_some_and(|a| a.arguments.len() >= 2) {
+            return Some(None);
+        }
+        Some(
+            builtin_method_throws(self.c, "ds\\map", method)
+                .map(|ty| Point::explicit(at, ty, false)),
+        )
     }
 
     fn date_extension(
@@ -954,7 +1073,9 @@ impl<'c, 'a, 'arena> Points<'c, 'a, 'arena> {
             return;
         }
         if let Callee::Builtin { key, .. } = &callee
-            && let Some(point) = self.date_extension(at, key, args)
+            && let Some(point) = self
+                .date_extension(at, key, args)
+                .or_else(|| self.ds_map_extension(at, key, args))
         {
             self.points.extend(point);
             return;
@@ -1998,4 +2119,74 @@ pub(in super::super) fn has_try(program: &Program) -> bool {
     let mut found = Found(false);
     found.walk_program(program, &mut ());
     found.0
+}
+
+/// `getConstantScalarValues()`: the constant scalars `t` is made of, or none.
+fn constant_scalars(t: &Type) -> Vec<Type> {
+    let scalar = |t: &Type| {
+        matches!(
+            t,
+            Type::ConstInt(_)
+                | Type::ConstFloat(_)
+                | Type::ConstString(_)
+                | Type::ConstBool(_)
+                | Type::Null
+        )
+    };
+    match t {
+        Type::Union(members) if members.iter().all(scalar) => members.clone(),
+        t if scalar(t) => vec![t.clone()],
+        _ => Vec::new(),
+    }
+}
+
+/// UnserializeFunctionThrowTypeExtension's `areOptionsValid()` and `allowsNoClasses()` on one options shape: `None`
+/// when the options are invalid, else whether no class may be instantiated.
+fn unserialize_options(shape: &pun_phpstan::types::ConstArray) -> Option<bool> {
+    if shape.unsealed.is_some() {
+        return None;
+    }
+    let entry = |name: &[u8]| {
+        let i = shape
+            .keys
+            .iter()
+            .position(|k| matches!(k, Type::ConstString(s) if s.as_slice() == name))?;
+        Some((&shape.values[i], shape.optional.contains(&i)))
+    };
+    if let Some((classes, _)) = entry(b"allowed_classes")
+        && !classes.is_boolean().yes()
+        && !class_name_list(classes)
+    {
+        return None;
+    }
+    if let Some((depth, _)) = entry(b"max_depth")
+        && !is_super_type_of(&Type::IntRange(Some(0), None), depth).yes()
+    {
+        return None;
+    }
+    Some(
+        entry(b"allowed_classes").is_some_and(|(classes, optional)| {
+            !optional
+                && (*classes == Type::ConstBool(false)
+                    || (classes.is_array().yes() && classes.is_iterable_at_least_once().no()))
+        }),
+    )
+}
+
+/// `isListOfClassNames()`: an array of constant class names, or an empty one.
+fn class_name_list(t: &Type) -> bool {
+    if !t.is_array().yes() {
+        return false;
+    }
+    if t.is_iterable_at_least_once().no() {
+        return true;
+    }
+    let value = t.iterable_value_type();
+    let names = value.constant_strings();
+    !names.is_empty()
+        && value.is_string().yes()
+        && names.iter().all(|n| {
+            n.iter()
+                .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\' || b >= 0x80)
+        })
 }

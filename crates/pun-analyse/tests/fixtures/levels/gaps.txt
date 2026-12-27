@@ -586,13 +586,6 @@
 # Mago's explicit mixed and benevolent unions describe differently.
 # cross-branch after the nullsafe + NullCoalesce + templateType merges (owners notified)
 9 Functions/CallToFunctionParametersRuleTest::testBug10297
-# catch.neverThrown: the call's throw point comes from a dynamic throw type extension Pun does not port (trigger_error,
-# min/max, array_chunk, printf, get_class, round, str_split, unserialize, Ds\Map; only json_* and assert are ported),
-# so Pun keeps an unknown throw point there and reports none of those dead catches
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testBug9066
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testTriggerErrorThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testDsMapVoidThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testUnserializeThrowType
 # throws.void of a call to a conditional `@throws ($x is 0 ? Exception : void)`: ConditionalTypeResolver::resolveForCall()
 # against the arguments is not ported in ThrowsVoid*WithExplicitThrowPointRule
 4 Exceptions/MissingCheckedExceptionInFunctionThrowsRuleTest::testConditionalThrows

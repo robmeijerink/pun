@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "spaceship.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1|0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1|0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(int, int): int<-1, 1>",
+   "tip": null
+  }
+ ]
+}

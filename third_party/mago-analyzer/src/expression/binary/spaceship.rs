@@ -2,6 +2,10 @@ use mago_allocator::Arena;
 use std::rc::Rc;
 
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::get_int_range;
+use mago_codex::ttype::get_literal_int;
 use mago_codex::ttype::get_minus_one_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_one_int;
@@ -145,9 +149,72 @@ where
         get_signum_result()
     };
 
+    // InitializerExprTypeResolver::getSpaceshipType(): the comparison of every pair of constant scalar values, up to 128
+    // of them, else `int<-1, 1>`. Numbers compare as PHP does; other constants keep the checks above.
+    let result_type = match (constant_scalar_count(lhs_type), constant_scalar_count(rhs_type)) {
+        (Some(left), Some(right)) if left.saturating_mul(right) <= 128 => {
+            match (constant_numbers(lhs_type), constant_numbers(rhs_type)) {
+                (Some(left), Some(right)) => {
+                    let mut signs: Vec<i64> = left
+                        .iter()
+                        .flat_map(|l| right.iter().map(move |r| compare_numbers(*l, *r)))
+                        .collect::<Option<_>>()
+                        .unwrap_or_else(|| vec![-1, 0, 1]);
+                    signs.sort_unstable();
+                    signs.dedup();
+                    TUnion::from_vec(signs.into_iter().map(|sign| get_literal_int(sign).get_single_owned()).collect())
+                }
+                _ => result_type,
+            }
+        }
+        _ => get_int_range(Some(-1), Some(1)),
+    };
+
     artifacts.set_rc_expression_type(binary, Rc::new(result_type));
 
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Number {
+    Int(i64),
+    Float(f64),
+}
+
+/// `getConstantScalarValues()`'s count: every member a constant integer, float, string, boolean or `null`.
+fn constant_scalar_count(union: &TUnion) -> Option<usize> {
+    (!union.types.is_empty()
+        && union.types.iter().all(|atomic| {
+            atomic.get_literal_int_value().is_some()
+                || atomic.get_literal_string_value().is_some()
+                || matches!(atomic, TAtomic::Null)
+                || matches!(atomic, TAtomic::Scalar(TScalar::Float(float)) if float.get_literal_value().is_some())
+                || matches!(atomic, TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_true() || boolean.is_false())
+        }))
+    .then_some(union.types.len())
+}
+
+/// The constant integers and floats of `union`, when it holds only those.
+fn constant_numbers(union: &TUnion) -> Option<Vec<Number>> {
+    union
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::Float(float)) => float.get_literal_value().map(Number::Float),
+            _ => atomic.get_literal_int_value().map(Number::Int),
+        })
+        .collect()
+}
+
+/// PHP's `<=>` of two numbers; `None` for a NaN, which PHP orders differently.
+fn compare_numbers(left: Number, right: Number) -> Option<i64> {
+    let ordering = match (left, right) {
+        (Number::Int(l), Number::Int(r)) => Some(l.cmp(&r)),
+        (Number::Int(l), Number::Float(r)) => (l as f64).partial_cmp(&r),
+        (Number::Float(l), Number::Int(r)) => l.partial_cmp(&(r as f64)),
+        (Number::Float(l), Number::Float(r)) => l.partial_cmp(&r),
+    }?;
+    Some(ordering as i64)
 }
 
 fn check_spaceship_operand<'arena, A>(

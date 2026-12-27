@@ -5915,3 +5915,12 @@ false, and nothing at all after `$v = !(<condition>)`, whose formula is the nega
 `if ($missing) return;`, `$date->format()` was reported as `method.nonObject`. A side that assigns what another one
 tests (`short_circuit_assignment_types`) is not split.
 `crates/pun-analyse/tests/fixtures/coverage/assigned-condition-sides` covers it against PHPStan 2.3.5 at level 8.
+
+## The spaceship operator's type
+
+`expression/binary/spaceship.rs`: the result is PHPStan 2.3.5's `InitializerExprTypeResolver::getSpaceshipType()`.
+- Constant scalar values on both sides, up to 128 pairs, give their comparisons. For numbers (`1|2 <=> 2` is `-1|0`),
+  that's the exact union. Other constants keep Mago's always-greater, identical or less checks, else `-1|0|1`.
+- Anything else is `int<-1, 1>`, without reasoning over ranges (`int<5, 10> <=> int<0, 3>` too).
+
+`crates/pun-analyse/tests/fixtures/coverage/spaceship-types` covers it against PHPStan 2.3.5.

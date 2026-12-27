@@ -1,0 +1,38 @@
+<?php
+
+/**
+ * PHPStan 2.3.5's ArrayAccess stub (stubs/ArrayObject.stub), with the template names of Mago's prelude, which this
+ * patch amends: its offsetGet() may return null.
+ *
+ * @template K
+ * @template V
+ */
+interface ArrayAccess
+{
+
+	/**
+	 * @param K $offset
+	 * @return bool
+	 */
+	public function offsetExists($offset);
+
+	/**
+	 * @param K $offset
+	 * @return V|null
+	 */
+	public function offsetGet($offset);
+
+	/**
+	 * @param K|null $offset
+	 * @param V $value
+	 * @return void
+	 */
+	public function offsetSet($offset, $value);
+
+	/**
+	 * @param K $offset
+	 * @return void
+	 */
+	public function offsetUnset($offset);
+
+}

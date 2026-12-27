@@ -988,6 +988,12 @@ fn api_blocks() -> Vec<(std::ops::Range<usize>, Vec<Vec<u8>>, bool)> {
 
 const CHUNK: usize = 32;
 
+/// PHPStan's own stubs that Pun loads as patches of Mago's prelude, for every project. Pun's paths, never on disk.
+const PHPSTAN_STUBS: [(&str, &[u8]); 1] = [(
+    "pun://phpstan/stubs/ArrayAccess.stub",
+    include_bytes!("../data/phpstan-stubs/ArrayAccess.stub"),
+)];
+
 pub(crate) struct Scanned {
     pub(crate) file: Arc<File>,
     pub(crate) facts: Facts,
@@ -1056,11 +1062,16 @@ pub(crate) fn build(
         .map(|a| a.path.clone())
         .collect();
     let mut seen = HashSet::new();
+    let phpstan_stubs: Vec<PathBuf> = PHPSTAN_STUBS
+        .iter()
+        .map(|(p, _)| PathBuf::from(p))
+        .collect();
     let mut files: Vec<_> = project
         .analysed
         .iter()
         .map(|p| (p, FileType::Host))
         .chain(project.scanned.iter().map(|p| (p, FileType::Vendored)))
+        .chain(phpstan_stubs.iter().map(|p| (p, FileType::Patch)))
         .chain(project.stubs.iter().map(|p| (p, FileType::Patch)))
         .chain(migrations.iter().map(|p| (p, FileType::Vendored)))
         .chain(bound.iter().map(|p| (p, FileType::Vendored)))
@@ -1164,7 +1175,12 @@ pub(crate) fn build(
                             let file = match read(path, file_type)? {
                                 Some(file) => file,
                                 None => {
-                                    match project.extensions().find_map(|e| e.bundled_stub(path)) {
+                                    let phpstan = (PHPSTAN_STUBS.iter())
+                                        .find(|(p, _)| path == Path::new(p))
+                                        .map(|(_, contents)| *contents);
+                                    match phpstan.or_else(|| {
+                                        project.extensions().find_map(|e| e.bundled_stub(path))
+                                    }) {
                                         Some(contents) => {
                                             from_contents(path, file_type, Cow::Borrowed(contents))
                                         }

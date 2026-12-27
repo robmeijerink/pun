@@ -260,15 +260,6 @@ tests/Type/data/model-template-class-string.php:28
 tests/Type/data/model-template-class-string.php:29
 tests/Type/data/model-template-class-string.php:30
 tests/Type/data/model-template-class-string.php:40
-tests/Type/data/passthru-l12-15.php:11
-tests/Type/data/passthru-l12-15.php:12
-tests/Type/data/passthru-l12-15.php:13
-tests/Type/data/passthru-l12-15.php:14
-tests/Type/data/passthru-l12-15.php:15
-tests/Type/data/passthru-l12-15.php:16
-tests/Type/data/passthru-l12-15.php:17
-tests/Type/data/passthru-l12-15.php:18
-tests/Type/data/passthru-l12-15.php:19
 tests/Type/data/redis-driver-null.php
 tests/Type/data/redis-driver-null.php:12
 tests/Type/data/redis-driver-phpredis.php

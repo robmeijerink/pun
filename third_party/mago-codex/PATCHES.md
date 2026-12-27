@@ -1919,3 +1919,13 @@ checks. PHPStan maps a stub's parameters by position onto `functionMap.php`, whi
 `array_udiff(array $array, ...$rest)`. The closure passed to it then gets the callable's parameter types.
 `crates/pun-analyse/tests/fixtures/coverage/array-callback-parameters` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#423).
+
+## A docblock type the declared type can't contain
+
+`scanner/ttype.rs` `merge_documented_type_with_native()`: PHPStan's `TypehintHelper::decideType()` keeps a `@param` or
+`@return` type only when the declared type is its supertype. A documented member that overlaps no declared member can't
+be a subtype, so the declared type stands: `@param array|Arrayable` on `array|string` is `array|string`, and
+`@param int` on `float` is `float`. Upstream merged them (`array|Arrayable|string`). Class hierarchies aren't known
+while scanning, so a documented class always overlaps a declared one and keeps the docblock.
+`crates/pun-analyse/tests/fixtures/coverage/phpdoc-not-subtype-of-native` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#465).

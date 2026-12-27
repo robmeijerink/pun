@@ -244,6 +244,13 @@ pub fn merge_documented_type_with_native(docblock_type: TypeMetadata, real_type:
 
     let native = real_type.type_union.types.as_ref();
     let documented = merged.type_union.types.as_ref();
+
+    // Pun: decideType() keeps the docblock only when the declared type is its supertype. A documented member that
+    // overlaps no declared member can't be one, so the declared type stands (`@param array|Arrayable` on
+    // `array|string` is `array|string`). Class hierarchies aren't known here, so two classes always overlap.
+    if documented.iter().any(|atomic| !atomic.is_null() && native.iter().all(|declared| !native_overlaps(declared, atomic))) {
+        return real_type.clone();
+    }
     if native.len() < 2 || documented.iter().any(|atomic| kind_of(atomic).is_none()) {
         return merged;
     }

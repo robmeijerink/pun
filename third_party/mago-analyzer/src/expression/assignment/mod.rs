@@ -67,6 +67,7 @@ use crate::context::scope::var_has_root;
 use crate::context::scope::var_references_dynamic;
 use crate::error::AnalysisError;
 use crate::expression::find_expression_logic_issues;
+use crate::formula::clauses_by_side;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::resolver::function::is_builtin_function_call;
@@ -2093,53 +2094,68 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 ) where
     A: Arena,
 {
-    let Some(right_clauses) = get_formula(
+    let formula = get_formula(
         source_expression.span(),
         source_expression.span(),
-        source_expression,
-        context.get_assertion_context_from_block(block_context),
-        artifacts,
-        &context.settings.algebra_thresholds(),
-        context.settings.formula_size_threshold,
-    ) else {
-        // Complex clauses
-        return;
-    };
-
-    let right_clauses =
-        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None);
-
-    if right_clauses.is_empty() {
-        return;
-    }
-
-    let right_clauses = right_clauses.into_iter().map(Rc::unwrap_or_clone).collect::<Vec<_>>();
-    let negated_clauses = negate_or_synthesize(
-        &right_clauses,
         source_expression,
         context.get_assertion_context_from_block(block_context),
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
     );
+    let is_whole = formula.is_some();
+    // Pun: a condition too large as a whole still says what its sides do.
+    let by_side = |context: &Context<'ctx, 'arena, A>, block_context: &BlockContext<'ctx>, truthy: bool| {
+        clauses_by_side(
+            source_expression,
+            truthy,
+            context.get_assertion_context_from_block(block_context),
+            artifacts,
+            &context.settings.algebra_thresholds(),
+            context.settings.formula_size_threshold,
+        )
+    };
+
+    let right_clauses = formula.unwrap_or_else(|| by_side(context, block_context, true));
+    let right_clauses =
+        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None);
+
+    if is_whole && right_clauses.is_empty() {
+        return;
+    }
+
+    let right_clauses = right_clauses.into_iter().map(Rc::unwrap_or_clone).collect::<Vec<_>>();
+    let negated_clauses = is_whole
+        .then(|| {
+            negate_or_synthesize(
+                &right_clauses,
+                source_expression,
+                context.get_assertion_context_from_block(block_context),
+                artifacts,
+                &context.settings.algebra_thresholds(),
+                context.settings.formula_size_threshold,
+            )
+        })
+        // Pun: negate_or_synthesize() answers a formula it can neither negate nor build from the negated expression
+        // with a wedge, which says nothing. disjoin_clauses() leaves a wedge side out, so `$v || wedge` would be the
+        // clause `$v`: the variable always true, and the right side's facts would hold where it is false too.
+        .filter(|clauses| !clauses.iter().any(|clause| clause.wedge))
+        .unwrap_or_else(|| by_side(context, block_context, false));
     let negated_clauses =
-        BlockContext::filter_clauses(context, variable_id, negated_clauses.into_iter().map(Rc::new).collect(), None);
+        BlockContext::filter_clauses(context, variable_id, negated_clauses.into_iter().map(Rc::new).collect(), None)
+            .into_iter()
+            .map(Rc::unwrap_or_clone)
+            .collect::<Vec<_>>();
 
     let mut covered_variable_ids: WordSet = WordSet::default();
     covered_variable_ids.insert(variable_id);
-    for clause in &right_clauses {
+    for clause in right_clauses.iter().chain(&negated_clauses) {
         for var in clause.possibilities.keys() {
             covered_variable_ids.insert(*var);
         }
     }
 
     block_context.parent_conflicting_clause_variables.retain(|var| !covered_variable_ids.contains(var));
-
-    // Pun: negate_or_synthesize() answers a formula it can neither negate nor build from the negated expression with a
-    // wedge, which says nothing. disjoin_clauses() leaves a wedge side out, so `$v || wedge` would be the clause `$v`:
-    // the variable always true, and the right side's facts would hold where it is false too. The discriminators of an
-    // `if` leave a wedge out the same way (unchanged_clause() in statement/if.rs).
-    let negated_clauses = negated_clauses.into_iter().filter(|clause| !clause.wedge).map(Rc::unwrap_or_clone).collect();
 
     for (assertion, clauses) in [(Assertion::Falsy, right_clauses), (Assertion::Truthy, negated_clauses)] {
         if clauses.is_empty() {

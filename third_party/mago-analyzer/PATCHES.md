@@ -5900,7 +5900,18 @@ granted, where the variable is false too. After
 multiply to 26,244, over the `negation_complexity` of 4,096), `$date` was `null` in the `else` of `if ($both)` and
 after it, and `$date !== null` was reported as `notIdentical.alwaysFalse`. The negation now leaves a wedge out, as
 `unchanged_clause()` in `statement/if.rs` does for the discriminators of an `if`, so nothing is known where the
-variable is false: PHPStan's answer for a conjunction. Where PHPStan narrows there, after `$v = $a === null || ...`
-or `$v = !(...)` with a condition this large, the variable's false branch stays unnarrowed, as it was. This is
-upstream's code, not an earlier patch.
+variable is false: PHPStan's answer for a conjunction. The next section has the conditions PHPStan narrows there.
+This is upstream's code, not an earlier patch.
 `crates/pun-analyse/tests/fixtures/coverage/assigned-condition-negation` covers it against PHPStan 2.3.5 at level 8.
+
+## The sides of an assigned condition too large to negate
+
+`formula.rs` `clauses_by_side()`, `expression/assignment/mod.rs` `handle_assignment_with_boolean_logic()`: where the
+condition of `$v = <condition>` is too large as a whole, the variable's branches take the clauses of its sides. Both
+sides of a false `||` are false and both sides of a true `&&` are true, as PHPStan specifies them, and `!` swaps the
+two. A side that is still too large is split again, or gives nothing. Upstream knew nothing where the variable was
+false, and nothing at all after `$v = !(<condition>)`, whose formula is the negation: after
+`$missing = $date === null || ($a || $b ? $box->width > 0 || $box->open : $box->width > 0)` and
+`if ($missing) return;`, `$date->format()` was reported as `method.nonObject`. A side that assigns what another one
+tests (`short_circuit_assignment_types`) is not split.
+`crates/pun-analyse/tests/fixtures/coverage/assigned-condition-sides` covers it against PHPStan 2.3.5 at level 8.

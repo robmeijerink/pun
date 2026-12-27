@@ -992,6 +992,9 @@ fn compare(c: &mut Checker, b: &Binary) {
                 left.describe(Level::TypeOnly),
                 right.describe(recommended_level(&right, None)),
             )
+        } else if kind == "Strict" {
+            let level = pun_phpstan::types::strict_comparison_level(&left, &right);
+            (left.describe(level), right.describe(level))
         } else {
             (left.describe(Level::Value), right.describe(Level::Value))
         }

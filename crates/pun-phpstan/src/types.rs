@@ -49,7 +49,7 @@ pub use templates::{
 pub use to_phpdoc::{to_phpdoc, to_phpdoc_fully_qualified};
 pub use union::{remove_object, sort_types, union};
 pub use unresolvable::{PropertyReflection, with_property_reflections};
-pub use verbosity::recommended_level;
+pub use verbosity::{recommended_level, strict_comparison_level};
 
 use classes::{
     canonical_class, has_method, is_instance_of, iterable_arg, static_object, static_of,

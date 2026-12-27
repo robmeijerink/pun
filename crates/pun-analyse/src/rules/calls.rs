@@ -386,9 +386,42 @@ pub(super) fn check_static_method<'arena>(
     selector: &ClassLikeMemberSelector<'arena>,
     call: Option<&StaticMethodCall<'arena>>,
 ) {
-    let ClassLikeMemberSelector::Identifier(name) = selector else {
-        return;
-    };
+    match selector {
+        ClassLikeMemberSelector::Identifier(name) => {
+            check_named_static_method(c, class_expr, name, call, None);
+        }
+        // CallStaticMethodsRule checks a variable method name against each of its constant strings, as
+        // CallMethodsRule does (`check_method()` in `types/receivers.rs`)
+        ClassLikeMemberSelector::Variable(_) | ClassLikeMemberSelector::Expression(_) => {
+            let Some(call) = call else {
+                return;
+            };
+            let at = super::types::dynamic_names::member(selector).unwrap_or(selector.span());
+            let scopes = c
+                .named_call_scopes
+                .get(&call.span())
+                .cloned()
+                .unwrap_or_default();
+            for scope in &scopes {
+                let name = LocalIdentifier {
+                    span: at,
+                    value: scope.name.as_bytes(),
+                };
+                check_named_static_method(c, class_expr, &name, Some(call), Some(scope));
+            }
+        }
+        ClassLikeMemberSelector::Missing(_) => {}
+    }
+}
+
+/// `scope` is the call's scope for this name when the call names its method with a variable.
+fn check_named_static_method<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    class_expr: &Expression<'arena>,
+    name: &LocalIdentifier,
+    call: Option<&StaticMethodCall<'arena>>,
+    scope: Option<&super::infer::NamedCallScope>,
+) {
     let method_name = String::from_utf8_lossy(name.value).into_owned();
     let scope_class = c.class_scope();
     let is_static_keyword = matches!(class_expr, Expression::Static(_));
@@ -491,7 +524,7 @@ pub(super) fn check_static_method<'arena>(
             }
             let counts = params::count(&call.argument_list);
             let first_level = c.is_top_level(call.span());
-            params::check(
+            params::check_scoped(
                 c,
                 &params::select(c, mixin.variants(), &counts),
                 &counts,
@@ -505,6 +538,7 @@ pub(super) fn check_static_method<'arena>(
                     )),
                 },
                 first_level,
+                scope,
             );
             return;
         }
@@ -666,7 +700,7 @@ pub(super) fn check_static_method<'arena>(
         let var = String::from_utf8_lossy(&v.name[1..]);
         variants = super::selector::closure_bind(c, &var, call.span().start.offset, 1, variants);
     }
-    params::check(
+    params::check_scoped(
         c,
         &params::select(c, variants, &counts),
         &counts,
@@ -678,6 +712,7 @@ pub(super) fn check_static_method<'arena>(
             void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
+        scope,
     );
 }
 

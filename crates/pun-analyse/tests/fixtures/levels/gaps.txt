@@ -178,7 +178,6 @@
 5 Methods/CallMethodsRuleTest::testCallMethodsOnThisOnly
 5 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
 5 Methods/CallMethodsRuleTest::testClosureCallInvocations
-5 Methods/CallMethodsRuleTest::testDynamicCall
 5 Methods/CallMethodsRuleTest::testEnums
 5 Methods/CallMethodsRuleTest::testGenericVariance
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
@@ -188,7 +187,6 @@
 5 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 5 Methods/CallStaticMethodsRuleTest::testBug3641
 5 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-5 Methods/CallStaticMethodsRuleTest::testDynamicCall
 5 Properties/AccessPropertiesRuleTest::testBug12645
 5 Properties/AccessPropertiesRuleTest::testBug13537
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#0
@@ -228,7 +226,6 @@
 9 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 9 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
 9 Methods/CallMethodsRuleTest::testClosureCallInvocations
-9 Methods/CallMethodsRuleTest::testDynamicCall
 9 Methods/CallMethodsRuleTest::testEnums
 9 Methods/CallMethodsRuleTest::testGenericVariance
 9 Methods/CallMethodsRuleTest::testGenericsInferCollection
@@ -242,7 +239,6 @@
 9 Methods/CallStaticMethodsRuleTest::testBug2164
 9 Methods/CallStaticMethodsRuleTest::testBug3641
 9 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-9 Methods/CallStaticMethodsRuleTest::testDynamicCall
 # offsetAccess.invalidOffset: array_rand() is list<int|string> by Mago, array<int, int|string> by PHPStan's dynamic
 # return type extension
 3 Arrays/InvalidKeyInArrayDimFetchRuleTest::testBug12981

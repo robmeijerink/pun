@@ -5949,3 +5949,13 @@ loses the callable accessory, and a template type gives its bound's strings. The
   returned duplicate and unmerged members for a union.
 
 `crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it against PHPStan 2.3.5 at level 8.
+
+## Call scopes of a static call with a variable name
+
+`observations.rs` `begin_static_call()` and `expression/call/static_method_call.rs`: a static method call is observed as
+an instance one (`begin_call()`/`finish_call()`), so a requested static call with a variable method name
+(`self::$name(...)`) gets a scope per constant string. `self::`, `static::`, `parent::` and a class name are no
+evaluated receiver, so the variable selector is stored at the call's entry (`store_selectors()`), where `after()` stores
+an instance call's right after its receiver. Pun checks the call against each of those methods, as
+`CallStaticMethodsRule` does. `crates/pun-analyse/tests/fixtures/coverage/static-dynamic-method-names` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#437).

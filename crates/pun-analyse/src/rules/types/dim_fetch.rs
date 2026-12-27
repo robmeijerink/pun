@@ -167,6 +167,15 @@ fn check(c: &Checker, holder: Option<Type>, exempt: bool, dim: &Type) -> Option<
     })
 }
 
+/// NonexistentOffsetInArrayDimFetchRule on an access Pun builds, as Larastan's ArrKeyExistenceRule invokes it on
+/// `Arr::get()`'s missing access: the message for `dim` on `holder`, from level 3.
+pub(in super::super) fn missing_offset(c: &Checker, holder: Type, dim: &Type) -> Option<String> {
+    if c.level < 3 {
+        return None;
+    }
+    check(c, Some(holder), false, dim)
+}
+
 fn all_keys() -> Type {
     union(vec![
         Type::Int,

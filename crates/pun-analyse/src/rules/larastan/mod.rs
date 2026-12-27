@@ -1,4 +1,5 @@
 mod appends;
+mod arr;
 mod calls;
 mod classes;
 mod collections;
@@ -382,6 +383,7 @@ impl crate::AnalyseExtension for Larastan {
         names: &mago_names::ResolvedNames<'_>,
     ) {
         registry.register_method_provider(Macros(Arc::clone(&self.app), Arc::clone(&self.macros)));
+        registry.register_method_provider(arr::ArrTypes);
         if self.switches.contains(LarastanSwitches::CHECK_CONFIG_TYPES) {
             registry.register_function_provider(ConfigTypes(Arc::clone(&self.configs)));
             registry.register_method_provider(ConfigTypes(Arc::clone(&self.configs)));
@@ -675,6 +677,11 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         self.spans.extend(wanted.map(|a| a.value().span()));
     }
     fn walk_in_static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>, (): &mut ()) {
+        self.spans.extend(
+            arr::checked_arguments(call, self.names)
+                .into_iter()
+                .map(HasSpan::span),
+        );
         if self
             .larastan
             .switches

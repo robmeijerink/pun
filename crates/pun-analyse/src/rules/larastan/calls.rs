@@ -215,6 +215,7 @@ pub(crate) fn static_method_call<'arena>(
     };
     super::dispatch::check(c, call);
     super::config::check(c, call);
+    super::arr::key_existence(c, call);
     super::relations::static_method_call(c, call);
     super::collectors::static_method_call(c, call);
     let ClassLikeMemberSelector::Identifier(method) = &call.method else {

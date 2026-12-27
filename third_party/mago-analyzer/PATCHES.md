@@ -6003,3 +6003,12 @@ evaluated receiver, so the variable selector is stored at the call's entry (`sto
 an instance call's right after its receiver. Pun checks the call against each of those methods, as
 `CallStaticMethodsRule` does. `crates/pun-analyse/tests/fixtures/coverage/static-dynamic-method-names` covers it
 against PHPStan 2.3.5 (shipfastlabs/pun#437).
+
+## A key array_key_exists() ruled out
+
+`reconciler/simple_negated_assertion_reconciler.rs` `reconcile_no_array_key()`: in the false branch,
+ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `ArrayType(mixed, mixed)->unsetOffset($key)`. So a
+generic array's `mixed` or `array-key` key type (PHPStan's `ArrayType` takes `array-key` as mixed) becomes `mixed~$key`,
+adding to an existing exclusion, and reading that key is `offsetAccess.notFound`. Upstream left the key type as it was.
+`crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#466).

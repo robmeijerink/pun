@@ -572,6 +572,24 @@ namespace Illuminate\Database\Eloquent\Relations {
     class HasManyThrough extends Relation
     {
     }
+
+    /**
+     * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
+     * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
+     * @extends BelongsTo<TRelatedModel, TDeclaringModel>
+     */
+    class MorphTo extends BelongsTo
+    {
+    }
+
+    /**
+     * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
+     * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
+     * @extends Relation<TRelatedModel, TDeclaringModel, \Illuminate\Database\Eloquent\Collection<int, TRelatedModel>>
+     */
+    class MorphMany extends Relation
+    {
+    }
 }
 
 namespace Illuminate\Database\Eloquent\Casts {
@@ -638,6 +656,8 @@ namespace App {
     use Illuminate\Database\Eloquent\Relations\BelongsToMany;
     use Illuminate\Database\Eloquent\Relations\HasMany;
     use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+    use Illuminate\Database\Eloquent\Relations\MorphMany;
+    use Illuminate\Database\Eloquent\Relations\MorphTo;
 
     // the relations of Larastan's test application's models
     class User extends \Illuminate\Database\Eloquent\Model
@@ -654,6 +674,11 @@ namespace App {
 
         /** @return HasManyThrough<Transaction, Account, $this> */
         public function transactions(): HasManyThrough
+        {
+        }
+
+        /** @return BelongsToMany<Post, $this> */
+        public function posts(): BelongsToMany
         {
         }
     }
@@ -692,6 +717,19 @@ namespace App {
     {
         /** @return BelongsToMany<User, $this> */
         public function users(): BelongsToMany
+        {
+        }
+
+        /** @return MorphMany<Comment, $this> */
+        public function comments(): MorphMany
+        {
+        }
+    }
+
+    class Comment extends \Illuminate\Database\Eloquent\Model
+    {
+        /** @return MorphTo<\Illuminate\Database\Eloquent\Model, $this> */
+        public function commentable(): MorphTo
         {
         }
     }

@@ -1871,3 +1871,13 @@ PHPStan 2.3.5.
 `ttype/comparator/atomic_comparator.rs`, `strings_can_be_identical()`: a constant string equals a `decimal-int-string`
 only when it is one, so `$int . '' === '05'` and `$int . '' === '1E5'` are always false, as in PHPStan 2.3.5.
 `crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it.
+
+## A patch that spells out a variadic built-in
+
+`metadata/function_like.rs` `apply_patch()`: when the original ends in a variadic parameter and the patch has no
+variadic and at least as many parameters, the patch's parameters replace the original's before the count and name
+checks. PHPStan maps a stub's parameters by position onto `functionMap.php`, which spells out such a built-in:
+`arrayFunctions.stub`'s `array_udiff(array $one, array $two, callable $three)` for the prelude's
+`array_udiff(array $array, ...$rest)`. The closure passed to it then gets the callable's parameter types.
+`crates/pun-analyse/tests/fixtures/coverage/array-callback-parameters` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#423).

@@ -95,6 +95,7 @@ mod signatures;
 mod statements;
 mod str_containing;
 mod strict;
+mod string_trim;
 mod syntax;
 mod through_static;
 mod type_aliases;

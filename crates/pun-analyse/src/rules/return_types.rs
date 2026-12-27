@@ -76,6 +76,8 @@ pub(super) fn registry(
     registry.register_function_provider(MinMax);
     registry.register_function_provider(Pow);
     registry.register_function_provider(super::implode::Implode);
+    registry.register_function_provider(super::string_trim::NumberFormat);
+    registry.register_function_provider(super::string_trim::Trim);
     registry.register_function_provider(MbConvertEncoding);
     registry.register_function_provider(super::curl_getinfo::CurlGetinfo);
     registry.register_function_provider(

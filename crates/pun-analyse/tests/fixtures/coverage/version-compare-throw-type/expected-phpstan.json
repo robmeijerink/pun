@@ -1,0 +1,19 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "compare.php",
+   "line": 11,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "compare.php",
+   "line": 15,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  }
+ ]
+}

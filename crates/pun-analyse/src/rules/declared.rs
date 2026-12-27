@@ -358,7 +358,13 @@ fn codex_parameter_types(
                     .as_ref()
                     .is_some_and(|d| d.type_union.is_null());
             let native = p.type_declaration_metadata.as_ref().map(|t| {
-                let t = native_declaration(c, t, declaring);
+                // an `@method` tag's parameter types are PHPDoc types, class templates included
+                // (AnnotationMethodReflection)
+                let t = if f.flags.contains(MetadataFlags::MAGIC_METHOD) {
+                    c.to_phpstan(&t.type_union)
+                } else {
+                    native_declaration(c, t, declaring)
+                };
                 if null_default { t.add_null() } else { t }
             });
             let promoted = (constructor && p.flags.is_promoted_property())

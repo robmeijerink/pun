@@ -279,10 +279,21 @@ impl<'a> Checker<'a, '_> {
                             .unwrap_or_default()
                     }
                 });
-                let names: Vec<_> = declared::class_templates(self, declaring)
-                    .into_iter()
-                    .map(|t| t.name)
-                    .collect();
+                let templates = declared::class_templates(self, declaring);
+                // an object without type arguments reads its class's templates as their defaults or bounds
+                // (ClassReflection::getActiveTemplateTypeMap())
+                let args: Vec<_> = if matches!(t, Type::Object(..)) && !declaring.kind.is_trait() {
+                    (templates.iter().enumerate())
+                        .map(|(i, tt)| {
+                            args.get(i).cloned().unwrap_or_else(|| {
+                                tt.default.clone().unwrap_or_else(|| tt.bound.clone())
+                            })
+                        })
+                        .collect()
+                } else {
+                    args
+                };
+                let names: Vec<_> = templates.into_iter().map(|t| t.name).collect();
                 let scope = format!("class {class}");
                 declared::with_classes(self, || {
                     for variant in &mut method.variants.all {

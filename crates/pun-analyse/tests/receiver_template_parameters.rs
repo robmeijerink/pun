@@ -54,3 +54,10 @@ fn check(file: &str) {
 fn built_in_methods_read_the_receivers_type_arguments() {
     check("built-in-collections.php");
 }
+
+// An `@method` tag's parameters read the class's templates through the receiver's type arguments, and an unbound
+// receiver reads them as their bounds, for a tag as for a declared method.
+#[test]
+fn annotation_methods_read_the_receivers_type_arguments() {
+    check("annotation-methods.php");
+}

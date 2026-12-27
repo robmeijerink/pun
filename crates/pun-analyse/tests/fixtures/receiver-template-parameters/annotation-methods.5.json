@@ -1,0 +1,62 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 8
+    },
+    "files": {
+        "annotation-methods.php": {
+            "errors": 8,
+            "messages": [
+                {
+                    "message": "Parameter #1 $i of method AnnotationMethods\\Box<int>::take() expects int, string given.",
+                    "line": 49,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $t of method AnnotationMethods\\Box<int>::compare() expects int, true given.",
+                    "line": 50,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 ...$values of method AnnotationMethods\\Box<int>::many() expects int, string given.",
+                    "line": 51,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $list of method AnnotationMethods\\Box<int>::pair() expects array<int, int>, array<int, string> given.",
+                    "line": 52,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $maybe of method AnnotationMethods\\Box<int>::pair() expects int|null, string given.",
+                    "line": 52,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $t of method AnnotationMethods\\Box<string>::compare() expects string, int given.",
+                    "line": 53,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $k of method AnnotationMethods\\Bounded<int>::put() expects int, string given.",
+                    "line": 65,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $k of method AnnotationMethods\\Declared<int>::put() expects int, string given.",
+                    "line": 67,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

@@ -145,7 +145,6 @@
 5 Methods/CallMethodsRuleTest::testBug13993
 5 Methods/CallMethodsRuleTest::testBug1661
 5 Methods/CallMethodsRuleTest::testBug5372
-5 Methods/CallMethodsRuleTest::testBug6371
 5 Methods/CallMethodsRuleTest::testBug9487
 5 Methods/CallMethodsRuleTest::testBugTemplateMixedUnionIntersect
 5 Methods/CallMethodsRuleTest::testCallMethods
@@ -185,7 +184,6 @@
 9 Methods/CallMethodsRuleTest::testBug3589
 9 Methods/CallMethodsRuleTest::testBug5372
 9 Methods/CallMethodsRuleTest::testBug5623
-9 Methods/CallMethodsRuleTest::testBug6371
 9 Methods/CallMethodsRuleTest::testBug9141
 9 Methods/CallMethodsRuleTest::testBug9487
 9 Methods/CallMethodsRuleTest::testBug9724

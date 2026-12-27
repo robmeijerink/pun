@@ -2135,10 +2135,13 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 
     block_context.parent_conflicting_clause_variables.retain(|var| !covered_variable_ids.contains(var));
 
-    for (assertion, clauses) in [
-        (Assertion::Falsy, right_clauses),
-        (Assertion::Truthy, negated_clauses.into_iter().map(Rc::unwrap_or_clone).collect()),
-    ] {
+    // Pun: negate_or_synthesize() answers a formula it can neither negate nor build from the negated expression with a
+    // wedge, which says nothing. disjoin_clauses() leaves a wedge side out, so `$v || wedge` would be the clause `$v`:
+    // the variable always true, and the right side's facts would hold where it is false too. The discriminators of an
+    // `if` leave a wedge out the same way (unchanged_clause() in statement/if.rs).
+    let negated_clauses = negated_clauses.into_iter().filter(|clause| !clause.wedge).map(Rc::unwrap_or_clone).collect();
+
+    for (assertion, clauses) in [(Assertion::Falsy, right_clauses), (Assertion::Truthy, negated_clauses)] {
         if clauses.is_empty() {
             continue;
         }

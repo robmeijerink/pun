@@ -1,0 +1,271 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "conditions.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 87,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 98,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 111,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 118,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 125,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 127,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 129,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 141,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 142,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 143,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 145,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 146,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignedConditionNegation\\Box|DateTime",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 147,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 149,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 150,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignedConditionNegation\\Box|DateTime",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 151,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 160,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 162,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 164,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 175,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 185,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 187,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 196,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 198,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  },
+  {
+   "file": "conditions.php",
+   "line": 200,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: DateTime|null",
+   "tip": null
+  }
+ ]
+}

@@ -5887,3 +5887,20 @@ PHPStan 2.3.5.
   `void`, as `ClosureTypeResolver` has it.
 - `statement/function_like/mod.rs`, `add_parameter_types_to_context()`: a closure parameter declared `?string` keeps its
   `null` when the callable it is passed for takes a `string` (`MutatingScope::intersectButNotNever()`).
+
+## An assigned condition too large to negate
+
+`expression/assignment/mod.rs` `handle_assignment_with_boolean_logic()`: `$v = <condition>` adds `!$v || <clause>` for
+each clause of the condition, and `$v || <clause>` for each clause of its negation. `negate_or_synthesize()` answers a
+condition it can neither negate nor build again from the negated expression (both give up over the complexity
+thresholds) with one wedge, which says nothing, and mago-algebra's `disjoin_clauses()` leaves a wedge side out, so
+`$v || wedge` was the clause `$v`: the variable always true. Every later branch then took the condition's facts for
+granted, where the variable is false too. After
+`$both = $date === null && ($a || $b ? $box->width > 0 || $box->open : $box->width > 0)` (11 clauses whose sizes
+multiply to 26,244, over the `negation_complexity` of 4,096), `$date` was `null` in the `else` of `if ($both)` and
+after it, and `$date !== null` was reported as `notIdentical.alwaysFalse`. The negation now leaves a wedge out, as
+`unchanged_clause()` in `statement/if.rs` does for the discriminators of an `if`, so nothing is known where the
+variable is false: PHPStan's answer for a conjunction. Where PHPStan narrows there, after `$v = $a === null || ...`
+or `$v = !(...)` with a condition this large, the variable's false branch stays unnarrowed, as it was. This is
+upstream's code, not an earlier patch.
+`crates/pun-analyse/tests/fixtures/coverage/assigned-condition-negation` covers it against PHPStan 2.3.5 at level 8.

@@ -150,7 +150,6 @@
 5 Methods/CallMethodsRuleTest::testCallMethods
 5 Methods/CallMethodsRuleTest::testCallMethodsOnThisOnly
 5 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
-5 Methods/CallMethodsRuleTest::testClosureCallInvocations
 5 Methods/CallMethodsRuleTest::testEnums
 5 Methods/CallMethodsRuleTest::testGenericVariance
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
@@ -190,7 +189,6 @@
 9 Methods/CallMethodsRuleTest::testBugTemplateMixedUnionIntersect
 9 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 9 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
-9 Methods/CallMethodsRuleTest::testClosureCallInvocations
 9 Methods/CallMethodsRuleTest::testEnums
 9 Methods/CallMethodsRuleTest::testGenericVariance
 9 Methods/CallMethodsRuleTest::testGenericsInferCollection

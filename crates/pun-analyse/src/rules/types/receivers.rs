@@ -838,6 +838,16 @@ fn check_single_method<'arena>(
         method.variants =
             super::super::selector::closure_bind(c, &var, span.start.offset, 0, method.variants);
     }
+    if method.name.eq_ignore_ascii_case("call")
+        && let Type::Closure(signature) = &t
+        && let Some(call) = method.variants.all.first()
+    {
+        let acceptor = super::callables::closure_call(c, signature, object.span(), call);
+        method.variants = params::Variants {
+            all: vec![acceptor],
+            named: None,
+        };
+    }
     let acceptor = method.select(c, &counts, selected_scope.as_ref());
     let void_message = (scope.is_none()
         || params::names_all_found(c, span, |n| {

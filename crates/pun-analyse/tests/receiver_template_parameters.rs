@@ -61,3 +61,10 @@ fn built_in_methods_read_the_receivers_type_arguments() {
 fn annotation_methods_read_the_receivers_type_arguments() {
     check("annotation-methods.php");
 }
+
+// `call()` on a closure takes `$newThis`, then the closure's own parameters: their count, types, by-reference,
+// optional and variadic ones. A plain `Closure` keeps `Closure::call()`'s own parameters.
+#[test]
+fn closure_call_takes_the_closures_parameters() {
+    check("closure-call.php");
+}

@@ -4,7 +4,7 @@
 //! listed in tests/fixtures/larastan/gaps.txt, and the list must be exact (a fixed case has to leave it). The app root
 //! is tests/fixtures/larastan/application, with the migrations of Larastan's test application.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use pun_analyse::{Larastan, Project, run};
@@ -475,4 +475,39 @@ fn larastan_views_and_translations() {
             .iter()
             .all(|e| !e.identifier.starts_with("larastan."))
     );
+}
+
+fn stub_tree(base: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            stub_tree(base, &p, out);
+        } else {
+            out.insert(
+                p.strip_prefix(base).unwrap().to_path_buf(),
+                std::fs::read(&p).unwrap(),
+            );
+        }
+    }
+}
+
+/// Pun bundles Larastan's stubs for apps that don't install Larastan (data/larastan-stubs). They must be the release
+/// the type tests' root copies, Larastan 3.14.0's, byte for byte: an older bundle loses stubs such as the Event and Queue
+/// fakes' `@mixin`s, and an app without Larastan then gets errors an app with it doesn't.
+#[test]
+fn bundled_stubs_are_the_type_tests_larastan_release() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (mut bundled, mut pinned) = (BTreeMap::new(), BTreeMap::new());
+    let bundle = dir.join("data/larastan-stubs");
+    stub_tree(&bundle, &bundle, &mut bundled);
+    let root = dir.join("tests/fixtures/larastan-types/root/stubs");
+    stub_tree(&root, &root, &mut pinned);
+    assert!(bundled.remove(Path::new("LICENSE.md")).is_some());
+    assert_eq!(
+        bundled.keys().collect::<Vec<_>>(),
+        pinned.keys().collect::<Vec<_>>()
+    );
+    for (path, contents) in &bundled {
+        assert!(*contents == pinned[path], "{}", path.display());
+    }
 }

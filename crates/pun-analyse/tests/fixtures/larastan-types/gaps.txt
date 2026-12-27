@@ -232,7 +232,7 @@ tests/Type/data/paginator-extension.php:76
 tests/Type/data/paginator-extension.php:77
 tests/Type/data/paginator-extension.php:80
 tests/Type/data/paginator-extension.php:116
-# other Larastan 3.11–3.14 extension changes not ported in this pass: the Redis facade's driver stubs, `Auth::guard()` driver
+# other Larastan 3.11–3.14 extension changes not ported in this pass: `Auth::guard()` driver
 # classes, the passthru list from Laravel 12.15, template `class-string<TModel>` lookups, date-column casts, increment-each
 # and model property types, form requests, event dispatchers, view strings, framework docblock types
 tests/Integration/data/framework-docblock-types.php
@@ -246,19 +246,14 @@ tests/Type/data/model-properties.php
 tests/Type/data/model-properties.php:92
 tests/Type/data/model-properties.php:93
 tests/Type/data/model-properties.php:94
-tests/Type/data/redis-driver-null.php
+# the phpredis extension's `Redis` methods that the PhpRedis facade mixes in come from Mago's prelude, whose returns are
+# wider than PHPStan's: `pipeline()` adds `bool`, `set()` adds `Redis|string` and `hmget()` adds `Redis|false`
 tests/Type/data/redis-driver-null.php:12
-tests/Type/data/redis-driver-phpredis.php
 tests/Type/data/redis-driver-phpredis.php:12
-tests/Type/data/redis-driver-phpredis.php:15
 tests/Type/data/redis-driver-phpredis.php:16
-tests/Type/data/redis-driver-phpredis.php:17
 tests/Type/data/redis-driver-phpredis.php:20
 tests/Type/data/redis-driver-phpredis.php:21
 tests/Type/data/redis-driver-phpredis.php:33
-tests/Type/data/redis-driver-predis.php:12
-tests/Type/data/redis-driver-predis.php:13
-tests/Type/data/redis-driver-predis.php:16
 # a `@var` above a statement that is not an assignment (VarTagChangedExpressionTypeRule's varTag.nativeType) is not ported
 tests/Type/data/abort.php
 tests/Type/data/throw.php

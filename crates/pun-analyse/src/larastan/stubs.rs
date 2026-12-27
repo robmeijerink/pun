@@ -4,7 +4,45 @@ use std::path::{Path, PathBuf};
 static BUNDLED: include_dir::Dir =
     include_dir::include_dir!("$CARGO_MANIFEST_DIR/data/larastan-stubs");
 
-pub(crate) fn files(root: &Path) -> Vec<PathBuf> {
+/// LarastanStubFilesExtension::REDIS_STUB_PATHS: of these, only the Redis driver's facade and connection stubs load.
+const REDIS_STUB_PATHS: [&str; 6] = [
+    "Redis/Facade.stub",
+    "Redis/PhpRedisFacade.stub",
+    "Redis/PredisFacade.stub",
+    "Redis/Connection.stub",
+    "Redis/PhpRedisConnection.stub",
+    "Redis/PredisConnection.stub",
+];
+
+/// LarastanStubFilesExtension::resolveRedisDriver()'s result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RedisDriver {
+    PhpRedis,
+    Predis,
+    Generic,
+}
+
+impl RedisDriver {
+    /// `redisDriver`, else the app's `database.redis.client`: `phpredis` or `predis`, else the generic stubs.
+    pub(crate) fn from_client(client: Option<&str>) -> RedisDriver {
+        match client {
+            Some("phpredis") => RedisDriver::PhpRedis,
+            Some("predis") => RedisDriver::Predis,
+            _ => RedisDriver::Generic,
+        }
+    }
+
+    /// LarastanStubFilesExtension::redisStubPathsForDriver().
+    fn stubs(self) -> [&'static str; 2] {
+        match self {
+            RedisDriver::PhpRedis => ["Redis/PhpRedisFacade.stub", "Redis/PhpRedisConnection.stub"],
+            RedisDriver::Predis => ["Redis/PredisFacade.stub", "Redis/PredisConnection.stub"],
+            RedisDriver::Generic => ["Redis/Facade.stub", "Redis/Connection.stub"],
+        }
+    }
+}
+
+pub(crate) fn files(root: &Path, redis: RedisDriver) -> Vec<PathBuf> {
     let stubs = package(root).join("stubs");
     let names: Vec<String> = match std::fs::read_dir(&stubs) {
         Ok(entries) => (entries.flatten())
@@ -31,6 +69,10 @@ pub(crate) fn files(root: &Path) -> Vec<PathBuf> {
             collect_bundled(bundled, &name, &stubs, &mut found);
         }
     }
+    found.retain(|relative, _| {
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        !REDIS_STUB_PATHS.contains(&relative.as_str()) || redis.stubs().contains(&relative.as_str())
+    });
     found.into_values().collect()
 }
 

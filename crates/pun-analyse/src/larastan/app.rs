@@ -117,7 +117,13 @@ impl App {
     pub(crate) fn load(root: &Path) -> App {
         let framework = super::testbench::vendor(root).join("laravel/framework");
         let env = dot_env(root);
-        let auth = auth_config(root, &framework, &env);
+        let auth = app_config(
+            root,
+            &framework,
+            &env,
+            "auth",
+            &["guards", "providers", "passwords"],
+        );
         let mut app = App {
             container: HashMap::new(),
             auth,
@@ -545,13 +551,35 @@ fn env_lines<'a>(lines: impl Iterator<Item = &'a str>) -> HashMap<String, String
         .collect()
 }
 
-fn auth_config(root: &Path, framework: &Path, env: &HashMap<String, String>) -> Option<Value> {
+/// `database.redis.client` of the booted app, which LarastanStubFilesExtension's resolveRedisDriver() reads when
+/// `redisDriver` is not set.
+pub(crate) fn redis_client(root: &Path) -> Option<String> {
+    let framework = super::testbench::vendor(root).join("laravel/framework");
+    let database = app_config(
+        root,
+        &framework,
+        &dot_env(root),
+        "database",
+        &["connections"],
+    )?;
+    Some(database.get("redis")?.get("client")?.as_str()?.to_string())
+}
+
+/// LoadConfiguration: the cached configuration, or the app's `config/<name>.php` over the framework's base one, with
+/// the options Laravel merges a level deeper (mergeableOptions()).
+fn app_config(
+    root: &Path,
+    framework: &Path,
+    env: &HashMap<String, String>,
+    name: &str,
+    mergeable: &[&str],
+) -> Option<Value> {
     let cached = root.join("bootstrap/cache/config.php");
     if cached.is_file() {
-        return returned(&cached, env)?.get("auth").cloned();
+        return returned(&cached, env)?.get(name).cloned();
     }
-    let base = returned(&framework.join("config/auth.php"), env);
-    let app = root.join("config/auth.php");
+    let base = returned(&framework.join(format!("config/{name}.php")), env);
+    let app = root.join(format!("config/{name}.php"));
     let app = if app.is_file() {
         returned(&app, env)
     } else {
@@ -560,7 +588,7 @@ fn auth_config(root: &Path, framework: &Path, env: &HashMap<String, String>) -> 
     match (base, app) {
         (Some(base), Some(app)) => {
             let mut config = base.merge(&app);
-            for option in ["guards", "providers", "passwords"] {
+            for &option in mergeable {
                 if let (Some(b), Some(a)) = (base.get(option), app.get(option)) {
                     let merged = b.merge(a);
                     if let Value::Array(items) = &mut config {

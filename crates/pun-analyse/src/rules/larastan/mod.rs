@@ -140,6 +140,8 @@ pub struct Larastan {
     pub(crate) commands: std::sync::Arc<Vec<crate::larastan::console::Command>>,
     /// The Eloquent builder's `$passthru` for the project's Laravel version (BuilderHelper::getPassthru()).
     pub(crate) passthru: std::sync::Arc<Vec<&'static str>>,
+    /// `redisDriver`: `phpredis` or `predis`, or `None` to read the app's `database.redis.client`.
+    pub redis_driver: Option<String>,
 }
 
 impl Larastan {
@@ -165,6 +167,7 @@ impl Larastan {
             app: Default::default(),
             models: Default::default(),
             passthru: Arc::new(forwards::passthru(None)),
+            redis_driver: None,
         }
     }
 
@@ -188,6 +191,8 @@ impl Larastan {
         if !directories.is_empty() {
             larastan.config_directories = directories;
         }
+        larastan.redis_driver =
+            (params.get_str("redisDriver").and_then(Value::as_str)).map(str::to_string);
         larastan.switches.set(
             LarastanSwitches::NO_ENV_CALLS_OUTSIDE_OF_CONFIG,
             flag("noEnvCallsOutsideOfConfig", true),
@@ -312,7 +317,12 @@ impl Larastan {
 
 impl crate::AnalyseExtension for Larastan {
     fn stub_files(&self, root: &Path) -> Vec<PathBuf> {
-        crate::larastan::stubs::files(root)
+        let client =
+            (self.redis_driver.clone()).or_else(|| crate::larastan::app::redis_client(&self.root));
+        crate::larastan::stubs::files(
+            root,
+            crate::larastan::stubs::RedisDriver::from_client(client.as_deref()),
+        )
     }
 
     fn bundled_stub(&self, path: &Path) -> Option<&'static [u8]> {

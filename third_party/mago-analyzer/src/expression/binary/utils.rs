@@ -186,6 +186,18 @@ pub fn is_always_identical_to(lhs: &TUnion, rhs: &TUnion) -> bool {
         return l == r;
     }
 
+    // A class name (`X::class`, `self::class`) is a constant string too, as PHPStan's ConstantStringType with its
+    // class-string flag: `self::class === Base::class` and `'App\Base' === Base::class` are always identical.
+    let literal = |union: &TUnion| -> Option<Vec<u8>> {
+        union
+            .get_single_literal_string_value()
+            .map(<[u8]>::to_vec)
+            .or_else(|| union.get_single_class_string_value().map(|name| name.as_bytes().to_vec()))
+    };
+    if let (Some(l), Some(r)) = (literal(lhs), literal(rhs)) {
+        return l == r;
+    }
+
     if !lhs.is_single() || !rhs.is_single() {
         return false;
     }

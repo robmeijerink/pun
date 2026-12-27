@@ -1,0 +1,56 @@
+//! Arguments checked against the parameters a method call reflects. Each fixture's expectation is PHPStan 2.3.5's
+//! output at levels 5 and 9, where mixed is checked differently.
+
+use serde_json::{Value, json};
+use std::path::Path;
+
+fn root() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/receiver-template-parameters")
+}
+
+fn errors(file: &str, level: u8) -> Vec<Value> {
+    let mut project = pun_analyse::Project::new(vec![root().join(file)], vec![]);
+    project.level = level;
+    project.php_version = pun_analyse::PhpVersion::from_id(80500);
+    let mut errors: Vec<Value> = pun_analyse::run(&project)
+        .unwrap()
+        .into_iter()
+        .map(|e| json!([e.line, e.identifier, e.message]))
+        .collect();
+    errors.sort_by_key(Value::to_string);
+    errors
+}
+
+fn oracle(file: &str, level: u8) -> Vec<Value> {
+    let stem = file.trim_end_matches(".php");
+    let path = root().join(format!("{stem}.{level}.json"));
+    let oracle: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(oracle["errors"].as_array().unwrap().is_empty());
+    let mut errors: Vec<Value> = oracle["files"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|file| file["messages"].as_array().unwrap())
+        .filter(|e| pun_analyse::reports(e["identifier"].as_str().unwrap()))
+        .map(|e| json!([e["line"], e["identifier"], e["message"]]))
+        .collect();
+    errors.sort_by_key(Value::to_string);
+    errors
+}
+
+fn check(file: &str) {
+    for level in [5, 9] {
+        assert_eq!(
+            errors(file, level),
+            oracle(file, level),
+            "{file} at level {level}"
+        );
+    }
+}
+
+// ArrayObject, ArrayIterator, the SPL collections and Fiber, with type arguments, through a subclass and without
+// any: an unbound receiver reads each template as its bound (`object` for SplObjectStorage's TObject).
+#[test]
+fn built_in_methods_read_the_receivers_type_arguments() {
+    check("built-in-collections.php");
+}

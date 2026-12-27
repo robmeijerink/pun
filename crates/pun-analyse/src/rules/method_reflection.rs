@@ -46,17 +46,23 @@ impl<'a> Method<'a> {
                 .iter_mut()
                 .map(|v| {
                     let types: Vec<_> = (super::types::declared_types(c, v).into_iter())
-                        .map(|ty| {
+                        .enumerate()
+                        .map(|(i, ty)| {
                             let ty = ty.unwrap_or_else(pun_phpstan::types::mixed);
                             // CalledOnTypeUnresolvedMethodPrototypeReflection::getTransformedMethod(): `static` is
                             // the receiver before the class's template arguments apply, so a `$this(Post)` argument
                             // (`Builder<$this>`) stays the model
-                            super::types::with_args(
-                                &called_on(&ty, receiver),
-                                &scope,
-                                &names,
-                                &args,
-                            )
+                            let called = called_on(&ty, receiver);
+                            let resolved = super::types::with_args(&called, &scope, &names, &args);
+                            // a built-in method's parameters read the receiver's template map too
+                            // (`ArrayObject<int, Item>::append()` takes `Item`), as a user method's do in
+                            // `extended_method()`
+                            if resolved != called
+                                && let params::ParamType::Builtin(..) = v.param_types[i]
+                            {
+                                v.param_types[i] = params::ParamType::Typed(resolved.clone());
+                            }
+                            resolved
                         })
                         .collect();
                     v.types = types.iter().map(|t| t.describe(Level::TypeOnly)).collect();

@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "members.php",
+   "line": 15,
+   "identifier": "method.templateTypeNotInParameter",
+   "message": "Template type T of function TemplateIntersectionMembers\\unref() is not referenced in a parameter.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Impl|(TemplateIntersectionMembers\\Mock&TemplateIntersectionMembers\\Other)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 34,
+   "identifier": "function.unresolvableReturnType",
+   "message": "Return type of call to function TemplateIntersectionMembers\\resolved contains unresolvable type.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 35,
+   "identifier": "function.unresolvableReturnType",
+   "message": "Return type of call to function TemplateIntersectionMembers\\resolved contains unresolvable type.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Mock",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TemplateIntersectionMembers\\Impl",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: T of object (class TemplateIntersectionMembers\\Box, argument)&TemplateIntersectionMembers\\Mock",
+   "tip": null
+  }
+ ]
+}

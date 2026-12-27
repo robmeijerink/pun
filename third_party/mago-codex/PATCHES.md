@@ -1871,3 +1871,15 @@ PHPStan 2.3.5.
 `ttype/comparator/atomic_comparator.rs`, `strings_can_be_identical()`: a constant string equals a `decimal-int-string`
 only when it is one, so `$int . '' === '05'` and `$int . '' === '1E5'` are always false, as in PHPStan 2.3.5.
 `crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it.
+
+## A template replaced inside an intersection
+
+`ttype/template/inferred_type_replacer.rs` `replace_atomic()`: the members of a named object's intersection are replaced
+one by one, as PHPStan's `IntersectionType::traverse()` intersects the replaced members with
+`TypeCombinator::intersect()`. Upstream replaced them as one union, which merged a member into another that contains it:
+in `Legacy&Mock&T` with `T` at its bound `object`, `Mock|object` is `object`, so the type was `Legacy&object`, read
+as `Legacy`, where PHPStan has `Mock`. A member replaced by `mixed` is dropped. A member a template replaces with a
+union still distributes the intersection (`distribute_intersections()`). This is Mockery's
+`LegacyMockInterface&MockInterface&TMock` when `TMock` is not inferred.
+`crates/pun-analyse/tests/fixtures/coverage/template-intersection-members` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#426).

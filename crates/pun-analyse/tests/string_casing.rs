@@ -45,3 +45,11 @@ fn nonempty_concatenation_refines_truthiness_without_strengthening_controls() {
 fn incomparable_string_unions_survive_production_inference() {
     check("unions.php", "unions-expected.json", 7);
 }
+
+/// PHPStan 2.3.5's resolveConcatType() over IntegerType::toString() and FloatType::toString(): an integer side keeps
+/// both casings and `decimal-int-string`, a float side is `numeric-string&uppercase-string`, and digits appended to a
+/// numeric side stay numeric.
+#[test]
+fn scalar_concatenation_follows_to_string() {
+    check("scalars.php", "scalars-expected.json", 7);
+}

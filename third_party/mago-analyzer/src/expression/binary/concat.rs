@@ -3,7 +3,6 @@ use std::rc::Rc;
 
 use mago_word::Word;
 use mago_word::concat_word;
-use mago_word::i64_word;
 use mago_word::word;
 
 use mago_codex::ttype::TType;
@@ -497,6 +496,9 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
         Some(t) => get_operand_strings(t),
         None => vec![TString::general()],
     };
+    // `$left->isInteger()`, which resolveConcatType()'s numeric-string rule reads: only the first operand is not
+    // itself a concatenation.
+    let mut left_is_integer = first_type.is_some_and(|t| !t.types.is_empty() && t.types.iter().all(TAtomic::is_int));
 
     // Fold each subsequent operand
     for operand in &operands[1..] {
@@ -506,11 +508,18 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
             None => vec![TString::general()],
         };
 
-        current_strings = concat_string_lists(current_strings, &operand_strings, threshold);
+        current_strings =
+            concat_string_lists(current_strings, left_is_integer, &operand_strings, operand_type, threshold);
+        left_is_integer = false;
     }
 
     if current_strings.is_empty() {
         return get_string();
+    }
+
+    // resolveConcatType() gives a side as it is when the other is `''` (`$int . ''` stays `decimal-int-string`).
+    if let [string] = current_strings.as_slice() {
+        return TUnion::from_atomic(TAtomic::Scalar(TScalar::String(*string)));
     }
 
     if current_strings.iter().all(|s| !s.is_literal_origin()) {
@@ -531,8 +540,17 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
     TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
 }
 
-/// Concatenates two lists of string types, producing all possible combinations.
-fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], threshold: u16) -> Vec<TString> {
+/// PHPStan 2.3.5's `InitializerExprTypeResolver::resolveConcatType()` over both operands' `toString()` strings: an
+/// empty constant side gives the other side, constant strings on both sides give every concatenation up to the limit,
+/// and anything else gives `string` with the accessories both sides guarantee. `left_is_integer` and `right` are the
+/// operands' own types, which the numeric-string rule reads.
+fn concat_string_lists(
+    left_strings: Vec<TString>,
+    left_is_integer: bool,
+    right_strings: &[TString],
+    right: Option<&TUnion>,
+    threshold: u16,
+) -> Vec<TString> {
     let is_empty_literal = |string: &TString| string.get_known_literal_value() == Some(b"");
     if right_strings.iter().all(is_empty_literal) {
         return left_strings;
@@ -542,54 +560,82 @@ fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], th
         return right_strings.to_vec();
     }
 
-    let has_literals =
-        left_strings.iter().any(|s| s.literal.is_some()) || right_strings.iter().any(|s| s.literal.is_some());
-
-    if !has_literals || left_strings.len().saturating_mul(right_strings.len()) > threshold as usize {
-        let left_is_non_empty = left_strings.iter().all(|s| s.is_non_empty);
-        let right_is_non_empty = right_strings.iter().all(|s| s.is_non_empty);
-        let is_non_empty = left_is_non_empty || right_is_non_empty;
-        let is_truthy = (left_is_non_empty && right_is_non_empty)
-            || left_strings.iter().all(|s| s.is_truthy)
-            || right_strings.iter().all(|s| s.is_truthy);
-        let casing = TStringCasing::from_guarantees(
-            left_strings.iter().all(|s| s.is_lowercase()) && right_strings.iter().all(|s| s.is_lowercase()),
-            left_strings.iter().all(|s| s.is_uppercase()) && right_strings.iter().all(|s| s.is_uppercase()),
-        );
-
-        let mut string = TString::general_with_props(false, is_truthy, is_non_empty, false, casing);
-        // Too many to list, but still made only of literals.
-        if left_strings.iter().chain(right_strings).all(|string| string.literal.is_some()) {
-            string.literal = Some(TStringLiteral::Unspecified);
+    let value = |string: &TString| match &string.literal {
+        Some(TStringLiteral::Value(value)) => Some(*value),
+        _ => None,
+    };
+    // `getConstantStrings()`: every member is a constant string, else none.
+    let left_constants = left_strings.iter().map(value).collect::<Option<Vec<Word>>>().unwrap_or_default();
+    let right_constants = right_strings.iter().map(value).collect::<Option<Vec<Word>>>().unwrap_or_default();
+    let combinations = left_constants.len().saturating_mul(right_constants.len());
+    if combinations > 0 && combinations <= threshold as usize {
+        let mut strings = Vec::new();
+        for left in &left_constants {
+            if left.is_empty() {
+                strings.extend(right_constants.iter().map(|right| TString::known_literal(*right)));
+                continue;
+            }
+            for right in &right_constants {
+                strings.push(if right.is_empty() {
+                    TString::known_literal(*left)
+                } else {
+                    TString::known_literal(concat_word!(left, right))
+                });
+            }
         }
 
-        return vec![string];
+        return strings;
     }
 
-    let mut result_strings = Vec::new();
-    for left_string in left_strings {
-        for right_string in right_strings {
-            let mut resulting_string = TString::general();
-            resulting_string.is_non_empty = left_string.is_non_empty || right_string.is_non_empty;
-            resulting_string.is_truthy = left_string.is_truthy
-                || right_string.is_truthy
-                || (left_string.is_non_empty && right_string.is_non_empty);
-            resulting_string.casing = left_string.casing.join(right_string.casing);
-            resulting_string.literal = match (&left_string.literal, &right_string.literal) {
-                (Some(TStringLiteral::Value(left_literal)), Some(TStringLiteral::Value(right_literal))) => {
-                    result_strings.push(TString::known_literal(concat_word!(left_literal, right_literal)));
+    let left_non_empty = left_strings.iter().all(|s| s.is_non_empty);
+    let right_non_empty = right_strings.iter().all(|s| s.is_non_empty);
+    let (is_truthy, is_non_empty) = if (left_non_empty && right_non_empty)
+        || left_strings.iter().all(|s| s.is_truthy)
+        || right_strings.iter().all(|s| s.is_truthy)
+    {
+        (true, true)
+    } else {
+        (false, left_non_empty || right_non_empty)
+    };
+    let is_literal = left_strings.iter().chain(right_strings).all(|s| s.literal.is_some());
+    let casing = TStringCasing::from_guarantees(
+        left_strings.iter().chain(right_strings).all(TString::is_lowercase),
+        left_strings.iter().chain(right_strings).all(TString::is_uppercase),
+    );
 
-                    continue;
-                }
-                (Some(_), Some(_)) => Some(TStringLiteral::Unspecified),
-                _ => None,
-            };
+    // The left side without `''` is numeric and the right one appends only digits: a non-negative integer, or
+    // constant strings PHP reads as numbers that `#^\d+$#` matches (that do not start with `-` after an integer).
+    let is_numeric = left_strings.iter().filter(|s| !is_empty_literal(s)).all(|s| s.is_numeric) && {
+        let digits = |value: &[u8]| {
+            let value = value.strip_suffix(b"\n").unwrap_or(value);
+            !value.is_empty() && value.iter().all(u8::is_ascii_digit)
+        };
+        let mut appended = right_constants.iter().filter(|right| !right.is_empty()).peekable();
+        let all_right_constants_zero_or_more = appended.peek().is_some()
+            && appended.all(|right| {
+                mago_codex::utils::str_is_numeric(right.as_bytes())
+                    && if left_is_integer { !right.as_bytes().starts_with(b"-") } else { digits(right.as_bytes()) }
+            });
+        all_right_constants_zero_or_more
+            || right.is_some_and(|right| {
+                !right.types.is_empty()
+                    && right.types.iter().all(|atomic| {
+                        matches!(atomic, TAtomic::Scalar(TScalar::Integer(integer)) if integer.get_bounds().0.is_some_and(|minimum| minimum >= 0))
+                    })
+            })
+    };
 
-            result_strings.push(resulting_string);
-        }
+    let mut string = TString::general_with_props(is_numeric, is_truthy, is_non_empty, false, casing);
+    if is_literal {
+        string.literal = Some(TStringLiteral::Unspecified);
     }
 
-    result_strings
+    vec![string]
+}
+
+/// FloatType::toString(): `numeric-string&uppercase-string`, as `1.5`, `1.0E+25`, `INF` and `NAN` all are uppercase.
+pub(crate) const fn float_string() -> TString {
+    TString::new(None, true, false, false, false, TStringCasing::Uppercase)
 }
 
 /// The text PHP gives a float converted to a string (`precision` = 14): `100`, `0.3`, `1.0E+15`, `-INF`, `NAN`.
@@ -675,34 +721,17 @@ pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
                 }
             }
             TScalar::Integer(tint) => {
-                if let Some(v) = tint.get_literal_value() {
-                    operand_strings.push(TString::known_literal(i64_word(v)));
-                } else if let (Some(from), Some(to)) = tint.get_bounds()
-                    && to.checked_sub(from).is_some_and(|span| (0..10).contains(&span))
-                {
-                    operand_strings.extend((from..=to).map(|v| TString::known_literal(i64_word(v))));
-                } else {
-                    operand_strings.push(TString::general_with_props(
-                        true,
-                        tint.is_positive() || tint.is_negative(),
-                        true,
-                        false,
-                        TStringCasing::Lowercase,
-                    ));
-                }
+                // IntegerType::toString(): the constant strings of a range up to 128 wide, else decimal-int-string.
+                operand_strings.extend(tint.to_string_type().types.iter().filter_map(|atomic| match atomic {
+                    TAtomic::Scalar(TScalar::String(string)) => Some(*string),
+                    _ => None,
+                }));
             }
             TScalar::Float(tfloat) => {
                 if let Some(v) = tfloat.get_literal_value() {
                     operand_strings.push(TString::known_literal(php_float_string(v)));
                 } else {
-                    // A finite float prints as a number, like `1.5`, `-0` or `1.0E+25`.
-                    operand_strings.push(TString::general_with_props(
-                        tfloat.is_finite(),
-                        false,
-                        true,
-                        false,
-                        TStringCasing::Unspecified,
-                    ));
+                    operand_strings.push(float_string());
                 }
             }
             TScalar::String(operand_string) => {

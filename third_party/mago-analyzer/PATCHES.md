@@ -5887,3 +5887,22 @@ PHPStan 2.3.5.
   `void`, as `ClosureTypeResolver` has it.
 - `statement/function_like/mod.rs`, `add_parameter_types_to_context()`: a closure parameter declared `?string` keeps its
   `null` when the callable it is passed for takes a `string` (`MutatingScope::intersectButNotNever()`).
+
+## Concatenation over each side's `toString()`
+
+`expression/binary/concat.rs`: `concat_string_lists()` is PHPStan 2.3.5's `InitializerExprTypeResolver::resolveConcatType()`.
+- An empty constant side gives the other side.
+- Constant strings on both sides give every concatenation, up to 128 of them.
+- Anything else gives `string` with the accessories both sides guarantee. The numeric-string one needs a numeric left
+  side and digits on the right: a non-negative integer, or constant strings that `#^\d+$#` matches (after an integer,
+  ones that don't start with `-`).
+
+`get_operand_strings()` gives each side's `toString()`:
+- an integer `TInteger::to_string_type()` (IntegerType::toString(): a range up to 128 wide as constant strings, else
+  `decimal-int-string`), which is both lowercase and uppercase;
+- a float `float_string()` (FloatType::toString(): `numeric-string&uppercase-string`). `expression/unary.rs` uses the
+  same for `(string) $float`.
+
+`fold_concat_operands()` keeps a lone string as it is, so `$int . ''` stays `decimal-int-string` and `$float . ''` has no
+separate non-empty accessory.
+`crates/pun-analyse/tests/fixtures/string-casing/scalars.php` covers it against PHPStan 2.3.5.

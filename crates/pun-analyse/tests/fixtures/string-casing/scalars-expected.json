@@ -1,0 +1,194 @@
+[
+    [
+        "scalars.php",
+        17,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        18,
+        "phpstan.dumpType",
+        "Dumped type: decimal-int-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        19,
+        "phpstan.dumpType",
+        "Dumped type: decimal-int-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        20,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        21,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        22,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string&numeric-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        23,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        24,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        25,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string&numeric-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        26,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        27,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        28,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        29,
+        "phpstan.dumpType",
+        "Dumped type: literal-string&lowercase-string&non-falsy-string&numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        30,
+        "phpstan.dumpType",
+        "Dumped type: numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        31,
+        "phpstan.dumpType",
+        "Dumped type: numeric-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        32,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        33,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        34,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        35,
+        "phpstan.dumpType",
+        "Dumped type: '10px'|'11px'|'12px'|'13px'|'14px'|'15px'|'16px'|'17px'|'18px'|'19px'|'1px'|'20px'|'2px'|'3px'|'4px'|'5px'|'6px'|'7px'|'8px'|'9px'",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        36,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-empty-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        37,
+        "phpstan.dumpType",
+        "Dumped type: non-empty-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        38,
+        "phpstan.dumpType",
+        "Dumped type: non-falsy-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        39,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&uppercase-string",
+        null,
+        false
+    ],
+    [
+        "scalars.php",
+        40,
+        "phpstan.dumpType",
+        "Dumped type: lowercase-string&non-falsy-string&uppercase-string",
+        null,
+        false
+    ]
+]

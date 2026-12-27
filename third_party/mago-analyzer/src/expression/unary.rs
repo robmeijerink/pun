@@ -71,6 +71,7 @@ use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::expression::assignment::report_string_offset_write;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::expression::binary::concat::float_string;
 use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
 use crate::expression::operator_overloading::report_overloaded_operator_on_operand;
@@ -2103,10 +2104,8 @@ where
                 TScalar::Float(float) => {
                     if let Some(value) = float.get_literal_value() {
                         possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
-                    } else if float.is_finite() {
-                        possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
                     } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::non_empty_string()));
+                        possibilities.push(TAtomic::Scalar(TScalar::String(float_string())));
                     }
                 }
                 TScalar::Numeric => possibilities.push(TAtomic::Scalar(TScalar::numeric_string())),

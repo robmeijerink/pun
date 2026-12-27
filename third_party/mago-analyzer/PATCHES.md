@@ -5949,3 +5949,17 @@ loses the callable accessory, and a template type gives its bound's strings. The
   returned duplicate and unmerged members for a union.
 
 `crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it against PHPStan 2.3.5 at level 8.
+
+## The type of the spaceship operator
+
+`expression/binary/spaceship.rs` `get_spaceship_type()`: `$a <=> $b` is PHPStan's
+`InitializerExprTypeResolver::getSpaceshipType()`. With constant scalar values on both sides (literals, `bool` as `true`
+and `false`, `null`, a literal class string, a template's bound), up to 128 pairs, it is the union of their comparisons
+by PHP 8's `zend_compare()` rules: numeric strings compare as numbers, an int or float with a non-numeric string as
+strings, `null` with a string as `''`, `null` and booleans with anything else as booleans, and `NAN` on either side
+gives `1`. Otherwise it is `int<-1, 1>`, whatever ranges the operands have; a `never` operand gives `never`. Upstream
+gave `-1|0|1`, or `1`, `0` or `-1` when its range checks decided the outcome, so `int<5, 10> <=> int<0, 3>` was `1`
+where PHPStan has `int<-1, 1>`, and `1.5 <=> 1` was `-1|0|1` where PHPStan has `1`; after
+`if (($high <=> $low) === 1)` Pun reported `identical.alwaysTrue`. A float compared with a non-numeric string is spelled
+by `concat.rs`'s `php_float_string()`. The range checks still report their redundant comparisons. `crates/pun-analyse/tests/fixtures/coverage/spaceship-types` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#429).

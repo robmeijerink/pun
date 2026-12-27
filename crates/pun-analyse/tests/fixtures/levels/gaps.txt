@@ -92,33 +92,15 @@
 9 Methods/CallStaticMethodsRuleTest::testBug6249
 9 Methods/CallStaticMethodsRuleTest::testBug7489
 # an-types2: callbacks: a closure's parameter types are not narrowed by the callable it is passed to (ClosureTypeResolver),
-# Mago's closure return types differ (`<=>` is -1|0|1)
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
+# Mago's closure return types differ
 5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 5 Functions/CallToFunctionParametersRuleTest::testBug12317
 5 Functions/CallToFunctionParametersRuleTest::testBug3506
 5 Methods/CallMethodsRuleTest::testBug14549
 5 Methods/CallMethodsRuleTest::testBug14893
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
 9 Functions/CallToFunctionParametersRuleTest::testArrayReduceArrowFunctionCallback
 9 Functions/CallToFunctionParametersRuleTest::testArrayReduceCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 9 Functions/CallToFunctionParametersRuleTest::testBug12317
 9 Functions/CallToFunctionParametersRuleTest::testBug3506
 9 Functions/CallToFunctionParametersRuleTest::testBug3920
@@ -536,7 +518,7 @@
 # an-types: property writes: trait context, `already assigned`, WeakMap's template default, array offset and list values, generic declaring-class display, set-hook parameter types, accepts tips, @param-out values, clone with, constant/range types where Mago's differ
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ
 # an-types: a namespaced @param class that does not exist replaces the native \SplObjectStorage, so foreach reports it
-# an-dead: MatchExpressionRule: Mago's types differ (rand() and <=> are int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
+# an-dead: MatchExpressionRule: Mago's types differ (rand() is int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
 4 Comparison/MatchExpressionRuleTest::testEnums
 4 Comparison/MatchExpressionRuleTest::testBug8614
 4 Comparison/MatchExpressionRuleTest::testBug9436

@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "callbacks.php",
+   "line": 10,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|2|3|4|5|6",
+   "tip": null
+  },
+  {
+   "file": "callbacks.php",
+   "line": 13,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $data_comp_func of function array_udiff expects callable(1|2|3|4|5|6, 1|2|3|4|5|6): int, Closure(int, int): ('11'|'12'|'13'|'14'|'15'|'16'|'21'|'22'|'23'|'24'|'25'|'26'|'31'|'32'|'33'|'34'|'35'|'36'|'41'|'42'|'43'|'44'|'45'|'46'|'51'|'52'|'53'|'54'|'55'|'56'|'61'|'62'|'63'|'64'|'65'|'66') given.",
+   "tip": null
+  },
+  {
+   "file": "callbacks.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|1",
+   "tip": null
+  },
+  {
+   "file": "callbacks.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|2|3",
+   "tip": null
+  },
+  {
+   "file": "callbacks.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|2",
+   "tip": null
+  },
+  {
+   "file": "callbacks.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'|'b'",
+   "tip": null
+  }
+ ]
+}

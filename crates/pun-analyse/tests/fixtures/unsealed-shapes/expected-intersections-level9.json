@@ -1,0 +1,63 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 8
+    },
+    "files": {
+        "Intersections.php": {
+            "errors": 8,
+            "messages": [
+                {
+                    "message": "Parameter #1 $a of function unsealed expects array{bar: string, ...}, non-empty-array<mixed> given.",
+                    "line": 34,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function unsealed expects array{bar: string, ...}, non-empty-array<mixed> given.",
+                    "line": 41,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function optional expects array{bar?: string, ...}, array<mixed> given.",
+                    "line": 62,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function typed expects array{bar: string, ...<string, int>}, non-empty-array<string, 'string'|int> given.",
+                    "line": 76,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function typed expects array{bar: string, ...<string, int>}, non-empty-array<'bar'|int, 'string'|int> given.",
+                    "line": 83,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function typed expects array{bar: string, ...<string, int>}, non-empty-array<string, string> given.",
+                    "line": 90,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function typedOptional expects array{a?: int, ...<string, int>}, non-empty-array{a?: int, b?: string} given.",
+                    "line": 100,
+                    "ignorable": true,
+                    "tip": "Unsealed array value type int does not accept extra offset 'b' with value type string.",
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $a of function unsealed expects array{bar: string, ...}, non-empty-array<int> given.",
+                    "line": 108,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

@@ -200,10 +200,8 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug12676
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
-9 Functions/CallToFunctionParametersRuleTest::testBug2911
 9 Functions/CallToFunctionParametersRuleTest::testBug4371
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
-9 Functions/CallToFunctionParametersRuleTest::testBug7156
 9 Functions/CallToFunctionParametersRuleTest::testBug7823
 9 Functions/CallToFunctionParametersRuleTest::testBug8389
 9 Functions/CallToFunctionParametersRuleTest::testBug8659

@@ -292,7 +292,7 @@ pub fn accepts_with(a: &Type, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
             }
             _ => is_super_type_of(a, b),
         },
-        T::ConstArray(c) if !matches!(b, T::Intersection(_)) => unsealed(c, b, strict, sm),
+        T::ConstArray(c) => unsealed(c, b, strict, sm),
         T::Iterable(key, item) => {
             if b.is_constant_array().yes() && b.is_iterable_at_least_once().no() {
                 return Tri::Yes;
@@ -469,18 +469,25 @@ fn const_array_keys(
 
 /// `ConstantArrayType::accepts()` for a shape with a `...` part: our offsets as for any shape, then a sealed shape
 /// takes only a constant array without extra keys, and an unsealed one takes the extra keys and values of the other
-/// array, or its key and value types when it is not a constant array.
+/// array, or its key and value types when it is not a constant array. An intersection is checked as a whole, so the
+/// offset that `hasOffsetValue('bar', string)` holds satisfies `bar: string`.
 fn unsealed(c: &super::ConstArray, b: &Type, strict: bool, sm: StrictMixed) -> Tri {
     let Some((key, value)) = &c.unsealed else {
         return Tri::No;
     };
     let theirs = match b {
         Type::ConstArray(theirs) => Some(theirs),
+        Type::Intersection(types) if b.is_constant_array().yes() => {
+            types.iter().find_map(|t| match t {
+                Type::ConstArray(theirs) => Some(theirs),
+                _ => None,
+            })
+        }
         _ => None,
     };
-    let mut result = match theirs {
-        Some(theirs) => const_array_keys(c, theirs, strict, sm),
-        None => our_keys(c, b, strict, sm),
+    let mut result = match b {
+        Type::ConstArray(theirs) => const_array_keys(c, theirs, strict, sm),
+        _ => our_keys(c, b, strict, sm),
     }
     .and(b.is_array());
     if result.no() {

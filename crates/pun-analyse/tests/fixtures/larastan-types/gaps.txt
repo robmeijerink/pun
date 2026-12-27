@@ -250,16 +250,6 @@ tests/Type/data/model-properties.php:40
 tests/Type/data/model-properties.php:92
 tests/Type/data/model-properties.php:93
 tests/Type/data/model-properties.php:94
-tests/Type/data/model-template-class-string.php:21
-tests/Type/data/model-template-class-string.php:22
-tests/Type/data/model-template-class-string.php:23
-tests/Type/data/model-template-class-string.php:24
-tests/Type/data/model-template-class-string.php:25
-tests/Type/data/model-template-class-string.php:26
-tests/Type/data/model-template-class-string.php:28
-tests/Type/data/model-template-class-string.php:29
-tests/Type/data/model-template-class-string.php:30
-tests/Type/data/model-template-class-string.php:40
 tests/Type/data/passthru-l12-15.php:11
 tests/Type/data/passthru-l12-15.php:12
 tests/Type/data/passthru-l12-15.php:13

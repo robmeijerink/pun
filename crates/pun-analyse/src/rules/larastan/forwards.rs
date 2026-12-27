@@ -630,7 +630,22 @@ fn model_forward(
 ) -> Option<TUnion> {
     let codebase = context.codebase();
     let model = TNamedObject::new(codebase.get_class_like(class)?.original_name);
-    let builder = builder_of(codebase, &model);
+    // ModelForwardsCallsExtension forwards to the builder of the receiver's type: a `class-string<TModel>` or `TModel`
+    // receiver keeps its template as the builder's model, with the builder of the template's bound.
+    let builder = match invocation
+        .inner()
+        .target
+        .get_method_context()
+        .map(|t| &t.class_type)
+    {
+        Some(StaticClassType::Generic(template)) => TNamedObject::new_with_type_parameters(
+            builder_name(codebase, model.name.as_bytes()),
+            Some(vec![TUnion::from_atomic(TAtomic::GenericParameter(
+                template.clone(),
+            ))]),
+        ),
+        _ => builder_of(codebase, &model),
+    };
     let name = builder.name;
     if !codebase.method_exists(name.as_bytes(), method) {
         return builder_forward(context, passthru, &builder, method, invocation);
@@ -645,13 +660,21 @@ fn model_forward(
     let ty = TUnion::from_vec(
         ty.types
             .iter()
-            .map(|t| match t {
+            .flat_map(|t| match t {
                 TAtomic::Object(TObject::Named(n))
                     if n.name.as_bytes().eq_ignore_ascii_case(BUILDER) =>
                 {
-                    TAtomic::Object(TObject::Named(builder.clone()))
+                    vec![TAtomic::Object(TObject::Named(builder.clone()))]
                 }
-                t => t.clone(),
+                // ResolvedFunctionVariantWithOriginal: a `collection-of` that holds the receiver's template resolves as
+                // the call's return type, as Mago's invocation resolver does for a call no provider types.
+                TAtomic::Object(TObject::Named(n))
+                    if n.name.as_bytes() == mago_codex::ttype::expander::COLLECTION_OF =>
+                {
+                    mago_codex::ttype::expander::collection_of_unresolvable(codebase, n)
+                        .map_or_else(|| vec![t.clone()], |resolved| resolved.types.into_owned())
+                }
+                t => vec![t.clone()],
             })
             .collect(),
     );

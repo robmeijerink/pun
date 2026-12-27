@@ -1,0 +1,40 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "names.php",
+   "line": 23,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method StaticDynamicMethodNames\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 24,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method StaticDynamicMethodNames\\Foo::doFoo() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 25,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method StaticDynamicMethodNames\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 26,
+   "identifier": "staticMethod.notFound",
+   "message": "Call to an undefined static method StaticDynamicMethodNames\\Foo::nope().",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 28,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method StaticDynamicMethodNames\\Foo::doQux() expects string, int given.",
+   "tip": null
+  }
+ ]
+}

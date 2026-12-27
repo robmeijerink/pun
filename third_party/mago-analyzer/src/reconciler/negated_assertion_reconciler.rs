@@ -221,6 +221,25 @@ fn subtract_complex_type<A>(
                 let existing_classlike_name = existing_named_object.get_name();
                 let assertion_classlike_name = assertion_named_object.get_name();
 
+                // ObjectType::tryRemove(): UnionType::EQUAL_UNION_CLASSES splits Throwable into Error and Exception,
+                // so removing one leaves the other. An intersection keeps its other members, as
+                // IntersectionType::tryRemove() removes from each. DateTimeInterface's pair already narrows below.
+                if existing_classlike_name.as_bytes().eq_ignore_ascii_case(b"Throwable")
+                    && let Some(other) = [(b"Exception".as_slice(), b"Error".as_slice()), (b"Error", b"Exception")]
+                        .iter()
+                        .find(|(removed, _)| assertion_classlike_name.as_bytes().eq_ignore_ascii_case(removed))
+                        .map(|(_, other)| *other)
+                {
+                    acceptable_types.push(TAtomic::Object(TObject::Named(TNamedObject {
+                        name: word(other),
+                        subtracted_type: None,
+                        ..existing_named_object.clone()
+                    })));
+                    *can_be_disjunct = true;
+
+                    continue;
+                }
+
                 if let Some(class_like_metadata) = context.codebase.get_class_like(existing_classlike_name.as_bytes()) {
                     // ObjectType::subtract(): a class that does not list its allowed subtypes keeps a removed
                     // subclass as its subtracted type (`ReflectionType~ReflectionUnionType`)

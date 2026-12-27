@@ -4,6 +4,7 @@ use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
 use foldhash::HashSet;
+use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
@@ -14,6 +15,7 @@ use mago_word::WordSet;
 use mago_word::word;
 
 use mago_codex::ttype;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
@@ -46,6 +48,8 @@ use crate::context::utils::inherit_branch_context_properties;
 use crate::context::utils::inherit_thrown_exceptions;
 use crate::error::AnalysisError;
 use crate::statement::analyze_statements;
+use crate::reconciler::assertion_reconciler;
+use crate::reconciler::negated_assertion_reconciler;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
     fn analyze<'ctx, A>(
@@ -275,12 +279,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
         let mut original_block_context = try_block_context.clone();
         let mut previously_caught_classes = WordSet::default();
+        let mut past_catch_names: Vec<Word> = Vec::new();
 
         for catch_clause in &self.catch_clauses {
             let mut catch_block_context = original_block_context.clone();
             catch_block_context.flags.set_has_returned(false);
             let (caught_classes, has_valid_caught_classes) =
                 get_caught_classes(context, &catch_block_context, artifacts, &catch_clause.hint);
+            let mut catch_names = Vec::new();
+            hint_names(context, &catch_clause.hint, &mut catch_names);
+            let (variable_type, caught_earlier) = catch_variable_type(context, &catch_names, &past_catch_names);
+            // TryCatchHandler: a catch no throw point reaches keeps its own classes when the clauses above catch all of them
+            let dead_catch_variable_type =
+                if caught_earlier { catch_variable_type(context, &catch_names, &[]).0 } else { variable_type.clone() };
+            past_catch_names.extend(catch_names);
 
             for (variable_id, variable_type) in &mut catch_block_context.locals {
                 if let Some(old_type) = old_block_context_locals.get(variable_id) {
@@ -506,9 +518,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     if let Some(variable) = &catch_clause.variable {
                         let name = Word::from(variable.name);
                         observed.invalidate_variable_certainty(name);
-                        observed.locals.insert(name, Rc::new(TUnion::new(caught_classes.iter().map(|class| {
-                            TAtomic::Object(TObject::Named(TNamedObject::new(*class)))
-                        }).collect())));
+                        observed.locals.insert(name, Rc::new(dead_catch_variable_type.clone()));
                         observed.remove_variable_from_conflicting_clauses(context, name, None);
                         observed.variables_possibly_in_scope.insert(name);
                     }
@@ -536,9 +546,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     if let Some(variable) = &catch_clause.variable {
                         let name = Word::from(variable.name);
                         observed.invalidate_variable_certainty(name);
-                        observed.locals.insert(name, Rc::new(TUnion::new(caught_classes.iter().map(|class| {
-                            TAtomic::Object(TObject::Named(TNamedObject::new(*class)))
-                        }).collect())));
+                        observed.locals.insert(name, Rc::new(dead_catch_variable_type.clone()));
                         observed.remove_variable_from_conflicting_clauses(context, name, None);
                         observed.variables_possibly_in_scope.insert(name);
                     }
@@ -558,16 +566,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
             catch_block_context.merge_variable_scope_types(&catch_entries, context.codebase);
             if let Some(catch_variable) = catch_clause.variable.as_ref() {
-                let exception_type = TUnion::new(
-                    caught_classes
-                        .iter()
-                        .map(|caught_class| TAtomic::Object(TObject::Named(TNamedObject::new(*caught_class))))
-                        .collect(),
-                );
-
                 let catch_var_name = Word::from(catch_variable.name);
                 catch_block_context.invalidate_variable_certainty(catch_var_name);
-                catch_block_context.locals.insert(catch_var_name, Rc::new(exception_type));
+                catch_block_context.locals.insert(catch_var_name, Rc::new(variable_type));
                 catch_block_context.remove_variable_from_conflicting_clauses(context, catch_var_name, None);
                 catch_block_context.variables_possibly_in_scope.insert(catch_var_name);
             }
@@ -855,6 +856,59 @@ fn intersect_definitely_defined_locals(definitely_defined_locals: &mut Option<Wo
             *definitely_defined_locals = Some(entry_locals.clone());
         }
     }
+}
+
+/// The classes a catch clause lists, in order (PHPStan's `$catchNode->types`).
+fn hint_names<A: Arena>(context: &Context<'_, '_, A>, hint: &Hint<'_>, names: &mut Vec<Word>) {
+    match hint {
+        Hint::Identifier(identifier) => {
+            let name = word(context.resolved_names.get(identifier));
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Hint::Union(union_hint) => {
+            hint_names(context, union_hint.left, names);
+            hint_names(context, union_hint.right, names);
+        }
+        _ => {}
+    }
+}
+
+/// TryCatchHandler and `MutatingScope::enterCatchType()` (PHPStan 2.3.5): a catch variable holds the clause's classes
+/// without those the clauses above it list (`TypeCombinator::remove()`), intersected with Throwable
+/// (`TypeCombinator::intersect()`). These are the two branches of `instanceof`, so it takes their reconcilers. The flag
+/// tells whether the clauses above catch all of its classes.
+fn catch_variable_type<A: Arena>(context: &mut Context<'_, '_, A>, caught: &[Word], past: &[Word]) -> (TUnion, bool) {
+    let object = |name: Word| TAtomic::Object(TObject::Named(TNamedObject::new(name)));
+    let mut remaining = TUnion::new(caught.iter().copied().map(object).collect());
+    for name in past {
+        if remaining.is_never() {
+            break;
+        }
+        let key = remaining.get_id();
+        remaining = negated_assertion_reconciler::reconcile(
+            context,
+            &Assertion::IsNotType(object(*name)),
+            &remaining,
+            None,
+            key,
+            None,
+            false,
+        );
+    }
+    let caught_earlier = remaining.is_never();
+    let throwable = assertion_reconciler::reconcile(
+        context,
+        &Assertion::IsType(object(word(b"Throwable"))),
+        Some(&remaining),
+        None,
+        false,
+        None,
+        false,
+        false,
+    );
+    (throwable, caught_earlier)
 }
 
 fn get_caught_classes<'arena, A>(

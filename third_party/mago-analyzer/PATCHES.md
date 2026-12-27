@@ -5971,3 +5971,17 @@ parse with mago-codex's `scanner::parse_phpdoc()`, which leaves out the tags php
 PATCHES.md, "PHPDoc tags phpdoc-parser rejects"). PHPStan drops `/** @var A|B&C $x */` and keeps the assigned
 `null`, where Pun read `A|(B&C)`. `crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it
 against PHPStan 2.3.5 (shipfastlabs/pun#427).
+
+## The type of a catch variable
+
+`statement/try.rs` `catch_variable_type()`: a catch variable holds the clause's classes without those of the clauses
+above it (TryCatchHandler's `TypeCombinator::remove($catchType, $pastCatchTypes)`), intersected with Throwable
+(`MutatingScope::enterCatchType()`). A catch no throw point reaches keeps its own classes when the clauses above catch
+all of them, as TryCatchHandler's dead catch scope does. The two steps go through the reconcilers of `!instanceof` and
+`instanceof`. Upstream assigned the clause's valid classes, or Throwable when none was valid. So a caught interface was
+not a Throwable (`argument.type` when passed on as one), and a non-exception class was left out (Throwable when it stood
+alone) where PHPStan has `NotAnException&Throwable`, or `*NEVER*` for a final class or an enum.
+`reconciler/negated_assertion_reconciler.rs`: removing Exception from Throwable leaves Error, and the other way round
+(`ObjectType::tryRemove()` with `UnionType::EQUAL_UNION_CLASSES`), keeping the other members of an intersection. This
+types a Throwable catch below an Exception one. `crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers
+it against PHPStan 2.3.5 (shipfastlabs/pun#443).

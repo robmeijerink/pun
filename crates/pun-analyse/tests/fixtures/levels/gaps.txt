@@ -144,7 +144,6 @@
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
 5 Functions/ParameterCastableToStringRuleTest::testEnum
 5 Functions/ParameterCastableToStringRuleTest::testRule
-5 Methods/CallMethodsRuleTest::testAcceptThrowable
 5 Methods/CallMethodsRuleTest::testBug13171
 5 Methods/CallMethodsRuleTest::testBug13993
 5 Methods/CallMethodsRuleTest::testBug1661
@@ -186,7 +185,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift
 9 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
-9 Methods/CallMethodsRuleTest::testAcceptThrowable
 9 Methods/CallMethodsRuleTest::testBug10719
 9 Methods/CallMethodsRuleTest::testBug13171
 9 Methods/CallMethodsRuleTest::testBug13272
@@ -574,9 +572,6 @@
 # paramOut.type after `unset($p[1])` on a list<int>: PHPStan's unset narrows the key type to 0|int<2, max> (and
 # int<0, max> one level down), Mago's keeps array<int, int>
 3 Variables/ParameterOutAssignedTypeRuleTest::testRule
-# a caught class extending an unknown class: PHPStan types the catch variable Bug10684\HookBreaker, Mago Throwable,
-# so Pun reports parameterByRef.type for `$brokenBy = $e` and method.notFound for `$e->getReturnValue()`
-4 TooWideTypehints/TooWideMethodParameterOutTypeRuleTest::testBug10684
 # batch-offsets: the cases of the newly exported ArrayDestructuringRule and NonexistentOffsetInArrayDimFetchRule
 # tests that differ by inference or another rule: explode() of a constant string is not folded to a
 # constant array (bug-15013, PHPStan's ExplodeFunctionDynamicReturnTypeExtension); `$mixed - $mixed` is mixed, not

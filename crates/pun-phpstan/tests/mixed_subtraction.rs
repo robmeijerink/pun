@@ -218,6 +218,7 @@ fn pun_mixed_queries_distinguish_complete_domains_from_partial_exclusions() {
                 params: vec![],
                 ret: Type::Void,
                 templates: vec![],
+                is_static: false,
             }))),
         ),
         ("null", Type::Null),

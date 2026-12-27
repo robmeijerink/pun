@@ -65,6 +65,7 @@ impl Type {
                 .collect(),
             ret: f(&s.ret),
             templates: s.templates.clone(),
+            is_static: s.is_static,
         };
         match self {
             Type::Reasoned(t, reason) => f(t).with_unresolvable_reason(reason.clone()),

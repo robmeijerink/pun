@@ -1901,3 +1901,11 @@ shape keys of "Decoded quoted PHPDoc array keys" are such tags, so `duplicate_ar
 parameter keeps its native `array`. `Cargo.toml` depends on `punphp-phpstan` for the port.
 `crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it against PHPStan 2.3.5, in vendor code too
 (shipfastlabs/pun#427).
+
+## Static closures
+
+`scanner/function_like.rs` `scan_closure()` and `scan_arrow_function()`: a `static function` or `static fn` gets
+`MetadataFlags::STATIC`, as a static method does. Pun reads it to describe the closure as `static-Closure(…)` at the
+precise level (`ClosureType::$isStatic`). The analyser keeps taking a closure's scope from its `static` keyword.
+`crates/pun-analyse/tests/fixtures/coverage/static-closure-description` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#434).

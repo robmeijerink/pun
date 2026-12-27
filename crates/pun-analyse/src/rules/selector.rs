@@ -27,6 +27,7 @@ pub(super) fn select_from_args(
             params,
             ret,
             templates: vec![],
+            is_static: false,
         })))
     };
     let overridden = match name {

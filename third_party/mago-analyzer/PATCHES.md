@@ -5993,3 +5993,12 @@ it against PHPStan 2.3.5 (shipfastlabs/pun#443).
 members, as `IntersectionType::getMethod()` does, so `$e->getMessage()` is `string`. Upstream stopped at the unknown
 class and gave `mixed`; it already looked further when the unknown class came second.
 `crates/pun-analyse/tests/fixtures/coverage/catch-variable-type` covers it against PHPStan 2.3.5.
+
+## A key array_key_exists() ruled out
+
+`reconciler/simple_negated_assertion_reconciler.rs` `reconcile_no_array_key()`: in the false branch,
+ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `ArrayType(mixed, mixed)->unsetOffset($key)`. So a
+generic array's `mixed` or `array-key` key type (PHPStan's `ArrayType` takes `array-key` as mixed) becomes `mixed~$key`,
+adding to an existing exclusion, and reading that key is `offsetAccess.notFound`. Upstream left the key type as it was.
+`crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#466).

@@ -107,13 +107,12 @@ fn shortcircuited(c: &Checker, holder: &Expression) -> Option<Type> {
 fn check(c: &Checker, holder: Option<Type>, exempt: bool, dim: &Type) -> Option<String> {
     let has = |t: &Type| unset::has_offset(c, t, dim);
     let t = c.find_type_to_check_of(holder, &|t| has(t).yes())?;
+    // a `mixed~'key'` key type is what `array_key_exists()` leaves when it rules a key out: the check decides on it
+    let key = t.iterable_key_type();
     if exempt
         || (t.is_array().yes()
-            && !is_super_type_of(
-                &union(vec![Type::Int, Type::String]),
-                &t.iterable_key_type(),
-            )
-            .yes())
+            && !matches!(key, Type::SubtractedMixed { .. })
+            && !is_super_type_of(&union(vec![Type::Int, Type::String]), &key).yes())
     {
         return None;
     }

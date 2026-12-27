@@ -1,0 +1,180 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: uppercase-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ab'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ab'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'xyz'",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ''",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 40,
+   "identifier": "notIdentical.alwaysTrue",
+   "message": "Strict comparison using !== between numeric-string and '' will always evaluate to true.",
+   "tip": null
+  }
+ ]
+}

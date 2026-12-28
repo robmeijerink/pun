@@ -1,7 +1,4 @@
 # Cases of tests/levels.rs that still differ from PHPStan: "<level> <test>::<method>".
-# FooObjectStorage's `@extends FooObjectStorage<object>` names the class being declared: PHPStan resolves it while
-# building that class's reflection and gets a plain object type, Pun the intersection with iterable<object>.
-2 Generics/ClassAncestorsRuleTest::testRuleExtends
 # PHPStan synthetic multi-level break has line -1; the public Error line is u32 (PLAN.md).
 # echo.nonString of compact(), func_get_args() and get_defined_vars(): PHPStan's dynamic return type extensions
 # give the array shapes (array{used: 1}, list<mixed>), Mago infers array<string, mixed> / array<array-key, mixed>

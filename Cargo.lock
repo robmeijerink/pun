@@ -2177,6 +2177,7 @@ dependencies = [
  "flate2",
  "foldhash",
  "include_dir",
+ "indexmap",
  "mago-allocator",
  "mago-analyzer",
  "mago-codex",

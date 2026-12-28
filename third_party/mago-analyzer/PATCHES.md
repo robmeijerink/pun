@@ -6023,3 +6023,19 @@ with what `combine()` made of it and visited the same slot again. When `combine(
 `array{Fin, 'zz'}` and the same shape narrowed to callable by `is_callable()` (`Fin` final, without a `zz()` method), it
 spliced both back and never ended. A pair `combine()` does not merge into one shape now stays as it is.
 `crates/pun-analyse/tests/fixtures/coverage/callable-numeric-checks` covers it (shipfastlabs/pun#447).
+
+## A match on a function call narrows the call's arguments
+
+`expression/match.rs`, `analyze()`: a subject without an expression id, such as `count($arr)`, gets a synthetic variable
+that holds its value, and the arm conditions narrowed only that variable. PHPStan's `MatchHandler` specifies each arm
+as `$subject === <condition>` on the subject itself, so `match (count($arr)) { 0 => …, 1 => … }` narrows `$arr` as
+`count($arr) === 1` does in an `if`. A function call subject now takes the path `get_class()` and `gettype()` already
+took: each arm also applies the formula of `<subject> === <condition>` read from the real subject. The formula reads the
+call without analysing it again, so a subject with side effects is still evaluated once.
+
+`get_condition_subject()` gives `match (++$i)` and `match (--$i)` no condition subject, so they get the synthetic
+variable too. The increment has the id of `$i`, so each arm analysed `++$i === <condition>` again and `$i` was `2` in
+the arms of `$i = 0; match (++$i) { … }`, where PHPStan has `1`. PHPStan does not narrow `$i` by the arms either: after
+`function f(int $n)`, `$n` is `int` in each arm of `match (++$n)`.
+`crates/pun-analyse/tests/fixtures/coverage/match-call-subjects` covers it against PHPStan 2.3.5 at level 9
+(shipfastlabs/pun#433).

@@ -168,7 +168,6 @@
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#1
 5 Properties/AccessPropertiesRuleTest::testMixin
 5 Properties/AccessPropertiesRuleTest::testNewIsAlwaysFinalClass
-9 Functions/CallToFunctionParametersRuleTest::testBug10974
 9 Functions/CallToFunctionParametersRuleTest::testBug11533
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b

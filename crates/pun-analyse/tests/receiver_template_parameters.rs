@@ -74,7 +74,8 @@ fn closure_call_takes_the_closures_parameters() {
 // (`new KeyOf($mixed)`), or only its members the bound accepts. A `new` assigned to a property takes the
 // property's type, and a function's own template keeps its inference. A call's template inferred as `mixed` keeps
 // that `mixed`'s explicitness, so an implicit one read from such a `new` isn't reported at level 9; one left unresolved,
-// or what a closure argument returns of its own natively typed parameter, is the explicit bound.
+// or what a closure argument returns of its own natively typed parameter, is the explicit bound. A bound that names
+// the class's other templates reads their arguments, and a bound PHPStan doesn't support is `mixed`.
 #[test]
 fn new_gives_unresolved_templates_their_bounds() {
     check("new-bounds.php");

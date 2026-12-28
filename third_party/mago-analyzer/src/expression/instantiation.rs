@@ -11,6 +11,7 @@ use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -637,14 +638,24 @@ where
         && !(block_context.scope.get_function_like().is_some() && context.settings.template_arguments.is_on())
         && !(none_resolved && context.new_assigned_to_property == Some(instantiation_span))
     {
-        for ((_, template), parameter) in metadata.template_types.iter().zip(parameters) {
+        // A bound that names the class's other templates reads their arguments (`Iterator<TKey, TValue>`). One of a type
+        // TemplateTypeFactory::create() has no template for, a callable or a class-string, makes the template `mixed`.
+        let mut resolved_templates = TemplateResult::default();
+        for ((template_name, template), parameter) in metadata.template_types.iter().zip(parameters) {
             if parameter.is_placeholder() {
-                *parameter = if template.constraint.is_vanilla_mixed() {
+                let unsupported = matches!(
+                    template.constraint.types.as_ref(),
+                    [TAtomic::Callable(_) | TAtomic::Scalar(TScalar::ClassLikeString(_))]
+                );
+                *parameter = if unsupported || template.constraint.is_vanilla_mixed() {
                     get_explicit_mixed()
                 } else {
-                    template.constraint.clone()
+                    let bound = inferred_type_replacer::replace(&template.constraint, &resolved_templates, context.codebase);
+                    crate::template_arguments::resolve_to_bounds(&bound, context.codebase)
                 };
             }
+
+            resolved_templates.add_lower_bound(*template_name, template.defining_entity, parameter.clone());
         }
     }
 

@@ -292,3 +292,66 @@ function implicitMixed(array $manifest, array $explicit, mixed $explicitNarrowed
         })
         ->map(fn ($path) => wantsString($path));
 }
+
+/**
+ * @template TK of array-key
+ * @template TV
+ * @template TL of list<TV>
+ * @template TS of array{a: TK, b?: TV}
+ * @template TI of \Iterator<TK, TL>
+ */
+class Related
+{
+    /** @param TL $list */
+    public function list(array $list): void {}
+
+    /** @param TS $shape */
+    public function shape(array $shape): void {}
+
+    /** @param TI $iterator */
+    public function iterator(\Iterator $iterator): void {}
+}
+
+/**
+ * @template TK of array-key
+ * @template TI of \Iterator<TK, mixed>
+ */
+class Keyed
+{
+    /** @param TK $key */
+    public function __construct(public int|string $key) {}
+
+    /** @param TI $iterator */
+    public function iterator(\Iterator $iterator): void {}
+}
+
+/**
+ * @template T of \Countable
+ * @template TName of class-string<T>
+ * @template TCall of callable(T): string
+ */
+class Unsupported
+{
+    /** @param TName $name */
+    public function name($name): void {}
+
+    /** @param TCall $call */
+    public function call($call): void {}
+}
+
+/** @param array<mixed> $values */
+function boundsOfOtherTemplates(array $values): void
+{
+    \PHPStan\dumpType(new Related());
+    (new Related())->list([1, 'a']);
+    (new Related())->list(['k' => 1]);
+    (new Related())->shape(['a' => 'x', 'b' => $values['b']]);
+    (new Related())->shape(['a' => 1.5]);
+    (new Related())->iterator(new \ArrayIterator([[1]]));
+    (new Related())->iterator(new \ArrayIterator([1]));
+    (new Keyed('a'))->iterator(new \ArrayIterator(['a' => 1]));
+    (new Keyed('a'))->iterator(new \ArrayIterator([1]));
+    \PHPStan\dumpType(new Unsupported());
+    (new Unsupported())->name(\stdClass::class);
+    (new Unsupported())->call(fn (int $i) => $i);
+}

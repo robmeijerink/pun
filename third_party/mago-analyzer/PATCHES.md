@@ -6070,6 +6070,11 @@ class's constructor. An unbounded template is PHPStan's explicit `mixed`, so `ne
 accepted for an `Id<Foo>` at level 9. This covers a class without a constructor too. Only a named class takes it, not
 `new static` or `new $class`.
 
+A bound that names the class's other templates reads their arguments, in declaration order: `TI of Iterator<TKey, TValue>`
+is `Iterator<string, mixed>` when an argument makes `TKey` `string` and nothing resolves `TValue`. A template whose bound
+is a callable or a class-string is `mixed`, because `TemplateTypeFactory::create()` has no template type for those
+(`generics.notSupportedBound`). `template_arguments.rs` `resolve_to_bounds()` is `pub(crate)` for this.
+
 As `TemplateTypeTrait::inferTemplateTypes()` does, an inferred type that the bound doesn't surely accept resolves the
 template only with its members that the bound accepts (`int|string` of `int|string|object` for `TKey of array-key`),
 or not at all (`new Box($mixed)`, a `Generator<mixed, ...>` for `Generator<TKey, ...>`), so it takes the bound too.

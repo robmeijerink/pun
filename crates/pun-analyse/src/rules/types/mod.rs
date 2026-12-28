@@ -52,6 +52,7 @@ pub(super) use castable::function_call as castable_call;
 pub(super) use casts::{echo, interpolated, print, unary};
 pub(super) use comparison::binary;
 pub(super) use constant_value::{class_constant, define_value, global_constant};
+pub(super) use convert::literal_class_names;
 pub(super) use dim_fetch::watched as dim_fetches;
 pub(super) use dim_fetch::{array_item, destructuring, dim_fetch};
 pub(super) use inc_dec::{postfix, prefix};

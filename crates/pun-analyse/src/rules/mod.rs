@@ -288,6 +288,8 @@ pub(crate) struct Checker<'a, 'arena> {
     frames: Vec<Frame>,
     namespaces: Vec<Option<String>>,
     magic_defaults: HashSet<Span>,
+    /// `$value::class` fetches, which PHPStan types as a literal string (`types::literal_class_names`)
+    literal_class_names: HashSet<Span>,
     declares_not_first: Vec<Span>,
     decls: Vec<declarations::Decl>,
     immutable: HashMap<String, bool>,

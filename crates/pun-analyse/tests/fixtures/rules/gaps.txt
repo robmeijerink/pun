@@ -26,7 +26,6 @@ Methods/OverridingMethodRuleTest::testBug9615
 Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass
 Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor
 Functions/CallToFunctionParametersRuleTest::testBug7156
-Functions/CallToFunctionParametersRuleTest::testBug7823
 Functions/CallToFunctionParametersRuleTest::testBug8389
 Properties/AccessPropertiesRuleTest::testTraitMixin
 Variables/UnsetRuleTest::testBug3391

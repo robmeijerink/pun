@@ -87,6 +87,11 @@ where
     // 3. Iterate through each combination of class and constant to find valid constants.
     'resolved_classes: for class_resolution in &classnames {
         if class_resolution.is_possibly_invalid() {
+            if let Some(const_type) = unbounded_template_class_string(artifacts, class_expr, &selectors) {
+                result.constants.push(ResolvedConstant { const_type, declaration: None });
+                continue;
+            }
+
             result.has_ambiguous_path = true;
             if class_resolution.origin == ResolutionOrigin::Invalid {
                 result.has_invalid_path = true;
@@ -210,6 +215,37 @@ where
     }
 
     Ok(result)
+}
+
+/// pun: PHPStan's TemplateTypeTrait::toClassConstantType gives `$t::class` on a template `T` without a class bound
+/// `class-string<T>`, where a mixed bound resolves no class name.
+fn unbounded_template_class_string<'ast, 'arena>(
+    artifacts: &AnalysisArtifacts,
+    class_expr: &'ast Expression<'arena>,
+    selectors: &[ResolvedSelector],
+) -> Option<TUnion> {
+    if !matches!(selectors, [ResolvedSelector::Identifier(name)] if name.as_bytes().eq_ignore_ascii_case(b"class")) {
+        return None;
+    }
+
+    let expression_type =
+        artifacts.get_expression_type(class_expr).filter(|expression_type| expression_type.is_single())?;
+    let TAtomic::GenericParameter(TGenericParameter { parameter_name, defining_entity, constraint, .. }) =
+        expression_type.get_single()
+    else {
+        return None;
+    };
+
+    let [bound @ TAtomic::Mixed(_)] = constraint.types.as_ref() else {
+        return None;
+    };
+
+    Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
+        TClassLikeStringKind::Class,
+        *parameter_name,
+        *defining_entity,
+        bound.clone(),
+    )))))
 }
 
 /// Specific handler for the `::class` magic constant.

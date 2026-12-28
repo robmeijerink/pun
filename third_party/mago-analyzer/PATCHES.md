@@ -4012,6 +4012,12 @@ The inferred body type uses upstream 1.61's `has_bare_return`: a bare `return;` 
 which keeps the inferred type only when it fits the declared return, is replaced by Pun's intersection, and its
 `null` for a body that can end without returning is not added.
 
+The declared `array` is compared as PHPStan's `ArrayType(mixed, mixed)`, which holds every array. Mago's native `array`
+has `array-key` keys, so an array narrowed from a mixed value with a known offset (`array<mixed, mixed>` with
+`hasOffsetValue('id', string)`) was not part of it, the intersection had no array either, and
+`fn (mixed $v): ?array => is_array($v) && isset($v['id']) ? $v : null` always returned `null` (shipfastlabs/pun#503).
+`crates/pun-analyse/tests/fixtures/coverage/closure-narrowed-array-returns` covers it against PHPStan 2.3.5.
+
 `invocation/callback.rs` prices an inline closure or arrow function callback as
 `ArrayMapFunctionReturnTypeExtension::resolveCallbackReturnType()` does: the closure is walked again inside the
 callback gather with its parameters taking the supplied values, and its resulting return type answers. Other

@@ -6,6 +6,7 @@ use mago_database::file::File;
 
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -587,6 +588,14 @@ impl Checker<'_, '_> {
         })
     }
 
+    /// Whether the parameter or property read at `span` still has its PHPDoc type.
+    fn unnarrowed(&self, span: Span) -> bool {
+        self.phpdoc_declared
+            .get(&span)
+            .zip(self.types.get(&span))
+            .is_some_and(|(declared, full)| declared.get_id() == full.get_id())
+    }
+
     fn truthiness(&self, e: &Expression) -> Option<bool> {
         let t = CheckTypes::completed(self)
             .map(self)
@@ -983,11 +992,30 @@ fn compare(c: &mut Checker, b: &Binary) {
     };
     let mut tips = Vec::new();
     // $addTip: the comparison is decided by a PHPDoc type when its native type is no constant boolean. The native types
-    // also leave open what they lose track of, so one operand has to be one a PHPDoc type reaches
+    // also leave open what they lose track of, so one operand has to be one a PHPDoc type reaches. Where they lost a
+    // narrowing, it is the PHPDoc type that decides if it does without the narrowing, or if the narrowing left one of
+    // its members (`$x instanceof A || $x instanceof B` on an `A|B`)
+    let documented = |e: &Expression, other: &Type| {
+        let span = e.span();
+        c.phpdoc_reached.contains(&span)
+            && (c.native_types.contains_key(&span)
+                || c.unnarrowed(span)
+                || c.phpdoc_declared.get(&span).is_none_or(|declared| {
+                    super::super::declared::with_classes(c, || match kind {
+                        "Strict" => {
+                            let equal =
+                                value != matches!(b.operator, BinaryOperator::NotIdentical(_));
+                            equal || identical(&c.to_phpstan(declared), other).is_some()
+                        }
+                        "Instanceof" => {
+                            value || !is_super_type_of(other, &c.to_phpstan(declared)).maybe()
+                        }
+                        _ => false,
+                    })
+                }))
+    };
     if matches!(types, CheckTypes::Full)
-        && [b.lhs, b.rhs]
-            .iter()
-            .any(|e| c.phpdoc_reached.contains(&e.span()))
+        && (documented(b.lhs, &right) || documented(b.rhs, &left))
         && decide(c, b, kind, CheckTypes::Completed).0.is_none()
     {
         tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");
@@ -1171,7 +1199,7 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
                 let span = a.value().span();
                 c.phpdoc_reached.contains(&span)
                     && (c.native_types.contains_key(&span)
-                        || c.unnarrowed_parameters.contains(&span)
+                        || c.unnarrowed(span)
                         || c.completed_native_types
                             .get(&span)
                             .is_some_and(TUnion::is_mixed))

@@ -20,31 +20,30 @@ use mago_syntax::cst::{
     Access, ArrayElement, BinaryOperator, Call, ClassLikeMemberSelector, Expression, ForeachTarget,
     FunctionLikeParameterList, Identifier, Node, Statement, UnaryPrefixOperator, Variable,
 };
-use mago_word::Word;
 
 use super::infer::Run;
 
-/// `native` with the missing native types, the expressions a PHPDoc type surely reaches, and the reads of a parameter
-/// that still has its `@param` type.
+/// `native` with the missing native types, the expressions a PHPDoc type surely reaches, and the PHPDoc type of the
+/// parameters and properties read.
 pub(super) fn complete(
     run: &Run,
     types: &HashMap<Span, TUnion>,
     mut native: HashMap<Span, TUnion>,
-) -> (HashMap<Span, TUnion>, HashSet<Span>, HashSet<Span>) {
+) -> (HashMap<Span, TUnion>, HashSet<Span>, HashMap<Span, TUnion>) {
     let mut walk = Walk {
         run,
         types,
         native: &mut native,
         reached: HashMap::new(),
-        unnarrowed: HashSet::new(),
+        declared: HashMap::new(),
         classes: Vec::new(),
         fill: true,
     };
     let mut scope = Scope::default();
     walk.enter(&Node::Program(run.program), &mut scope);
     let reached = walk.reached.into_keys().collect();
-    let unnarrowed = walk.unnarrowed;
-    (native, reached, unnarrowed)
+    let declared = walk.declared;
+    (native, reached, declared)
 }
 
 /// What a function body's variables hold, whatever the statement.
@@ -52,10 +51,12 @@ pub(super) fn complete(
 struct Scope {
     /// Variables a PHPDoc type reaches, with the native type of a parameter that is never written.
     documented: HashMap<Vec<u8>, Option<TUnion>>,
-    /// Variables a PHPDoc type surely reaches: a parameter's `@param`, or a value that has one.
+    /// Variables a PHPDoc type surely reaches: a parameter's `@param`, or one that is only given values that have one.
     reached: HashSet<Vec<u8>>,
     /// The `@param` type of a parameter that is never written.
-    parameters: HashMap<Vec<u8>, Word>,
+    parameters: HashMap<Vec<u8>, TUnion>,
+    /// The variables and properties the body gives a value.
+    written: HashSet<Vec<u8>>,
 }
 
 struct Walk<'r, 'a, 'arena> {
@@ -67,9 +68,9 @@ struct Walk<'r, 'a, 'arena> {
     /// the treatPhpDocTypesAsCertain tip with one, since the native lane also ends where it cannot follow a narrowing.
     /// A builtin's result reaches no variable: Mago's builtin signatures are not PHPStan's native ones.
     reached: HashMap<Span, bool>,
-    /// Reads of a parameter whose full type is still its `@param` type: the native lane may lose such a read, but no
-    /// narrowing before it does.
-    unnarrowed: HashSet<Span>,
+    /// The PHPDoc type of each parameter and property read: the native lane may lose such a read, and with it the
+    /// narrowing before it, which only shows as a full type other than this one.
+    declared: HashMap<Span, TUnion>,
     classes: Vec<Vec<u8>>,
     fill: bool,
 }
@@ -81,7 +82,11 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
     fn enter(&mut self, body: &Node<'ast, 'arena>, scope: &mut Scope) {
         let mut writes = Vec::new();
         self.writes(body, true, &mut writes);
-        let written: HashSet<&Vec<u8>> = writes.iter().flat_map(|(names, _)| names).collect();
+        let written: HashSet<Vec<u8>> = writes
+            .iter()
+            .flat_map(|(names, _)| names)
+            .cloned()
+            .collect();
         for (name, native) in &mut scope.documented {
             if written.contains(name) {
                 *native = None;
@@ -89,6 +94,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         }
         scope.reached.retain(|name| !written.contains(name));
         scope.parameters.retain(|name, _| !written.contains(name));
+        scope.written = written;
         let fill = std::mem::replace(&mut self.fill, false);
         loop {
             let known = scope.documented.len();
@@ -108,16 +114,17 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         }
         loop {
             let known = scope.reached.len();
+            let mut values: HashMap<&Vec<u8>, bool> = HashMap::new();
             for (names, value) in &writes {
-                if let Some(value) = value
-                    && !names.iter().all(|n| scope.reached.contains(n))
-                {
-                    self.visit(&Node::Expression(value), scope);
-                    if self.reached.get(&value.span()) == Some(&true) {
-                        scope.reached.extend(names.iter().cloned());
-                    }
+                let Some(value) = value else { continue };
+                self.visit(&Node::Expression(value), scope);
+                let reached = self.reached.get(&value.span()) == Some(&true);
+                for name in names {
+                    *values.entry(name).or_insert(true) &= reached;
                 }
             }
+            let reached = values.into_iter().filter(|(_, reached)| *reached);
+            scope.reached.extend(reached.map(|(name, _)| name.clone()));
             if scope.reached.len() == known {
                 break;
             }
@@ -128,7 +135,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         }
     }
 
-    /// The variables a body writes with the value they take their type from; none for one that takes it from `@var`.
+    /// The variables and properties a body writes with the value they take their type from; none for one that takes it from `@var`.
     fn writes(&self, node: &Node<'ast, 'arena>, body: bool, out: &mut Vec<Write<'ast, 'arena>>) {
         match node {
             Node::Function(_)
@@ -296,7 +303,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
                 scope.reached.insert(name.to_vec());
                 scope
                     .parameters
-                    .insert(name.to_vec(), ty.type_union.get_id());
+                    .insert(name.to_vec(), ty.type_union.clone());
             }
         }
         self.enter(node, &mut scope);
@@ -314,13 +321,8 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         let (documented, native, reached) = match e {
             Expression::Variable(Variable::Direct(v)) => match scope.documented.get(v.name) {
                 Some(native) => {
-                    if let Some(declared) = scope.parameters.get(v.name)
-                        && self
-                            .types
-                            .get(&e.span())
-                            .is_some_and(|t| t.get_id() == *declared)
-                    {
-                        self.unnarrowed.insert(e.span());
+                    if let Some(declared) = scope.parameters.get(v.name) {
+                        self.declared.insert(e.span(), declared.clone());
                     }
                     (
                         true,
@@ -354,7 +356,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             }
             Expression::Access(access) => {
                 let inside = self.children(&node, scope);
-                self.access(access, inside)
+                self.access(access, e.span(), inside, scope)
             }
             _ => {
                 let documented = self.children(&node, scope);
@@ -502,9 +504,11 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
     }
 
     fn access(
-        &self,
+        &mut self,
         access: &Access<'arena>,
+        span: Span,
         inside: bool,
+        scope: &Scope,
     ) -> (bool, Option<TUnion>, Option<bool>) {
         let (on, name) = match access {
             Access::Property(p) => match &p.property {
@@ -535,7 +539,25 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         if !from_doc(property.type_metadata.as_ref(), native) {
             return (false, None, None);
         }
-        (true, self.declared_or_mixed(native), Some(true))
+        let mut reached = true;
+        if let Some(documented) = &property.type_metadata {
+            let mut documented = documented.type_union.clone();
+            expand_union(codebase, &mut documented, &TypeExpansionOptions::default());
+            // the body gave it a value no PHPDoc type reaches, and it does not have its own type again
+            let written = property_key(&name);
+            reached = !scope.written.contains(&written)
+                || scope.reached.contains(&written)
+                || self
+                    .types
+                    .get(&span)
+                    .is_some_and(|t| t.get_id() == documented.get_id());
+            self.declared.insert(span, documented);
+        }
+        (
+            true,
+            self.declared_or_mixed(native),
+            reached.then_some(true),
+        )
     }
 
     /// The native type of a declaration: `mixed` without a hint.
@@ -572,7 +594,12 @@ fn from_doc(ty: Option<&TypeMetadata>, native: Option<&TypeMetadata>) -> bool {
     ty.type_union.get_id() != native.get_id()
 }
 
-/// The variables an assignment to `e` writes, through offsets and lists.
+/// What [`Scope`] calls the property `name`, whatever the object: a variable can have the same name.
+fn property_key(name: &[u8]) -> Vec<u8> {
+    [b"->".as_slice(), name].concat()
+}
+
+/// The variables and properties an assignment to `e` writes, through offsets and lists.
 fn targets(e: &Expression) -> Vec<Vec<u8>> {
     let list = |elements: &[ArrayElement]| {
         elements
@@ -587,6 +614,16 @@ fn targets(e: &Expression) -> Vec<Vec<u8>> {
     };
     match e {
         Expression::Variable(Variable::Direct(v)) => vec![v.name.to_vec()],
+        Expression::Access(Access::Property(p)) => match &p.property {
+            ClassLikeMemberSelector::Identifier(name) => {
+                vec![property_key(&[b"$".as_slice(), name.value].concat())]
+            }
+            _ => Vec::new(),
+        },
+        Expression::Access(Access::StaticProperty(p)) => match &p.property {
+            Variable::Direct(name) => vec![property_key(name.name)],
+            _ => Vec::new(),
+        },
         Expression::ArrayAccess(a) => targets(a.array),
         Expression::ArrayAppend(a) => targets(a.array),
         Expression::UnaryPrefix(u) => targets(u.operand),

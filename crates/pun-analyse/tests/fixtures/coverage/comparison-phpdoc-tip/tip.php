@@ -132,3 +132,139 @@ final class Holder
         }
     }
 }
+
+final class Narrowed
+{
+    /** @var 1|2|3 */
+    private int $n = 1;
+
+    /** @var list<string> */
+    private array $list = [];
+
+    /** @var array<string, int> */
+    private array $map = [];
+
+    /** @var positive-int */
+    private int $positive = 1;
+
+    /** @throws \RuntimeException */
+    private function work(): void
+    {
+        if (rand() === 1) {
+            throw new \RuntimeException();
+        }
+    }
+
+    // the value the body gave the property decides: no tip
+    public function assigned(): void
+    {
+        $this->n = 2;
+        if ($this->n === 3) {
+            echo 1;
+        }
+    }
+
+    public function assignedBeforeTheThrow(): void
+    {
+        $this->n = 2;
+        try {
+            $this->work();
+        } catch (\RuntimeException) {
+            if ($this->n === 4) {
+                echo 1;
+            }
+        }
+    }
+
+    public function offsets(): void
+    {
+        $this->list[] = 'a';
+        if ($this->list === []) {
+            echo 1;
+        }
+        $this->map['a'] = 1;
+        if ($this->map['a'] === 2) {
+            echo 2;
+        }
+    }
+
+    // the narrowing decides: no tip
+    public function narrowed(int $k): void
+    {
+        if ($this->n > 1 && $k > 3) {
+            if ($this->n === 1) {
+                echo 1;
+            }
+        }
+    }
+
+    public function narrowedNumber(int $k): void
+    {
+        if ($this->positive > 5 && $k > 3) {
+            if ($this->positive > 3) {
+                echo 1;
+            }
+        }
+    }
+
+    /** @param 1|2|3 $p */
+    public function narrowedParameter(int $p, int $k): void
+    {
+        while ($k-- > 0) {
+            if ($p !== 2 && $k > 3) {
+                if ($p === 2) {
+                    echo 1;
+                }
+            }
+        }
+    }
+
+    /** @param 1|2|3 $p */
+    public function reassigned(int $p, int $k): void
+    {
+        while ($k-- > 0) {
+            $x = $p;
+            echo $x;
+            $x = 9;
+            if ($x === 8) {
+                echo 1;
+            }
+        }
+    }
+
+    // the PHPDoc type decides, narrowed or not: the tip
+    public function declared(int $k): void
+    {
+        if ($this->n > 1 && $k > 3) {
+            if ($this->n === 4) {
+                echo 1;
+            }
+        }
+        if ($this->map['a'] === 'x') {
+            echo 2;
+        }
+    }
+
+    // the narrowing leaves one member of the PHPDoc type: the tip
+    /** @param 'a'|'b' $value */
+    public function exhausted(string $value, int $k): void
+    {
+        while ($k-- > 0) {
+            if ($value !== 'a' && $k > 3) {
+                if ($value === 'b') {
+                    echo 1;
+                }
+            }
+        }
+    }
+
+    // a variable with the property's name is not the property
+    public function sameName(): void
+    {
+        $positive = 1;
+        echo $positive;
+        if ($this->positive === 0) {
+            echo 1;
+        }
+    }
+}

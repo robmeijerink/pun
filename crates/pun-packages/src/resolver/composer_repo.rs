@@ -1012,6 +1012,30 @@ fn version_text(version: &[(&str, &str)], notify: Option<&str>) -> Result<std::s
 }
 
 impl Repository for ComposerRepository<'_> {
+    /// `getPackages` of a repository with a `metadata-url`: the packages `available-packages` names (with no
+    /// `available-package-patterns`), else those the root holds itself; any other can't list them all.
+    fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        self.root()?;
+        let mut names: Vec<String> = match &self.audit.available {
+            Some((names, patterns)) if patterns.is_empty() => names.iter().cloned().collect(),
+            _ if !self.inline.is_empty() => self.inline.keys().cloned().collect(),
+            _ => bail!(
+                "Composer repositories that have lazy providers and no available-packages list can not load the complete list of packages, use getPackageNames instead."
+            ),
+        };
+        names.sort();
+        let batch: Vec<(String, Constraint)> = (names.into_iter())
+            .map(|name| (name, Constraint::Any))
+            .collect();
+        let stabilities = Stabilities {
+            minimum: stability_value("dev"),
+            flags: HashMap::new(),
+        };
+        Ok(self
+            .load(index, arena, &batch, &stabilities, &Loaded::default())?
+            .packages)
+    }
+
     fn published_time_required(&self) -> Option<String> {
         (self.require_published_time).then(|| format!("composer repo ({})", sanitized(&self.url)))
     }
@@ -2338,6 +2362,57 @@ mod tests {
         assert_eq!(branches.len(), 1);
         assert_eq!(branches[0]["version"], "dev-main");
         assert_eq!(requests(&seen), [("/held/packages.json".into(), None)]);
+    }
+
+    /// `getPackages`, as `composer show --all` asks for a platform name: the packages `available-packages` names
+    /// (here all six of the fixture's, `acme/devlib` from its `~dev` file), those the root holds itself, and else
+    /// Composer's `LogicException`, also when `available-package-patterns` comes with the list.
+    #[test]
+    fn every_package_is_an_available_or_inline_one() {
+        let (base, _, _) = serve(&[
+            (
+                "/bare/packages.json",
+                r#"{"metadata-url": "/bare/p2/%package%.json"}"#,
+            ),
+            (
+                "/inline/packages.json",
+                r#"{"metadata-url": "/inline/p2/%package%.json", "packages": {"acme/own": {"1.0.0": {"name": "acme/own", "version": "1.0.0"}}}}"#,
+            ),
+            (
+                "/patterns/packages.json",
+                r#"{"metadata-url": "/p2/%package%.json", "available-packages": ["acme/lib"], "available-package-patterns": ["acme/*"]}"#,
+            ),
+        ]);
+        let fetcher = Fetcher::new(None, crate::fetch::Auth::default(), false);
+        let names = |url: &str| -> Result<Vec<String>> {
+            let mut repo = ComposerRepository::open(&fetcher, url);
+            let mut arena = vec![];
+            let found = repo.all_packages(0, &mut arena)?;
+            let mut names: Vec<String> = found.iter().map(|i| arena[*i].name.clone()).collect();
+            names.sort();
+            names.dedup();
+            Ok(names)
+        };
+        assert_eq!(
+            names(&base).unwrap(),
+            [
+                "acme/devlib",
+                "acme/insecure",
+                "acme/lib",
+                "acme/listed",
+                "acme/minified",
+                "acme/util"
+            ]
+        );
+        assert_eq!(names(&format!("{base}/inline")).unwrap(), ["acme/own"]);
+        let lazy = "Composer repositories that have lazy providers and no available-packages list can not load the complete list of packages, use getPackageNames instead.";
+        for root in ["bare", "patterns"] {
+            assert_eq!(
+                names(&format!("{base}/{root}")).unwrap_err().to_string(),
+                lazy,
+                "{root}"
+            );
+        }
     }
 
     /// A root the server sent without a `Last-Modified` stands in for one it can't send any more, as in Composer

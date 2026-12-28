@@ -40,7 +40,9 @@ pub use key_template::ARRAY_KEY_SCOPE;
 pub(crate) use key_template::value_at;
 pub use larastan::{StringQuery, with_larastan_late_types, with_larastan_strings};
 pub use late_shape::LateArrayShape;
-pub use properties::{FoundProperty, ObjectProperty, with_object_properties};
+pub use properties::{
+    FoundProperty, ObjectProperty, with_method_signatures, with_object_properties,
+};
 pub use reasons::accepts_reasons;
 pub use super_type::{is_super_type_of, to_benevolent};
 pub use templates::{

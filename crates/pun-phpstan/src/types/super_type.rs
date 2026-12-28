@@ -511,10 +511,16 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
                 std::iter::once(c.name.clone())
                     .chain(c.ancestors.iter().cloned())
                     .find_map(|n| {
-                        symbols::lookup(&n)?
+                        let found = symbols::lookup(&n)?
                             .methods
                             .get(&method.to_ascii_lowercase())
-                            .map(of)
+                            .map(of)?;
+                        // a provider's class lists its methods without variants
+                        Some(if found.is_empty() {
+                            super::properties::method_signatures(&n, method).unwrap_or_default()
+                        } else {
+                            found
+                        })
                     })
             })
             .unwrap_or_default()

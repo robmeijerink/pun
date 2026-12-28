@@ -1095,6 +1095,37 @@ fn phpstan_baseline_extensions_options_and_ignores() {
     );
 }
 
+/// A Laravel Zero app requires the split `illuminate/*` packages, not `laravel/framework`. PHPStan still analyses it
+/// with Larastan, so Larastan in its lock turns the laravel extension on.
+#[test]
+fn larastan_without_laravel_framework_turns_laravel_on() {
+    let lock = r#"{"packages":[{"name":"illuminate/support","version":"v13.31.0"}],"packages-dev":[{"name":"larastan/larastan","version":"v3.12.0"}]}"#;
+    let d = project(
+        "larastan-zero",
+        &[("composer.lock", lock), ("app/a.php", "<?php\n")],
+    );
+    let (out, _, code) = pun(&d, &["migrate", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    let toml = read(&d, "pun.toml");
+    assert!(toml.contains("[extensions]\nlaravel = \"on\"\n"), "{toml}");
+    let plain = project(
+        "illuminate-only",
+        &[
+            (
+                "composer.lock",
+                r#"{"packages":[{"name":"illuminate/support","version":"v13.31.0"}]}"#,
+            ),
+            ("app/a.php", "<?php\n"),
+        ],
+    );
+    let (out, _, code) = pun(&plain, &["migrate", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        !read(&plain, "pun.toml").contains("laravel = \"on\""),
+        "{out}"
+    );
+}
+
 /// Larastan included through a package's shared config (only `includes` and `parameters`, its include relative to
 /// it, as PHPStan resolves it) migrates as the direct include does; a package config with services is still an
 /// extension Pun doesn't have built in.

@@ -119,7 +119,7 @@ pub(super) fn sanity<'arena>(c: &mut Checker<'_, 'arena>, e: &Enum<'arena>) {
         let name = String::from_utf8_lossy(case.item.name().value).into_owned();
         let has_value = matches!(case.item, EnumCaseItem::Backed(_));
         let Some((written, _)) = &scalar else {
-            if has_value && let Some(t) = case_value(c, e, &enum_name, &name, 0) {
+            if has_value && let Some(t) = case_value(c, e, &enum_name, &name, &mut Vec::new()) {
                 c.report_non_ignorable(
                     case,
                     "enum.caseWithValue",
@@ -143,7 +143,7 @@ pub(super) fn sanity<'arena>(c: &mut Checker<'_, 'arena>, e: &Enum<'arena>) {
             );
             continue;
         }
-        let Some(t) = case_value(c, e, &enum_name, &name, 0) else {
+        let Some(t) = case_value(c, e, &enum_name, &name, &mut Vec::new()) else {
             continue;
         };
         let scalar_type = if written.eq_ignore_ascii_case("int") {
@@ -190,12 +190,23 @@ pub(super) fn sanity<'arena>(c: &mut Checker<'_, 'arena>, e: &Enum<'arena>) {
     }
 }
 
-fn case_value(c: &Checker, e: &Enum, enum_name: &str, case: &str, depth: usize) -> Option<Type> {
-    (depth < 32).then_some(())?;
+/// `seen` are the cases of this enum whose value reads `case` (`case A = self::B->value`): one read again is a value
+/// that reads itself, which is `mixed` (see `constant()`).
+fn case_value(
+    c: &Checker,
+    e: &Enum,
+    enum_name: &str,
+    case: &str,
+    seen: &mut Vec<String>,
+) -> Option<Type> {
+    if seen.iter().any(|s| s == case) {
+        return Some(pun_phpstan::types::mixed());
+    }
+    seen.push(case.to_string());
     let inferred = c
         .codebase
         .get_enum_case(enum_name.as_bytes(), case.as_bytes())
-        .and_then(|m| constant(c, m.value_type.as_ref()?, false, 0));
+        .and_then(|m| constant(c, m.value_type.as_ref()?, false, 0, &mut Vec::new()));
     if inferred.is_some() {
         return inferred;
     }
@@ -218,16 +229,24 @@ fn case_value(c: &Checker, e: &Enum, enum_name: &str, case: &str, depth: usize) 
         && let ClassLikeConstantSelector::Identifier(other) = &k.constant
     {
         let other = String::from_utf8_lossy(other.value);
-        return case_value(c, e, enum_name, &other, depth + 1);
+        return case_value(c, e, enum_name, &other, seen);
     }
     None
 }
 
 pub(super) fn constant_value(c: &Checker, a: &TAtomic) -> Option<Type> {
-    constant(c, a, false, 0)
+    constant(c, a, false, 0, &mut Vec::new())
 }
 
-fn constant(c: &Checker, a: &TAtomic, value_of: bool, depth: usize) -> Option<Type> {
+/// `cases` are the enum cases whose value the resolution reads on its way: one read again is a value that reads itself
+/// (directly or through other cases), which PHPStan 2.3.2's InitializerExprTypeResolver gives up on as `mixed`.
+fn constant(
+    c: &Checker,
+    a: &TAtomic,
+    value_of: bool,
+    depth: usize,
+    cases: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) -> Option<Type> {
     (depth < 32).then_some(())?;
     match a {
         TAtomic::Scalar(TScalar::Integer(TInteger::Literal(i))) => Some(Type::ConstInt(*i)),
@@ -246,6 +265,11 @@ fn constant(c: &Checker, a: &TAtomic, value_of: bool, depth: usize) -> Option<Ty
         }) => {
             let (class, name) = (class_like_name.as_bytes(), name.as_bytes());
             let value = if value_of {
+                let case = (class.to_ascii_lowercase(), name.to_vec());
+                if cases.contains(&case) {
+                    return Some(pun_phpstan::types::mixed());
+                }
+                cases.push(case);
                 c.codebase.get_enum_case(class, name)?.value_type.as_ref()
             } else {
                 c.codebase
@@ -255,11 +279,15 @@ fn constant(c: &Checker, a: &TAtomic, value_of: bool, depth: usize) -> Option<Ty
                     .filter(|value| value.is_single())
                     .map(TUnion::get_single)
             };
-            constant(c, value?, false, depth + 1)
+            constant(c, value?, false, depth + 1, cases)
         }
-        TAtomic::Derived(TDerived::ValueOf(v)) => {
-            constant(c, v.get_target_type().types.first()?, true, depth + 1)
-        }
+        TAtomic::Derived(TDerived::ValueOf(v)) => constant(
+            c,
+            v.get_target_type().types.first()?,
+            true,
+            depth + 1,
+            cases,
+        ),
         _ => None,
     }
 }

@@ -92,7 +92,10 @@ impl ConstArray {
         self.callable_shape()
     }
 
-    pub(super) fn callable_parts(&self) -> Option<(&str, bool, Vec<&str>)> {
+    /// `findTypeAndMethodNames()`: the classes of `[classOrObject, method]` through
+    /// `getObjectTypeOrClassStringObjectType()` (a template through its bound, a union member by member), whether they
+    /// are named by a string (only static methods count then), and the method names.
+    pub(super) fn callable_parts(&self) -> Option<(Vec<&str>, bool, Vec<&str>)> {
         if self.keys != [Type::ConstInt(0), Type::ConstInt(1)] {
             return None;
         }
@@ -110,23 +113,22 @@ impl ConstArray {
                 .collect::<Option<_>>()?,
             _ => return None,
         };
-        match &self.values[0] {
-            Type::ConstString(n) => Some((std::str::from_utf8(n).ok()?, true, methods)),
-            Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n) => Some((n, false, methods)),
-            Type::ClassString(Some(object)) => match &**object {
-                Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n) => {
-                    Some((n, true, methods))
-                }
-                _ => None,
-            },
-            _ => None,
-        }
+        let (classes, string) = callable_classes(&self.values[0])?;
+        Some((classes, string, methods))
     }
 
     fn callable_methods(&self) -> Option<Tri> {
-        let (class, string, methods) = self.callable_parts()?;
-        let class = symbols::lookup(class)?;
-        let instance = |m: &str| {
+        let (classes, string, methods) = self.callable_parts()?;
+        let classes: Vec<symbols::ClassRef> = classes
+            .into_iter()
+            .map(symbols::lookup)
+            .collect::<Option<_>>()?;
+        let class_has = |class: &symbols::Class, m: &str| match has_method(class, m) {
+            true => Tri::Yes,
+            false if class.is_final => Tri::No,
+            false => Tri::Maybe,
+        };
+        let instance = |class: &symbols::Class, m: &str| {
             std::iter::once(class.name.as_str())
                 .chain(class.ancestors.iter().map(String::as_str))
                 .find_map(|n| symbols::lookup(n)?.methods.get(m).map(|f| !f.is_static))
@@ -135,11 +137,9 @@ impl ConstArray {
         let has: Vec<Tri> = methods
             .iter()
             .map(|m| m.to_ascii_lowercase())
-            .filter(|m| !(string && has_method(&class, m) && instance(m)))
-            .map(|m| match has_method(&class, &m) {
-                true => Tri::Yes,
-                false if class.is_final => Tri::No,
-                false => Tri::Maybe,
+            .filter_map(|m| {
+                let has = Tri::extreme_identity(classes.iter().map(|c| class_has(c, &m)));
+                (!(string && has.yes() && classes.iter().any(|c| instance(c, &m)))).then_some(has)
             })
             .collect();
         if has.is_empty() {
@@ -491,6 +491,48 @@ pub(super) fn is_valid_identifier(s: &[u8]) -> bool {
         any = true;
     }
     any
+}
+
+/// The classes `getObjectTypeOrClassStringObjectType()` gives for the first element of a callable array, and whether
+/// they are named by a string; `None` when it is not an object type for sure.
+fn callable_classes(t: &Type) -> Option<(Vec<&str>, bool)> {
+    fn objects<'a>(t: &'a Type, out: &mut Vec<&'a str>) -> Option<()> {
+        match t {
+            Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n) => out.push(n),
+            Type::Template(t) => objects(&t.bound, out)?,
+            Type::Union(ts) => ts.iter().try_for_each(|t| objects(t, out))?,
+            _ => return None,
+        }
+        Some(())
+    }
+    let mut classes = Vec::new();
+    let string = match t {
+        Type::ConstString(n) => {
+            classes.push(std::str::from_utf8(n).ok()?);
+            true
+        }
+        Type::ClassString(Some(object)) => {
+            objects(object, &mut classes)?;
+            true
+        }
+        Type::Union(ts) => {
+            let mut string = None;
+            for t in ts {
+                let (more, s) = callable_classes(t)?;
+                if *string.get_or_insert(s) != s {
+                    return None;
+                }
+                classes.extend(more);
+            }
+            string?
+        }
+        Type::Template(t) => return callable_classes(&t.bound),
+        _ => {
+            objects(t, &mut classes)?;
+            false
+        }
+    };
+    Some((classes, string))
 }
 
 /// `ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT`: a constant array literal with

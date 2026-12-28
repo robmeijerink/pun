@@ -1,0 +1,40 @@
+{
+  "test": "Type/PunCollectionFilterInstanceofTest",
+  "configs": [
+    "tests/Type/data/config-with-migrations.neon"
+  ],
+  "cases": [
+    {
+      "file": "tests/Type/data/pun-collection-filter-instanceof.php",
+      "declares": [
+        "puncollectionfilterinstanceof\\fixer",
+        "puncollectionfilterinstanceof\\hasdeps",
+        "puncollectionfilterinstanceof\\base",
+        "puncollectionfilterinstanceof\\child",
+        "puncollectionfilterinstanceof\\sealed",
+        "puncollectionfilterinstanceof\\gen",
+        "puncollectionfilterinstanceof\\genchild",
+        "puncollectionfilterinstanceof\\test",
+        "puncollectionfilterinstanceof\\generics"
+      ],
+      "asserts": [
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        55,
+        56
+      ],
+      "errors": [
+        {
+          "line": 38,
+          "identifier": "instanceof.alwaysFalse",
+          "message": "Instanceof between PunCollectionFilterInstanceof\\Sealed and PunCollectionFilterInstanceof\\HasDeps will always evaluate to false.",
+          "tip": null
+        }
+      ]
+    }
+  ]
+}

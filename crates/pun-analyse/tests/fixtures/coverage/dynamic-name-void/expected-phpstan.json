@@ -1,0 +1,40 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "names.php",
+   "line": 28,
+   "identifier": "method.void",
+   "message": "Result of method DynVoid\\Foo::doFoo() (void) is used.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 28,
+   "identifier": "method.void",
+   "message": "Result of method DynVoid\\Foo::doQux() (void) is used.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 31,
+   "identifier": "method.void",
+   "message": "Result of method DynVoid\\Foo::doFoo() (void) is used.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 31,
+   "identifier": "method.void",
+   "message": "Result of method DynVoid\\Foo::doQux() (void) is used.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 35,
+   "identifier": "method.void",
+   "message": "Result of method DynVoid\\Foo::doFoo() (void) is used.",
+   "tip": null
+  }
+ ]
+}

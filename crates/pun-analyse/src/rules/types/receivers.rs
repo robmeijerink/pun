@@ -836,7 +836,11 @@ fn check_single_method<'arena>(
             super::super::selector::closure_bind(c, &var, span.start.offset, 0, method.variants);
     }
     let acceptor = method.select(c, &counts, selected_scope.as_ref());
-    let void_message = Some(format!("Result of method {subject} (void) is used."));
+    let void_message = (scope.is_none()
+        || params::names_all_found(c, span, |n| {
+            declared::with_classes(c, || c.has_method(&t, n).yes())
+        }))
+    .then(|| format!("Result of method {subject} (void) is used."));
     let subject = format!("Method {subject}");
     let call = params::Call {
         kind: params::CallKind::Method,
@@ -1080,7 +1084,11 @@ fn check_static_named<'arena>(
             kind: params::CallKind::StaticMethod,
             subject: &format!("{display_kind} {subject}"),
             scope: None,
-            void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
+            void_message: (scope.is_none()
+                || params::names_all_found(c, call.span, |n| {
+                    declared::with_classes(c, || c.has_method(&t, n).yes())
+                }))
+            .then(|| format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
         scope,

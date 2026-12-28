@@ -137,7 +137,6 @@
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
-5 Functions/CallToFunctionParametersRuleTest::testBug12676
 5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
@@ -160,7 +159,6 @@
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
 5 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 5 Methods/CallMethodsRuleTest::testObjectShapes
-5 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 5 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 5 Methods/CallStaticMethodsRuleTest::testBug3641
 5 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
@@ -170,9 +168,7 @@
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#1
 5 Properties/AccessPropertiesRuleTest::testMixin
 5 Properties/AccessPropertiesRuleTest::testNewIsAlwaysFinalClass
-9 Functions/CallToFunctionParametersRuleTest::testBug10974
 9 Functions/CallToFunctionParametersRuleTest::testBug11533
-9 Functions/CallToFunctionParametersRuleTest::testBug12676
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
@@ -208,7 +204,6 @@
 9 Methods/CallMethodsRuleTest::testNegatedInstanceof
 9 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 9 Methods/CallMethodsRuleTest::testObjectShapes
-9 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 9 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 9 Methods/CallStaticMethodsRuleTest::testBug2164
 9 Methods/CallStaticMethodsRuleTest::testBug3641
@@ -318,14 +313,7 @@
 # expr.resultUnused: `null?->foo` printed `(null)?->foo`
 # class.notFound: Mago reads `callable-array` as a class name
 # an-dead: Strict/Loose/Number comparison and ImpossibleInstanceOf rules: the treatPhpDocTypesAsCertain tip needs native types; Mago's types differ (int ranges for constants, Traversable<mixed, mixed> generics, lowercase-string, enums compared with ==, object shapes, traits)
-4 Comparison/BooleanAndConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#0
-4 Comparison/BooleanAndConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#1
-4 Comparison/BooleanOrConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#0
-4 Comparison/BooleanOrConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#1
-4 Comparison/ConstantLooseComparisonRuleTest::testRule
 4 Comparison/ConstantLooseComparisonRuleTest::testBug8485
-4 Comparison/ConstantLooseComparisonRuleTest::testTreatPhpDocTypesAsCertain#0
-4 Comparison/ConstantLooseComparisonRuleTest::testTreatPhpDocTypesAsCertain#1
 4 Comparison/ConstantLooseComparisonRuleTest::testBug11694
 4 Comparison/ConstantLooseComparisonRuleTest::testBug8800
 4 Comparison/ConstantLooseComparisonRuleTest::testInTrait
@@ -335,9 +323,6 @@
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7052
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7044
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug3277
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testTreatPhpDocTypesAsCertain#0
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testTreatPhpDocTypesAsCertain#1
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7075
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testInTrait
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug5362
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug7555
@@ -345,7 +330,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug2851b
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug8485
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug3633
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug7578
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug9142
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testLowercaseString
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testUppercaseString
@@ -354,7 +338,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug10884
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11609
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11054
-4 DeadCode/UnreachableStatementRuleTest::testMultipleUnreachable
 # PHPStan 2.3's ClassConstantAccessType: a deferred `T::CONFIG_*` or `static::FOO_*` PHPDoc type is no unresolvable type
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testClassConstantWildcardUnresolvable
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testBug4548
@@ -423,7 +406,6 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug5474
 5 Functions/ParameterCastableToStringRuleTest::testBug11111
 5 Methods/CallMethodsRuleTest::testBug2298
-5 Methods/CallMethodsRuleTest::testBug3534
 5 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 5 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesAfterIsNullInBooleanOr
@@ -433,12 +415,10 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug3107
 9 Functions/CallToFunctionParametersRuleTest::testBug5474
 9 Methods/CallMethodsRuleTest::testBug2298
-9 Methods/CallMethodsRuleTest::testBug3534
 9 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
 # an-types2: CallCallablesRule: `new Foo()` is an exact (final) object type in PHPStan, a union of constant-array
 # callables is not split into its arrays, pipe calls by expression are not checked, and Pun reports bug-3616's constant PHPDoc
 2 Functions/CallCallablesRuleTest::testBug3616
-2 Functions/CallCallablesRuleTest::testRule
 # an-types2: PHPDoc classes (FunctionDefinitionCheck, level 2): imported type aliases that import each other, and an anonymous
 # class's use of its enclosing method's template are not resolved; Closure::bind() returns ?Closure (no dynamic return type extension)
 # class's use of its enclosing method's template are not resolved
@@ -493,14 +473,12 @@
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsages
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsagesOfGenericObject
 9 Functions/CallToFunctionParametersRuleTest::testOversizedArrayUnionWithEmptyArray
-9 Methods/CallMethodsRuleTest::testBug15251
 9 Methods/CallMethodsRuleTest::testBug8441
 9 Methods/CallMethodsRuleTest::testClassConstantWildcardArguments
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#0
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#1
 9 Methods/CallMethodsRuleTest::testNullSafeOnTemplateTypeNarrowedAgainstNull
 9 Methods/CallMethodsRuleTest::testUnconstrainedCollectionTemplateArguments
-9 Methods/CallStaticMethodsRuleTest::testBug15251
 # an-types: class constant values: `self::C` of a constant with a @var reads the @var type, not the value; generics.notGeneric and IncompatibleClassConstantPhpDocTypeRule are not ported
 # an-types: property writes: trait context, `already assigned`, WeakMap's template default, array offset and list values, generic declaring-class display, set-hook parameter types, accepts tips, @param-out values, clone with, constant/range types where Mago's differ
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ
@@ -520,7 +498,6 @@
 4 Classes/ImpossibleInstanceOfRuleTest::testBug3632
 4 Classes/ImpossibleInstanceOfRuleTest::testBug10353
 4 Classes/ImpossibleInstanceOfRuleTest::testNewIsAlwaysFinalClass
-4 Classes/ImpossibleInstanceOfRuleTest::testInTrait
 # an-types: too-wide returns where Mago's types differ (is_subclass_of() narrowing a class-string, a $_GET element)
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug8954
 # an-dead: NullCoalesceRule: Mago keeps no assigned offset as its own expression, narrows offsets differently (after `?? null` comparisons, `non-empty-array` after a write), and loses a property's type on the right side of `??=`

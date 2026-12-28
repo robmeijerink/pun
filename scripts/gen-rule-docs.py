@@ -565,7 +565,7 @@ The rule mapping lists PHPStan identifiers. An exact identifier wins over a patt
 | Larastan config | pun.toml |
 | --- | --- |
 | Larastan include | Pun's built-in Laravel checks, which run no PHP |
-| `laravel/framework` in composer.lock | `laravel = \"on\"` in `[extensions]` |
+| `laravel/framework` or `larastan/larastan` in composer.lock | `laravel = \"on\"` in `[extensions]` |
 | Config without the Larastan include | `\"laravel\" = \"off\"` in `[analyse.rules]` |
 | Rule booleans and changed parameters | Rule on and off settings, and kebab-case options |
 | `ignoreErrors` and `@phpstan-ignore larastan.*` | Pun rule IDs. `[[analyse.ignore]]` entries keep the original identifier |

@@ -2133,19 +2133,6 @@ fn minimum_size(t: &Type) -> usize {
     usize::from(t.is_iterable_at_least_once().yes())
 }
 
-/// Whether `program` has a `try` statement.
-pub(in super::super) fn has_try(program: &Program) -> bool {
-    struct Found(bool);
-    impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Found {
-        fn walk_in_try(&mut self, _: &'ast Try<'arena>, (): &mut ()) {
-            self.0 = true;
-        }
-    }
-    let mut found = Found(false);
-    found.walk_program(program, &mut ());
-    found.0
-}
-
 /// `getConstantScalarValues()`: the constant scalars `t` is made of, or none.
 fn constant_scalars(t: &Type) -> Vec<Type> {
     let scalar = |t: &Type| {

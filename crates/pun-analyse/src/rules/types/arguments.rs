@@ -462,6 +462,22 @@ fn returns_by_ref(c: &Checker, class: Option<&str>, name: &[u8]) -> bool {
     })
 }
 
+/// The PropertyAssignNode NodeScopeResolver emits for a property passed by reference, when [`arguments`] does not run.
+pub(in super::super) fn by_ref_properties(
+    c: &mut Checker,
+    acceptor: &Acceptor,
+    args: &[Entry],
+    parameters: &[Option<usize>],
+) {
+    for (e, p) in args.iter().zip(parameters) {
+        if let (ArgKind::Property(property), Some(p)) = (e.kind, *p)
+            && acceptor.by_ref[p] != ByRef::No
+        {
+            super::properties::by_ref_argument(c, property, None, e.span);
+        }
+    }
+}
+
 pub(in super::super) fn arguments(
     c: &mut Checker,
     acceptor: &Acceptor,
@@ -586,6 +602,14 @@ pub(in super::super) fn arguments(
                 call,
             );
         }
+        if let ArgKind::Property(property) = e.kind
+            && by_ref != ByRef::No
+        {
+            let parameter = c
+                .on(crate::rules::Switches::CHECK_ARGUMENTS_PASSED_BY_REFERENCE)
+                .then(|| describe(acceptor, p, e.name.is_none().then_some(Ok(i))));
+            super::properties::by_ref_argument(c, property, parameter, e.span);
+        }
         if !c.on(crate::rules::Switches::CHECK_ARGUMENTS_PASSED_BY_REFERENCE) || by_ref == ByRef::No
         {
             continue;
@@ -594,7 +618,7 @@ pub(in super::super) fn arguments(
             ArgKind::Nullsafe | ArgKind::Other | ArgKind::Constants(_) | ArgKind::StaticClosure => {
                 false
             }
-            ArgKind::Writable | ArgKind::OtherCall => true,
+            ArgKind::Writable | ArgKind::Property(_) | ArgKind::OtherCall => true,
             ArgKind::Function(id) => c
                 .codebase
                 .get_function(c.names.get(id))

@@ -88,7 +88,7 @@ fn json(findings: &[Finding], general: &[String]) -> String {
         message.insert("message".into(), json!(f.message));
         message.insert("line".into(), json!(f.line()));
         message.insert("ignorable".into(), json!(f.ignorable()));
-        if let Some(tip) = &f.tip {
+        if let Some(tip) = f.plain_tip() {
             message.insert("tip".into(), json!(tip));
         }
         // an error without an identifier (type-coverage's measure mode) has no key

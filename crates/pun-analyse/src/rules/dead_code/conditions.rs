@@ -6,6 +6,7 @@ use mago_database::file::File;
 
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -587,6 +588,14 @@ impl Checker<'_, '_> {
         })
     }
 
+    /// Whether the parameter or property read at `span` still has its PHPDoc type.
+    fn unnarrowed(&self, span: Span) -> bool {
+        self.phpdoc_declared
+            .get(&span)
+            .zip(self.types.get(&span))
+            .is_some_and(|(declared, full)| declared.get_id() == full.get_id())
+    }
+
     fn truthiness(&self, e: &Expression) -> Option<bool> {
         let t = CheckTypes::completed(self)
             .map(self)
@@ -929,53 +938,7 @@ fn compare(c: &mut Checker, b: &Binary) {
     // ImpossibleInstanceOfRule, StrictComparisonOfDifferentTypesRule, ConstantLooseComparisonRule and
     // NumberComparisonOperatorsConstantConditionRule read the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
-    let right = match (kind, b.rhs) {
-        ("Instanceof", Expression::Identifier(id)) => {
-            Some(Type::Object(c.resolved(id), vec![], false))
-        }
-        ("Instanceof", Expression::Self_(_) | Expression::Static(_)) => c
-            .class_scope()
-            .map(|k| Type::Object(c.display(k), vec![], false)),
-        _ => native_operand(c, b.rhs, types),
-    };
-    let left = native_operand(c, b.lhs, types);
-    let value = match types {
-        CheckTypes::Full => c.exact(b.span()),
-        // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
-        CheckTypes::Native | CheckTypes::Completed if kind == "Strict" => {
-            c.exact_in(b.span(), types).or_else(|| {
-                let (Some(left), Some(right)) = (&left, &right) else {
-                    return None;
-                };
-                if c.in_trait().is_some() {
-                    return None;
-                }
-                let identical = super::super::declared::with_classes(c, || identical(left, right))?;
-                Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
-            })
-        }
-        CheckTypes::Native | CheckTypes::Completed if kind != "Instanceof" => {
-            c.exact_in(b.span(), types)
-        }
-        // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
-        CheckTypes::Native | CheckTypes::Completed => c.exact_in(b.span(), types).or_else(|| {
-            let (Some(left), Some(right)) = (&left, &right) else {
-                return None;
-            };
-            if c.in_trait().is_some() || !matches!(b.rhs, Expression::Identifier(_)) {
-                return None;
-            }
-            if matches!(left, Type::Never(_)) {
-                return Some(false);
-            }
-            let is = super::super::declared::with_classes(c, || is_super_type_of(right, left));
-            if is.no() {
-                Some(false)
-            } else {
-                is.yes().then_some(true)
-            }
-        }),
-    };
+    let (value, left, right) = decide(c, b, kind, types);
     let (Some(value), Some(left), Some(right)) = (value, left, right) else {
         c.no_condition(b.span(), &format!("{identifier}.alwaysTrue"));
         return;
@@ -1028,14 +991,32 @@ fn compare(c: &mut Checker, b: &Binary) {
         )
     };
     let mut tips = Vec::new();
-    if kind == "Strict"
-        && [(b.lhs, &right), (b.rhs, &left)].iter().any(|(expression, other)| {
-            let Expression::Call(Call::Function(call)) = unparen(expression) else { return false };
-            let is = |function: &str, name: &str| function.eq_ignore_ascii_case(name);
-            matches!(function_of(c, call.function), Some(noop::Function::Builtin(function))
-                if (is(&function.name, "count") || is(&function.name, "sizeof")) && !other.is_integer().no()
-                    || is(&function.name, "strval") && !other.is_string().no())
-        })
+    // $addTip: the comparison is decided by a PHPDoc type when its native type is no constant boolean. The native types
+    // also leave open what they lose track of, so one operand has to be one a PHPDoc type reaches. Where they lost a
+    // narrowing, it is the PHPDoc type that decides if it does without the narrowing, or if the narrowing left one of
+    // its members (`$x instanceof A || $x instanceof B` on an `A|B`)
+    let documented = |e: &Expression, other: &Type| {
+        let span = e.span();
+        c.phpdoc_reached.contains(&span)
+            && (c.native_types.contains_key(&span)
+                || c.unnarrowed(span)
+                || c.phpdoc_declared.get(&span).is_none_or(|declared| {
+                    super::super::declared::with_classes(c, || match kind {
+                        "Strict" => {
+                            let equal =
+                                value != matches!(b.operator, BinaryOperator::NotIdentical(_));
+                            equal || identical(&c.to_phpstan(declared), other).is_some()
+                        }
+                        "Instanceof" => {
+                            value || !is_super_type_of(other, &c.to_phpstan(declared)).maybe()
+                        }
+                        _ => false,
+                    })
+                }))
+    };
+    if matches!(types, CheckTypes::Full)
+        && (documented(b.lhs, &right) || documented(b.rhs, &left))
+        && decide(c, b, kind, CheckTypes::Completed).0.is_none()
     {
         tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");
     }
@@ -1070,6 +1051,63 @@ fn compare(c: &mut Checker, b: &Binary) {
         message,
         tip.as_deref(),
     );
+}
+
+/// The comparison's result in `types`, with the operand types it is described by.
+fn decide(
+    c: &Checker,
+    b: &Binary,
+    kind: &str,
+    types: CheckTypes,
+) -> (Option<bool>, Option<Type>, Option<Type>) {
+    let right = match (kind, b.rhs) {
+        ("Instanceof", Expression::Identifier(id)) => {
+            Some(Type::Object(c.resolved(id), vec![], false))
+        }
+        ("Instanceof", Expression::Self_(_) | Expression::Static(_)) => c
+            .class_scope()
+            .map(|k| Type::Object(c.display(k), vec![], false)),
+        _ => native_operand(c, b.rhs, types),
+    };
+    let left = native_operand(c, b.lhs, types);
+    let value = match types {
+        CheckTypes::Full => c.exact(b.span()),
+        // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
+        CheckTypes::Native | CheckTypes::Completed if kind == "Strict" => {
+            c.exact_in(b.span(), types).or_else(|| {
+                let (Some(left), Some(right)) = (&left, &right) else {
+                    return None;
+                };
+                if c.in_trait().is_some() {
+                    return None;
+                }
+                let identical = super::super::declared::with_classes(c, || identical(left, right))?;
+                Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
+            })
+        }
+        CheckTypes::Native | CheckTypes::Completed if kind != "Instanceof" => {
+            c.exact_in(b.span(), types)
+        }
+        // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
+        CheckTypes::Native | CheckTypes::Completed => c.exact_in(b.span(), types).or_else(|| {
+            let (Some(left), Some(right)) = (&left, &right) else {
+                return None;
+            };
+            if c.in_trait().is_some() || !matches!(b.rhs, Expression::Identifier(_)) {
+                return None;
+            }
+            if matches!(left, Type::Never(_)) {
+                return Some(false);
+            }
+            let is = super::super::declared::with_classes(c, || is_super_type_of(right, left));
+            if is.no() {
+                Some(false)
+            } else {
+                is.yes().then_some(true)
+            }
+        }),
+    };
+    (value, left, right)
 }
 
 pub(in super::super) fn binary(c: &mut Checker, b: &Binary) {
@@ -1150,9 +1188,22 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
     let value = c.function_decision(call, types).and_then(Verdict::always);
+    // the completed native types fill an argument the native lane lost with its declared type, which drops the
+    // narrowing before it; one the lane has, a parameter read before any narrowing, or an unhinted parameter's mixed
+    // still holds it
     let phpdoc = matches!(types, CheckTypes::Full)
         && value.is_some()
-        && c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided);
+        && c.function_decision(call, CheckTypes::Completed) == Some(Verdict::Undecided)
+        && (c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided)
+            || call.argument_list.arguments.iter().any(|a| {
+                let span = a.value().span();
+                c.phpdoc_reached.contains(&span)
+                    && (c.native_types.contains_key(&span)
+                        || c.unnarrowed(span)
+                        || c.completed_native_types
+                            .get(&span)
+                            .is_some_and(TUnion::is_mixed))
+            }));
     impossible_check(
         c,
         call.span(),
@@ -1597,6 +1648,50 @@ impl Checker<'_, '_> {
                     decided(is_super_type_of(&sure, &argument))
                 })
             }
+            "is_callable" => {
+                let value = unparen(args.arguments.first()?.value());
+                let first = match value {
+                    Expression::Array(a)
+                        if a.elements.len() == 2
+                            && a.elements
+                                .iter()
+                                .all(|e| matches!(e, ArrayElement::Value(_))) =>
+                    {
+                        match a.elements.first() {
+                            Some(ArrayElement::Value(v)) => Some(v.value),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let callable = |t: &Type| {
+                    super::super::declared::with_classes(self, || {
+                        is_super_type_of(&Type::Callable(None), t)
+                    })
+                };
+                let Some(first) = first else {
+                    return Some(decided(callable(&arg(0)?)).into());
+                };
+                // IsCallableFunctionTypeSpecifyingExtension narrows a written `[$object, 'method']` through
+                // method_exists() on its first item and a synthetic is_callable() call, which only the PHPDoc types
+                // decide
+                let callable = callable(&self.phpstan_type(value)?);
+                let object = self.phpstan_type(first)?;
+                let native = types.argument(self, first).or_else(|| {
+                    matches!(unparen(first), Expression::Literal(_)).then(|| object.clone())
+                });
+                if !matches!(types, CheckTypes::Full) && native.as_ref() != Some(&object) {
+                    return Some(Verdict::Undecided);
+                }
+                if callable.no() || (object.is_object().no() && object.is_string().no()) {
+                    Some(false)
+                } else {
+                    (matches!(types, CheckTypes::Full)
+                        && callable.yes()
+                        && object.is_object().yes())
+                    .then_some(true)
+                }
+            }
             _ => {
                 let mixed = || Box::new(pun_phpstan::types::mixed());
                 let sure = match name {
@@ -1608,6 +1703,14 @@ impl Checker<'_, '_> {
                     "is_array" => Type::Array(mixed(), mixed()),
                     "is_object" => Type::ObjectWithoutClass,
                     "is_iterable" => Type::Iterable(mixed(), mixed()),
+                    "is_numeric" => union(vec![
+                        Type::Int,
+                        Type::Float,
+                        intersect(vec![
+                            Type::String,
+                            Type::Accessory(Accessory::NumericString),
+                        ]),
+                    ]),
                     _ => {
                         return match types {
                             CheckTypes::Full => Some(self.exact(call).into()),

@@ -4,7 +4,6 @@
 Api/ApiStaticCallRuleTest::testRuleOutOfPhpStan
 # exported after the first port (Methods, Properties, Namespaces, Variables...): triage in progress
 Methods/CallMethodsRuleTest::testClosureBind
-Methods/CallMethodsRuleTest::testBug3534
 Methods/CallMethodsRuleTest::testPipeOperator
 Methods/CallStaticMethodsRuleTest::testClosureBind
 Methods/CallStaticMethodsRuleTest::testPipeOperator

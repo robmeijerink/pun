@@ -19,7 +19,6 @@ Classes/ExistingClassInClassExtendsRuleTest::testEnums
 # still differs from PHPStan's (subtracted types, array accessories, mixin and template resolution, closures)
 Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass
 Functions/CallToFunctionParametersRuleTest::testBug7156
-Properties/AccessPropertiesRuleTest::testTraitMixin
 Variables/UnsetRuleTest::testBug3391
 Variables/UnsetRuleTest::testBug8113
 # PHPStan 2.3.5: template types as object shape keys (`object{TKey: int}` with `TKey` resolved, 9aaeccb14); not ported

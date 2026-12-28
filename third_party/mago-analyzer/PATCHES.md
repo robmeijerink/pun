@@ -6114,3 +6114,12 @@ appearance depths below the others, which `get_relevant_bounds()` leaves out bes
 `crates/pun-analyse/tests/fixtures/coverage/callable-parameter-lower-bound` and
 `Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor` in `crates/pun-analyse/tests/fixtures/rules` cover it
 against PHPStan 2.3.5 (shipfastlabs/pun#510).
+
+## `static` in a mixin's type arguments is the object a property is read on
+
+`resolver/property.rs`: a property found through `@mixin Foo<static>` was localized to the mixin's type arguments, and
+the `static` among them kept the class or trait that declared the mixin, so `$u->a` on a class using a trait with that
+mixin was `static(FooTrait)`. The localized type is now expanded with the receiver as the static class, as PHPStan's
+CalledOnTypeUnresolvedPropertyPrototypeReflection::transformStaticType() does.
+`Properties/AccessPropertiesRuleTest::testTraitMixin` in `crates/pun-analyse/tests/fixtures/rules` covers it against
+PHPStan 2.3.5 (shipfastlabs/pun#512).

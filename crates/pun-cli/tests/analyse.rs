@@ -786,6 +786,41 @@ fn run_errors_exit_2() {
     }
 }
 
+/// A tip with console tags: PHPStan's `json` formats them away, its `teamcity` keeps them.
+#[test]
+fn tagged_tips_match_phpstan() {
+    let d = sample(
+        "tagged-tip",
+        "<?php\n\n/** @param int $n */\nfunction f($n): void\n{\n    if (is_int($n)) {\n        echo 1;\n    }\n}\n",
+    );
+    let neon = "parameters:\n    level: 4\n    paths:\n        - src\n";
+    std::fs::write(d.join("phpstan.neon"), neon).unwrap();
+    std::fs::write(
+        d.join("pun.toml"),
+        "[analyse]\npreset = \"phpstan/level_4\"\npaths = [\"src\"]\n",
+    )
+    .unwrap();
+    let (out, _, _) = pun(&d, &["--color=never"], &[]);
+    assert!(
+        out.contains("by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."),
+        "{out}"
+    );
+    let Some(phar) = phpstan() else { return };
+    let phar = phar.to_str().unwrap();
+    for format in ["--error-format=json", "--error-format=teamcity"] {
+        let phpstan = [
+            "php",
+            phar,
+            "analyse",
+            "--no-progress",
+            "-c",
+            "phpstan.neon",
+        ];
+        let want = run(&d, &phpstan, &[format]);
+        assert_eq!(run(&d, &[PUN, "analyse"], &[format]), want, "{format}");
+    }
+}
+
 #[test]
 fn teamcity_matches_phpstan() {
     let Some(phar) = phpstan() else { return };

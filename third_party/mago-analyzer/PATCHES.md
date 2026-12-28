@@ -6123,3 +6123,12 @@ mixin was `static(FooTrait)`. The localized type is now expanded with the receiv
 CalledOnTypeUnresolvedPropertyPrototypeReflection::transformStaticType() does.
 `Properties/AccessPropertiesRuleTest::testTraitMixin` in `crates/pun-analyse/tests/fixtures/rules` covers it against
 PHPStan 2.3.5 (shipfastlabs/pun#512).
+
+## Unpacking only `array{}` into `array_push()` leaves the array as it was
+
+`invocation/post_process.rs`: PHPStan's FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the value
+types of an unpacked constant array, and `array{}` has none, so `$a = []; array_push($a, ...[]);` keeps `$a` as
+`array{}`. Mago took the stub's `@param-out` (`list<*NEVER*>`), and `empty($a)` was no longer always falsy. When every
+appended argument of `array_push()` or `array_unshift()` is an unpacked `array{}`, the array keeps its type.
+`Variables/EmptyRuleTest::testBug6974` and `testBug6974TreatPhpDocTypesAsCertain` in
+`crates/pun-analyse/tests/fixtures/levels` cover it against PHPStan 2.3.5 at levels 1 and 4 (shipfastlabs/pun#514).

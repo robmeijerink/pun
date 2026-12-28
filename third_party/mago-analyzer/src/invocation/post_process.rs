@@ -1085,13 +1085,7 @@ fn appends_only_possibly_empty_values(
     artifacts: &AnalysisArtifacts,
     array_type: &TUnion,
 ) -> bool {
-    let is_appending = matches!(
-        invocation.target.get_function_like_identifier(),
-        Some(FunctionLikeIdentifier::Function(name))
-            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
-    );
-
-    if !is_appending || array_type.types.iter().all(TAtomic::is_non_empty_array) {
+    if !is_array_appending(invocation) || array_type.types.iter().all(TAtomic::is_non_empty_array) {
         return false;
     }
 
@@ -1105,6 +1099,30 @@ fn appends_only_possibly_empty_values(
                     .and_then(|value| artifacts.get_expression_type(value))
                     .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
         })
+}
+
+/// Pun: FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the values of an unpacked constant
+/// array, so `array_push($a, ...[])` adds nothing and `$a` keeps its type.
+fn appends_only_empty_arrays(invocation: &Invocation<'_, '_, '_>, artifacts: &AnalysisArtifacts) -> bool {
+    let arguments = invocation.arguments_source.get_arguments();
+
+    is_array_appending(invocation)
+        && arguments.len() > 1
+        && arguments.iter().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(TUnion::is_empty_array)
+        })
+}
+
+fn is_array_appending(invocation: &Invocation<'_, '_, '_>) -> bool {
+    matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+    )
 }
 
 pub(crate) fn update_by_reference_argument_types<'ctx, 'arena, A>(
@@ -1243,7 +1261,11 @@ where
                 new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
             }
 
-            if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
+            if parameter_offset == 0 && appends_only_empty_arrays(invocation, artifacts) {
+                new_type = argument_type.clone();
+            } else if parameter_offset == 0
+                && appends_only_possibly_empty_values(invocation, artifacts, &argument_type)
+            {
                 new_type =
                     add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
             }

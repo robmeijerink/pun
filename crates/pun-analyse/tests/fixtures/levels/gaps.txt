@@ -476,7 +476,6 @@
 4 Comparison/MatchExpressionRuleTest::testBug9436
 4 Comparison/MatchExpressionRuleTest::testBug12998
 4 Comparison/MatchExpressionRuleTest::testBug12790
-# pipe calls (`|>`) are not checked as calls (restored after the pipe binaryOp fix dropped them)
 # an-dead: ImpossibleInstanceOfRule: the treatPhpDocTypesAsCertain and possibly impure tips need native types; Mago's types differ (`instanceof self` narrows to `$this`, narrowing in loops and after early returns, a `new` object's exact class, the trait's `$this`)
 4 Classes/ImpossibleInstanceOfRuleTest::testInstanceof
 4 Classes/ImpossibleInstanceOfRuleTest::testReportTypesFromPhpDocs

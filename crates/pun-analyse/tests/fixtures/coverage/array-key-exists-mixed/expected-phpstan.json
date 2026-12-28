@@ -1,0 +1,68 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 25,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 26,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 27,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 29,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 31,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 40,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 41,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 53,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayKeyExistsMixed\\text expects string, mixed given.",
+   "tip": null
+  }
+ ]
+}

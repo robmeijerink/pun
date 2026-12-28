@@ -6189,7 +6189,9 @@ benevolent, as in BenevolentUnionType::getOffsetValueType(), so `$xml->a[0]->b` 
 
 `reconciler/simple_assertion_reconciler.rs` `implicit_mixed_parameters()`: PHPStan's
 ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `array<mixed, mixed>`, whose implicit mixed
-types replace an explicit one, so `array<mixed>` narrowed by `array_key_exists()` is described without `<mixed>`.
+types replace an explicit one, so `array<mixed>` narrowed by `array_key_exists()` is described without `<mixed>`. An
+array with a narrower key, such as `array<string, mixed>`, keeps its explicit types
+(`crates/pun-analyse/tests/fixtures/coverage/array-key-exists-mixed`, against PHPStan 2.3.5 at level 9).
 pun-analyse's `restore_metadata()` keeps those types on an array that holds an offset.
 `Functions/CallToFunctionParametersRuleTest::testBug7156` in `crates/pun-analyse/tests/fixtures/rules` covers it
 against PHPStan 2.3.5 (shipfastlabs/pun#528).

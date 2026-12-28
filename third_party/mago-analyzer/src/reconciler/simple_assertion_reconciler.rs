@@ -2603,6 +2603,7 @@ where
                     continue;
                 }
 
+                implicit_mixed_parameters(parameters);
                 acceptable_types.push(atomic);
             }
             TAtomic::Array(TArray::List(TList { known_elements, element_type, non_empty, .. })) => {
@@ -2693,6 +2694,24 @@ where
 
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
+}
+
+/// Pun: ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `array<mixed, mixed>`, whose implicit
+/// mixed key and value types take the place of an explicit `mixed`: `array<mixed>` becomes
+/// `non-empty-array&hasOffset()`.
+fn implicit_mixed_parameters(parameters: &mut Option<(Arc<TUnion>, Arc<TUnion>)>) {
+    let Some((key, value)) = parameters else {
+        return;
+    };
+
+    for parameter in [key, value] {
+        if let [TAtomic::Mixed(mixed)] = parameter.types.as_ref()
+            && mixed.is_explicit()
+        {
+            let implicit = TAtomic::Mixed(mixed.clone().with_is_explicit(false));
+            Arc::make_mut(parameter).types = Cow::Owned(vec![implicit]);
+        }
+    }
 }
 
 /// Pun: an entry that `isset()`, `??` or `array_key_exists()` adds to an array with a template key type is one of the

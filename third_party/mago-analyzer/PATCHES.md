@@ -6016,6 +6016,50 @@ the key type as it was.
 `crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#466).
 
+## A pair of shapes the combiner keeps apart ends the scope join
+
+`context/variable_scope.rs`, `merge_variable_scope_types()`: the reduction of sealed keyed-array pairs replaced a pair
+with what `combine()` made of it and visited the same slot again. When `combine()` keeps both, such as
+`array{Fin, 'zz'}` and the same shape narrowed to callable by `is_callable()` (`Fin` final, without a `zz()` method), it
+spliced both back and never ended. A pair `combine()` does not merge into one shape now stays as it is.
+`crates/pun-analyse/tests/fixtures/coverage/callable-numeric-checks` covers it (shipfastlabs/pun#447).
+
+## A match on a function call narrows the call's arguments
+
+`expression/match.rs`, `analyze()`: a subject without an expression id, such as `count($arr)`, gets a synthetic variable
+that holds its value, and the arm conditions narrowed only that variable. PHPStan's `MatchHandler` specifies each arm
+as `$subject === <condition>` on the subject itself, so `match (count($arr)) { 0 => …, 1 => … }` narrows `$arr` as
+`count($arr) === 1` does in an `if`. A function call subject now takes the path `get_class()` and `gettype()` already
+took: each arm also applies the formula of `<subject> === <condition>` read from the real subject. The formula reads the
+call without analysing it again, so a subject with side effects is still evaluated once.
+
+`get_condition_subject()` gives `match (++$i)` and `match (--$i)` no condition subject, so they get the synthetic
+variable too. The increment has the id of `$i`, so each arm analysed `++$i === <condition>` again and `$i` was `2` in
+the arms of `$i = 0; match (++$i) { … }`, where PHPStan has `1`. PHPStan does not narrow `$i` by the arms either: after
+`function f(int $n)`, `$n` is `int` in each arm of `match (++$n)`.
+`crates/pun-analyse/tests/fixtures/coverage/match-call-subjects` covers it against PHPStan 2.3.5 at level 9
+(shipfastlabs/pun#433).
+
+## Specialising a class from its ancestor is public
+
+`template_arguments.rs` re-exports `reconciler/assertion_reconciler.rs` `specialize_from_ancestor()`, which gives a generic
+class named without type arguments the ones its ancestor carries, as an `instanceof` does. pun-analyse's `filter()`
+narrowing uses it: `Collection<int, Gen<int>>` filtered by `instanceof GenChild` is `Collection<int, GenChild<int>>`.
+`crates/pun-analyse/tests/fixtures/larastan-types/Type/PunCollectionFilterInstanceofTest.json` covers it.
+
+## A static call on an Eloquent builder binds `static` to that builder
+
+`resolver/static_method.rs` and `invocation/analyzer.rs`: a static call on an Eloquent builder that finds its method
+on the query builder through `@mixin` binds `static` and `$this` to the builder the call names, unless the builder
+declares that method itself. It needs `Settings::mixin_receiver_binding`, which is on with the laravel extension.
+Larastan's stub drops the Eloquent builder's `@mixin` of the query builder, and its
+EloquentBuilderForwardsCallsExtension reflects each query builder method the builder lacks as an
+EloquentBuilderMethodReflection of the called builder. The resolved method keeps the query builder as the object it
+was found on, so the expander rebinds the `$this` the query builder pre-bound (`allow_mixin_static_rebind`) in the
+`@param-closure-this $this` of a `macro()` closure, which is that builder. `Type/PunEloquentBuilderMacroThisTest` in
+`crates/pun-analyse/tests/fixtures/larastan-types` covers it against PHPStan 2.3.5 with Larastan 3.14.0
+(shipfastlabs/pun#477).
+
 ## An assertion on a variadic parameter narrows each argument
 
 `invocation/post_process.rs` `resolve_invocation_assertion()` and `variadic_arguments()`: an `@phpstan-assert`,

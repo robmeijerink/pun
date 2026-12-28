@@ -1,0 +1,292 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 46
+    },
+    "files": {
+        "new-bounds.php": {
+            "errors": 46,
+            "messages": [
+                {
+                    "message": "Dumped type: NewBounds\\CountableBox<Countable>",
+                    "line": 92,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\IntBox<int>",
+                    "line": 93,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyBox<(int|string)>",
+                    "line": 94,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\UnionBox<int|string>",
+                    "line": 95,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\AnyBox<mixed>",
+                    "line": 96,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\NoConstructor<(int|string)>",
+                    "line": 97,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Defaulted<int>",
+                    "line": 98,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Pair<(int|string), int>",
+                    "line": 99,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\SubPair",
+                    "line": 100,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Collection<*NEVER*, *NEVER*>",
+                    "line": 101,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Untyped<(int|string), mixed>",
+                    "line": 102,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Id<mixed>",
+                    "line": 108,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $id of function NewBounds\\load expects NewBounds\\Id<NewBounds\\Foo>, NewBounds\\Id<mixed> given.",
+                    "line": 109,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $id of function NewBounds\\load expects NewBounds\\Id<NewBounds\\Foo>, NewBounds\\Id<mixed> given.",
+                    "line": 110,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $id of function NewBounds\\load expects NewBounds\\Id<NewBounds\\Foo>, NewBounds\\Id<mixed> given.",
+                    "line": 111,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $c of function NewBounds\\takes expects NewBounds\\Untyped<int, int>, NewBounds\\Untyped<(int|string), mixed> given.",
+                    "line": 112,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $c of function NewBounds\\takesCollection expects NewBounds\\Collection<int, int>, NewBounds\\Collection<string, int> given.",
+                    "line": 115,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Function NewBounds\\returned() should return NewBounds\\Id<NewBounds\\Foo> but returns NewBounds\\Id<mixed>.",
+                    "line": 123,
+                    "ignorable": true,
+                    "identifier": "return.type"
+                },
+                {
+                    "message": "Template type TValue is declared as covariant, but occurs in invariant position in property NewBounds\\Lazy::$source.",
+                    "line": 161,
+                    "ignorable": true,
+                    "identifier": "generics.variance"
+                },
+                {
+                    "message": "Template type TValue is declared as covariant, but occurs in invariant position in property NewBounds\\Lazy::$source.",
+                    "line": 161,
+                    "ignorable": true,
+                    "identifier": "generics.variance"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyOf<(int|string)>",
+                    "line": 180,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $key of class NewBounds\\KeyOf constructor expects TKey of (int|string), mixed given.",
+                    "line": 180,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyOf<int|string>",
+                    "line": 181,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $key of class NewBounds\\KeyOf constructor expects int|string, int|object|string given.",
+                    "line": 181,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyOf<string>",
+                    "line": 182,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyFromCallable<(int|string)>",
+                    "line": 183,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $f of class NewBounds\\KeyFromCallable constructor expects callable(): TKey, Closure(): mixed given.",
+                    "line": 183,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyFromGenerator<(int|string)>",
+                    "line": 184,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\KeyFromIterable<(int|string)>",
+                    "line": 185,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Lazy<(int|string), 1>",
+                    "line": 186,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: NewBounds\\Lazy<string, int>",
+                    "line": 187,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: list<(int|string)>",
+                    "line": 188,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #1 $t of function NewBounds\\keys expects (int|string), mixed given.",
+                    "line": 188,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Unable to resolve the template type T in call to function NewBounds\\keys",
+                    "line": 188,
+                    "ignorable": true,
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type",
+                    "identifier": "argument.templateType"
+                },
+                {
+                    "message": "Template type T of function NewBounds\\unresolved() is not referenced in a parameter.",
+                    "line": 205,
+                    "ignorable": true,
+                    "identifier": "method.templateTypeNotInParameter"
+                },
+                {
+                    "message": "Template type TValue is declared as covariant, but occurs in invariant position in property NewBounds\\Chain::$items.",
+                    "line": 217,
+                    "ignorable": true,
+                    "identifier": "generics.variance"
+                },
+                {
+                    "message": "Function NewBounds\\implicitMixed() has parameter $manifest with no value type specified in iterable type array.",
+                    "line": 264,
+                    "ignorable": true,
+                    "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type",
+                    "identifier": "missingType.iterableValue"
+                },
+                {
+                    "message": "Parameter #1 $s of function NewBounds\\wantsString expects string, mixed given.",
+                    "line": 267,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $s of function NewBounds\\wantsString expects string, mixed given.",
+                    "line": 268,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Possibly invalid array key type mixed.",
+                    "line": 271,
+                    "ignorable": true,
+                    "identifier": "offsetAccess.invalidOffset"
+                },
+                {
+                    "message": "Parameter #1 $items of class NewBounds\\Chain constructor expects iterable<TKey of (int|string), TValue>|null, mixed given.",
+                    "line": 273,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Cannot access offset 'file' on mixed.",
+                    "line": 274,
+                    "ignorable": true,
+                    "identifier": "offsetAccess.nonOffsetAccessible"
+                },
+                {
+                    "message": "Parameter #1 $haystack of function str_ends_with expects string, mixed given.",
+                    "line": 274,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $s of function NewBounds\\wantsString expects string, mixed given.",
+                    "line": 283,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $s of function NewBounds\\wantsString expects string, mixed given.",
+                    "line": 284,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $s of function NewBounds\\wantsString expects string, mixed given.",
+                    "line": 286,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

@@ -54,6 +54,15 @@ fn input(spec: &Value) -> Type {
             Type::Iterable(Box::new(parts.remove(0)), Box::new(parts.remove(0)))
         }
         "generic" => Type::Object("ArrayObject".into(), parts, false),
+        "generator" => Type::Object("Generator".into(), parts, false),
+        "projected" => Type::Object(
+            "ArrayObject".into(),
+            parts
+                .into_iter()
+                .map(|t| Type::Projection(true, Box::new(t)))
+                .collect(),
+            false,
+        ),
         "union" => Type::Union(parts),
         "benevolent" => Type::Benevolent(parts),
         "intersection" => Type::Intersection(parts),
@@ -81,6 +90,8 @@ fn tree(t: &Type) -> Value {
         ]),
         Type::Array(k, v) => serde_json::json!(["array", tree(k), tree(v)]),
         Type::Iterable(k, v) => serde_json::json!(["iterable", tree(k), tree(v)]),
+        // PHPStan's tree leaves out a call-site variance.
+        Type::Projection(_, t) => tree(t),
         Type::Object(name, args, _) => {
             serde_json::json!(["generic", name, args.iter().map(tree).collect::<Vec<_>>()])
         }

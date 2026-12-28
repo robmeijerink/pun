@@ -58,7 +58,14 @@ impl StrictMixed {
                     self.transform_mixed(argument)
                         .unwrap_or_else(|| argument.clone())
                 } else {
-                    self.transform(argument)
+                    // `$traverse($argument)` maps only the argument's own types, so a `mixed` argument stays.
+                    // PHPStan keeps a call-site variance beside the argument, not around it.
+                    match argument {
+                        Type::Projection(c, t) => {
+                            Type::Projection(*c, Box::new(t.traverse(&|t| self.transform(t))))
+                        }
+                        _ => argument.traverse(&|t| self.transform(t)),
+                    }
                 }
             })
             .collect();

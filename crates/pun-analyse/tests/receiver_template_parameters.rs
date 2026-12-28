@@ -68,3 +68,14 @@ fn annotation_methods_read_the_receivers_type_arguments() {
 fn closure_call_takes_the_closures_parameters() {
     check("closure-call.php");
 }
+
+// `new` gives a class template nothing resolves its default or bound, an unbounded one explicit `mixed`, which is
+// not accepted for a narrower type argument at level 9. An argument the bound doesn't surely accept resolves nothing
+// (`new KeyOf($mixed)`), or only its members the bound accepts. A `new` assigned to a property takes the
+// property's type, and a function's own template keeps its inference. A call's template inferred as `mixed` keeps
+// that `mixed`'s explicitness, so an implicit one read from such a `new` isn't reported at level 9; one left unresolved,
+// or what a closure argument returns of its own natively typed parameter, is the explicit bound.
+#[test]
+fn new_gives_unresolved_templates_their_bounds() {
+    check("new-bounds.php");
+}

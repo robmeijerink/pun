@@ -238,6 +238,18 @@ impl<'a> Method<'a> {
 
 pub(super) fn called_on(t: &Type, receiver: &Type) -> Type {
     match t {
+        // a `static<...>` of the receiver's own class keeps its own type arguments (GenericStaticType)
+        Type::Static(name, args)
+            if !args.is_empty()
+                && let Type::Object(class, _, exact) = receiver
+                && class.eq_ignore_ascii_case(name) =>
+        {
+            Type::Object(
+                class.clone(),
+                args.iter().map(|a| called_on(a, receiver)).collect(),
+                *exact,
+            )
+        }
         Type::Static(..) | Type::This(_) if matches!(receiver, Type::Object(..)) => {
             receiver.clone()
         }

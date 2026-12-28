@@ -222,6 +222,15 @@ where
     if let Some(source_expression) = source_expression {
         let was_inside_general_use = block_context.flags.inside_general_use();
         block_context.flags.set_inside_general_use(true);
+        // NewAssignedToPropertyVisitor
+        let assigned_new = match (target_expression, unwrap_expression(source_expression)) {
+            (
+                Expression::Access(Access::Property(_) | Access::StaticProperty(_)),
+                Expression::Instantiation(new),
+            ) => Some(new.span()),
+            _ => None,
+        };
+        let previous_assigned_new = std::mem::replace(&mut context.new_assigned_to_property, assigned_new);
 
         match assignment_operator {
             None => {
@@ -302,6 +311,7 @@ where
                 artifacts.finish_expression_type_checkpoint(CheckpointAction::Merge);
             }
         }
+        context.new_assigned_to_property = previous_assigned_new;
 
         if expression_has_logic(source_expression) {
             find_expression_logic_issues(source_expression, context, block_context, artifacts);

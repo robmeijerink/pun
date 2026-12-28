@@ -180,7 +180,6 @@
 9 Methods/CallMethodsRuleTest::testBug13805
 9 Methods/CallMethodsRuleTest::testBug13993
 9 Methods/CallMethodsRuleTest::testBug1661
-9 Methods/CallMethodsRuleTest::testBug3589
 9 Methods/CallMethodsRuleTest::testBug5372
 9 Methods/CallMethodsRuleTest::testBug5623
 9 Methods/CallMethodsRuleTest::testBug9141
@@ -191,8 +190,6 @@
 9 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
 9 Methods/CallMethodsRuleTest::testEnums
 9 Methods/CallMethodsRuleTest::testGenericVariance
-9 Methods/CallMethodsRuleTest::testGenericsInferCollection
-9 Methods/CallMethodsRuleTest::testGenericsInferCollectionLevel8
 9 Methods/CallMethodsRuleTest::testNegatedInstanceof
 9 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 9 Methods/CallMethodsRuleTest::testObjectShapes
@@ -461,11 +458,9 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug13114#2
 9 Functions/CallToFunctionParametersRuleTest::testBug13334
 9 Functions/CallToFunctionParametersRuleTest::testBug15168
-9 Functions/CallToFunctionParametersRuleTest::testBug9377
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsages
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsagesOfGenericObject
 9 Functions/CallToFunctionParametersRuleTest::testOversizedArrayUnionWithEmptyArray
-9 Methods/CallMethodsRuleTest::testBug8441
 9 Methods/CallMethodsRuleTest::testClassConstantWildcardArguments
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#0
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#1

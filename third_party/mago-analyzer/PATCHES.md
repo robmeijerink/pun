@@ -6059,3 +6059,24 @@ was found on, so the expander rebinds the `$this` the query builder pre-bound (`
 `@param-closure-this $this` of a `macro()` closure, which is that builder. `Type/PunEloquentBuilderMacroThisTest` in
 `crates/pun-analyse/tests/fixtures/larastan-types` covers it against PHPStan 2.3.5 with Larastan 3.14.0
 (shipfastlabs/pun#477).
+
+## `new` gives an unresolved class template its bound
+
+`expression/instantiation.rs` follows PHPStan 2.3.5's `NewHandler::exactInstantiation()` without the
+`unresolvedTemplateArguments` toggle (or outside a function-like body): a class template that neither the
+constructor's arguments nor a default resolve is the template's bound (`GenericTypeTemplateTraverser`,
+`ClassReflection::typeMapToList()`), where upstream left a placeholder that any type accepts, or `mixed` for a child
+class's constructor. An unbounded template is PHPStan's explicit `mixed`, so `new Id()` is `Id<mixed>` and isn't
+accepted for an `Id<Foo>` at level 9. This covers a class without a constructor too. Only a named class takes it, not
+`new static` or `new $class`.
+
+As `TemplateTypeTrait::inferTemplateTypes()` does, an inferred type that the bound doesn't surely accept resolves the
+template only with its members that the bound accepts (`int|string` of `int|string|object` for `TKey of array-key`),
+or not at all (`new Box($mixed)`, a `Generator<mixed, ...>` for `Generator<TKey, ...>`), so it takes the bound too.
+
+`expression/assignment/mod.rs` marks a `new` that is the right side of a property assignment
+(`NewAssignedToPropertyVisitor`, `context/mod.rs` `new_assigned_to_property`). When its arguments resolve none of the
+class's templates, they stay placeholders, as PHPStan takes the property's type there.
+
+`crates/pun-analyse/tests/fixtures/receiver-template-parameters/new-bounds.php` covers it against PHPStan 2.3.5 at
+levels 5 and 9 (shipfastlabs/pun#436).

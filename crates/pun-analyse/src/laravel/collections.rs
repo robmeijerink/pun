@@ -9,7 +9,7 @@ use mago_codex::ttype::expander::{StaticClassType, TypeExpansionOptions, expand_
 use mago_codex::ttype::template::{TemplateResult, inferred_type_replacer};
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::{TType, TypeRef};
-use mago_codex::ttype::{get_int, get_specialized_template_type};
+use mago_codex::ttype::{get_int, get_mixed, get_specialized_template_type};
 use mago_word::{Word, word};
 
 pub(crate) const ELOQUENT_COLLECTION: &[u8] = b"Illuminate\\Database\\Eloquent\\Collection";
@@ -250,11 +250,36 @@ pub(crate) fn relation_property(
     Some(replace_collections(codebase, &TUnion::from_vec(types)))
 }
 
+/// The type of a member of a higher-order proxy's items, as `Type::getMethod()` and `getInstanceProperty()` find it:
+/// `mixed` has every member, itself `mixed`, a template has its bound's, and a union only what each of its types has.
+/// `member` answers for one object type; an item without the member gives `None`.
+pub(crate) fn proxied_member(
+    items: &TUnion,
+    member: &dyn Fn(&TAtomic) -> Option<TUnion>,
+) -> Option<TUnion> {
+    let mut found = Vec::new();
+    for item in items.types.iter() {
+        let ty = match item {
+            TAtomic::Mixed(_) => get_mixed(),
+            TAtomic::GenericParameter(p) => proxied_member(&p.constraint, member)?,
+            item => member(item)?,
+        };
+        for t in ty.types.into_owned() {
+            if !found.contains(&t) {
+                found.push(t);
+            }
+        }
+    }
+    (!found.is_empty()).then(|| TUnion::from_vec(found))
+}
+
+/// HigherOrderCollectionProxyHelper::determineReturnType(): the result of `$collection->{name}->member`, whose member
+/// is a `returned` on each item.
 pub(crate) fn proxy_result(
     codebase: &CodebaseMetadata,
     name: &str,
     value: &TUnion,
-    returned: impl FnOnce() -> Option<TUnion>,
+    returned: TUnion,
     collection: &TUnion,
 ) -> Option<TUnion> {
     use mago_codex::ttype::comparator::{ComparisonResult, union_comparator};
@@ -286,20 +311,30 @@ pub(crate) fn proxy_result(
             generic(collection_class, get_int(), value.clone())
         }
         "keyBy" => generic(collection_class, benevolent(), value.clone()),
+        "first" if value.is_mixed() => Some(value.clone()),
         "first" => Some(TUnion::from_vec(
             value.types.iter().cloned().chain([TAtomic::Null]).collect(),
         )),
-        "flatMap" => generic(support, get_int(), mago_codex::ttype::get_mixed()),
-        "groupBy" | "partition" => generic(
+        "flatMap" => generic(support, get_int(), get_mixed()),
+        "groupBy" => generic(
+            collection_class,
+            // Collection::groupBy() casts a bool group key to int
+            if returned.is_int() || returned.is_bool() {
+                get_int()
+            } else {
+                benevolent()
+            },
+            generic(collection_class, get_int(), value.clone())?,
+        ),
+        "partition" => generic(
             collection_class,
             get_int(),
             generic(collection_class, get_int(), value.clone())?,
         ),
-        "map" => generic(support, benevolent(), returned()?),
-        "max" | "min" => returned(),
+        "map" => generic(support, benevolent(), returned),
+        "max" | "min" => Some(returned),
         "sum" => {
             // `isInteger()->yes() || accepts(int)`: an int-backed enum's literal values sum to an int too
-            let returned = returned()?;
             (returned.is_int()
                 || union_comparator::is_contained_by(
                     codebase,

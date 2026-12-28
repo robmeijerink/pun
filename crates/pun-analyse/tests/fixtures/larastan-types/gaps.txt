@@ -217,8 +217,6 @@ tests/Type/data/eloquent-collection-map.php:87
 tests/Type/data/eloquent-collection-map.php:172
 tests/Type/data/eloquent-collection-map.php:186
 tests/Type/data/eloquent-collection-map.php:217
-tests/Type/data/higher-order-collection-proxy-methods.php:41
-tests/Type/data/higher-order-collection-proxy-methods.php:68
 tests/Type/data/paginator-extension.php
 tests/Type/data/paginator-extension.php:57
 tests/Type/data/paginator-extension.php:58

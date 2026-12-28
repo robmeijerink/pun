@@ -1189,28 +1189,35 @@ fn higher_order_proxy(
         return None;
     };
     let name = String::from_utf8_lossy(name.get_known_literal_value()?).into_owned();
-    let [TAtomic::Object(TObject::Named(value_object))] = value.types.as_ref() else {
-        return None;
+    let on = |object: &TNamedObject| {
+        let class = object.name.as_bytes();
+        if codebase.method_exists(class, method) {
+            let call = Some((context, invocation));
+            // a method that declares no return type returns `mixed`
+            return Some(
+                method_type(codebase, class, object, method, call)
+                    .unwrap_or_else(mago_codex::ttype::get_mixed),
+            );
+        }
+        (codebase.is_instance_of(class, MODEL))
+            .then(|| model_forward(context, passthru, class, method, invocation))
+            .flatten()
     };
-    let class = value_object.name.as_bytes();
-    let forwarded = if codebase.method_exists(class, method) {
-        None
-    } else if codebase.is_instance_of(class, MODEL) {
-        Some(model_forward(context, passthru, class, method, invocation)?)
-    } else {
-        return None;
-    };
-    let returned = || {
-        forwarded.or_else(|| {
-            method_type(
-                codebase,
-                class,
-                value_object,
-                method,
-                Some((context, invocation)),
+    let returned = crate::laravel::proxied_member(value, &|item| match item {
+        TAtomic::Object(TObject::Named(object)) => (std::iter::once(item))
+            .chain(
+                object
+                    .intersection_types
+                    .iter()
+                    .flat_map(|types| types.iter()),
             )
-        })
-    };
+            .find_map(|t| match t {
+                TAtomic::Object(TObject::Named(object)) => on(object),
+                _ => None,
+            }),
+        TAtomic::Object(TObject::Enum(e)) => on(&TNamedObject::new(e.name)),
+        _ => None,
+    })?;
     crate::laravel::proxy_result(codebase, &name, value, returned, collection)
 }
 

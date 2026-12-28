@@ -1118,5 +1118,85 @@
     "message": "Unknown parameter $unexpected in call to function DebugOrigins\\each.",
     "tip": null,
     "ignorable": true
+  },
+  {
+    "file": "native.php",
+    "line": 14,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type: non-empty-array",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 15,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type: array",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 17,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #1: non-empty-array",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 17,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #2: array",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 28,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #1: int",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 28,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #2: mixed",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 30,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type: string",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 33,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type: array",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 40,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #1: int",
+    "tip": null,
+    "ignorable": false
+  },
+  {
+    "file": "native.php",
+    "line": 40,
+    "identifier": "phpstan.dumpNativeType",
+    "message": "Dumped type #2: bool",
+    "tip": null,
+    "ignorable": false
   }
 ]

@@ -3,7 +3,17 @@ use std::path::Path;
 use pun_analyse::{Project, run};
 use serde_json::Value;
 
-const DUMPS: &[&str] = &["phpstan.dumpType", "phpstan.dumpPhpDocType", "phpstan.type"];
+const DUMPS: &[&str] = &[
+    "phpstan.dumpType",
+    "phpstan.dumpPhpDocType",
+    "phpstan.dumpNativeType",
+    "phpstan.type",
+];
+
+/// PHPStan's native types that Pun's completed native types (`rules/native.rs`) lack: a call's result is the callee's
+/// native return type, a built-in's without its dynamic return type extension, where Pun has the full type or none.
+/// `check()` fails when one of these lines matches PHPStan.
+const NATIVE_GAPS: &[(&str, i64)] = &[("native.php", 33), ("native.php", 40)];
 
 fn check(file: &str) {
     type Diagnostic = (i64, String, String, Option<String>, bool);
@@ -13,7 +23,7 @@ fn check(file: &str) {
         errors.iter().all(
             |e| !e.identifier.starts_with("phpstan.") || DUMPS.contains(&e.identifier.as_str())
         ),
-        "deferred native/scope rules must not report: {errors:?}"
+        "the deferred scope rule must not report: {errors:?}"
     );
     let selected = |id: &str| {
         DUMPS.contains(&id) || matches!(id, "arguments.count" | "ignore.unmatchedIdentifier")
@@ -43,7 +53,29 @@ fn check(file: &str) {
         .collect();
     got.sort();
     want.sort();
+    let gap =
+        |d: &Diagnostic| d.1 == "phpstan.dumpNativeType" && NATIVE_GAPS.contains(&(file, d.0));
+    let (got_gaps, got): (Vec<_>, Vec<_>) = got.into_iter().partition(gap);
+    let (want_gaps, want): (Vec<_>, Vec<_>) = want.into_iter().partition(gap);
     assert_eq!(got, want, "{file}");
+    for &(_, line) in NATIVE_GAPS.iter().filter(|(f, _)| *f == file) {
+        let on = |ds: &[Diagnostic]| {
+            ds.iter()
+                .filter(|d| d.0 == line)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_ne!(
+            on(&got_gaps),
+            on(&want_gaps),
+            "{file}:{line} matches PHPStan now; drop it from NATIVE_GAPS"
+        );
+    }
+}
+
+#[test]
+fn native_types_leave_phpdoc_out() {
+    check("native.php");
 }
 
 #[test]

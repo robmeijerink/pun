@@ -322,8 +322,9 @@ gaps.
   options. Other filters and `FILTER_THROW_ON_FAILURE` use the declaration.
 - Literal `in_array()` constant-condition diagnostics use the constraints that every comparison alternative shares, not
   the runtime membership result.
-- `PHPStan\dumpType()` and `PHPStan\dumpPhpDocType()` report one non-ignorable diagnostic per argument on the call's
-  line, in PHPStan's precise notation and as PHPDoc. `PHPStan\Testing\assertType()`, `assertNativeType()`,
+- `PHPStan\dumpType()`, `PHPStan\dumpPhpDocType()` and `PHPStan\dumpNativeType()` report one non-ignorable
+  diagnostic per argument on the call's line: the type in PHPStan's precise notation, as PHPDoc, and the native type
+  (without PHPDoc) in precise notation. `PHPStan\Testing\assertType()`, `assertNativeType()`,
   `assertSuperType()` and `assertVariableCertainty()` report each call that does not hold (`analyse/debug/assert-type`).
 
 ## Purity
@@ -384,7 +385,9 @@ gaps.
 - Pun does not yet check compound argument types and by-reference arguments.
 - General and union array unpacks still keep their fallback, and Pun does not yet normalize general array unions.
 - Pun does not yet infer whole shapes for open lists and optional nonempty prefixes.
-- Pun does not yet have native type dumps and scope dumps (`analyse/debug/dump-native-type`, `analyse/debug/dump-scope`).
+- Pun does not yet have scope dumps (`analyse/debug/dump-scope`). A native type dump of a call's result gives the full
+  type (a built-in's with its dynamic return type extension) or nothing, where PHPStan gives the callee's native return
+  type (tests/debug.rs `NATIVE_GAPS`).
 - For purity, Pun does not yet handle dynamic constructor targets, built-in constructor throw extensions, conditional
   constructor policies, offset writes through references and through nested or property roots, or unknown effect
   producers. It does not yet fully validate pure functions and pure methods.

@@ -577,7 +577,8 @@ fn checker<'a, 'arena>(
     typed.extend(super::function_checks::typed_expressions(
         names, codebase, program,
     ));
-    typed.extend(super::debug::typed_expressions(names, codebase, program));
+    let (debug_typed, native_dump) = super::debug::typed_expressions(names, codebase, program);
+    typed.extend(debug_typed);
     typed.extend(super::disallowed::typed_expressions(
         project.disallowed.is_some(),
         program,
@@ -677,10 +678,12 @@ fn checker<'a, 'arena>(
         }
     }
     // The throw-type extensions in `types/throw_points.rs` read native types whatever treatPhpDocTypesAsCertain is;
-    // only a dead catch (level 4) asks what a call throws, so a file without a `try` skips them.
+    // only a dead catch (level 4) asks what a call throws, so a file without a `try` skips them. So does
+    // `PHPStan\dumpNativeType()`.
     let completed_native_types = if !project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
+        || native_dump
         || (project.level >= 4 && super::types::throw_points::has_try(program))
     {
         super::native::complete(&run, &types, native_types.clone())

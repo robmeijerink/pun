@@ -144,7 +144,13 @@ impl FunctionReturnTypeProvider for Tap {
     }
 }
 
-pub(crate) struct ModelForwards(pub(crate) Vec<u8>, pub(crate) Arc<Vec<&'static str>>);
+/// The file's contents, the methods an Eloquent builder passes to the query builder, and the file's names, resolved, by
+/// their offset.
+pub(crate) struct ModelForwards(
+    pub(crate) Vec<u8>,
+    pub(crate) Arc<Vec<&'static str>>,
+    pub(crate) std::collections::HashMap<u32, Vec<u8>>,
+);
 
 impl Provider for ModelForwards {
     fn meta() -> &'static ProviderMeta {
@@ -186,12 +192,13 @@ impl MethodReturnTypeProvider for ModelForwards {
         } else {
             return Vec::new();
         };
-        let (Some(function), Some(templates)) = (
+        let (Some(function), Some(mut templates)) = (
             codebase.get_declaring_method(builder.name.as_bytes(), method),
             object_templates(codebase, builder.name.as_bytes(), &builder, method),
         ) else {
             return Vec::new();
         };
+        self.class_string_templates(context, function, invocation, &mut templates);
         callbacks(context, function, &templates, invocation, Some(&this))
     }
 
@@ -293,6 +300,117 @@ impl MethodReturnTypeProvider for ModelForwards {
 }
 
 impl ModelForwards {
+    /// GenericClassStringType::inferTemplateTypes() for the parameters of a forwarded method that take the
+    /// `class-string<T>` of one of its templates, in an array or a type alias too (Larastan 3.15's
+    /// `MorphTypes<TMorphModel, TType>`): `T` is the classes the argument names, or its bound for any other string.
+    fn class_string_templates(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        function: &mago_codex::metadata::function_like::FunctionLikeMetadata,
+        invocation: &InvocationInfo<'_, '_, '_>,
+        templates: &mut TemplateResult,
+    ) {
+        use mago_codex::ttype::atomic::scalar::TScalar;
+        use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+        use mago_codex::ttype::{TType, TypeRef};
+        let codebase = context.codebase();
+        for (i, parameter) in function.parameters.iter().enumerate() {
+            let Some(declared) = parameter.get_type_metadata() else {
+                continue;
+            };
+            let name = parameter.get_name().0;
+            let name = name.as_bytes();
+            let name = name.strip_prefix(b"$").unwrap_or(name);
+            let Some(argument) = invocation.get_argument(i, &[name]) else {
+                continue;
+            };
+            let mut declared = declared.type_union.clone();
+            expand_union(codebase, &mut declared, &TypeExpansionOptions::default());
+            for node in declared.get_all_child_nodes() {
+                let TypeRef::Atomic(TAtomic::Scalar(TScalar::ClassLikeString(
+                    TClassLikeString::Generic {
+                        parameter_name,
+                        defining_entity: entity @ GenericParent::FunctionLike(_),
+                        constraint,
+                        ..
+                    },
+                ))) = node
+                else {
+                    continue;
+                };
+                if templates.has_lower_bound(*parameter_name, entity) {
+                    continue;
+                }
+                let mut classes = Vec::new();
+                self.named_classes(context, argument, constraint, &mut classes);
+                if classes.is_empty() {
+                    classes.push(constraint.as_ref().clone());
+                }
+                templates.add_lower_bound(*parameter_name, *entity, TUnion::from_vec(classes));
+            }
+        }
+    }
+
+    /// The classes `argument` names, for [`Self::class_string_templates`]. A forwarded method's callbacks are asked for
+    /// before its arguments are analysed: until then `X::class`, a literal string, an array of them and a variable
+    /// are read off the code.
+    fn named_classes(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        argument: &mago_syntax::cst::Expression<'_>,
+        bound: &TAtomic,
+        classes: &mut Vec<TAtomic>,
+    ) {
+        use mago_span::HasSpan;
+        use mago_syntax::cst::{
+            Access, Array, ArrayElement, ClassLikeConstantSelector, Expression, LegacyArray,
+            Literal, Variable,
+        };
+        let codebase = context.codebase();
+        if let Some(ty) = context.get_expression_type(argument) {
+            return class_string_objects(codebase, ty, bound, classes);
+        }
+        let mut add = |class: TAtomic| {
+            if !classes.contains(&class) {
+                classes.push(class);
+            }
+        };
+        match argument.unparenthesized() {
+            Expression::Array(Array { elements, .. })
+            | Expression::LegacyArray(LegacyArray { elements, .. }) => {
+                for element in elements {
+                    let value = match element {
+                        ArrayElement::KeyValue(e) => e.value,
+                        ArrayElement::Value(e) => e.value,
+                        ArrayElement::Variadic(e) => e.value,
+                        ArrayElement::Missing(_) => continue,
+                    };
+                    self.named_classes(context, value, bound, classes);
+                }
+            }
+            Expression::Access(Access::ClassConstant(access))
+                if matches!(&access.constant, ClassLikeConstantSelector::Identifier(c) if c.value.eq_ignore_ascii_case(b"class"))
+                    && let Expression::Identifier(id) = access.class
+                    && let Some(name) = self.2.get(&id.span().start.offset)
+                    && let Some(class) = codebase.get_class_like(name) =>
+            {
+                add(TAtomic::Object(TObject::Named(TNamedObject::new(
+                    class.original_name,
+                ))));
+            }
+            Expression::Literal(Literal::String(s)) if let Some(value) = s.value => {
+                let ty = mago_codex::ttype::get_literal_string(mago_word::word(value));
+                class_string_objects(codebase, &ty, bound, classes);
+            }
+            Expression::Variable(Variable::Direct(v))
+                if let Some(ty) = context.get_variable_type(v.name) =>
+            {
+                class_string_objects(codebase, ty, bound, classes);
+            }
+            _ => add(bound.clone()),
+        }
+    }
+
     fn new_query(
         &self,
         context: &ProviderContext<'_, '_, '_>,
@@ -512,6 +630,41 @@ impl ModelForwards {
                 .strip_suffix(b"::")?
                 .trim_ascii(),
         )
+    }
+}
+
+/// The objects a type's strings name, in its arrays too: a string that names no class is one of `bound`.
+fn class_string_objects(
+    codebase: &CodebaseMetadata,
+    ty: &TUnion,
+    bound: &TAtomic,
+    classes: &mut Vec<TAtomic>,
+) {
+    use mago_codex::ttype::atomic::scalar::TScalar;
+    use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+    let named = |name: &[u8]| {
+        let class = codebase.get_class_like(name)?.original_name;
+        Some(TAtomic::Object(TObject::Named(TNamedObject::new(class))))
+    };
+    for t in ty.types.iter() {
+        let class = match t {
+            TAtomic::Array(array) => {
+                let values = mago_codex::ttype::get_array_value_parameter(array, codebase);
+                class_string_objects(codebase, &values, bound, classes);
+                continue;
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(class)) => match class {
+                TClassLikeString::Literal { value } => named(value.as_bytes()),
+                TClassLikeString::OfType { constraint, .. } => Some(constraint.as_ref().clone()),
+                _ => None,
+            },
+            TAtomic::Scalar(TScalar::String(s)) => s.get_known_literal_value().and_then(named),
+            _ => continue,
+        };
+        let class = class.unwrap_or_else(|| bound.clone());
+        if !classes.contains(&class) {
+            classes.push(class);
+        }
     }
 }
 
@@ -1036,28 +1189,35 @@ fn higher_order_proxy(
         return None;
     };
     let name = String::from_utf8_lossy(name.get_known_literal_value()?).into_owned();
-    let [TAtomic::Object(TObject::Named(value_object))] = value.types.as_ref() else {
-        return None;
+    let on = |object: &TNamedObject| {
+        let class = object.name.as_bytes();
+        if codebase.method_exists(class, method) {
+            let call = Some((context, invocation));
+            // a method that declares no return type returns `mixed`
+            return Some(
+                method_type(codebase, class, object, method, call)
+                    .unwrap_or_else(mago_codex::ttype::get_mixed),
+            );
+        }
+        (codebase.is_instance_of(class, MODEL))
+            .then(|| model_forward(context, passthru, class, method, invocation))
+            .flatten()
     };
-    let class = value_object.name.as_bytes();
-    let forwarded = if codebase.method_exists(class, method) {
-        None
-    } else if codebase.is_instance_of(class, MODEL) {
-        Some(model_forward(context, passthru, class, method, invocation)?)
-    } else {
-        return None;
-    };
-    let returned = || {
-        forwarded.or_else(|| {
-            method_type(
-                codebase,
-                class,
-                value_object,
-                method,
-                Some((context, invocation)),
+    let returned = crate::laravel::proxied_member(value, &|item| match item {
+        TAtomic::Object(TObject::Named(object)) => (std::iter::once(item))
+            .chain(
+                object
+                    .intersection_types
+                    .iter()
+                    .flat_map(|types| types.iter()),
             )
-        })
-    };
+            .find_map(|t| match t {
+                TAtomic::Object(TObject::Named(object)) => on(object),
+                _ => None,
+            }),
+        TAtomic::Object(TObject::Enum(e)) => on(&TNamedObject::new(e.name)),
+        _ => None,
+    })?;
     crate::laravel::proxy_result(codebase, &name, value, returned, collection)
 }
 

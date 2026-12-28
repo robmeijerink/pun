@@ -1,9 +1,4 @@
 # Cases of tests/levels.rs that still differ from PHPStan: "<level> <test>::<method>".
-# FooObjectStorage's `@extends FooObjectStorage<object>` names the class being declared: PHPStan resolves it while
-# building that class's reflection and gets a plain object type, Pun the intersection with iterable<object>.
-2 Generics/ClassAncestorsRuleTest::testRuleExtends
-# callable.nonCallable of a 'Class::method' string naming a non-static method
-2 Functions/HelperFunctionDiscard::testRule
 # PHPStan synthetic multi-level break has line -1; the public Error line is u32 (PLAN.md).
 # echo.nonString of compact(), func_get_args() and get_defined_vars(): PHPStan's dynamic return type extensions
 # give the array shapes (array{used: 1}, list<mixed>), Mago infers array<string, mixed> / array<array-key, mixed>
@@ -137,7 +132,6 @@
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
-5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
 5 Functions/ParameterCastableToStringRuleTest::testEnum
@@ -168,7 +162,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
-9 Functions/CallToFunctionParametersRuleTest::testBug7823
 9 Functions/CallToFunctionParametersRuleTest::testBug8659
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift
@@ -407,9 +400,8 @@
 # an-types2: PHPDoc classes (FunctionDefinitionCheck, level 2): imported type aliases that import each other, and an anonymous
 # class's use of its enclosing method's template are not resolved; Closure::bind() returns ?Closure (no dynamic return type extension)
 # class's use of its enclosing method's template are not resolved
-# an-types: binary operations where Mago's types differ (str_replace(), DateInterval::format() and unknown functions' return types, comparisons that narrow a float, a benevolent union plus an array, an array offset's value)
+# an-types: binary operations where Mago's types differ (str_replace() and unknown functions' return types, comparisons that narrow a float, a benevolent union plus an array, an array offset's value)
 2 Operators/InvalidBinaryOperationRuleTest::testBenevolentUnion
-2 Operators/InvalidBinaryOperationRuleTest::testBug1452
 2 PhpDoc/WrongVariableNameInVarTagRuleTest::testAssignOperator
 # an-types: a property's type is not checked against a write through its offset (`$this->items[$k] = ...`)
 3 Arrays/OffsetAccessAssignmentRuleTest::testBug14054Hook
@@ -524,12 +516,6 @@
 4 Comparison/BooleanAndConstantConditionRuleTest::testBug5743
 # offsetAccess.notFound: `count($a) === 2` does not narrow Mago's union of array shapes to the two-key one
 # an-isset: IssetRule and EmptyRule over IssetCheck; the differences come from Mago's scope, not from the rules:
-# array_push() of a spread empty array (`...[]`) yields a possibly empty array, where
-# FuncCallScopeEffectsHelper's getArrayFunctionAppendingType() keeps it exactly `array{}`
-1 Variables/EmptyRuleTest::testBug6974
-1 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
-4 Variables/EmptyRuleTest::testBug6974
-4 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
 # switch case conditions are not evaluated in order (an assignment in an earlier case condition, an always-true case
 # condition that makes the later cases unreachable), and `while (true)` keeps $a undefined after a `continue` branch
 1 Variables/IssetRuleTest::testVariableCertaintyInIsset

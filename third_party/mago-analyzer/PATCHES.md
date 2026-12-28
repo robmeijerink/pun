@@ -4012,6 +4012,12 @@ The inferred body type uses upstream 1.61's `has_bare_return`: a bare `return;` 
 which keeps the inferred type only when it fits the declared return, is replaced by Pun's intersection, and its
 `null` for a body that can end without returning is not added.
 
+The declared `array` is compared as PHPStan's `ArrayType(mixed, mixed)`, which holds every array. Mago's native `array`
+has `array-key` keys, so an array narrowed from a mixed value with a known offset (`array<mixed, mixed>` with
+`hasOffsetValue('id', string)`) was not part of it, the intersection had no array either, and
+`fn (mixed $v): ?array => is_array($v) && isset($v['id']) ? $v : null` always returned `null` (shipfastlabs/pun#503).
+`crates/pun-analyse/tests/fixtures/coverage/closure-narrowed-array-returns` covers it against PHPStan 2.3.5.
+
 `invocation/callback.rs` prices an inline closure or arrow function callback as
 `ArrayMapFunctionReturnTypeExtension::resolveCallbackReturnType()` does: the closure is walked again inside the
 callback gather with its parameters taking the supplied values, and its resulting return type answers. Other
@@ -4138,6 +4144,15 @@ complement (`string` without `''|'0'`, `mixed` without `int`). Repeated falsey c
 `negation_complexity` builds no holder: `p($a) || p($a) || ...` would otherwise give 2^n clauses. The scope type the guard
 is compared with is read through `get_scope_type_for_key()`, so an offset or property guard (`$spec[1] !== '1'`) that
 no local holds yet still counts as a no-op when it changes nothing.
+
+A magic property (a model's column or accessor, a `__get()`) has no local and no declared type before its first read, so
+the scope type was unknown when the right side read it first: the guard was `mixed`, which every later value is, and
+after `if ($step !== null && $model->column !== $hash) { throw ...; }` `$step` was always `null`. `first_read_type()`
+takes the type that read got, as `Scope::getType()` gives it (shipfastlabs/pun#507). A false `isset()` leaves such a
+property's type alone (`createIssetSingleSubjectNonTrueTypes()` makes only a natively typed one null), and a holder whose
+target type would be `never` is not built, as in `evaluate()`. The migration columns are covered by
+`Type/PunConjunctionColumnGuardsTest` in `crates/pun-analyse/tests/fixtures/larastan-types`, a plain `__get()` by
+`crates/pun-analyse/tests/fixtures/coverage/conjunction-magic-property-guard`.
 
 ## array_key_exists() of mixed
 
@@ -6094,3 +6109,61 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## `$t::class` on a template without a class bound is `class-string<T>`
+
+`resolver/class_constant.rs`: `$t::class` on a template `T` whose bound is mixed resolved no class name, so the fetch
+was mixed. PHPStan's TemplateTypeTrait::toClassConstantType gives it `class-string<T>` (pun-analyse adds the
+`literal-string` accessory every dynamic `::class` fetch carries).
+`Functions/CallToFunctionParametersRuleTest::testBug7823` in `crates/pun-analyse/tests/fixtures/rules` and `levels`
+covers it against PHPStan 2.3.5 at levels 0, 5 and 9 (shipfastlabs/pun#508).
+
+## What a callable's parameters infer gives way to every other bound
+
+`invocation/template_inference.rs`: PHPStan's CallableType::inferTemplateTypesOnParametersAcceptor makes what a callable
+argument's parameters infer lower bound types, and TemplateTypeMap::getTypes() reads a lower bound only for a template
+nothing else inferred. Mago added such a bound beside the others, so `T` of `pass(callable(T): void $sink, T $value)`
+given a `callable(string): void` and an `int` was `int|string`, where PHPStan has `int`. `InferenceOptions` now marks
+inference inside a callable argument's parameters (`callable_parameter`), and the bounds it inserts sit two
+appearance depths below the others, which `get_relevant_bounds()` leaves out beside a shallower one.
+`crates/pun-analyse/tests/fixtures/coverage/callable-parameter-lower-bound` and
+`Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor` in `crates/pun-analyse/tests/fixtures/rules` cover it
+against PHPStan 2.3.5 (shipfastlabs/pun#510).
+
+## `static` in a mixin's type arguments is the object a property is read on
+
+`resolver/property.rs`: a property found through `@mixin Foo<static>` was localized to the mixin's type arguments, and
+the `static` among them kept the class or trait that declared the mixin, so `$u->a` on a class using a trait with that
+mixin was `static(FooTrait)`. The localized type is now expanded with the receiver as the static class, as PHPStan's
+CalledOnTypeUnresolvedPropertyPrototypeReflection::transformStaticType() does.
+`Properties/AccessPropertiesRuleTest::testTraitMixin` in `crates/pun-analyse/tests/fixtures/rules` covers it against
+PHPStan 2.3.5 (shipfastlabs/pun#512).
+
+## Unpacking only `array{}` into `array_push()` leaves the array as it was
+
+`invocation/post_process.rs`: PHPStan's FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the value
+types of an unpacked constant array, and `array{}` has none, so `$a = []; array_push($a, ...[]);` keeps `$a` as
+`array{}`. Mago took the stub's `@param-out` (`list<*NEVER*>`), and `empty($a)` was no longer always falsy. When every
+appended argument of `array_push()` or `array_unshift()` is an unpacked `array{}`, the array keeps its type.
+`array_unshift()` renumbers integer keys even then, so an array with a known one keeps the stub's type.
+`Variables/EmptyRuleTest::testBug6974` and `testBug6974TreatPhpDocTypesAsCertain` in
+`crates/pun-analyse/tests/fixtures/levels` cover it against PHPStan 2.3.5 at levels 1 and 4 (shipfastlabs/pun#514).
+
+## Narrowing an assigned nullsafe receiver proves it assigned
+
+`merge_short_circuit()` (`context/non_nullability.rs`) joins the scope before `($board = find())?->m()` with the scope
+after it, so `$board` is Maybe defined, as in PHPStan's `NullsafeMethodCallHandler`. It now also lists such a nullable
+variable in `possibly_undefined_variable_ids`, as the other joins do. The reconciler then makes it defined when a truthy
+call narrows its null away, as `MutatingScope::specifyExpressionType()` does. A variable whose type has no null
+(`$x?->m($value = 1)`) is not listed, because the reconciler would read it as nullable.
+`crates/pun-analyse/tests/fixtures/coverage/nullsafe-receiver-assignments` covers it (shipfastlabs/pun#505).
+
+## A negated assertion on a member does not make its object null
+
+An `@phpstan-assert-if-true` or `@phpstan-assert-if-false` on `$a->b` or `$a?->b` also asserts that `$a` is not null
+(`add_access_base_assertions()` in `invocation/post_process.rs`). The call's other outcome negated that fact on its own
+when the member had no assertion a formula negates: an equality assertion (Laravel's `filled()` declares
+`!=null|''`), or a nullsafe method call, which has no expression id. `!filled($a->b)` then made `$a` null. In those cases
+the object now gets an identity assertion, which formulas do not negate. Otherwise the negation stays "`$a` is null, or
+the member is not the type". `crates/pun-analyse/tests/fixtures/coverage/assert-member-objects` covers it
+(shipfastlabs/pun#502).

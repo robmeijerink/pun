@@ -1,0 +1,110 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "guards.php",
+   "line": 33,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 47,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 60,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 72,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 76,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 84,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 97,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property ConjunctionMagicPropertyGuard\\Magic::$hash.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "guards.php",
+   "line": 101,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 113,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 114,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "guards.php",
+   "line": 126,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  }
+ ]
+}

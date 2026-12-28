@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "append.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "append.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{5: 1}",
+   "tip": null
+  },
+  {
+   "file": "append.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "append.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{k: 1}",
+   "tip": null
+  }
+ ]
+}

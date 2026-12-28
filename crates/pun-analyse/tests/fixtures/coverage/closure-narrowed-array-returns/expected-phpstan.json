@@ -1,0 +1,75 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "returns.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (non-empty-array<mixed, mixed>&hasOffsetValue('id', string))|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int<0, max>, non-empty-array<mixed, mixed>&hasOffsetValue('id', string)>",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (non-empty-array<mixed, mixed>&hasOffsetValue('id', 'x'))|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (non-empty-array<mixed, mixed>&hasOffsetValue('id', mixed~null))|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<mixed, mixed>|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{id: string}|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (non-empty-array<string, int>&hasOffsetValue('id', int))|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|null",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 46,
+   "identifier": "return.type",
+   "message": "Anonymous function should return array but returns int|string.",
+   "tip": null
+  },
+  {
+   "file": "returns.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  }
+ ]
+}

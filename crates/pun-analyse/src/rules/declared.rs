@@ -2227,7 +2227,9 @@ pub(super) fn with_classes<R>(c: &Checker, f: impl FnOnce() -> R) -> R {
     };
     let signatures = |class: &str, method: &str| method_signatures(c, class, method);
     symbols::with_declared_classes(&declared, || {
-        pun_phpstan::types::with_method_signatures(&signatures, || with_class_providers(c, f))
+        symbols::with_php_version(c.php_version, || {
+            pun_phpstan::types::with_method_signatures(&signatures, || with_class_providers(c, f))
+        })
     })
 }
 

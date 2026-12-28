@@ -102,6 +102,10 @@ pub(super) fn registry(
     registry.register_function_provider(super::date_format::DateFormat);
     registry.register_function_provider(super::date_format::Date);
     registry.register_method_provider(super::date_format::DateFormat);
+    registry.register_method_provider(super::date_format::DateIntervalFormat);
+    registry.register_method_provider(super::date_format::DateDiff);
+    registry.register_function_provider(super::date_format::DateDiff);
+    registry.register_function_provider(super::date_format::DateIntervalFormat);
     registry.register_method_provider(super::randomizer::Randomizer);
     registry.register_method_provider(super::enum_methods::EnumMethods);
     registry.register_method_provider(super::exception_codes::ExceptionCodes);

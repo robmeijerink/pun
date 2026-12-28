@@ -78,8 +78,12 @@ fn iterable_walk(ty: &Type, out: &RefCell<Vec<String>>) {
                 .push(format!("iterable type {}", ty.describe(Level::TypeOnly)));
         }
         if matches!(ty, Type::Intersection(_)) {
+            // $traverse($iterableValue) visits the value's parts and not the value, so `list<array>` isn't reported
             if ty.is_list().yes() {
-                iterable_walk(&value, out);
+                value.traverse(&|inner| {
+                    iterable_walk(inner, out);
+                    inner.clone()
+                });
             }
             return;
         }

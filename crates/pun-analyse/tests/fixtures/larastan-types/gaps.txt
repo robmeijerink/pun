@@ -67,7 +67,6 @@ tests/Type/data/relationship-query-callbacks.php:200
 tests/Type/data/relationship-query-callbacks.php:204
 tests/Type/data/relationship-query-callbacks.php:223
 tests/Type/data/relationship-query-callbacks.php:231
-tests/Type/data/relationship-query-callbacks.php:242
 tests/Type/data/relationship-query-callbacks.php:250
 tests/Type/data/relationship-query-callbacks.php:254
 tests/Type/data/relationship-query-callbacks.php:274
@@ -218,8 +217,6 @@ tests/Type/data/eloquent-collection-map.php:87
 tests/Type/data/eloquent-collection-map.php:172
 tests/Type/data/eloquent-collection-map.php:186
 tests/Type/data/eloquent-collection-map.php:217
-tests/Type/data/higher-order-collection-proxy-methods.php:41
-tests/Type/data/higher-order-collection-proxy-methods.php:68
 tests/Type/data/paginator-extension.php
 tests/Type/data/paginator-extension.php:57
 tests/Type/data/paginator-extension.php:58

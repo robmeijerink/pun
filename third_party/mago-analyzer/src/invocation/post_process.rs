@@ -1085,13 +1085,7 @@ fn appends_only_possibly_empty_values(
     artifacts: &AnalysisArtifacts,
     array_type: &TUnion,
 ) -> bool {
-    let is_appending = matches!(
-        invocation.target.get_function_like_identifier(),
-        Some(FunctionLikeIdentifier::Function(name))
-            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
-    );
-
-    if !is_appending || array_type.types.iter().all(TAtomic::is_non_empty_array) {
+    if !is_array_appending(invocation) || array_type.types.iter().all(TAtomic::is_non_empty_array) {
         return false;
     }
 
@@ -1105,6 +1099,43 @@ fn appends_only_possibly_empty_values(
                     .and_then(|value| artifacts.get_expression_type(value))
                     .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
         })
+}
+
+/// Pun: FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the values of an unpacked constant
+/// array, so `array_push($a, ...[])` adds nothing and `$a` keeps its type. `array_unshift()` still renumbers its
+/// integer keys.
+fn appends_only_empty_arrays(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array_type: &TUnion,
+) -> bool {
+    let arguments = invocation.arguments_source.get_arguments();
+    let keeps_keys = matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name)) if name.as_bytes().eq_ignore_ascii_case(b"array_push")
+    ) || !array_type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Array(TArray::Keyed(keyed))
+            if keyed.known_items.iter().flat_map(|items| items.keys()).any(|key| matches!(key, ArrayKey::Integer(_))))
+    });
+
+    is_array_appending(invocation)
+        && keeps_keys
+        && arguments.len() > 1
+        && arguments.iter().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(TUnion::is_empty_array)
+        })
+}
+
+fn is_array_appending(invocation: &Invocation<'_, '_, '_>) -> bool {
+    matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+    )
 }
 
 pub(crate) fn update_by_reference_argument_types<'ctx, 'arena, A>(
@@ -1243,7 +1274,11 @@ where
                 new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
             }
 
-            if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
+            if parameter_offset == 0 && appends_only_empty_arrays(invocation, artifacts, &argument_type) {
+                new_type = argument_type.clone();
+            } else if parameter_offset == 0
+                && appends_only_possibly_empty_values(invocation, artifacts, &argument_type)
+            {
                 new_type =
                     add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
             }
@@ -2333,22 +2368,11 @@ where
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);
 
-                    if let Some(assertion_expression) = assertion_expression {
-                        add_access_base_assertions(
-                            context,
-                            block_context,
-                            artifacts,
-                            assertion_expression,
-                            &resolved_or_clause,
-                            &mut type_assertions,
-                        );
-                    }
-
                     if resolved_clause_is_conjunction {
                         let has_multiple_exclusions = resolved_or_clause.len() > 1;
-                        for assertion in resolved_or_clause {
+                        for assertion in &resolved_or_clause {
                             if has_multiple_exclusions
-                                && let Assertion::IsNotType(atomic) = &assertion
+                                && let Assertion::IsNotType(atomic) = assertion
                                 && let Some(asserted_type) = asserted_type
                             {
                                 let excluded_type = TUnion::from_atomic(atomic.clone());
@@ -2364,10 +2388,26 @@ where
                                 }
                             }
 
-                            add_and_assertion(&mut new_variable_possibilities, assertion);
+                            add_and_assertion(&mut new_variable_possibilities, assertion.clone());
                         }
                     } else {
                         add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
+                    }
+
+                    if let Some(assertion_expression) = assertion_expression {
+                        let negatable = is_unconditional_assert
+                            || new_variable_possibilities
+                                .iter()
+                                .any(|clause| !clause.iter().any(Assertion::has_equality));
+                        add_access_base_assertions(
+                            context,
+                            block_context,
+                            artifacts,
+                            assertion_expression,
+                            &resolved_or_clause,
+                            &mut type_assertions,
+                            negatable,
+                        );
                     }
                 }
 
@@ -2410,6 +2450,7 @@ where
                             assertion_expression,
                             &resolved_assertions,
                             &mut type_assertions,
+                            is_unconditional_assert,
                         );
                     }
 
@@ -2537,6 +2578,7 @@ fn add_access_base_assertions<'arena, A>(
     expression: &Expression<'arena>,
     assertions: &[Assertion],
     type_assertions: &mut AssertionMap<Word, AssertionSet>,
+    negatable: bool,
 ) -> bool
 where
     A: Arena,
@@ -2551,6 +2593,14 @@ where
         return false;
     }
 
+    // Pun: the call's other outcome negates the bases only together with the expression's own assertion ("`$a` is null
+    // or `$a->b` is not a string"). Without one a formula can negate, `!filled($a->b)` would read as "`$a` is null", so
+    // the base is an identity assertion, which a formula does not negate.
+    let not_null = if negatable {
+        Assertion::IsNotType(TAtomic::Null)
+    } else {
+        Assertion::IsNotIdentical(TAtomic::Null)
+    };
     let mut added_assertion = false;
     for base in get_access_base_expressions(expression, artifacts) {
         let Some(base_id) = get_block_expression_id(base, context, block_context) else {
@@ -2558,7 +2608,7 @@ where
         };
 
         let base_id = get_non_nullsafe_expression_id(base_id).unwrap_or(base_id);
-        add_and_assertion(type_assertions.entry(base_id).or_default(), Assertion::IsNotType(TAtomic::Null));
+        add_and_assertion(type_assertions.entry(base_id).or_default(), not_null.clone());
         added_assertion = true;
     }
 

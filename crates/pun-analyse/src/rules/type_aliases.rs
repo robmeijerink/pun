@@ -12,7 +12,7 @@ use pun_phpstan::resolve::{GenericAlias, Scope, resolve_in};
 use pun_phpstan::symbols;
 use pun_phpstan::types::{Level, NeverKind, Type};
 
-use super::declared::{class_scope, original_name, with_classes};
+use super::declared::{class_scope, doc_at, original_name, with_classes};
 use super::doc::NameScope;
 use super::{Checker, DISCOVERING_SYMBOLS_TIP, missing_types};
 
@@ -107,7 +107,7 @@ const ALIAS_TAGS: [&str; 5] = [
 ];
 
 fn alias_doc(c: &Checker, k: &ClassLikeMetadata, scope: NameScope) -> Option<AliasDoc> {
-    let (raw, entry) = c.doc_before(k.span.file_id, k.span.start.offset)?;
+    let (raw, entry, _) = doc_at(c, k.span)?;
     let tags = &entry.tags;
     // phpdoc-parser's parseTypeAliasTagValue: the type ends at the end of its line, and the
     // lines after it are text, not part of the alias
@@ -356,14 +356,12 @@ pub(super) fn class_aliases(
     if c.resolving_aliases.swap(true, Relaxed) {
         return Vec::new();
     }
-    let tagged = c
-        .doc_before(k.span.file_id, k.span.start.offset)
-        .is_some_and(|(_, entry)| {
-            entry
-                .tags
-                .iter()
-                .any(|(tag, _)| ALIAS_TAGS.contains(&tag.as_str()))
-        });
+    let tagged = doc_at(c, k.span).is_some_and(|(_, entry, _)| {
+        entry
+            .tags
+            .iter()
+            .any(|(tag, _)| ALIAS_TAGS.contains(&tag.as_str()))
+    });
     if !tagged {
         c.resolving_aliases.store(false, Relaxed);
         return Vec::new();

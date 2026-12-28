@@ -397,13 +397,16 @@ impl crate::AnalyseExtension for Larastan {
             registry.register_method_provider(ConfigTypes(Arc::clone(&self.configs)));
         }
         registry.register_method_provider(HelperMethods(Arc::clone(&self.app)));
-        registry
-            .register_method_provider(ModelForwards(contents.to_vec(), Arc::clone(&self.passthru)));
-        registry.register_method_provider(ConsoleTypes(Arc::clone(&self.commands)));
         let resolved: std::collections::HashMap<u32, Vec<u8>> = names
             .iter()
             .map(|(start, _, name, _)| (start, name.to_vec()))
             .collect();
+        registry.register_method_provider(ModelForwards(
+            contents.to_vec(),
+            Arc::clone(&self.passthru),
+            resolved.clone(),
+        ));
+        registry.register_method_provider(ConsoleTypes(Arc::clone(&self.commands)));
         registry.register_method_provider(AppMethods(
             Arc::clone(&self.app),
             contents.to_vec(),

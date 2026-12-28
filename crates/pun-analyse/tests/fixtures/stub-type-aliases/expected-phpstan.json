@@ -1,0 +1,56 @@
+{
+    "files": {
+        "uses.php": {
+            "messages": [
+                {
+                    "message": "Parameter #1 $value of method Lib\\Replaced::original() expects Lib\\Original, int given.",
+                    "line": 17,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Replaced::original() expects Lib\\Original, string given.",
+                    "line": 18,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Replaced::stubbed() expects list<string>|string, 1 given.",
+                    "line": 20,
+                    "identifier": "argument.type",
+                    "tip": "Type #1 from the union: 1 is not a list."
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Replaced::stubbed() expects list<string>|string, 1 given.",
+                    "line": 22,
+                    "identifier": "argument.type",
+                    "tip": "Type #1 from the union: 1 is not a list."
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Undocumented::original() expects int, string given.",
+                    "line": 24,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Undocumented::stubbed() expects int, string given.",
+                    "line": 26,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Importer::imported() expects list<string>|string, 1 given.",
+                    "line": 28,
+                    "identifier": "argument.type",
+                    "tip": "Type #1 from the union: 1 is not a list."
+                },
+                {
+                    "message": "Parameter #1 $value of method Lib\\Redefined::original() expects string, int given.",
+                    "line": 29,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: list<string>|string",
+                    "line": 31,
+                    "identifier": "phpstan.dumpType"
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,12 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "strings.php",
+   "line": 14,
+   "identifier": "callable.nonCallable",
+   "message": "Trying to invoke 'CallableInstanceMet\u2026' but it's not a callable.",
+   "tip": null
+  }
+ ]
+}

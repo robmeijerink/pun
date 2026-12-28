@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 
 use mago_codex::misc::GenericParent;
@@ -18,7 +18,11 @@ use mago_codex::ttype::flags::UnionFlags;
 use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_span::{HasSpan, Span};
-use mago_syntax::cst::{Access, ArrayElement, Expression, TokenSeparatedSequence};
+use mago_syntax::cst::{
+    Access, ArrayElement, ClassConstantAccess, ClassLikeConstantSelector, Expression, Program,
+    TokenSeparatedSequence,
+};
+use mago_syntax::walker::MutWalker;
 use pun_phpstan::types::{
     ARRAY_COUNT_LIMIT, Accessory, ConstArray, NeverKind, Param, ShapeBuilder, Signature, Template,
     Tri, Type, intersect, mixed, oversized_array, union,
@@ -71,7 +75,10 @@ impl Checker<'_, '_> {
         Some(keeping_filled(self.closure_parameter(at), || {
             declared::with_classes(self, || {
                 let source = self.source_type(at, &self.origins, types);
-                self.restore_inferred(at, self.to_phpstan(actual), source.as_ref())
+                self.literal_class_name(
+                    at,
+                    self.restore_inferred(at, self.to_phpstan(actual), source.as_ref()),
+                )
             })
         }))
     }
@@ -180,9 +187,22 @@ impl Checker<'_, '_> {
                     ConversionScope::Current => self.refine_method_guards(e, ty),
                     ConversionScope::Selected => self.refine_method_guards_in(e, ty, types),
                 };
-                self.restore_inferred(e.span(), ty, source.as_ref())
+                self.literal_class_name(
+                    e.span(),
+                    self.restore_inferred(e.span(), ty, source.as_ref()),
+                )
             })
         })
+    }
+
+    /// MutatingScope types `$o::class` as the class-string of `$o`'s object type with AccessoryLiteralStringType: the
+    /// name a `::class` fetch gives is literal, which Mago's class-string of a type or template doesn't record.
+    fn literal_class_name(&self, at: Span, ty: Type) -> Type {
+        if matches!(ty, Type::ClassString(_)) && self.literal_class_names.contains(&at) {
+            intersect(vec![ty, Type::Accessory(Accessory::LiteralString)])
+        } else {
+            ty
+        }
     }
 
     fn restore_inferred(&self, at: Span, actual: Type, source: Option<&Type>) -> Type {
@@ -2227,6 +2247,35 @@ fn finish_shape(shape: ConstArray) -> Type {
         builder.make_unsealed(k, v);
     }
     builder.get()
+}
+
+/// The spans of the `$value::class` fetches in `program`: a class name the fetch reads from an expression, not from a
+/// name, `self`, `static` or `parent`.
+pub(in super::super) fn literal_class_names(program: &Program) -> HashSet<Span> {
+    struct Fetches(HashSet<Span>);
+    impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Fetches {
+        fn walk_in_class_constant_access(
+            &mut self,
+            fetch: &'ast ClassConstantAccess<'arena>,
+            (): &mut (),
+        ) {
+            let dynamic = !matches!(
+                fetch.class.unparenthesized(),
+                Expression::Identifier(_)
+                    | Expression::Self_(_)
+                    | Expression::Static(_)
+                    | Expression::Parent(_)
+            );
+            if dynamic
+                && matches!(&fetch.constant, ClassLikeConstantSelector::Identifier(name) if name.value.eq_ignore_ascii_case(b"class"))
+            {
+                self.0.insert(fetch.span());
+            }
+        }
+    }
+    let mut fetches = Fetches(HashSet::new());
+    fetches.walk_program(program, &mut ());
+    fetches.0
 }
 
 #[cfg(test)]

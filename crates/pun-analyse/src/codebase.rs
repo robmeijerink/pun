@@ -989,10 +989,16 @@ fn api_blocks() -> Vec<(std::ops::Range<usize>, Vec<Vec<u8>>, bool)> {
 const CHUNK: usize = 32;
 
 /// PHPStan's own stubs that Pun loads as patches of Mago's prelude, for every project. Pun's paths, never on disk.
-const PHPSTAN_STUBS: [(&str, &[u8]); 1] = [(
-    "pun://phpstan/stubs/ArrayAccess.stub",
-    include_bytes!("../data/phpstan-stubs/ArrayAccess.stub"),
-)];
+const PHPSTAN_STUBS: [(&str, &[u8]); 2] = [
+    (
+        "pun://phpstan/stubs/ArrayAccess.stub",
+        include_bytes!("../data/phpstan-stubs/ArrayAccess.stub"),
+    ),
+    (
+        "pun://phpstan/stubs/arrayFunctions.stub",
+        include_bytes!("../data/phpstan-stubs/arrayFunctions.stub"),
+    ),
+];
 
 pub(crate) struct Scanned {
     pub(crate) file: Arc<File>,

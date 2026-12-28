@@ -1,0 +1,257 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 27,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 41,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - DivisionByZeroError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 42,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ArithmeticError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 47,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ArithmeticError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 55,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ArithmeticError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 63,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ArithmeticError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 71,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - DivisionByZeroError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 90,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 102,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 110,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 114,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 118,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 122,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 126,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 130,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ValueError is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 146,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 150,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 154,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 158,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 174,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 195,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 199,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 203,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 211,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 223,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 227,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 235,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 239,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 255,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 267,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 271,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - ReflectionException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 283,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - Exception is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 287,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - Exception is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 303,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - DOMException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 307,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - DOMException is never thrown in the try block.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 319,
+   "identifier": "catch.neverThrown",
+   "message": "Dead catch - DOMException is never thrown in the try block.",
+   "tip": null
+  }
+ ]
+}

@@ -156,7 +156,6 @@
 5 Methods/CallMethodsRuleTest::testCallMethodsOnThisOnly
 5 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
 5 Methods/CallMethodsRuleTest::testClosureCallInvocations
-5 Methods/CallMethodsRuleTest::testDynamicCall
 5 Methods/CallMethodsRuleTest::testEnums
 5 Methods/CallMethodsRuleTest::testGenericVariance
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
@@ -166,7 +165,6 @@
 5 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 5 Methods/CallStaticMethodsRuleTest::testBug3641
 5 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-5 Methods/CallStaticMethodsRuleTest::testDynamicCall
 5 Properties/AccessPropertiesRuleTest::testBug12645
 5 Properties/AccessPropertiesRuleTest::testBug13537
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#0
@@ -204,7 +202,6 @@
 9 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 9 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
 9 Methods/CallMethodsRuleTest::testClosureCallInvocations
-9 Methods/CallMethodsRuleTest::testDynamicCall
 9 Methods/CallMethodsRuleTest::testEnums
 9 Methods/CallMethodsRuleTest::testGenericVariance
 9 Methods/CallMethodsRuleTest::testGenericsInferCollection
@@ -218,7 +215,6 @@
 9 Methods/CallStaticMethodsRuleTest::testBug2164
 9 Methods/CallStaticMethodsRuleTest::testBug3641
 9 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-9 Methods/CallStaticMethodsRuleTest::testDynamicCall
 # offsetAccess.invalidOffset: array_rand() is list<int|string> by Mago, array<int, int|string> by PHPStan's dynamic
 # return type extension
 3 Arrays/InvalidKeyInArrayDimFetchRuleTest::testBug12981
@@ -537,7 +533,7 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug8954
 # an-dead: NullCoalesceRule: Mago keeps no assigned offset as its own expression, narrows offsets differently (after `?? null` comparisons, `non-empty-array` after a write), and loses a property's type on the right side of `??=`
 4 Variables/NullCoalesceRuleTest::testBug13488Loose
-# array_combine()'s dynamic throw type extension (ValueError on PHP 8) is not read.
+# ThrowsVoid*WithExplicitThrowPointRule walks its own throw points, without the ones built-in functions declare.
 3 Exceptions/ThrowsVoidMethodWithExplicitThrowPointRuleTest::testBug13642
 # Other rules' identifiers (resultUnused, property.notFound, assign.propertyType, deadCode.unreachable and more).
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRule

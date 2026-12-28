@@ -6002,3 +6002,13 @@ generic array's `mixed` or `array-key` key type (PHPStan's `ArrayType` takes `ar
 adding to an existing exclusion, and reading that key is `offsetAccess.notFound`. Upstream left the key type as it was.
 `crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#466).
+
+## Call scopes of a static call with a variable name
+
+`observations.rs` `begin_static_call()` and `expression/call/static_method_call.rs`: a static method call is observed as
+an instance one (`begin_call()`/`finish_call()`), so a requested static call with a variable method name
+(`self::$name(...)`) gets a scope per constant string. `self::`, `static::`, `parent::` and a class name are no
+evaluated receiver, so the variable selector is stored at the call's entry (`store_selectors()`), where `after()` stores
+an instance call's right after its receiver. Pun checks the call against each of those methods, as
+`CallStaticMethodsRule` does. `crates/pun-analyse/tests/fixtures/coverage/static-dynamic-method-names` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#437).

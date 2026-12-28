@@ -1929,3 +1929,17 @@ be a subtype, so the declared type stands: `@param array|Arrayable` on `array|st
 while scanning, so a documented class always overlaps a declared one and keeps the docblock.
 `crates/pun-analyse/tests/fixtures/coverage/phpdoc-not-subtype-of-native` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#465).
+
+## A `decimal-int-string` array key is an `int`
+
+`ttype/mod.rs` `widen_numeric_string_key()`, which an offset write and an array literal use for their key, and
+pun-analyse's `array_flip()` provider (`rules/flip_intersect.rs`) for the flipped values: a non-literal
+`decimal-int-string` key is replaced by `int`, as `AccessoryDecimalIntegerStringType::toArrayKey()`
+returns `IntegerType`, so `$a[(string) $int] = true` is `non-empty-array<int, true>` where it was
+`non-empty-array<int|decimal-int-string, true>`. A `numeric-string` key still widens to `int|numeric-string`.
+`ttype/template/inferred_type_replacer.rs` `to_array_key()`: a key a template replaces goes through the same widening,
+as TypeNodeResolver's `toArrayKey()`, so `array_combine()` and `array_fill_keys()` with `decimal-int-string` keys give
+`array<int, ...>` and with `numeric-string` keys `array<int|numeric-string, ...>`.
+`ttype/builder.rs` `normalize_numeric_string_keys()`: a PHPDoc `array<K, V>` key goes through it too, as
+TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array<int, int>`.
+`crates/pun-analyse/tests/fixtures/coverage/decimal-int-string-keys` covers it against PHPStan 2.3.5.

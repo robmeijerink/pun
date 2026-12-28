@@ -853,13 +853,13 @@ fn narrow(
                             if contained(t, &class) {
                                 Some(vec![t.clone()])
                             } else if contained(&class, t) {
-                                Some(vec![class.clone()])
+                                Some(vec![class])
                             } else if matches!(t, TAtomic::Object(_)) {
                                 // TypeCombinator::intersect(): an object that may also be the class becomes
                                 // their intersection (`Fixer&HasDeps`), one that can't drops out
                                 mago_codex::ttype::intersect_union_types(
                                     &TUnion::from_atomic(t.clone()),
-                                    &TUnion::from_atomic(class.clone()),
+                                    &TUnion::from_atomic(class),
                                     codebase,
                                 )
                                 .map(|i| i.types.into_owned())

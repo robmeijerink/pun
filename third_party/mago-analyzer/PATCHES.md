@@ -6167,3 +6167,12 @@ when the member had no assertion a formula negates: an equality assertion (Larav
 the object now gets an identity assertion, which formulas do not negate. Otherwise the negation stays "`$a` is null, or
 the member is not the type". `crates/pun-analyse/tests/fixtures/coverage/assert-member-objects` covers it
 (shipfastlabs/pun#502).
+
+## A `SimpleXMLElement`'s undeclared properties are its child elements
+
+`resolver/property.rs` `resolve_simplexml_property()`: PHPStan's SimpleXMLElementClassPropertyReflectionExtension reads
+every property a `SimpleXMLElement` (or a subclass) doesn't declare as `__benevolent<Class|null>`; upstream Mago gave
+`mixed`, so a comparison such as `$xml->a->b == 1` went unreported. A declared property keeps its own type, and writes
+are unchanged. `Operators/InvalidComparisonOperationRuleTest::testRule` in `crates/pun-analyse/tests/fixtures/levels`
+and `crates/pun-analyse/tests/fixtures/coverage/simplexml-element-property` cover it against PHPStan 2.3.5 at level 2
+(shipfastlabs/pun#526).

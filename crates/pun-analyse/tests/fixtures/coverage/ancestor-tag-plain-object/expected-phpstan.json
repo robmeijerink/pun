@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "ancestors.php",
+   "line": 6,
+   "identifier": "generics.notCompatible",
+   "message": "Class AncestorTagPlainObject\\FooObjectStorage @extends tag contains incompatible type AncestorTagPlainObject\\FooObjectStorage.",
+   "tip": null
+  },
+  {
+   "file": "ancestors.php",
+   "line": 14,
+   "identifier": "generics.noParent",
+   "message": "Interface AncestorTagPlainObject\\Bag has @implements tag, but can not implement any interface, must extend from it.",
+   "tip": null
+  },
+  {
+   "file": "ancestors.php",
+   "line": 19,
+   "identifier": "generics.wrongParent",
+   "message": "The @implements tag of class AncestorTagPlainObject\\Bar describes AncestorTagPlainObject\\Bar but the class implements: Countable",
+   "tip": null
+  }
+ ]
+}

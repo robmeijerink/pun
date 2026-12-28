@@ -6009,6 +6009,8 @@ against PHPStan 2.3.5 (shipfastlabs/pun#437).
 `reconciler/simple_negated_assertion_reconciler.rs` `reconcile_no_array_key()`: in the false branch,
 ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `ArrayType(mixed, mixed)->unsetOffset($key)`. So a
 generic array's `mixed` or `array-key` key type (PHPStan's `ArrayType` takes `array-key` as mixed) becomes `mixed~$key`,
-adding to an existing exclusion, and reading that key is `offsetAccess.notFound`. Upstream left the key type as it was.
+and reading that key is `offsetAccess.notFound`. With mixed values the intersection is that second array, so only the last
+excluded key is left and the values are implicit mixed; other values add the key to the earlier exclusions. Upstream left
+the key type as it was.
 `crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#466).

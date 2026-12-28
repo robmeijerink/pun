@@ -67,3 +67,21 @@ function f(array $local, array $keys, array $ints, array $strings, array $shape,
         echo $local['id'];
     }
 }
+
+/**
+ * @param array<mixed> $local
+ * @param array<array-key, int> $keys
+ */
+function several(array $local, array $keys): void
+{
+    if (!array_key_exists('x', $local) && !array_key_exists('y', $local)) {
+        \PHPStan\dumpType($local);
+        echo $local['x'];
+        echo $local['y'];
+    }
+    if (!array_key_exists('x', $keys) && !array_key_exists('y', $keys)) {
+        \PHPStan\dumpType($keys);
+        echo $keys['x'];
+        echo $keys['y'];
+    }
+}

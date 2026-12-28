@@ -20,7 +20,6 @@
 # Mago's inference differs from PHPStan's: `static`/`$this` lost on fluent and `new $class` returns, array shapes
 # and lists, SimpleXMLElement and DateTime::format() return types, intersections and narrowing, a trait method
 # analysed in its class, or the file's types dropped when Mago's analyzer panics (TUnion::from_vec)
-2 Operators/InvalidComparisonOperationRuleTest::testRule
 2 Operators/InvalidComparisonOperationRuleTest::testBug11119
 3 Functions/ClosureReturnTypeRuleTest::testClosureReturnTypeRule
 3 Functions/ReturnTypeRuleTest::testBug11301

@@ -1,0 +1,12 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "properties.php",
+   "line": 12,
+   "identifier": "equal.invalid",
+   "message": "Comparison operation \"==\" between (SimpleXMLElement|null) and 1 results in an error.",
+   "tip": null
+  }
+ ]
+}

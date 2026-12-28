@@ -6094,3 +6094,12 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## `static` in a mixin's type arguments is the object a property is read on
+
+`resolver/property.rs`: a property found through `@mixin Foo<static>` was localized to the mixin's type arguments, and
+the `static` among them kept the class or trait that declared the mixin, so `$u->a` on a class using a trait with that
+mixin was `static(FooTrait)`. The localized type is now expanded with the receiver as the static class, as PHPStan's
+CalledOnTypeUnresolvedPropertyPrototypeReflection::transformStaticType() does.
+`Properties/AccessPropertiesRuleTest::testTraitMixin` in `crates/pun-analyse/tests/fixtures/rules` covers it against
+PHPStan 2.3.5 (shipfastlabs/pun#512).

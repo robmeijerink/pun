@@ -21,7 +21,6 @@ Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass
 Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor
 Functions/CallToFunctionParametersRuleTest::testBug7156
 Functions/CallToFunctionParametersRuleTest::testBug7823
-Properties/AccessPropertiesRuleTest::testTraitMixin
 Variables/UnsetRuleTest::testBug3391
 Variables/UnsetRuleTest::testBug8113
 # PHPStan 2.3.5: template types as object shape keys (`object{TKey: int}` with `TKey` resolved, 9aaeccb14); not ported

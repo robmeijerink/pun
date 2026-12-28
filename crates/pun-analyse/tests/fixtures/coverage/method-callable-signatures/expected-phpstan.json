@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "callables.php",
+   "line": 24,
+   "identifier": "classConstant.phpDocType",
+   "message": "PHPDoc tag @var for constant MethodCallableSignatures\\Constants::INST with type callable(): void is incompatible with value array{'MethodCallableSignatures\\\\Factory', 'i'}.",
+   "tip": null
+  },
+  {
+   "file": "callables.php",
+   "line": 27,
+   "identifier": "classConstant.phpDocType",
+   "message": "PHPDoc tag @var for constant MethodCallableSignatures\\Constants::WRONG with type callable(): int is incompatible with value array{'MethodCallableSignatures\\\\Factory', 'a'}.",
+   "tip": null
+  },
+  {
+   "file": "callables.php",
+   "line": 40,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $producer of function MethodCallableSignatures\\takesProducer expects callable(): string, array{'MethodCallableSignatures\\\\Factory', 'count'} given.",
+   "tip": "Parameter #1 $n of passed callable is required but accepting callable does not have that parameter. It will be called without it."
+  },
+  {
+   "file": "callables.php",
+   "line": 41,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $producer of function MethodCallableSignatures\\takesProducer expects callable(): string, 'MethodCallableSigna\u2026' given.",
+   "tip": "Parameter #1 $n of passed callable is required but accepting callable does not have that parameter. It will be called without it."
+  }
+ ]
+}

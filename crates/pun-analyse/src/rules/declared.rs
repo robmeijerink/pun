@@ -2225,9 +2225,42 @@ pub(super) fn with_classes<R>(c: &Checker, f: impl FnOnce() -> R) -> R {
     let declared = |name: &str| {
         (c.codebase.get_class_like(name.as_bytes())).is_some_and(|k| k.flags.is_user_defined())
     };
+    let signatures = |class: &str, method: &str| method_signatures(c, class, method);
     symbols::with_declared_classes(&declared, || {
-        symbols::with_php_version(c.php_version, || with_class_providers(c, f))
+        symbols::with_php_version(c.php_version, || {
+            pun_phpstan::types::with_method_signatures(&signatures, || with_class_providers(c, f))
+        })
     })
+}
+
+/// A provider class's method as a callable (`[Foo::class, 'bar']`, `'Foo::bar'`), for pun-phpstan's callable
+/// comparisons: its parameters and return type, as PHPStan's method reflection gives its parameters acceptor.
+fn method_signatures(
+    c: &Checker,
+    class: &str,
+    method: &str,
+) -> Option<Vec<pun_phpstan::types::Signature>> {
+    let f = c.codebase.get_method(class.as_bytes(), method.as_bytes())?;
+    let ty = |t: Option<&mago_codex::metadata::ttype::TypeMetadata>| {
+        t.map_or_else(pun_phpstan::types::mixed, |t| c.to_phpstan(&t.type_union))
+    };
+    let params = f
+        .parameters
+        .iter()
+        .map(|p| pun_phpstan::types::Param {
+            name: text(&p.get_name().0.as_bytes()[1..]),
+            ty: ty(p.get_type_metadata()),
+            optional: p.flags.has_default() || p.flags.is_variadic(),
+            by_ref: p.flags.is_by_reference(),
+            variadic: p.flags.is_variadic(),
+        })
+        .collect();
+    Some(vec![pun_phpstan::types::Signature {
+        params,
+        ret: ty(f.return_type_metadata.as_ref()),
+        templates: Vec::new(),
+        is_static: false,
+    }])
 }
 
 fn with_class_providers<R>(c: &Checker, f: impl FnOnce() -> R) -> R {

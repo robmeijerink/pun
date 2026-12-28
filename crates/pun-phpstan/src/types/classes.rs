@@ -118,10 +118,29 @@ pub(super) fn string_is_callable(bytes: &[u8]) -> Tri {
     }
     match symbols::lookup(class) {
         None => Tri::Maybe,
-        Some(c) if has_method(&c, &method.to_ascii_lowercase()) => Tri::Yes,
-        Some(c) if !c.is_final => Tri::Maybe,
-        Some(_) => Tri::No,
+        Some(c) => match callable_method(&c, &method.to_ascii_lowercase()) {
+            Some(callable) => Tri::from(callable),
+            None if !c.is_final => Tri::Maybe,
+            None => Tri::No,
+        },
     }
+}
+
+/// Whether `'Class::name'` calls the method `name` of `c` or an ancestor, None when there is none: from PHP 8 only a
+/// static one (PhpVersion::supportsCallableInstanceMethods()). PHPStan 2.3.5 calls a built-in class's method callable
+/// whether static or not.
+fn callable_method(c: &symbols::Class, name: &str) -> Option<bool> {
+    std::iter::once(c.name.as_str())
+        .chain(c.ancestors.iter().map(String::as_str))
+        .find_map(|n| {
+            let declaring = symbols::lookup(n)?;
+            let method = declaring.methods.get(name)?;
+            Some(
+                matches!(declaring, symbols::ClassRef::Builtin(_))
+                    || method.is_static
+                    || symbols::supports_callable_instance_methods(),
+            )
+        })
 }
 
 pub(super) fn has_method(c: &symbols::Class, name: &str) -> bool {

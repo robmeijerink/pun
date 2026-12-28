@@ -2225,7 +2225,9 @@ pub(super) fn with_classes<R>(c: &Checker, f: impl FnOnce() -> R) -> R {
     let declared = |name: &str| {
         (c.codebase.get_class_like(name.as_bytes())).is_some_and(|k| k.flags.is_user_defined())
     };
-    symbols::with_declared_classes(&declared, || with_class_providers(c, f))
+    symbols::with_declared_classes(&declared, || {
+        symbols::with_php_version(c.php_version, || with_class_providers(c, f))
+    })
 }
 
 fn with_class_providers<R>(c: &Checker, f: impl FnOnce() -> R) -> R {

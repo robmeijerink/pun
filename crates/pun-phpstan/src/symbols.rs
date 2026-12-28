@@ -483,6 +483,19 @@ pub fn lookup(name: &str) -> Option<ClassRef> {
         .map(ClassRef::User)
 }
 
+scoped_thread_local!(static PHP_VERSION_ID: u32);
+
+/// The analysed PHP version (`PHP_VERSION_ID`) for the type queries that depend on it.
+pub fn with_php_version<R>(version_id: u32, f: impl FnOnce() -> R) -> R {
+    PHP_VERSION_ID.set(&version_id, f)
+}
+
+/// PhpVersion::supportsCallableInstanceMethods(): before PHP 8, `'Class::method'` also calls an instance method. Without
+/// a version set, the analysed version is PHP 8 or later.
+pub fn supports_callable_instance_methods() -> bool {
+    PHP_VERSION_ID.is_set() && PHP_VERSION_ID.with(|version_id| *version_id < 80000)
+}
+
 scoped_thread_local!(static FUNCTIONS: for<'a> &'a (dyn Fn(&str) -> bool + 'a));
 
 pub fn with_functions<R>(provider: &dyn Fn(&str) -> bool, f: impl FnOnce() -> R) -> R {

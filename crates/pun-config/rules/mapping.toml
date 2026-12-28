@@ -1494,7 +1494,7 @@ lumen = "Lumen routes: the Lumen framework's own route syntax"
 "undefined/static-method" = { preset = "basic", ported = true, status = "decided" }
 "undefined/static-property" = { preset = "basic", ported = true, status = "decided" }
 "undefined/trait" = { preset = "basic", ported = true, status = "decided" }
-"undefined/variable" = { preset = "basic", status = "decided" }
+"undefined/variable" = { preset = "basic", ported = true, status = "decided" }
 
 # Format rule options, as pun.toml takes them (context/plan/format.md Decisions, "Option names"). One table per
 # format rule that has options, keyed by its Pun option name (kebab-case); every option of the PHP-CS-Fixer fixer

@@ -8,9 +8,9 @@ each step's status, and the open questions. It does not list finished work; `git
 One lead agent works on `main` and spawns subagents in worktrees for independent slices (AGENTS.md "How work runs").
 
 - **Counts.** These rules are not yet `ported = true` in mapping.toml. One lint rule is pending,
-  `laravel/prefer-pivot-class` (§3 Foundations). Six analyse rules are pending: `classes/invalid-new`,
-  `debug/dump-native-type`, `debug/dump-scope`, `types/return-by-ref-finally`, `undefined/compact-variable` and
-  `undefined/variable`. Ported rules keep their parity gaps in the test gap lists
+  `laravel/prefer-pivot-class` (§3 Foundations). Five analyse rules are pending: `classes/invalid-new`,
+  `debug/dump-native-type`, `debug/dump-scope`, `types/return-by-ref-finally` and `undefined/compact-variable`.
+  Ported rules keep their parity gaps in the test gap lists
   (`crates/pun-analyse/tests/fixtures/**/gaps*.txt` and the `GAPS` constants in the tests).
 - **Red.** The Coverage workflow is red. It runs only on request (`gh workflow run coverage.yml`), and four crates are
   under 100% (reports/COVERAGE.md).
@@ -377,7 +377,6 @@ status is `todo`, `doing`, `blocked (on what)` or `needs Pushpak`.
 | Analyse bounded dynamic class strings. Keep literal-string provenance for an object's `::class` without changing PHPDoc or get_class results. One diagnostic mismatch is left. The lost provenance is in Mago's magic-constant producer and its OfType and Generic representation, not in Pun's description. Templates, generic arguments and finality need separate contracts. | todo |
 | Analyse prerequisite source coverage. Coverage is one line short of 100% after exclusions. The line is the red bottom-template converter branch (see the class-string row). Next, rerun `scripts/coverage.sh punphp-analyse` after the class-string row lands. | doing |
 | Analyse `analyse/arrays/read-without-offset` (`offsetAccess.noDim`, marked ported). The whole-rule probe matches 32 of 32. The conditional-callable probe is left. It loses two level-5 purity records, because the shared Signature drops purity and staticness and merges two raw acceptors. Make no mapping change and do not filter diagnostics. | doing |
-| Analyse `analyse/undefined/variable` (`variable.undefined`). The rule is at parity except for DefinedVariableRuleTest::testBug10228, which levels/1/Variables/DefinedVariableRuleTest.json leaves out. After `$bool = A && ($var = ...)`, or an in_array, strlen or comparison over an assignment, Mago does not make `$var` defined when `$bool` is truthy. Fix the handling of assignments in boolean logic in the vendored mago-analyzer with a defined-variable clause, then restore the case and mark the rule ported. | todo |
 | Analyse shared class names. Carry the imported-name and internal-class case options through the shared class-name case check, and keep explicit aliases and the distinctions between written names. Parser validation of qualified special names and source-only class_alias provenance are separate tasks. | doing |
 | Analyse compact rule selection. `variable.undefined` has one canonical Pun rule, so analyse/undefined/compact-variable cannot enable, disable or ignore compact findings on their own. The default is to keep the canonical identifier decision and leave compact unported. | needs Pushpak |
 | Analyse initializer dependency cycles. Extend canonical resolution beyond global, ordinary-class and trait dependencies. | todo |

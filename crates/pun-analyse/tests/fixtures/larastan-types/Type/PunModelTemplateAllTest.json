@@ -8,7 +8,8 @@
       "file": "tests/Type/data/pun-model-template-all.php",
       "declares": [
         "punmodeltemplateall\\test",
-        "punmodeltemplateall\\repository"
+        "punmodeltemplateall\\repository",
+        "punmodeltemplateall\\collectionof"
       ],
       "asserts": [
         21,
@@ -16,7 +17,14 @@
         23,
         39
       ],
-      "errors": []
+      "errors": [
+        {
+          "line": 64,
+          "identifier": "return.type",
+          "message": "Method PunModelTemplateAll\\CollectionOf::users() should return Illuminate\\Database\\Eloquent\\Collection<(int|string), TModel of Illuminate\\Database\\Eloquent\\Model> but returns Illuminate\\Database\\Eloquent\\Collection<int, App\\User>.",
+          "tip": null
+        }
+      ]
     }
   ]
 }

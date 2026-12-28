@@ -41,3 +41,26 @@ abstract class Repository
         return $this->modelClass::all();
     }
 }
+
+final class CollectionOf
+{
+    /**
+     * @template TAccount of Account
+     * @param  class-string<TAccount>  $accountClass
+     * @return collection-of<TAccount>
+     */
+    public function accounts(string $accountClass): Collection
+    {
+        return $accountClass::all();
+    }
+
+    /**
+     * @template TModel of Model
+     * @param  class-string<TModel>  $modelClass
+     * @return collection-of<TModel>
+     */
+    public function users(string $modelClass): Collection
+    {
+        return User::all();
+    }
+}

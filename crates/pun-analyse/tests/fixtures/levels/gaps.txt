@@ -131,7 +131,6 @@
 # stubs such as PDO::prepare(), no types after an undefined member), accepts reasons, NewIsAlwaysFinal object types,
 # explicit vs implicit mixed, mixins, `$this` narrowed by instanceof
 2 Operators/InvalidComparisonOperationRuleTest::testBug9386
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testRule
 4 DeadCode/UnusedPrivateMethodRuleTest::testFalsePositiveWithTraitUse
 5 Functions/ArrayFilterRuleTest::testBug2065WithPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain

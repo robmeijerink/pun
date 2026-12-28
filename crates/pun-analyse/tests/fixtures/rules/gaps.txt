@@ -15,7 +15,6 @@ Classes/ExistingClassInClassExtendsRuleTest::testEnums
 # version-gated rules read; Pun checks against the one configured version
 # PHPStan 2.3 replaced PrintfHelper with PrintfFormatParser (`%5%`, `%ls`, `%*2$d` and positional width/precision
 # arguments, sscanf() counted by PHP itself); not ported
-Methods/OverridingMethodRuleTest::testBug9615
 # phpstan.type (FileAssertRule, which runs at every level): the fixture's assertType() calls, where Pun's inferred type
 # still differs from PHPStan's (subtracted types, array accessories, mixin and template resolution, closures)
 Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass

@@ -24,4 +24,7 @@ function f(Foo $foo, bool $flag): void
     $foo::$either(2);
     $foo::doFoo('x');
     $foo::doQux(3);
+    (new Foo())::$static(4);
+    ($foo)::$instance('y');
+    (($foo))::$missing();
 }

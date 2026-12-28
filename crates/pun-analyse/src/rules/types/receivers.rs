@@ -864,7 +864,7 @@ pub(in super::super) fn static_call<'arena>(
     c: &mut Checker<'_, 'arena>,
     call: &StaticMethodCall<'arena>,
 ) {
-    check_static(c, call.class, &call.method, Some(call));
+    check_static(c, call.class.unparenthesized(), &call.method, Some(call));
 }
 
 pub(in super::super) fn check_static<'arena>(

@@ -700,13 +700,13 @@ pub(crate) fn begin_static_call<'ctx, 'arena, A: Arena>(
     context: &mut Context<'ctx, 'arena, A>,
     scope: &BlockContext<'ctx>,
 ) -> Option<Span> {
-    let observation =
-        begin(&Expression::Call(Call::StaticMethod(call.clone())), call.class, &call.method, context, scope)?;
+    // The class resolver evaluates the receiver without its parentheses
+    let class = call.class.unparenthesized();
+    let observation = begin(&Expression::Call(Call::StaticMethod(call.clone())), class, &call.method, context, scope)?;
     // `self::`, `static::`, `parent::` and a class name are no evaluated receiver: the selector's position is the
     // call's entry
-    if matches!(call.class, Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) | Expression::Identifier(_))
-    {
-        store_selectors(call.class.span(), context, scope);
+    if matches!(class, Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) | Expression::Identifier(_)) {
+        store_selectors(class.span(), context, scope);
     }
     Some(observation)
 }

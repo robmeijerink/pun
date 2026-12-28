@@ -6000,7 +6000,8 @@ class and gave `mixed`; it already looked further when the unknown class came se
 an instance one (`begin_call()`/`finish_call()`), so a requested static call with a variable method name
 (`self::$name(...)`) gets a scope per constant string. `self::`, `static::`, `parent::` and a class name are no
 evaluated receiver, so the variable selector is stored at the call's entry (`store_selectors()`), where `after()` stores
-an instance call's right after its receiver. Pun checks the call against each of those methods, as
+an instance call's right after its receiver. An evaluated receiver is known by its span without parentheses, as the class
+resolver analyses it (`(new Foo())::$name()`). Pun checks the call against each of those methods, as
 `CallStaticMethodsRule` does. `crates/pun-analyse/tests/fixtures/coverage/static-dynamic-method-names` covers it
 against PHPStan 2.3.5 (shipfastlabs/pun#437).
 

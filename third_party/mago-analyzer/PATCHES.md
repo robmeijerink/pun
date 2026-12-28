@@ -6094,3 +6094,15 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## What a callable's parameters infer gives way to every other bound
+
+`invocation/template_inference.rs`: PHPStan's CallableType::inferTemplateTypesOnParametersAcceptor makes what a callable
+argument's parameters infer lower bound types, and TemplateTypeMap::getTypes() reads a lower bound only for a template
+nothing else inferred. Mago added such a bound beside the others, so `T` of `pass(callable(T): void $sink, T $value)`
+given a `callable(string): void` and an `int` was `int|string`, where PHPStan has `int`. `InferenceOptions` now marks
+inference inside a callable argument's parameters (`callable_parameter`), and the bounds it inserts sit two
+appearance depths below the others, which `get_relevant_bounds()` leaves out beside a shallower one.
+`crates/pun-analyse/tests/fixtures/coverage/callable-parameter-lower-bound` and
+`Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor` in `crates/pun-analyse/tests/fixtures/rules` cover it
+against PHPStan 2.3.5 (shipfastlabs/pun#510).

@@ -1,0 +1,19 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "lower-bound.php",
+   "line": 45,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $closure of function CallableParameterLowerBound\\bar expects callable(callable(): string): string, callable(callable(): int): string given.",
+   "tip": null
+  },
+  {
+   "file": "lower-bound.php",
+   "line": 46,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $sink of function CallableParameterLowerBound\\pass expects callable(int): void, callable(string): void given.",
+   "tip": null
+  }
+ ]
+}

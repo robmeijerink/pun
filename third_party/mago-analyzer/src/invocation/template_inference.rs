@@ -69,11 +69,28 @@ pub struct InferenceOptions {
     /// Contravariant inside an odd number of contravariant type arguments (`Sink<T>`): a template
     /// met there gets an upper bound, since the argument's type there is a supertype of it.
     pub polarity: Variance,
+    /// pun: met inside a parameter of a callable argument, so what it infers is a lower bound type in PHPStan.
+    pub callable_parameter: bool,
 }
 
 impl Default for InferenceOptions {
     fn default() -> Self {
-        Self { infer_only_if_new: false, argument_offset: None, is_top_level: true, polarity: Variance::Covariant }
+        Self {
+            infer_only_if_new: false,
+            argument_offset: None,
+            is_top_level: true,
+            polarity: Variance::Covariant,
+            callable_parameter: false,
+        }
+    }
+}
+
+impl InferenceOptions {
+    /// pun: PHPStan's CallableType::inferTemplateTypesOnParametersAcceptor makes what a callable's parameters infer
+    /// lower bound types, which TemplateTypeMap::getTypes() reads only for a template nothing else inferred. Such a
+    /// bound sits two appearance depths below the others, so `get_relevant_bounds()` leaves it out beside them.
+    const fn appearance_depth(self, depth: usize) -> usize {
+        if self.callable_parameter { depth + 2 } else { depth }
     }
 }
 
@@ -1006,7 +1023,7 @@ fn infer_templates_from_input_and_container_types<A>(
                             container_parameter_type,
                             &input_param_for_inference,
                             template_result,
-                            InferenceOptions { infer_only_if_new: true, ..options },
+                            InferenceOptions { infer_only_if_new: true, callable_parameter: true, ..options },
                             arm_violations,
                         );
                     }
@@ -1289,9 +1306,9 @@ fn infer_templates_from_input_and_container_types<A>(
                                         continue;
                                     }
 
-                                    let appearance_depth = usize::from(
+                                    let appearance_depth = options.appearance_depth(usize::from(
                                         !top_level || generic_container_parts_len > 1 || !slot_variance.is_invariant(),
-                                    );
+                                    ));
                                     insert_bound_type(
                                         template_result,
                                         generic_parameter.parameter_name,
@@ -1441,7 +1458,10 @@ fn infer_templates_from_input_and_container_types<A>(
                     *parameter_name,
                     defining_entity,
                     lower_bound_type,
-                    DefinitionReplacementOptions { appearance_depth: 1, ..Default::default() },
+                    DefinitionReplacementOptions {
+                        appearance_depth: options.appearance_depth(1),
+                        ..Default::default()
+                    },
                     options.argument_offset,
                 );
             }
@@ -1737,7 +1757,7 @@ fn infer_templates_from_input_and_container_types<A>(
             *template_parameter_name,
             &container_generic.defining_entity,
             residual_input_type.clone(),
-            DefinitionReplacementOptions { appearance_depth: 1, ..Default::default() },
+            DefinitionReplacementOptions { appearance_depth: options.appearance_depth(1), ..Default::default() },
             options.argument_offset,
         );
     }
@@ -1782,7 +1802,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 template_parameter_name,
                 &defining_entity,
                 re_resolved_constraint,
-                DefinitionReplacementOptions { appearance_depth: 1, ..Default::default() },
+                DefinitionReplacementOptions { appearance_depth: options.appearance_depth(1), ..Default::default() },
                 options.argument_offset,
             );
         }

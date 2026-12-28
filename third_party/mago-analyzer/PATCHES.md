@@ -6102,3 +6102,15 @@ was mixed. PHPStan's TemplateTypeTrait::toClassConstantType gives it `class-stri
 `literal-string` accessory every dynamic `::class` fetch carries).
 `Functions/CallToFunctionParametersRuleTest::testBug7823` in `crates/pun-analyse/tests/fixtures/rules` and `levels`
 covers it against PHPStan 2.3.5 at levels 0, 5 and 9 (shipfastlabs/pun#508).
+
+## What a callable's parameters infer gives way to every other bound
+
+`invocation/template_inference.rs`: PHPStan's CallableType::inferTemplateTypesOnParametersAcceptor makes what a callable
+argument's parameters infer lower bound types, and TemplateTypeMap::getTypes() reads a lower bound only for a template
+nothing else inferred. Mago added such a bound beside the others, so `T` of `pass(callable(T): void $sink, T $value)`
+given a `callable(string): void` and an `int` was `int|string`, where PHPStan has `int`. `InferenceOptions` now marks
+inference inside a callable argument's parameters (`callable_parameter`), and the bounds it inserts sit two
+appearance depths below the others, which `get_relevant_bounds()` leaves out beside a shallower one.
+`crates/pun-analyse/tests/fixtures/coverage/callable-parameter-lower-bound` and
+`Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor` in `crates/pun-analyse/tests/fixtures/rules` cover it
+against PHPStan 2.3.5 (shipfastlabs/pun#510).

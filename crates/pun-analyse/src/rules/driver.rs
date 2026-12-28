@@ -676,16 +676,16 @@ fn checker<'a, 'arena>(
             types.remove(&span);
         }
     }
-    // The throw-type extensions in `types/throw_points.rs` read native types whatever treatPhpDocTypesAsCertain is;
-    // only a dead catch (level 4) asks what a call throws, so a file without a `try` skips them.
-    let completed_native_types = if !project
+    // the comparison rules' treatPhpDocTypesAsCertain tip and the throw-type extensions in `types/throw_points.rs` read
+    // them at level 4 whatever treatPhpDocTypesAsCertain is
+    let (completed_native_types, phpdoc_reached) = if project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
-        || (project.level >= 4 && super::types::throw_points::has_try(program))
+        && project.level < 4
     {
-        super::native::complete(&run, &types, native_types.clone())
+        (HashMap::new(), HashSet::new())
     } else {
-        HashMap::new()
+        super::native::complete(&run, &types, native_types.clone())
     };
     Checker {
         anonymous: anonymous::names(file, program, names, &project.relative_path, codebase),
@@ -696,6 +696,7 @@ fn checker<'a, 'arena>(
         keep_void_types,
         native_types,
         completed_native_types,
+        phpdoc_reached,
         nullsafe_method_receiver_types,
         property_offset_writes,
         variable_writes,

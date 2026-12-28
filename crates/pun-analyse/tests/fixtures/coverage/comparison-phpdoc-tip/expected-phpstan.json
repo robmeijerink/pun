@@ -1,0 +1,138 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "tip.php",
+   "line": 11,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between 1 and 2 will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 24,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between lowercase-string and 'AB' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 27,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int<1, max> and 0 will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 30,
+   "identifier": "notIdentical.alwaysTrue",
+   "message": "Strict comparison using !== between 'AB'|'CD' and 'EF' will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 34,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int and 'a' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "tip.php",
+   "line": 37,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int and null will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "tip.php",
+   "line": 40,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between decimal-int-string and 5 will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "tip.php",
+   "line": 44,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 1 and 1 will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 47,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between 2 and 3 will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 58,
+   "identifier": "equal.alwaysFalse",
+   "message": "Loose comparison using == between int<1, max> and 0 will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 66,
+   "identifier": "greater.alwaysTrue",
+   "message": "Comparison operation \">\" between int<1, max> and 0 is always true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 78,
+   "identifier": "smallerOrEqual.alwaysFalse",
+   "message": "Comparison operation \"<=\" between int<1, max> and 0 is always false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 86,
+   "identifier": "instanceof.alwaysTrue",
+   "message": "Instanceof between DateTime and DateTimeInterface will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "tip.php",
+   "line": 89,
+   "identifier": "instanceof.alwaysTrue",
+   "message": "Instanceof between DateTimeImmutable and DateTimeImmutable will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 98,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between DateTimeImmutable and DateTime will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 108,
+   "identifier": "identical.alwaysTrue",
+   "message": "Strict comparison using === between 'b' and 'b' will always evaluate to true.",
+   "tip": "\u2022 Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.\n\u2022 Remove remaining cases below this one and this error will disappear too."
+  },
+  {
+   "file": "tip.php",
+   "line": 116,
+   "identifier": "void.pure",
+   "message": "Function ComparisonPhpDocTip\\unhinted() returns void but does not have any side effects.",
+   "tip": null
+  },
+  {
+   "file": "tip.php",
+   "line": 118,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int and 'a' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "tip.php",
+   "line": 130,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int and 'a' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  }
+ ]
+}

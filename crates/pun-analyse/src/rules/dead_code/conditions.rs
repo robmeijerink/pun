@@ -929,53 +929,7 @@ fn compare(c: &mut Checker, b: &Binary) {
     // ImpossibleInstanceOfRule, StrictComparisonOfDifferentTypesRule, ConstantLooseComparisonRule and
     // NumberComparisonOperatorsConstantConditionRule read the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
-    let right = match (kind, b.rhs) {
-        ("Instanceof", Expression::Identifier(id)) => {
-            Some(Type::Object(c.resolved(id), vec![], false))
-        }
-        ("Instanceof", Expression::Self_(_) | Expression::Static(_)) => c
-            .class_scope()
-            .map(|k| Type::Object(c.display(k), vec![], false)),
-        _ => native_operand(c, b.rhs, types),
-    };
-    let left = native_operand(c, b.lhs, types);
-    let value = match types {
-        CheckTypes::Full => c.exact(b.span()),
-        // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
-        CheckTypes::Native | CheckTypes::Completed if kind == "Strict" => {
-            c.exact_in(b.span(), types).or_else(|| {
-                let (Some(left), Some(right)) = (&left, &right) else {
-                    return None;
-                };
-                if c.in_trait().is_some() {
-                    return None;
-                }
-                let identical = super::super::declared::with_classes(c, || identical(left, right))?;
-                Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
-            })
-        }
-        CheckTypes::Native | CheckTypes::Completed if kind != "Instanceof" => {
-            c.exact_in(b.span(), types)
-        }
-        // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
-        CheckTypes::Native | CheckTypes::Completed => c.exact_in(b.span(), types).or_else(|| {
-            let (Some(left), Some(right)) = (&left, &right) else {
-                return None;
-            };
-            if c.in_trait().is_some() || !matches!(b.rhs, Expression::Identifier(_)) {
-                return None;
-            }
-            if matches!(left, Type::Never(_)) {
-                return Some(false);
-            }
-            let is = super::super::declared::with_classes(c, || is_super_type_of(right, left));
-            if is.no() {
-                Some(false)
-            } else {
-                is.yes().then_some(true)
-            }
-        }),
-    };
+    let (value, left, right) = decide(c, b, kind, types);
     let (Some(value), Some(left), Some(right)) = (value, left, right) else {
         c.no_condition(b.span(), &format!("{identifier}.alwaysTrue"));
         return;
@@ -1028,14 +982,13 @@ fn compare(c: &mut Checker, b: &Binary) {
         )
     };
     let mut tips = Vec::new();
-    if kind == "Strict"
-        && [(b.lhs, &right), (b.rhs, &left)].iter().any(|(expression, other)| {
-            let Expression::Call(Call::Function(call)) = unparen(expression) else { return false };
-            let is = |function: &str, name: &str| function.eq_ignore_ascii_case(name);
-            matches!(function_of(c, call.function), Some(noop::Function::Builtin(function))
-                if (is(&function.name, "count") || is(&function.name, "sizeof")) && !other.is_integer().no()
-                    || is(&function.name, "strval") && !other.is_string().no())
-        })
+    // $addTip: the comparison is decided by a PHPDoc type when its native type is no constant boolean. The native types
+    // also leave open what they lose track of, so one operand has to be one a PHPDoc type reaches
+    if matches!(types, CheckTypes::Full)
+        && [b.lhs, b.rhs]
+            .iter()
+            .any(|e| c.phpdoc_reached.contains(&e.span()))
+        && decide(c, b, kind, CheckTypes::Completed).0.is_none()
     {
         tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");
     }
@@ -1070,6 +1023,63 @@ fn compare(c: &mut Checker, b: &Binary) {
         message,
         tip.as_deref(),
     );
+}
+
+/// The comparison's result in `types`, with the operand types it is described by.
+fn decide(
+    c: &Checker,
+    b: &Binary,
+    kind: &str,
+    types: CheckTypes,
+) -> (Option<bool>, Option<Type>, Option<Type>) {
+    let right = match (kind, b.rhs) {
+        ("Instanceof", Expression::Identifier(id)) => {
+            Some(Type::Object(c.resolved(id), vec![], false))
+        }
+        ("Instanceof", Expression::Self_(_) | Expression::Static(_)) => c
+            .class_scope()
+            .map(|k| Type::Object(c.display(k), vec![], false)),
+        _ => native_operand(c, b.rhs, types),
+    };
+    let left = native_operand(c, b.lhs, types);
+    let value = match types {
+        CheckTypes::Full => c.exact(b.span()),
+        // Mago's native lane decides no identity with an object; this is getIdenticalResult on the native types
+        CheckTypes::Native | CheckTypes::Completed if kind == "Strict" => {
+            c.exact_in(b.span(), types).or_else(|| {
+                let (Some(left), Some(right)) = (&left, &right) else {
+                    return None;
+                };
+                if c.in_trait().is_some() {
+                    return None;
+                }
+                let identical = super::super::declared::with_classes(c, || identical(left, right))?;
+                Some(identical != matches!(b.operator, BinaryOperator::NotIdentical(_)))
+            })
+        }
+        CheckTypes::Native | CheckTypes::Completed if kind != "Instanceof" => {
+            c.exact_in(b.span(), types)
+        }
+        // Mago's native lane has no instanceof result; this is InstanceofHandler's typeCallback on the native type
+        CheckTypes::Native | CheckTypes::Completed => c.exact_in(b.span(), types).or_else(|| {
+            let (Some(left), Some(right)) = (&left, &right) else {
+                return None;
+            };
+            if c.in_trait().is_some() || !matches!(b.rhs, Expression::Identifier(_)) {
+                return None;
+            }
+            if matches!(left, Type::Never(_)) {
+                return Some(false);
+            }
+            let is = super::super::declared::with_classes(c, || is_super_type_of(right, left));
+            if is.no() {
+                Some(false)
+            } else {
+                is.yes().then_some(true)
+            }
+        }),
+    };
+    (value, left, right)
 }
 
 pub(in super::super) fn binary(c: &mut Checker, b: &Binary) {

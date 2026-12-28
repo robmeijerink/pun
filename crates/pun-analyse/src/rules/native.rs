@@ -1,6 +1,6 @@
 //! The native types that Mago's native lane does not follow, for a project whose `treat-php-doc-types-as-certain` is
-//! off. The lane ends at the first loop, `&&` or call it cannot transfer; a condition rule that then read the full type
-//! would trust the PHPDoc.
+//! off, and for the comparison rules' tip that a PHPDoc type decided them when it is on. The lane ends at the first
+//! loop, `&&` or call it cannot transfer; a condition rule that then read the full type would trust the PHPDoc.
 //!
 //! An expression no PHPDoc type reaches has the same type in both, so it gets its full type. One that a PHPDoc type
 //! does reach gets the native type it was declared with, or none: the rules then report nothing.
@@ -23,22 +23,24 @@ use mago_syntax::cst::{
 
 use super::infer::Run;
 
-/// `native` with the missing native types.
+/// `native` with the missing native types, and the expressions a PHPDoc type surely reaches.
 pub(super) fn complete(
     run: &Run,
     types: &HashMap<Span, TUnion>,
     mut native: HashMap<Span, TUnion>,
-) -> HashMap<Span, TUnion> {
+) -> (HashMap<Span, TUnion>, HashSet<Span>) {
     let mut walk = Walk {
         run,
         types,
         native: &mut native,
+        reached: HashMap::new(),
         classes: Vec::new(),
         fill: true,
     };
     let mut scope = Scope::default();
     walk.enter(&Node::Program(run.program), &mut scope);
-    native
+    let reached = walk.reached.into_keys().collect();
+    (native, reached)
 }
 
 /// What a function body's variables hold, whatever the statement.
@@ -46,12 +48,19 @@ pub(super) fn complete(
 struct Scope {
     /// Variables a PHPDoc type reaches, with the native type of a parameter that is never written.
     documented: HashMap<Vec<u8>, Option<TUnion>>,
+    /// Variables a PHPDoc type surely reaches: a parameter's `@param`, or a value that has one.
+    reached: HashSet<Vec<u8>>,
 }
 
 struct Walk<'r, 'a, 'arena> {
     run: &'r Run<'a, 'arena>,
     types: &'r HashMap<Span, TUnion>,
     native: &'r mut HashMap<Span, TUnion>,
+    /// Expressions whose full type a PHPDoc type surely makes differ from the native one, and whether through a PHPDoc
+    /// tag rather than only a builtin function's refined result. A comparison the native types leave open only gets
+    /// the treatPhpDocTypesAsCertain tip with one, since the native lane also ends where it cannot follow a narrowing.
+    /// A builtin's result reaches no variable: Mago's builtin signatures are not PHPStan's native ones.
+    reached: HashMap<Span, bool>,
     classes: Vec<Vec<u8>>,
     fill: bool,
 }
@@ -69,6 +78,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
                 *native = None;
             }
         }
+        scope.reached.retain(|name| !written.contains(name));
         let fill = std::mem::replace(&mut self.fill, false);
         loop {
             let known = scope.documented.len();
@@ -83,6 +93,22 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
                 }
             }
             if scope.documented.len() == known {
+                break;
+            }
+        }
+        loop {
+            let known = scope.reached.len();
+            for (names, value) in &writes {
+                if let Some(value) = value
+                    && !names.iter().all(|n| scope.reached.contains(n))
+                {
+                    self.visit(&Node::Expression(value), scope);
+                    if self.reached.get(&value.span()) == Some(&true) {
+                        scope.reached.extend(names.iter().cloned());
+                    }
+                }
+            }
+            if scope.reached.len() == known {
                 break;
             }
         }
@@ -240,13 +266,20 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             let name = parameter.variable.name;
             let known = function.and_then(|f| f.parameters.get(i));
             scope.documented.remove(name);
+            scope.reached.remove(name);
             let native = known.and_then(|p| p.type_declaration_metadata.as_ref());
             let documented = known.is_none_or(|p| from_doc(p.type_metadata.as_ref(), native));
             if closure || documented {
-                let native = native
-                    .filter(|_| !parameter.is_variadic())
-                    .and_then(|t| self.declared(t));
+                // PHPStan gives an unhinted closure parameter the inferred type natively too
+                let native = if parameter.is_variadic() || (closure && native.is_none()) {
+                    None
+                } else {
+                    self.declared_or_mixed(native)
+                };
                 scope.documented.insert(name.to_vec(), native);
+            }
+            if !closure && documented && known.is_some_and(|p| p.type_metadata.is_some()) {
+                scope.reached.insert(name.to_vec());
             }
         }
         self.enter(node, &mut scope);
@@ -261,27 +294,36 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
 
     fn expression(&mut self, e: &'ast Expression<'arena>, scope: &Scope) -> bool {
         let node = Node::Expression(e);
-        let (documented, native) = match e {
+        let (documented, native, reached) = match e {
             Expression::Variable(Variable::Direct(v)) => match scope.documented.get(v.name) {
-                Some(native) => (true, native.clone()),
-                None => (false, None),
+                Some(native) => (
+                    true,
+                    native.clone(),
+                    scope.reached.contains(v.name).then_some(true),
+                ),
+                None => (false, None, None),
             },
             Expression::Assignment(a) if a.operator.is_assign() => {
                 self.visit(&Node::Expression(a.lhs), scope);
                 let documented = self.visit(&Node::Expression(a.rhs), scope);
-                (documented, self.of(a.rhs).cloned())
+                (
+                    documented,
+                    self.of(a.rhs).cloned(),
+                    self.reached.get(&a.rhs.span()).copied(),
+                )
             }
             Expression::Parenthesized(p) => {
                 let documented = self.visit(&Node::Expression(p.expression), scope);
-                (documented, self.of(p.expression).cloned())
+                let reached = self.reached.get(&p.expression.span()).copied();
+                (documented, self.of(p.expression).cloned(), reached)
             }
             Expression::Instantiation(_) => {
                 self.children(&node, scope);
-                (false, None)
+                (false, None, None)
             }
             Expression::Call(call) => {
-                let inside = self.children(&node, scope);
-                self.call(call, inside)
+                self.children(&node, scope);
+                self.call(call, e.span())
             }
             Expression::Access(access) => {
                 let inside = self.children(&node, scope);
@@ -289,9 +331,22 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             }
             _ => {
                 let documented = self.children(&node, scope);
-                (documented, self.condition(e))
+                // the expression's node, then its operands
+                let reached = node
+                    .children()
+                    .iter()
+                    .flat_map(Node::children)
+                    .filter_map(|child| match child {
+                        Node::Expression(c) => self.reached.get(&c.span()).copied(),
+                        _ => None,
+                    })
+                    .reduce(|a, b| a || b);
+                (documented, self.condition(e), reached)
             }
         };
+        if let Some(doc) = reached {
+            self.reached.insert(e.span(), doc);
+        }
         if self.fill && !self.native.contains_key(&e.span()) {
             let ty = if documented {
                 native
@@ -341,33 +396,38 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         Some(if value { get_true() } else { get_false() })
     }
 
-    fn call(&self, call: &Call<'arena>, inside: bool) -> (bool, Option<TUnion>) {
+    fn call(&self, call: &Call<'arena>, span: Span) -> (bool, Option<TUnion>, Option<bool>) {
         let function = match call {
             Call::Function(f) => {
                 let Expression::Identifier(name) = f.function else {
-                    return (true, None);
+                    return (true, None, None);
                 };
-                let function = self.called(name);
                 // PHPStan reads a builtin's native return type without its dynamic return type extensions
-                if function.is_some_and(|f| !f.flags.is_user_defined()) && !inside {
-                    return (false, None);
-                }
-                function
+                // (FuncCallHandler::resolveReturnType()), so `count($array)` is a native `int`
+                self.called(name)
             }
             Call::Method(m) => self.method(m.object, &m.method),
-            Call::NullSafeMethod(_) => return (true, None),
+            Call::NullSafeMethod(_) => return (true, None, None),
             Call::StaticMethod(m) => self.method(m.class, &m.method),
         };
         let Some(function) = function else {
-            return (true, None);
+            return (true, None, None);
         };
         let native = function.return_type_declaration_metadata.as_ref();
-        if !from_doc(function.return_type_metadata.as_ref(), native)
-            && function.flags.is_user_defined()
-        {
-            return (false, None);
+        let user = function.flags.is_user_defined();
+        if !from_doc(function.return_type_metadata.as_ref(), native) && user {
+            return (false, None, None);
         }
-        (true, native.and_then(|t| self.declared(t)))
+        let declared = self.declared_or_mixed(native);
+        // a builtin function's extension-typed result; a builtin method's full type may only be narrowed
+        let reached = user
+            || (matches!(call, Call::Function(_))
+                && self
+                    .types
+                    .get(&span)
+                    .zip(declared.as_ref())
+                    .is_some_and(|(full, native)| full.get_id() != native.get_id()));
+        (true, declared, reached.then_some(user))
     }
 
     fn called(&self, name: &Identifier<'arena>) -> Option<&FunctionLikeMetadata> {
@@ -414,20 +474,24 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             .filter(|f| !f.flags.is_magic_method())
     }
 
-    fn access(&self, access: &Access<'arena>, inside: bool) -> (bool, Option<TUnion>) {
+    fn access(
+        &self,
+        access: &Access<'arena>,
+        inside: bool,
+    ) -> (bool, Option<TUnion>, Option<bool>) {
         let (on, name) = match access {
             Access::Property(p) => match &p.property {
                 ClassLikeMemberSelector::Identifier(name) => {
                     (p.object, [b"$".as_slice(), name.value].concat())
                 }
-                _ => return (true, None),
+                _ => return (true, None, None),
             },
             Access::StaticProperty(p) => match &p.property {
                 Variable::Direct(name) => (p.class, name.name.to_vec()),
-                _ => return (true, None),
+                _ => return (true, None, None),
             },
-            Access::NullSafeProperty(_) => return (true, None),
-            Access::ClassConstant(_) => return (inside, None),
+            Access::NullSafeProperty(_) => return (true, None, None),
+            Access::ClassConstant(_) => return (inside, None, None),
         };
         let codebase = self.run.codebase;
         let property = self.receiver(on).and_then(|class| {
@@ -438,13 +502,18 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
                 .get(&mago_word::word(&name))
         });
         let Some(property) = property else {
-            return (true, None);
+            return (true, None, None);
         };
         let native = property.type_declaration_metadata.as_ref();
         if !from_doc(property.type_metadata.as_ref(), native) {
-            return (false, None);
+            return (false, None, None);
         }
-        (true, native.and_then(|t| self.declared(t)))
+        (true, self.declared_or_mixed(native), Some(true))
+    }
+
+    /// The native type of a declaration: `mixed` without a hint.
+    fn declared_or_mixed(&self, declared: Option<&TypeMetadata>) -> Option<TUnion> {
+        declared.map_or_else(|| Some(get_mixed()), |t| self.declared(t))
     }
 
     /// A declared type as the native types hold it: without the template parameters the expansion fills. None for

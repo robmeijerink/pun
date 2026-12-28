@@ -212,6 +212,29 @@ impl<'a> Checker<'a, '_> {
             Type::Template(t) => return self.extended_method(&t.bound, name, active, shallow),
             _ => {}
         }
+        // ClassReflection::getActiveTemplateTypeMap(): a receiver without type arguments reads its class's templates
+        // as their defaults or bounds (`Box` of `Box<T of Countable>` is `Box<Countable>`), so a call's arguments are
+        // checked against them instead of inferring them
+        let filled;
+        let t = match t {
+            Type::Object(receiver, actual, flag) if actual.is_empty() => {
+                let templates = match self.class_like(receiver) {
+                    Lookup::Found(k) => declared::class_templates(self, k),
+                    _ => Vec::new(),
+                };
+                if templates.is_empty() {
+                    t
+                } else {
+                    let args = templates
+                        .into_iter()
+                        .map(|t| t.default.unwrap_or(t.bound))
+                        .collect();
+                    filled = Type::Object(receiver.clone(), args, *flag);
+                    &filled
+                }
+            }
+            _ => t,
+        };
         let Some(n) = Self::class_of(t) else {
             return Ok(None);
         };

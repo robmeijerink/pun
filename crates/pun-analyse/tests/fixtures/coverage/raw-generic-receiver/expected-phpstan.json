@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "receivers.php",
+   "line": 27,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method RawGenericReceiver\\Box<T of Countable>::each() expects callable(T): void, Closure(ArrayObject): null given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 60,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method RawGenericReceiver\\Box<Countable>::each() expects callable(Countable): void, Closure(ArrayObject): null given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 61,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method RawGenericReceiver\\Box<Countable>::each() expects callable(Countable): void, Closure(ArrayObject): void given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 63,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $filter of method RawGenericReceiver\\Box<Countable>::filter() expects Closure(Countable): bool, Closure(ArrayObject): true given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 64,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $item of method RawGenericReceiver\\Box<Countable>::add() expects Countable, stdClass given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 66,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $item of method RawGenericReceiver\\Box<Countable>::add() expects Countable, stdClass given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 68,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $item of method RawGenericReceiver\\Defaulted<ArrayObject>::add() expects ArrayObject, stdClass given.",
+   "tip": null
+  },
+  {
+   "file": "receivers.php",
+   "line": 75,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method RawGenericReceiver\\Box<Countable>::each() expects callable(Countable): void, Closure(ArrayObject): null given.",
+   "tip": null
+  }
+ ]
+}

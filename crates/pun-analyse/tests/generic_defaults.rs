@@ -110,19 +110,17 @@ fn bounds_spl_and_weakmap_without_defaults() {
     assert_eq!(
         got,
         [
+            // PHPStan 2.3.5's dumped types: `new` gives a template nothing resolves its bound
             (
                 14,
-                "GenericDefaultsControls\\BoundWithoutDefault<_>".to_string()
+                "GenericDefaultsControls\\BoundWithoutDefault<int|string>".to_string()
             ),
             (
                 15,
-                "GenericDefaultsControls\\EmptyWithoutDefault<_>".to_string()
+                "GenericDefaultsControls\\EmptyWithoutDefault<int|string>".to_string()
             ),
-            // Mago 1.61.0 dropped instantiation's `SplObjectStorage` `never` special case, so it fills
-            // placeholders like `WeakMap`: visible as `SplObjectStorage<mixed, mixed>`, nearer PHPStan's
-            // `SplObjectStorage<object, mixed>` than 1.57.0's `<*NEVER*, *NEVER*>`.
-            (16, "SplObjectStorage<_, _>".to_string()),
-            (17, "WeakMap<_, _>".to_string()),
+            (16, "SplObjectStorage<object, mixed>".to_string()),
+            (17, "WeakMap<object, mixed>".to_string()),
         ]
     );
 }

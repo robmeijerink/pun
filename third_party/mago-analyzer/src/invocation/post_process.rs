@@ -429,13 +429,6 @@ where
         .stable_method_calls
         .extend(resolved_if_true_assertions.keys().filter(|variable| variable.as_bytes().ends_with(b"()")).copied());
 
-    for (variable, assertions) in resolved_if_true_assertions {
-        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
-    }
-    for (variable, assertions) in coalesce_argument_assertions(context, block_context, artifacts, invoication, if_true_assertions) {
-        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_insert(assertions);
-    }
-
     let resolved_if_false_assertions = resolve_invocation_assertion(
         context,
         block_context,
@@ -447,6 +440,39 @@ where
         parameters,
         false,
     );
+
+    // Pun: TypeSpecifier negates a conditional assertion expression by expression, so each argument a variadic
+    // parameter takes has the negation in the other context. Negating the formula of all of them would narrow none.
+    let variadic_variables = if_true_assertions
+        .keys()
+        .chain(if_false_assertions.keys())
+        .filter_map(|parameter| variadic_arguments(context, block_context, invoication, *parameter))
+        .flatten()
+        .filter_map(|(_, variable)| variable)
+        .collect::<Vec<_>>();
+    let negate = |set: &AssertionSet| {
+        set.iter()
+            .all(|clause| clause.len() == 1)
+            .then(|| vec![set.iter().map(|clause| clause[0].get_negation()).collect::<Vec<_>>()])
+    };
+    for variable in &variadic_variables {
+        for (from, to, into_true) in [
+            (&resolved_if_false_assertions, &resolved_if_true_assertions, true),
+            (&resolved_if_true_assertions, &resolved_if_false_assertions, false),
+        ] {
+            if let Some(negated) = from.get(variable).filter(|_| !to.contains_key(variable)).and_then(negate) {
+                let target = if into_true { &mut artifacts.if_true_assertions } else { &mut artifacts.if_false_assertions };
+                target.entry(range).or_default().entry(*variable).or_default().extend(negated);
+            }
+        }
+    }
+
+    for (variable, assertions) in resolved_if_true_assertions {
+        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
+    }
+    for (variable, assertions) in coalesce_argument_assertions(context, block_context, artifacts, invoication, if_true_assertions) {
+        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_insert(assertions);
+    }
 
     block_context
         .stable_method_calls
@@ -1960,9 +1986,26 @@ where
     let mut pending_redundant_issues = Vec::new();
     let mut has_non_redundant_assertion = false;
 
-    for (parameter_id, variable_assertions) in assertions {
-        let (assertion_expression, mut assertion_variable) =
-            resolve_argument_or_special_target(context, block_context, invocation, *parameter_id, this_variable);
+    // Pun: TypeSpecifier::specifyTypesFromAsserts() asserts a variadic parameter's type of each argument it takes
+    // (`@phpstan-assert-if-false null $values` on `check(...$values)` narrows every argument).
+    let targets = assertions
+        .iter()
+        .flat_map(|(parameter_id, variable_assertions)| {
+            variadic_arguments(context, block_context, invocation, *parameter_id)
+                .unwrap_or_else(|| {
+                    vec![resolve_argument_or_special_target(
+                        context,
+                        block_context,
+                        invocation,
+                        *parameter_id,
+                        this_variable,
+                    )]
+                })
+                .into_iter()
+                .map(move |(expression, variable)| (parameter_id, variable_assertions, expression, variable))
+        })
+        .collect::<Vec<_>>();
+    for (parameter_id, variable_assertions, assertion_expression, mut assertion_variable) in targets {
 
         // TypeSpecifier::createForExpr(): an argument `$a ?? $b` asserted to be a type that `$b` can never be
         // narrows `$a`, so `str_starts_with($a ?? '', 'x')` makes `$a` a non-falsy string.
@@ -2718,6 +2761,32 @@ where
 
     // If not a special target, treat it as a regular parameter and find its argument.
     get_argument_for_parameter(context, block_context, invocation, None, Some(parameter_name))
+}
+
+/// Pun: the arguments a variadic `parameter` takes when it takes more than one, or `None` for any other parameter.
+fn variadic_arguments<'ctx, 'ast, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, 'ast, 'arena>,
+    parameter: Word,
+) -> Option<Vec<(Option<&'ast Expression<'arena>>, Option<Word>)>>
+where
+    A: Arena,
+{
+    let offset = invocation
+        .target
+        .iter_parameters()
+        .position(|candidate| candidate.is_variadic() && candidate.get_name().is_some_and(|name| name.0 == parameter))?;
+    let arguments = invocation.arguments_source.iter_arguments().collect::<Vec<_>>();
+    if arguments.len() <= offset + 1 || arguments.iter().any(|argument| !argument.is_positional() || argument.is_unpacked()) {
+        return None;
+    }
+
+    Some(
+        (offset..arguments.len())
+            .map(|position| get_argument_for_parameter(context, block_context, invocation, Some(position), None))
+            .collect(),
+    )
 }
 
 /// Resolves special assertion targets like `$this->...` or `self::...`.

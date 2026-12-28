@@ -1,0 +1,92 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 13
+    },
+    "files": {
+        "built-in-collections.php": {
+            "errors": 13,
+            "messages": [
+                {
+                    "message": "Parameter #1 $value of method ArrayObject<int,BuiltInCollections\\Item>::append() expects BuiltInCollections\\Item, Exception given.",
+                    "line": 29,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $value of method ArrayObject<int,BuiltInCollections\\Item>::offsetSet() expects BuiltInCollections\\Item, Exception given.",
+                    "line": 30,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $value of method ArrayIterator<int,BuiltInCollections\\Item>::offsetSet() expects BuiltInCollections\\Item, Exception given.",
+                    "line": 31,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $info of method SplObjectStorage<BuiltInCollections\\Item,int>::offsetSet() expects int, string given.",
+                    "line": 32,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method SplDoublyLinkedList<BuiltInCollections\\Item>::push() expects BuiltInCollections\\Item, Exception given.",
+                    "line": 33,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method SplQueue<BuiltInCollections\\Item>::enqueue() expects BuiltInCollections\\Item, string given.",
+                    "line": 34,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Fiber<int,int,int,int>::resume() expects int, string given.",
+                    "line": 35,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method Fiber<void,void,void,void>::resume() expects void, int given.",
+                    "line": 36,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $value of method ArrayObject<int,BuiltInCollections\\Item>::append() expects BuiltInCollections\\Item, Exception given.",
+                    "line": 37,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Function BuiltInCollections\\unbound() has parameter $fiber with generic class Fiber but does not specify its types: TStart, TResume, TReturn, TSuspend",
+                    "line": 49,
+                    "ignorable": true,
+                    "identifier": "missingType.generics"
+                },
+                {
+                    "message": "Function BuiltInCollections\\unbound() has parameter $object with generic class ArrayObject but does not specify its types: TKey, TValue",
+                    "line": 49,
+                    "ignorable": true,
+                    "identifier": "missingType.generics"
+                },
+                {
+                    "message": "Function BuiltInCollections\\unbound() has parameter $storage with generic class SplObjectStorage but does not specify its types: TObject, TData",
+                    "line": 49,
+                    "ignorable": true,
+                    "identifier": "missingType.generics"
+                },
+                {
+                    "message": "Parameter #1 $object of method SplObjectStorage<object,mixed>::offsetSet() expects object|null, string given.",
+                    "line": 53,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

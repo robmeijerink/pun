@@ -244,6 +244,7 @@ mod property_receiver_settings;
 mod range;
 mod reassigned_dependency;
 mod receiver_invalidation;
+mod receiver_template_parameters;
 mod receiver_templates;
 mod reference_array_read_values;
 mod refined_isset_keys;

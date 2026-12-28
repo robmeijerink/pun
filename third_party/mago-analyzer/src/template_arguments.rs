@@ -1130,7 +1130,7 @@ fn has_templates(t: &TUnion) -> bool {
 }
 
 /// `TemplateTypeHelper::resolveToDefaults()` of a call parameter: its templates as their bounds.
-fn resolve_to_bounds(t: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
+pub(crate) fn resolve_to_bounds(t: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
     let mut types = Vec::with_capacity(t.types.len());
     for atomic in t.types.iter() {
         match atomic {

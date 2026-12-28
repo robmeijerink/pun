@@ -358,7 +358,13 @@ fn codex_parameter_types(
                     .as_ref()
                     .is_some_and(|d| d.type_union.is_null());
             let native = p.type_declaration_metadata.as_ref().map(|t| {
-                let t = native_declaration(c, t, declaring);
+                // an `@method` tag's parameter types are PHPDoc types, class templates included
+                // (AnnotationMethodReflection)
+                let t = if f.flags.contains(MetadataFlags::MAGIC_METHOD) {
+                    c.to_phpstan(&t.type_union)
+                } else {
+                    native_declaration(c, t, declaring)
+                };
                 if null_default { t.add_null() } else { t }
             });
             let promoted = (constructor && p.flags.is_promoted_property())
@@ -2166,11 +2172,13 @@ impl<'c, 'a, 'arena> Classes<'c, 'a, 'arena> {
                 .get(&parent.to_ascii_lowercase())
                 .cloned()
                 .unwrap_or_else(|| {
+                    // TemplateTypeMap::resolveToBounds(): a bound that names the parent's other templates
+                    // (`TIterator of RecursiveIterator<TKey, TValue>`) has their bounds in turn
                     p.templates
                         .iter()
                         .map(|t| {
                             let s = t.default.as_deref().unwrap_or(&t.bound);
-                            pun_phpstan::resolve::resolve_str(s, Some(&p.name))
+                            pun_phpstan::resolve::resolve_str(s, Some(&p.name)).resolve_to_bounds()
                         })
                         .collect()
                 });

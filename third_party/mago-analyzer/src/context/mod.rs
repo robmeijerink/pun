@@ -88,6 +88,9 @@ where
     /// A closure being assigned to one of its own by-ref uses (`$f = function () use (&$f)`): its invocations
     /// through that variable cannot all be followed, so its signature is not inferred from usages.
     pub(crate) self_capturing_closure: Option<mago_span::Span>,
+    /// The `new` assigned to a property (NewAssignedToPropertyVisitor): when its arguments resolve none of the
+    /// class's templates, the property's type gives them, so they stay placeholders.
+    pub(crate) new_assigned_to_property: Option<mago_span::Span>,
 }
 
 impl<'ctx, 'arena, A> Context<'ctx, 'arena, A>
@@ -133,6 +136,7 @@ where
             ensured_non_null_types: Vec::new(),
             assign_by_ref_seed: None,
             self_capturing_closure: None,
+            new_assigned_to_property: None,
             consume_stored_expression_results: false,
             called_method_properties: crate::property_initialization::CalledMethods::default(),
             template_arguments: std::cell::RefCell::default(),

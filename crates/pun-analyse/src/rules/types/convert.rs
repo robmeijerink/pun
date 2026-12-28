@@ -855,14 +855,6 @@ impl Checker<'_, '_> {
                     Some(receiver) => super::super::method_reflection::called_on(t, receiver),
                     None => t.clone(),
                 };
-                let infer::Origin::Callback(_, argument, parameter) = origin else {
-                    return declared::codex_return(self, f, declaring).map(|t| {
-                        inferred_argument(&pun_phpstan::types::resolve_template_types(
-                            &called_on(&t),
-                            &receiver_map,
-                        ))
-                    });
-                };
                 let params: Vec<_> = declared::codex_params(self, f, declaring)
                     .iter()
                     .map(|t| {
@@ -880,6 +872,60 @@ impl Checker<'_, '_> {
                         None => Some(i),
                     })
                     .collect();
+                let infer::Origin::Callback(_, argument, parameter) = origin else {
+                    // GenericParametersAcceptorResolver::resolve(): a call's template that its arguments infer
+                    // as `mixed` is that `mixed`, implicit or explicit; only one left unresolved is its bound
+                    let mut map = pun_phpstan::types::TemplateMap::default();
+                    for (i, (_, span)) in args.iter().enumerate() {
+                        let (Some(p), Some(actual)) =
+                            (positions[i].and_then(|i| params.get(i)), types.get(span))
+                        else {
+                            continue;
+                        };
+                        // A closure written as the argument is typed with the callable's parameters while the
+                        // templates are inferred, so what it returns from its own parameters is the bound
+                        if self.returns_own_parameter(*span, origins) {
+                            continue;
+                        }
+                        let actual = self.to_phpstan(actual);
+                        let actual = self
+                            .source_type(*span, origins, types)
+                            .map_or(actual.clone(), |source| restore(actual, &source));
+                        map = map.union(declared::with_classes(self, || {
+                            pun_phpstan::types::infer_template_types(p, &actual)
+                        }));
+                    }
+                    let inferred = map.types();
+                    fn mixed(t: &Type, inferred: &[(&str, &str, &Type)]) -> Type {
+                        match t {
+                            Type::Template(tt)
+                                if !tt.argument && super::arguments::is_callees(tt) =>
+                            {
+                                inferred
+                                    .iter()
+                                    .find(|(n, s, _)| *n == tt.name && *s == tt.scope)
+                                    .map(|(_, _, t)| *t)
+                                    .filter(|t| {
+                                        matches!(
+                                            t,
+                                            Type::Mixed { .. } | Type::SubtractedMixed { .. }
+                                        )
+                                    })
+                                    .map_or_else(|| t.clone(), Clone::clone)
+                            }
+                            t => t.traverse(&|i| mixed(i, inferred)),
+                        }
+                    }
+                    return declared::codex_return(self, f, declaring).map(|t| {
+                        inferred_argument(&mixed(
+                            &pun_phpstan::types::resolve_template_types(
+                                &called_on(&t),
+                                &receiver_map,
+                            ),
+                            &inferred,
+                        ))
+                    });
+                };
                 let callable = params.get(positions[*argument]?)?;
                 let mut map = pun_phpstan::types::TemplateMap::default();
                 for (i, (_, span)) in args.iter().enumerate().filter(|(i, _)| i != argument) {
@@ -937,6 +983,98 @@ impl Checker<'_, '_> {
                 (!types.is_empty()).then(|| union(types))
             }
         }
+    }
+
+    /// Whether the argument at `span` is a closure that returns a value of one of its own parameters with a native
+    /// type, which PHPStan intersects with the callable's unresolved parameter type while it infers the templates.
+    /// A `function`'s returns aren't followed: one with such a parameter counts.
+    fn returns_own_parameter(&self, span: Span, origins: &infer::Origins) -> bool {
+        fn derived(span: Span, origins: &infer::Origins, closure: Span) -> Option<usize> {
+            match origins.get(&span)? {
+                infer::Origin::Callback(call, argument, parameter) => {
+                    (call.args.get(*argument)?.1 == closure).then_some(*parameter)
+                }
+                infer::Origin::Copy(from)
+                | infer::Origin::Offset(from, _)
+                | infer::Origin::Unset(from, _) => derived(*from, origins, closure),
+                infer::Origin::Array(items) => items
+                    .iter()
+                    .find_map(|(_, value)| derived(*value, origins, closure)),
+                _ => None,
+            }
+        }
+        let text = self.written(span);
+        let mut code = text.as_str();
+        loop {
+            code = code.trim_start();
+            if let Some(rest) = code.strip_prefix('(') {
+                code = rest;
+            } else if let Some((_, rest)) = code.strip_prefix("/*").and_then(|c| c.split_once("*/"))
+            {
+                code = rest;
+            } else {
+                break;
+            }
+        }
+        let code = code.strip_prefix("static").map_or(code, str::trim_start);
+        let keyword = |word: &str| {
+            code.strip_prefix(word)
+                .is_some_and(|rest| rest.starts_with(|c: char| c == '(' || c.is_whitespace()))
+        };
+        let arrow = keyword("fn");
+        if !arrow && !keyword("function") {
+            return false;
+        }
+        let Some(open) = code.find('(') else {
+            return false;
+        };
+        // the parameter list, split at its own commas
+        let mut depth = 0usize;
+        let mut typed = Vec::new();
+        let mut from = open + 1;
+        let mut close = None;
+        for (i, c) in code[open..].char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let at = open + i;
+            if (c == ',' && depth == 1) || depth == 0 {
+                let parameter = code[from..at].trim();
+                let parameter = parameter
+                    .strip_prefix('&')
+                    .unwrap_or(parameter)
+                    .trim_start();
+                let parameter = parameter.strip_prefix("...").unwrap_or(parameter);
+                if !parameter.is_empty() {
+                    typed.push(!parameter.starts_with('$'));
+                }
+                from = at + 1;
+            }
+            if depth == 0 {
+                close = Some(at);
+                break;
+            }
+        }
+        let Some(close) = close else {
+            return false;
+        };
+        if !arrow {
+            return typed.contains(&true);
+        }
+        // the arrow function's body starts after the `=>` that follows its parameter list
+        let Some(at) = code[close..].find("=>") else {
+            return false;
+        };
+        let after = code[close + at + 2..].trim_start();
+        let start = span.start.offset + u32::try_from(text.len() - after.len()).unwrap_or(u32::MAX);
+        origins
+            .keys()
+            .filter(|s| s.start.offset == start && s.end.offset <= span.end.offset)
+            .max_by_key(|s| s.end.offset)
+            .and_then(|body| derived(*body, origins, span))
+            .is_some_and(|parameter| typed.get(parameter).copied().unwrap_or(false))
     }
 
     fn literal_array(

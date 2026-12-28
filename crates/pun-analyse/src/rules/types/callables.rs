@@ -229,6 +229,35 @@ fn of_signature(c: &Checker, s: &Signature, source: Span) -> Acceptor {
     }
 }
 
+/// ClosureCallMethodReflection: `call()` on a closure takes `Closure::call()`'s `$newThis`, then the closure's own
+/// parameters.
+pub(in super::super) fn closure_call(
+    c: &Checker,
+    s: &Signature,
+    source: Span,
+    call: &Acceptor,
+) -> Acceptor {
+    fn prepend<T, C: FromIterator<T>>(
+        call: impl IntoIterator<Item = T>,
+        own: impl IntoIterator<Item = T>,
+    ) -> C {
+        call.into_iter().take(1).chain(own).collect()
+    }
+    let own = of_signature(c, s, source);
+    let first = |call: &crate::bitset::BitSet, own| prepend(call.iter(), own);
+    Acceptor {
+        optional: first(&call.optional, own.optional),
+        variadic: own.variadic,
+        names: prepend(call.names.iter().cloned(), own.names),
+        types: prepend(call.types.iter().cloned(), own.types),
+        variadics: first(&call.variadics, own.variadics),
+        param_types: prepend(call.param_types.iter().cloned(), own.param_types),
+        by_ref: prepend(call.by_ref.iter().copied(), own.by_ref),
+        closure_this: first(&call.closure_this, own.closure_this),
+        ..own
+    }
+}
+
 fn inaccessible() -> Acceptor {
     Acceptor {
         optional: Default::default(),

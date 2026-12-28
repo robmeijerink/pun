@@ -1,0 +1,98 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 14
+    },
+    "files": {
+        "closure-call.php": {
+            "errors": 14,
+            "messages": [
+                {
+                    "message": "Method Closure::call() invoked with 0 parameters, 2 required.",
+                    "line": 9,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                },
+                {
+                    "message": "Method Closure::call() invoked with 1 parameter, 2 required.",
+                    "line": 10,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                },
+                {
+                    "message": "Method Closure::call() invoked with 1 parameter, 2 required.",
+                    "line": 11,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                },
+                {
+                    "message": "Parameter #1 $newThis of method Closure::call() expects object, int given.",
+                    "line": 11,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $thing of method Closure::call() expects object, int given.",
+                    "line": 12,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $newThis of method Closure::call() expects object, int given.",
+                    "line": 13,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Method Closure::call() invoked with 3 parameters, 2 required.",
+                    "line": 14,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                },
+                {
+                    "message": "Result of method Closure::call() (void) is used.",
+                    "line": 18,
+                    "ignorable": true,
+                    "identifier": "method.void"
+                },
+                {
+                    "message": "Parameter #2 $x of method Closure::call() is passed by reference, so it expects variables only.",
+                    "line": 21,
+                    "ignorable": true,
+                    "identifier": "argument.byRef"
+                },
+                {
+                    "message": "Parameter #3 $b of method Closure::call() expects string, int given.",
+                    "line": 28,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Method Closure::call() invoked with 4 parameters, 2-3 required.",
+                    "line": 29,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                },
+                {
+                    "message": "Parameter #3 ...$xs of method Closure::call() expects int, string given.",
+                    "line": 34,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $a of method Closure::call() expects int, string given.",
+                    "line": 37,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Method Closure::call() invoked with 0 parameters, at least 1 required.",
+                    "line": 44,
+                    "ignorable": true,
+                    "identifier": "arguments.count"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

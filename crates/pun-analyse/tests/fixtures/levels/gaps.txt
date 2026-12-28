@@ -423,7 +423,6 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug5474
 5 Functions/ParameterCastableToStringRuleTest::testBug11111
 5 Methods/CallMethodsRuleTest::testBug2298
-5 Methods/CallMethodsRuleTest::testBug3534
 5 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 5 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesAfterIsNullInBooleanOr
@@ -433,7 +432,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug3107
 9 Functions/CallToFunctionParametersRuleTest::testBug5474
 9 Methods/CallMethodsRuleTest::testBug2298
-9 Methods/CallMethodsRuleTest::testBug3534
 9 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
 # an-types2: CallCallablesRule: `new Foo()` is an exact (final) object type in PHPStan, a union of constant-array
 # callables is not split into its arrays, pipe calls by expression are not checked, and Pun reports bug-3616's constant PHPDoc

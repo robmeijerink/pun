@@ -1929,3 +1929,5 @@ be a subtype, so the declared type stands: `@param array|Arrayable` on `array|st
 while scanning, so a documented class always overlaps a declared one and keeps the docblock.
 `crates/pun-analyse/tests/fixtures/coverage/phpdoc-not-subtype-of-native` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#465).
+`void` is a kind of its own, so `@return void` on a declared `bool` is `bool` too: upstream's kind check let an
+unknown kind overlap everything (shipfastlabs/pun#489).

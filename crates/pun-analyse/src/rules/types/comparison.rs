@@ -47,7 +47,8 @@ fn is_number(c: &Checker, e: &Expression, full: &Type) -> bool {
     let numeric_string = matches!(&t, Type::Intersection(ts) if ts.contains(&Type::Accessory(Accessory::NumericString)));
     !is_super_type_of(&number(), &t).no()
         || numeric_string
-        || instance(&t, "SimpleXMLElement")
+        // a child element may be null, whose toNumber() is 0
+        || (!t.is_null().yes() && instance(&t.clone().remove_null(), "SimpleXMLElement"))
         || instance(&t, "GMP")
 }
 

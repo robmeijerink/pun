@@ -6176,3 +6176,11 @@ every property a `SimpleXMLElement` (or a subclass) doesn't declare as `__benevo
 are unchanged. `Operators/InvalidComparisonOperationRuleTest::testRule` in `crates/pun-analyse/tests/fixtures/levels`
 and `crates/pun-analyse/tests/fixtures/coverage/simplexml-element-property` cover it against PHPStan 2.3.5 at level 2
 (shipfastlabs/pun#526).
+
+## A `SimpleXMLElement` is a number in arithmetic, and an offset of a benevolent union is benevolent
+
+`simplexml_number()` in `expression/binary/arithmetic.rs` gives a `SimpleXMLElement` operand, with a child element's
+possible null, as `float|int`, benevolent as the operand is (ObjectType::toNumber()). Unary `+` and `-` use it too;
+`-$xml->a` was `0`, from the null alone. `utils/expression/array.rs`: an offset read of a benevolent union stays
+benevolent, as in BenevolentUnionType::getOffsetValueType(), so `$xml->a[0]->b` is not a property of a possible null.
+`crates/pun-analyse/tests/fixtures/coverage/simplexml-element-values` covers both against PHPStan 2.3.5 at level 9.

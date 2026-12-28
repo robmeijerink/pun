@@ -18,6 +18,7 @@ use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::float::php_float_to_int;
@@ -83,6 +84,8 @@ where
 
     let left_type = generic_bound(&left_type).map_or(left_type, Rc::new);
     let right_type = generic_bound(&right_type).map_or(right_type, Rc::new);
+    let left_type = simplexml_number(context.codebase, &left_type).map_or(left_type, Rc::new);
+    let right_type = simplexml_number(context.codebase, &right_type).map_or(right_type, Rc::new);
     let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
     let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
 
@@ -819,6 +822,23 @@ fn split_array_key(union: &TUnion) -> Option<TUnion> {
         .into();
 
     Some(split)
+}
+
+/// Pun: ObjectType::toNumber(): a `SimpleXMLElement` operand, with its possible null (a child element's), is
+/// `float|int`, benevolent as the operand is. `None` for any other type.
+pub(crate) fn simplexml_number(codebase: &CodebaseMetadata, union: &TUnion) -> Option<TUnion> {
+    let is_element = |atomic: &TAtomic| {
+        matches!(atomic, TAtomic::Object(TObject::Named(object))
+            if codebase.is_instance_of(object.name.as_bytes(), b"SimpleXMLElement"))
+    };
+    if !union.types.iter().any(is_element) || !union.types.iter().all(|atomic| atomic.is_null() || is_element(atomic)) {
+        return None;
+    }
+
+    let mut number = TUnion::from_vec(vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]);
+    number.set_ignore_nullable_issues(union.ignore_nullable_issues());
+    number.set_ignore_falsable_issues(union.ignore_falsable_issues());
+    Some(number)
 }
 
 fn generic_bound(union: &TUnion) -> Option<TUnion> {

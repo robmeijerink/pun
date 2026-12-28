@@ -914,6 +914,14 @@ pub(super) fn check(
     check_in(c, acceptor, counts, at, call, first_level, scope.as_ref());
 }
 
+/// FunctionCallParametersCheck reads the call's keep-void type, which on a variable method name is the union of each
+/// name's call. A name the receiver lacks makes it `*ERROR*`, so no name's void result is reported then.
+pub(super) fn names_all_found(c: &Checker, call: Span, has: impl Fn(&[u8]) -> bool) -> bool {
+    c.named_call_scopes
+        .get(&call)
+        .is_none_or(|scopes| scopes.iter().all(|scope| has(scope.name.as_bytes())))
+}
+
 /// [`check`], or with `scope` when the call has one for this method's name.
 pub(super) fn check_scoped(
     c: &mut Checker,

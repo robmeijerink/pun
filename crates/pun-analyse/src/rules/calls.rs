@@ -709,7 +709,11 @@ fn check_named_static_method<'arena>(
             kind: params::CallKind::StaticMethod,
             subject: &format!("{display_kind} {subject}"),
             scope: Some(call.span()),
-            void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
+            void_message: (scope.is_none()
+                || params::names_all_found(c, call.span(), |n| {
+                    members::reflected_method(c, class, n).is_some()
+                }))
+            .then(|| format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
         scope,

@@ -771,6 +771,10 @@ where
             }
             if array_like_type.ignore_falsable_issues() {
                 value_type.set_ignore_falsable_issues(true);
+                // Pun: BenevolentUnionType::getOffsetValueType(): an offset of a benevolent union is benevolent
+                if array_like_type.ignore_nullable_issues() && !array_like_type.is_single() && !value_type.is_single() {
+                    value_type.set_ignore_nullable_issues(true);
+                }
             }
             if value_type.flags.contains(UnionFlags::OVERSIZED_ARRAY_VALUE) {
                 let is_union = !value_type.is_single();

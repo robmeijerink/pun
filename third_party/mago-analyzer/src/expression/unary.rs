@@ -71,6 +71,7 @@ use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::expression::assignment::report_string_offset_write;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::expression::binary::arithmetic::simplexml_number;
 use crate::expression::binary::concat::float_strings;
 use crate::expression::binary::concat::string_to_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
@@ -184,6 +185,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 } else {
                     artifacts.set_expression_type(self, get_mixed());
                 }
+            }
+            UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::Negation(_)
+                if let Some(number) =
+                    operand_type.as_ref().and_then(|operand| simplexml_number(context.codebase, operand)) =>
+            {
+                artifacts.set_expression_type(self, number);
             }
             UnaryPrefixOperator::Plus(_) => {
                 if let Some(operand_type) = operand_type {

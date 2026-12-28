@@ -467,6 +467,14 @@ where
                 continue;
             }
 
+            if !for_assignment
+                && let Some(mut resolved) = resolve_simplexml_property(context, classname, *prop_name)
+            {
+                resolved.lookup_class = Some(classname);
+                result.properties.push(resolved);
+                continue;
+            }
+
             let resolved_property = match resolve_external_property(
                 context,
                 classname,
@@ -720,6 +728,41 @@ where
         property_span: None,
         property_name: prop_name,
         declaring_class_id: Some(word(if prop_str == b"name" { "UnitEnum" } else { "BackedEnum" })),
+        property_type,
+        is_magic: false,
+        read_type: None,
+    })
+}
+
+/// Pun: PHPStan's SimpleXMLElementClassPropertyReflectionExtension reads every property of a `SimpleXMLElement` (or a
+/// subclass) that the class doesn't declare as `__benevolent<Class|null>`, the child element or its absence.
+fn resolve_simplexml_property<A>(
+    context: &Context<'_, '_, A>,
+    classname: Word,
+    prop_name: Word,
+) -> Option<ResolvedProperty>
+where
+    A: Arena,
+{
+    if !context.codebase.is_instance_of(classname.as_bytes(), b"SimpleXMLElement")
+        || context.codebase.property_exists(classname.as_bytes(), prop_name.as_bytes())
+    {
+        return None;
+    }
+
+    let class = context.codebase.get_class_like(classname.as_bytes())?;
+    let mut property_type = TUnion::from_vec(vec![
+        TAtomic::Object(TObject::Named(TNamedObject::new(class.original_name))),
+        TAtomic::Null,
+    ]);
+    property_type.set_ignore_nullable_issues(true);
+    property_type.set_ignore_falsable_issues(true);
+
+    Some(ResolvedProperty {
+        lookup_class: None,
+        property_span: None,
+        property_name: prop_name,
+        declaring_class_id: Some(class.name),
         property_type,
         is_magic: false,
         read_type: None,

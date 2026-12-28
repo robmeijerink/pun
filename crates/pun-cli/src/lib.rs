@@ -18,6 +18,7 @@ mod composer_config;
 mod composer_depends;
 mod composer_fund;
 mod composer_licenses;
+mod composer_policy;
 mod composer_reinstall;
 mod composer_show;
 mod composer_status;

@@ -186,6 +186,18 @@
    "composer",
    "clear-cache"
   ],
+  "about": [
+   "composer",
+   "about"
+  ],
+  "policy": [
+   "composer",
+   "policy",
+   "add-source",
+   "mine",
+   "url",
+   "https://example.org/list.json"
+  ],
   "global": [
    "composer",
    "global",
@@ -415,6 +427,16 @@
   {
    "root": "valid",
    "command": "clear-cache",
+   "exit": 0
+  },
+  {
+   "root": "valid",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "valid",
+   "command": "policy",
    "exit": 0
   },
   {
@@ -714,6 +736,16 @@
   },
   {
    "root": "valid-no-name",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "valid-no-name",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "valid-no-name",
    "command": "global",
    "exit": 0
   },
@@ -1123,6 +1155,30 @@
   },
   {
    "root": "json-syntax",
+   "command": "about",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 2:",
+    "...\"name\": \"acme/app\",}",
+    "---------------------^",
+    "Expected: 'STRING' - It appears you have an extra trailing comma"
+   ]
+  },
+  {
+   "root": "json-syntax",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 2:",
+    "...\"name\": \"acme/app\",}",
+    "---------------------^",
+    "Expected: 'STRING' - It appears you have an extra trailing comma"
+   ]
+  },
+  {
+   "root": "json-syntax",
    "command": "global",
    "exit": 0
   },
@@ -1607,6 +1663,28 @@
   {
    "root": "json-empty",
    "command": "clear-cache",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "^",
+    "Expected one of: 'STRING', 'NUMBER', 'NULL', 'TRUE', 'FALSE', '{', '['"
+   ]
+  },
+  {
+   "root": "json-empty",
+   "command": "about",
+   "exit": 1,
+   "message": [
+    "\"./composer.json\" does not contain valid JSON",
+    "Parse error on line 1:",
+    "^",
+    "Expected one of: 'STRING', 'NUMBER', 'NULL', 'TRUE', 'FALSE', '{', '['"
+   ]
+  },
+  {
+   "root": "json-empty",
+   "command": "policy",
    "exit": 1,
    "message": [
     "\"./composer.json\" does not contain valid JSON",
@@ -2040,6 +2118,19 @@
   },
   {
    "root": "json-list",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "json-list",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "The json file must be an object ({})"
+   ]
+  },
+  {
+   "root": "json-list",
    "command": "global",
    "exit": 0
   },
@@ -2412,6 +2503,21 @@
    "root": "schema-name",
    "command": "clear-cache",
    "exit": 0
+  },
+  {
+   "root": "schema-name",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "schema-name",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
   },
   {
    "root": "schema-name",
@@ -2789,6 +2895,21 @@
    "root": "schema-type",
    "command": "clear-cache",
    "exit": 0
+  },
+  {
+   "root": "schema-type",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "schema-type",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "require : String value found, but an object is required",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
   },
   {
    "root": "schema-type",
@@ -3168,6 +3289,21 @@
   },
   {
    "root": "schema-custom-file",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "schema-custom-file",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$",
+    "\"custom.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "root": "schema-custom-file",
    "command": "global",
    "exit": 0
   },
@@ -3545,6 +3681,21 @@
   },
   {
    "root": "name-uppercase",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "name-uppercase",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "name : Does not match the regex pattern ^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "root": "name-uppercase",
    "command": "global",
    "exit": 0
   },
@@ -3905,6 +4056,16 @@
   },
   {
    "root": "replace-uppercase",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "replace-uppercase",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "replace-uppercase",
    "command": "global",
    "exit": 0
   },
@@ -4281,6 +4442,16 @@
   },
   {
    "root": "link-name",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "link-name",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "link-name",
    "command": "global",
    "exit": 0
   },
@@ -4674,6 +4845,16 @@
   },
   {
    "root": "require-constraint",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "require-constraint",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "require-constraint",
    "command": "global",
    "exit": 0
   },
@@ -5077,6 +5258,16 @@
   },
   {
    "root": "conflict-constraint",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "conflict-constraint",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "conflict-constraint",
    "command": "global",
    "exit": 0
   },
@@ -5480,6 +5671,16 @@
   },
   {
    "root": "require-dev-constraint",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "require-dev-constraint",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "require-dev-constraint",
    "command": "global",
    "exit": 0
   },
@@ -5883,6 +6084,16 @@
   },
   {
    "root": "alias",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "alias",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "alias",
    "command": "global",
    "exit": 0
   },
@@ -6286,6 +6497,16 @@
   },
   {
    "root": "requires-itself",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "requires-itself",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "requires-itself",
    "command": "global",
    "exit": 0
   },
@@ -6689,6 +6910,21 @@
   },
   {
    "root": "version",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "version",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json).",
+    "version : Does not match the regex pattern ^[vV]?\\d+(?:[.-]\\d+){0,3}[._-]?(?:(?:[sS][tT][aA][bB][lL][eE]|[bB][eE][tT][aA]|[bB]|[rR][cC]|[aA][lL][pP][hH][aA]|[aA]|[pP][aA][tT][cC][hH]|[pP][lL]|[pP])(?:(?:[.-]?\\d+)*)?)?(?:[.-]?[dD][eE][vV]|\\.x-dev)?(?:\\+.*)?$|^dev-.*$",
+    "\"./composer.json\" does not match the expected JSON schema"
+   ]
+  },
+  {
+   "root": "version",
    "command": "global",
    "exit": 0
   },
@@ -7066,6 +7302,16 @@
   },
   {
    "root": "root-version-env",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env",
    "command": "global",
    "exit": 0
   },
@@ -7443,6 +7689,16 @@
   },
   {
    "root": "root-version-env-dev",
+   "command": "about",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env-dev",
+   "command": "policy",
+   "exit": 0
+  },
+  {
+   "root": "root-version-env-dev",
    "command": "global",
    "exit": 0
   },
@@ -7812,6 +8068,22 @@
   },
   {
    "root": "auth-env",
+   "command": "about",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env",
+   "command": "policy",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env",
    "command": "global",
    "exit": 1,
    "message": [
@@ -8158,6 +8430,22 @@
   {
    "root": "auth-env-null",
    "command": "clear-cache",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env-null",
+   "command": "about",
+   "exit": 1,
+   "message": [
+    "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"
+   ]
+  },
+  {
+   "root": "auth-env-null",
+   "command": "policy",
    "exit": 1,
    "message": [
     "COMPOSER_AUTH environment variable is malformed, should be a valid JSON object"

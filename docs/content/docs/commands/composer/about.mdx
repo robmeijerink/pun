@@ -1,0 +1,33 @@
+---
+title: pun composer about
+description: Show what Pun is and which Composer it follows.
+sidebar:
+  label: about
+---
+
+Show what Pun is and which version of Composer's commands it runs, where `composer about` describes Composer.
+
+## Usage
+
+```bash
+pun composer about
+```
+
+```text
+Pun <version> - runs the commands of Composer 2.11.2 natively
+See https://punphp.com/docs/commands/composer for more information.
+```
+
+It takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Prints Pun's own text, not Composer's. Under `-q` it prints nothing, as Composer does.
+- Doesn't need a `composer.json`. One that isn't valid JSON, or a malformed `COMPOSER_AUTH`, stops it, as every Composer command stops on them.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | It printed the text. |
+| 2 | Pun couldn't run: `composer.json` isn't valid JSON, or `COMPOSER_AUTH` is malformed. |

@@ -213,6 +213,10 @@
 //! Model's protected properties, read from outside the model, beside a protected property of a plain class and one
 //! with no magic counterpart) has its assertions and errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a
 //! Laravel 13.44.1 app, with the column's model autoloadable there (root/tests/application's `pun_modules` migration).
+//! Type/PunConjunctionColumnGuardsTest.json (a migration column and an accessor first read on the right of `$step !==
+//! null &&`, compared with `!==`, `===`, `isset()` and by truthiness, before a later check of either side, beside a declared
+//! property, #507) has its assertions from PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in a Laravel 13.49.0 app, with the
+//! column's model autoloaded and `database/migrations`' `pun_reviews` migration.
 //! Type/PunCollectImplicitMixedTest.json (`collect()` typed by CollectExtension rather than the helper's templates, a
 //! raw generic receiver's templates resolved to their bounds, and a raw `Collection` absorbing a parameterized one in
 //! `??` and ternaries: `array` against `array<mixed>`, and `collect([...])` keeping the helper's templates) has its

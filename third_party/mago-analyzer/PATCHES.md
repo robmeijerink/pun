@@ -4145,6 +4145,15 @@ complement (`string` without `''|'0'`, `mixed` without `int`). Repeated falsey c
 is compared with is read through `get_scope_type_for_key()`, so an offset or property guard (`$spec[1] !== '1'`) that
 no local holds yet still counts as a no-op when it changes nothing.
 
+A magic property (a model's column or accessor, a `__get()`) has no local and no declared type before its first read, so
+the scope type was unknown when the right side read it first: the guard was `mixed`, which every later value is, and
+after `if ($step !== null && $model->column !== $hash) { throw ...; }` `$step` was always `null`. `first_read_type()`
+takes the type that read got, as `Scope::getType()` gives it (shipfastlabs/pun#507). A false `isset()` leaves such a
+property's type alone (`createIssetSingleSubjectNonTrueTypes()` makes only a natively typed one null), and a holder whose
+target type would be `never` is not built, as in `evaluate()`. The migration columns are covered by
+`Type/PunConjunctionColumnGuardsTest` in `crates/pun-analyse/tests/fixtures/larastan-types`, a plain `__get()` by
+`crates/pun-analyse/tests/fixtures/coverage/conjunction-magic-property-guard`.
+
 ## array_key_exists() of mixed
 
 `reconciler/simple_assertion_reconciler.rs` `reconcile_has_array_key()` and

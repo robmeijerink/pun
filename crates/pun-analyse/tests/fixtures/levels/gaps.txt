@@ -532,10 +532,6 @@
 # left side's narrowing
 # offsetAssign.valueType of `new ArrayObject()` (another rule), as in OffsetAccessValueAssignmentRuleTest::testBug10783
 4 Variables/EmptyRuleTest::testBug10783
-# variable.undefined is EXACT, so a differing case cannot be listed here: DefinedVariableRuleTest::testBug10228 is left
-# out of levels/1/Variables/DefinedVariableRuleTest.json. In `$bool = ... && in_array(1, $var = [...])`, PHPStan's
-# TypeSpecifier specifies the assigned haystack, so `$bool` implies $var; Mago's in_array() assertion does not, and Pun
-# reports "Variable $var might not be defined." at Variables/data/bug-10228.php:18
 # return.type of a generic built from a callback's array_map()/array_combine() (new in the 2.3.5 fixtures): PHPStan keeps
 # `non-empty-array<string>` through the callable template and adds the invariance tip, Pun infers non-empty-array
 3 Functions/ReturnTypeRuleTest::testBug11507

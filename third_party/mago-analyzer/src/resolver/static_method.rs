@@ -438,7 +438,8 @@ where
         // So their `static` and `$this` (a macro closure's `@param-closure-this $this`) are the builder the call names:
         // the method keeps the query builder as the object it was found on, which lets them rebind across the mixin.
         // Larastan forwards only a method the builder lacks, not one it declares (an instance `hasMacro()`).
-        if context.codebase.is_instance_of(fq_class_id.as_bytes(), b"Illuminate\\Database\\Eloquent\\Builder")
+        if context.settings.mixin_receiver_binding
+            && context.codebase.is_instance_of(fq_class_id.as_bytes(), b"Illuminate\\Database\\Eloquent\\Builder")
             && !context.codebase.method_exists(fq_class_id.as_bytes(), method_name.as_bytes())
         {
             for method in mixin_methods.iter_mut().filter(|method| {

@@ -643,47 +643,75 @@ impl Checker<'_, '_> {
         let mut all = Some(true);
         for (name, assertions) in assertions {
             let i = f.parameters.iter().position(|p| p.get_name().0 == *name)?;
-            let arg = args
+            let unpacks =
+                |a: &Argument| matches!(a, Argument::Positional(a) if a.ellipsis.is_some());
+            if args.arguments.iter().any(unpacks) {
+                return None;
+            }
+            let variadic = f.parameters[i].flags.is_variadic();
+            let taken: Vec<_> = args
                 .arguments
                 .iter()
                 .enumerate()
-                .find_map(|(j, a)| match a {
-                    Argument::Positional(a) if j == i => Some(a.value),
+                .filter_map(|(j, a)| match a {
+                    Argument::Positional(a) if j == i || variadic && j > i => Some(a.value),
                     Argument::Named(a) if name.as_bytes()[1..] == *a.name.value => Some(a.value),
                     _ => None,
-                })?;
-            if self.is_specified(arg) {
-                all = all.filter(|all| !all);
-                continue;
+                })
+                .collect();
+            if taken.is_empty() {
+                return None;
             }
-            let given = types.map(self).get(&arg.span())?;
-            for assertion in assertions {
-                let (Assertion::IsType(a) | Assertion::IsNotType(a)) = assertion else {
-                    return None;
-                };
-                let wanted = TUnion::from_atomic(a.clone());
-                let is = if union_comparator::is_contained_by(
-                    self.codebase,
-                    given,
-                    &wanted,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                ) {
-                    Some(true)
-                } else if union_comparator::can_expression_types_be_identical(
-                    self.codebase,
-                    given,
-                    &wanted,
-                    false,
-                    false,
-                ) {
-                    None
+            // the members of an asserted union come as one assertion each
+            let positive = matches!(assertions.first(), Some(Assertion::IsType(_)));
+            let members: Vec<_> = assertions
+                .iter()
+                .map(|assertion| match assertion {
+                    Assertion::IsType(a) if positive => Some(a.clone()),
+                    Assertion::IsNotType(a) if !positive => Some(a.clone()),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?;
+            for arg in taken {
+                if self.is_specified(arg) {
+                    all = all.filter(|all| !all);
+                    continue;
+                }
+                let given = types.map(self).get(&arg.span())?;
+                // the comparator takes an int for a float; to PHPStan they have no value in common
+                let wanted: Vec<_> = members
+                    .iter()
+                    .filter(|member| {
+                        !(member.is_int() && given.is_float()
+                            || member.is_float() && given.is_int())
+                    })
+                    .cloned()
+                    .collect();
+                let is = if wanted.is_empty() {
+                    Some(!positive)
                 } else {
-                    Some(false)
+                    let wanted = TUnion::from_vec(wanted);
+                    if union_comparator::is_contained_by(
+                        self.codebase,
+                        given,
+                        &wanted,
+                        false,
+                        false,
+                        false,
+                        &mut ComparisonResult::new(),
+                    ) {
+                        Some(positive)
+                    } else {
+                        (!union_comparator::can_expression_types_be_identical(
+                            self.codebase,
+                            given,
+                            &wanted,
+                            false,
+                            false,
+                        ))
+                        .then_some(!positive)
+                    }
                 };
-                let is = is.map(|b| b == matches!(assertion, Assertion::IsType(_)));
                 all = match (all, is) {
                     (Some(false), _) | (_, Some(false)) => Some(false),
                     (Some(true), Some(true)) => Some(true),

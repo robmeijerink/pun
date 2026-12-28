@@ -243,6 +243,8 @@ pub(crate) struct Checker<'a, 'arena> {
     completed_native_types: HashMap<Span, TUnion>,
     /// The expressions a PHPDoc type surely reaches, from [`native::complete`].
     phpdoc_reached: HashSet<Span>,
+    /// The reads of a parameter that still has its `@param` type, from [`native::complete`].
+    unnarrowed_parameters: HashSet<Span>,
     nullsafe_method_receiver_types: HashMap<Span, TUnion>,
     property_offset_writes: HashMap<Span, TUnion>,
     variable_writes: HashMap<Span, mago_analyzer::variable_flow::VariableWritesNode>,

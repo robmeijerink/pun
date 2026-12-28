@@ -678,12 +678,12 @@ fn checker<'a, 'arena>(
     }
     // the comparison rules' treatPhpDocTypesAsCertain tip and the throw-type extensions in `types/throw_points.rs` read
     // them at level 4 whatever treatPhpDocTypesAsCertain is
-    let (completed_native_types, phpdoc_reached) = if project
+    let (completed_native_types, phpdoc_reached, unnarrowed_parameters) = if project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
         && project.level < 4
     {
-        (HashMap::new(), HashSet::new())
+        (HashMap::new(), HashSet::new(), HashSet::new())
     } else {
         super::native::complete(&run, &types, native_types.clone())
     };
@@ -697,6 +697,7 @@ fn checker<'a, 'arena>(
         native_types,
         completed_native_types,
         phpdoc_reached,
+        unnarrowed_parameters,
         nullsafe_method_receiver_types,
         property_offset_writes,
         variable_writes,

@@ -20,27 +20,31 @@ use mago_syntax::cst::{
     Access, ArrayElement, BinaryOperator, Call, ClassLikeMemberSelector, Expression, ForeachTarget,
     FunctionLikeParameterList, Identifier, Node, Statement, UnaryPrefixOperator, Variable,
 };
+use mago_word::Word;
 
 use super::infer::Run;
 
-/// `native` with the missing native types, and the expressions a PHPDoc type surely reaches.
+/// `native` with the missing native types, the expressions a PHPDoc type surely reaches, and the reads of a parameter
+/// that still has its `@param` type.
 pub(super) fn complete(
     run: &Run,
     types: &HashMap<Span, TUnion>,
     mut native: HashMap<Span, TUnion>,
-) -> (HashMap<Span, TUnion>, HashSet<Span>) {
+) -> (HashMap<Span, TUnion>, HashSet<Span>, HashSet<Span>) {
     let mut walk = Walk {
         run,
         types,
         native: &mut native,
         reached: HashMap::new(),
+        unnarrowed: HashSet::new(),
         classes: Vec::new(),
         fill: true,
     };
     let mut scope = Scope::default();
     walk.enter(&Node::Program(run.program), &mut scope);
     let reached = walk.reached.into_keys().collect();
-    (native, reached)
+    let unnarrowed = walk.unnarrowed;
+    (native, reached, unnarrowed)
 }
 
 /// What a function body's variables hold, whatever the statement.
@@ -50,6 +54,8 @@ struct Scope {
     documented: HashMap<Vec<u8>, Option<TUnion>>,
     /// Variables a PHPDoc type surely reaches: a parameter's `@param`, or a value that has one.
     reached: HashSet<Vec<u8>>,
+    /// The `@param` type of a parameter that is never written.
+    parameters: HashMap<Vec<u8>, Word>,
 }
 
 struct Walk<'r, 'a, 'arena> {
@@ -61,6 +67,9 @@ struct Walk<'r, 'a, 'arena> {
     /// the treatPhpDocTypesAsCertain tip with one, since the native lane also ends where it cannot follow a narrowing.
     /// A builtin's result reaches no variable: Mago's builtin signatures are not PHPStan's native ones.
     reached: HashMap<Span, bool>,
+    /// Reads of a parameter whose full type is still its `@param` type: the native lane may lose such a read, but no
+    /// narrowing before it does.
+    unnarrowed: HashSet<Span>,
     classes: Vec<Vec<u8>>,
     fill: bool,
 }
@@ -79,6 +88,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             }
         }
         scope.reached.retain(|name| !written.contains(name));
+        scope.parameters.retain(|name, _| !written.contains(name));
         let fill = std::mem::replace(&mut self.fill, false);
         loop {
             let known = scope.documented.len();
@@ -267,6 +277,7 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
             let known = function.and_then(|f| f.parameters.get(i));
             scope.documented.remove(name);
             scope.reached.remove(name);
+            scope.parameters.remove(name);
             let native = known.and_then(|p| p.type_declaration_metadata.as_ref());
             let documented = known.is_none_or(|p| from_doc(p.type_metadata.as_ref(), native));
             if closure || documented {
@@ -278,8 +289,14 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
                 };
                 scope.documented.insert(name.to_vec(), native);
             }
-            if !closure && documented && known.is_some_and(|p| p.type_metadata.is_some()) {
+            if !closure
+                && documented
+                && let Some(ty) = known.and_then(|p| p.type_metadata.as_ref())
+            {
                 scope.reached.insert(name.to_vec());
+                scope
+                    .parameters
+                    .insert(name.to_vec(), ty.type_union.get_id());
             }
         }
         self.enter(node, &mut scope);
@@ -296,11 +313,21 @@ impl<'ast, 'arena> Walk<'_, '_, 'arena> {
         let node = Node::Expression(e);
         let (documented, native, reached) = match e {
             Expression::Variable(Variable::Direct(v)) => match scope.documented.get(v.name) {
-                Some(native) => (
-                    true,
-                    native.clone(),
-                    scope.reached.contains(v.name).then_some(true),
-                ),
+                Some(native) => {
+                    if let Some(declared) = scope.parameters.get(v.name)
+                        && self
+                            .types
+                            .get(&e.span())
+                            .is_some_and(|t| t.get_id() == *declared)
+                    {
+                        self.unnarrowed.insert(e.span());
+                    }
+                    (
+                        true,
+                        native.clone(),
+                        scope.reached.contains(v.name).then_some(true),
+                    )
+                }
                 None => (false, None, None),
             },
             Expression::Assignment(a) if a.operator.is_assign() => {

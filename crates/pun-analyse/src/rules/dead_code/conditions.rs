@@ -1160,9 +1160,22 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
     let value = c.function_decision(call, types).and_then(Verdict::always);
+    // the completed native types fill an argument the native lane lost with its declared type, which drops the
+    // narrowing before it; one the lane has, a parameter read before any narrowing, or an unhinted parameter's mixed
+    // still holds it
     let phpdoc = matches!(types, CheckTypes::Full)
         && value.is_some()
-        && c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided);
+        && c.function_decision(call, CheckTypes::Completed) == Some(Verdict::Undecided)
+        && (c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided)
+            || call.argument_list.arguments.iter().any(|a| {
+                let span = a.value().span();
+                c.phpdoc_reached.contains(&span)
+                    && (c.native_types.contains_key(&span)
+                        || c.unnarrowed_parameters.contains(&span)
+                        || c.completed_native_types
+                            .get(&span)
+                            .is_some_and(TUnion::is_mixed))
+            }));
     impossible_check(
         c,
         call.span(),
@@ -1607,6 +1620,50 @@ impl Checker<'_, '_> {
                     decided(is_super_type_of(&sure, &argument))
                 })
             }
+            "is_callable" => {
+                let value = unparen(args.arguments.first()?.value());
+                let first = match value {
+                    Expression::Array(a)
+                        if a.elements.len() == 2
+                            && a.elements
+                                .iter()
+                                .all(|e| matches!(e, ArrayElement::Value(_))) =>
+                    {
+                        match a.elements.first() {
+                            Some(ArrayElement::Value(v)) => Some(v.value),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let callable = |t: &Type| {
+                    super::super::declared::with_classes(self, || {
+                        is_super_type_of(&Type::Callable(None), t)
+                    })
+                };
+                let Some(first) = first else {
+                    return Some(decided(callable(&arg(0)?)).into());
+                };
+                // IsCallableFunctionTypeSpecifyingExtension narrows a written `[$object, 'method']` through
+                // method_exists() on its first item and a synthetic is_callable() call, which only the PHPDoc types
+                // decide
+                let callable = callable(&self.phpstan_type(value)?);
+                let object = self.phpstan_type(first)?;
+                let native = types.argument(self, first).or_else(|| {
+                    matches!(unparen(first), Expression::Literal(_)).then(|| object.clone())
+                });
+                if !matches!(types, CheckTypes::Full) && native.as_ref() != Some(&object) {
+                    return Some(Verdict::Undecided);
+                }
+                if callable.no() || (object.is_object().no() && object.is_string().no()) {
+                    Some(false)
+                } else {
+                    (matches!(types, CheckTypes::Full)
+                        && callable.yes()
+                        && object.is_object().yes())
+                    .then_some(true)
+                }
+            }
             _ => {
                 let mixed = || Box::new(pun_phpstan::types::mixed());
                 let sure = match name {
@@ -1618,6 +1675,14 @@ impl Checker<'_, '_> {
                     "is_array" => Type::Array(mixed(), mixed()),
                     "is_object" => Type::ObjectWithoutClass,
                     "is_iterable" => Type::Iterable(mixed(), mixed()),
+                    "is_numeric" => union(vec![
+                        Type::Int,
+                        Type::Float,
+                        intersect(vec![
+                            Type::String,
+                            Type::Accessory(Accessory::NumericString),
+                        ]),
+                    ]),
                     _ => {
                         return match types {
                             CheckTypes::Full => Some(self.exact(call).into()),

@@ -6015,3 +6015,11 @@ excluded key is left and the values are implicit mixed; other values add the key
 the key type as it was.
 `crates/pun-analyse/tests/fixtures/coverage/array-key-exists-missing-key` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#466).
+
+## A pair of shapes the combiner keeps apart ends the scope join
+
+`context/variable_scope.rs`, `merge_variable_scope_types()`: the reduction of sealed keyed-array pairs replaced a pair
+with what `combine()` made of it and visited the same slot again. When `combine()` keeps both, such as
+`array{Fin, 'zz'}` and the same shape narrowed to callable by `is_callable()` (`Fin` final, without a `zz()` method), it
+spliced both back and never ended. A pair `combine()` does not merge into one shape now stays as it is.
+`crates/pun-analyse/tests/fixtures/coverage/callable-numeric-checks` covers it (shipfastlabs/pun#447).

@@ -143,8 +143,13 @@ impl MethodReturnTypeProvider for DateDiff {
             .target
             .get_method_context()
             .map_or(class, |t| t.class_like_metadata.name.as_bytes());
-        (class.eq_ignore_ascii_case(b"DateTimeInterface")
+        ((class.eq_ignore_ascii_case(b"DateTimeInterface")
             || context.is_instance_of(class, b"DateTimeInterface"))
+            // an override keeps the type it declares, as Carbon's `CarbonInterval`
+            && context
+                .codebase()
+                .get_declaring_method(class, b"diff")
+                .is_some_and(|method| method.flags.is_built_in()))
         .then(interval_with_days)
     }
 }

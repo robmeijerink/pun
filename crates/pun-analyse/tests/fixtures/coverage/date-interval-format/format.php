@@ -30,3 +30,49 @@ function unknownFormat(\DateInterval $i, string $format, string $any): void
 	assertType('non-empty-string', $i->format($format));
 	assertType('string', $i->format($any));
 }
+
+class Interval extends \DateInterval
+{
+	public function totalDays(): float
+	{
+		return 1.0;
+	}
+}
+
+trait Difference
+{
+	/** @return Interval */
+	#[\ReturnTypeWillChange]
+	public function diff(\DateTimeInterface $targetObject, bool $absolute = false)
+	{
+		return new Interval('P1D');
+	}
+}
+
+class NativeInterval extends \DateTime
+{
+	#[\ReturnTypeWillChange]
+	public function diff(\DateTimeInterface $targetObject, bool $absolute = false): Interval
+	{
+		return new Interval('P1D');
+	}
+}
+
+class TraitInterval extends \DateTimeImmutable
+{
+	use Difference;
+}
+
+class Inherited extends \DateTimeImmutable
+{
+}
+
+/** An override keeps the interval it declares, as Carbon's does. */
+function overrides(NativeInterval $a, TraitInterval $b, Inherited $c, \DateTimeInterface $i): void
+{
+	assertType('DateIntervalFormat\Interval', $a->diff($i));
+	assertType('float', $a->diff($i)->totalDays());
+	assertType('DateIntervalFormat\Interval', $b->diff($i));
+	assertType('float', $b->diff($i)->totalDays());
+	assertType('DateInterval&object{days: int}', $c->diff($i));
+}

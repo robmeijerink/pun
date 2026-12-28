@@ -4,6 +4,7 @@ use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
 use mago_analyzer::plugin::provider::method::{MethodReturnTypeProvider, MethodTarget};
 use mago_analyzer::plugin::provider::{Provider, ProviderMeta};
+use mago_analyzer::template_arguments::specialize_from_ancestor;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -681,6 +682,26 @@ fn narrow(
                     TAtomic::Scalar(TScalar::Integer(i)),
                     TAtomic::Scalar(TScalar::Integer(TInteger::Literal(v))),
                 ) => without_int(&i, *v),
+                // ObjectType::tryRemove(): removing a subclass leaves `Base~Child`
+                (TAtomic::Object(TObject::Named(n)), TAtomic::Object(TObject::Named(_)))
+                    if n.type_parameters.is_none()
+                        && n.intersection_types.is_none()
+                        && contained(what, &TAtomic::Object(TObject::Named(n.clone()))) =>
+                {
+                    let removed = TUnion::from_atomic(what.clone());
+                    let excluded = match &n.subtracted_type {
+                        Some(excluded) => mago_codex::ttype::combine_union_types(
+                            excluded,
+                            &removed,
+                            codebase,
+                            mago_codex::ttype::combiner::CombinerOptions::default(),
+                        ),
+                        None => removed,
+                    };
+                    vec![TAtomic::Object(TObject::Named(
+                        n.with_subtracted_type(Some(excluded)),
+                    ))]
+                }
                 (t, _) => vec![t],
             })
             .collect();
@@ -798,8 +819,7 @@ fn narrow(
                     }
                 })
             }
-            // TypeSpecifier's `instanceof` with a class name: an object of another class stays as it is, where
-            // PHPStan would intersect it
+            // TypeSpecifier's `instanceof` with a class name
             BinaryOperator::Instanceof(_) => {
                 let (Some(path), Expression::Identifier(class)) =
                     (target(binary.lhs), binary.rhs.unparenthesized())
@@ -818,14 +838,37 @@ fn narrow(
                         .types
                         .iter()
                         .filter_map(|t| {
+                            // `Gen<int>` that is a `GenChild` is a `GenChild<int>`
+                            let class = match (&class, t) {
+                                (
+                                    TAtomic::Object(TObject::Named(descendant)),
+                                    TAtomic::Object(TObject::Named(ancestor)),
+                                ) => specialize_from_ancestor(codebase, descendant, ancestor)
+                                    .map_or_else(
+                                        || class.clone(),
+                                        |n| TAtomic::Object(TObject::Named(n)),
+                                    ),
+                                _ => class.clone(),
+                            };
                             if contained(t, &class) {
-                                Some(t.clone())
+                                Some(vec![t.clone()])
                             } else if contained(&class, t) {
-                                Some(class.clone())
+                                Some(vec![class])
+                            } else if matches!(t, TAtomic::Object(_)) {
+                                // TypeCombinator::intersect(): an object that may also be the class becomes
+                                // their intersection (`Fixer&HasDeps`), one that can't drops out
+                                mago_codex::ttype::intersect_union_types(
+                                    &TUnion::from_atomic(t.clone()),
+                                    &TUnion::from_atomic(class),
+                                    codebase,
+                                )
+                                .map(|i| i.types.into_owned())
                             } else {
-                                matches!(t, TAtomic::Object(_)).then(|| t.clone())
+                                None
                             }
                         })
+                        .flatten()
+                        .filter(|t| !t.is_never())
                         .collect();
                     if kept.is_empty() {
                         mago_codex::ttype::get_never()

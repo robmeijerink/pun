@@ -1,0 +1,222 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "checks.php",
+   "line": 28,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with array<int> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 31,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with 'date' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 34,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with 'nonexistentFunction' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 37,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with array{ArrayObject<int, int>, 'count'} will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 40,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_numeric() with 'blabla' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 90,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with callable(): mixed will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 93,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with Closure will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 96,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with array{DateTime, 'format'} will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 99,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with array{CallableNumericChecks\\Fin, 'a'} will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 102,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with array{CallableNumericChecks\\Fin, 'zz'} will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 105,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with array{class-string<CallableNumericChecks\\Fin>, 'zz'} will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 108,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with array{1, 'zz'} will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 111,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with array{CallableNumericChecks\\Fin, 'a'} will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 114,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with array{CallableNumericChecks\\Fin, 'zz'} will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 117,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with 'CallableNumericChec\u2026' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 120,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with 'CallableNumericChec\u2026' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 123,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with 1 will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 126,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with int will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 130,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with array{CallableNumericChecks\\Fin, 'a'} will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 133,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_callable() with numeric-string will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 142,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with int will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 145,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with float will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 151,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with '12' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 154,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with '1e3' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 157,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with ' 1' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 163,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_numeric() with array will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 166,
+   "identifier": "function.impossibleType",
+   "message": "Call to function is_numeric() with null will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 172,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with numeric-string will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 175,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_numeric() with numeric-string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "checks.php",
+   "line": 186,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with Closure will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "checks.php",
+   "line": 192,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function is_callable() with callable(): Generator<int, int, mixed, mixed> will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  }
+ ]
+}

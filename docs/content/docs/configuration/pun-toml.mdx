@@ -82,7 +82,7 @@ Extensions add the rules and analysis for a framework or test tool. Each one is 
 
 | Extension | Package `pun migrate` looks for | What it turns on |
 | --- | --- | --- |
-| `laravel` | `laravel/framework` | The `laravel` lint rules, the `laravel` analyse rules up to your preset, and Larastan's analysis |
+| `laravel` | `laravel/framework` or `larastan/larastan` (a Laravel Zero app requires the split `illuminate/*` packages) | The `laravel` lint rules, the `laravel` analyse rules up to your preset, and Larastan's analysis |
 | `pest` | `pestphp/pest` | The `pest` lint rules, and the types of `$this` and `expect()` in analyse |
 | `phpunit` | `phpunit/phpunit` | The `phpunit` lint rules |
 | `carbon` | `nesbot/carbon` | Carbon's PHPStan extension in analyse: the methods that `Carbon::macro()` registers, and `Carbon\DatePeriodBase` |

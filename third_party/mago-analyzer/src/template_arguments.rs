@@ -28,6 +28,8 @@ use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
+
+pub use crate::reconciler::assertion_reconciler::specialize_from_ancestor;
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::word;

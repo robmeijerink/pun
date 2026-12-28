@@ -205,7 +205,6 @@ tests/Type/data/collection-generic-static-methods.php:90
 tests/Type/data/collection-generic-static-methods.php:91
 tests/Type/data/collection-generic-static-methods.php:92
 tests/Type/data/collection-key-types.php:97
-tests/Type/data/collection-of-type.php
 tests/Type/data/eloquent-collection-map.php:49
 tests/Type/data/eloquent-collection-map.php:50
 tests/Type/data/eloquent-collection-map.php:51

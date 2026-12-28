@@ -304,6 +304,7 @@ enum Kind {
     Object,
     Callable,
     Resource,
+    Void,
 }
 
 fn kind_of(atomic: &TAtomic) -> Option<Kind> {
@@ -322,6 +323,9 @@ fn kind_of(atomic: &TAtomic) -> Option<Kind> {
         TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }) => Kind::Object,
         TAtomic::Callable(_) => Kind::Callable,
         TAtomic::Resource(_) => Kind::Resource,
+        // Pun: `void` is no other type's subtype, so `@return void` on a declared `bool` is ignored, as decideType()
+        // ignores a PHPDoc type the native type doesn't accept
+        TAtomic::Void => Kind::Void,
         _ => return None,
     })
 }

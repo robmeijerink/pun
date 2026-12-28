@@ -28,12 +28,15 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Match;
 use mago_syntax::cst::MatchArm;
 use mago_syntax::cst::MatchDefaultArm;
 use mago_syntax::cst::MatchExpressionArm;
+use mago_syntax::cst::UnaryPrefix;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
 use mago_word::WordSet;
@@ -351,12 +354,16 @@ where
         };
         let narrows_assignment_target =
             assignment_target.is_some_and(|target| self.assignment_target_holds_subject(target, &subject_type));
+        // MatchHandler specifies each arm as `$subject === $condition` on the subject itself, so `match (count($a))`
+        // narrows `$a` in the arms as `count($a) === 1` does. The formula only reads the call: it is not analysed again.
         let subject_queries_type = get_builtin_get_class_or_gettype_call(
             self.stmt.expression,
             self.context.resolved_names,
             self.context.codebase,
         )
-        .is_some();
+        .is_some()
+            || condition_subject.is_none()
+                && matches!(unwrap_expression(self.stmt.expression), Expression::Call(Call::Function(_)));
         // MatchHandler specifies each arm as `$subject === $condition` on the subject itself: `$a['k'] ?? ''` matching
         // a value other than its default proves `$a['k']` is set.
         let subject_is_coalesce = matches!(
@@ -530,6 +537,11 @@ where
         let subject = match unwrap_expression(self.stmt.expression) {
             Expression::Assignment(assignment) if matches!(assignment.lhs, Expression::Variable(_)) => assignment.lhs,
             Expression::Assignment(_) => return None,
+            // `++$i` has the id of `$i`, so the conditions would analyse the increment again; PHPStan narrows neither
+            Expression::UnaryPrefix(UnaryPrefix {
+                operator: UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_),
+                ..
+            }) => return None,
             _ => self.stmt.expression,
         };
 

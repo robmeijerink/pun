@@ -59,6 +59,7 @@ use crate::invocation::InvocationArgument;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::invocation::InvocationTargetParameter;
+use crate::invocation::MethodInvocationKind;
 use crate::invocation::arguments::analyze_and_store_argument_type;
 use crate::invocation::arguments::get_unpacked_argument_type;
 use crate::invocation::arguments::verify_argument_type;
@@ -562,6 +563,7 @@ fn combine_walk_reflection<'ctx, A: Arena>(
                     None,
                     None,
                     method.map(|method| &method.class_type),
+                    false,
                     false,
                 );
                 if class_templates.lower_bounds.is_empty() {
@@ -1228,6 +1230,11 @@ where
             parameter.and_then(|(_, p)| p.get_closure_this_type()).and_then(|closure_this_type| {
                 // Resolve `self`/`static` and class-level context, then bind any method templates
                 // (e.g. a trait template `T` mapped to `self<...>` via `@use`).
+                // Pun: a static call that rebinds a `@mixin` class's method to the class it names (an Eloquent builder's
+                // forward of the query builder's) rebinds the `$this` that method's class pre-bound too.
+                let mixin_rebind = method_call_context.is_some_and(|ctx| {
+                    ctx.invocation_kind == MethodInvocationKind::Static && ctx.declaring_object_type.is_some()
+                });
                 let mut resolved = resolve_type_in_class_context(
                     context,
                     closure_this_type.clone(),
@@ -1236,6 +1243,7 @@ where
                     calling_instance_type,
                     method_class_type,
                     false,
+                    mixin_rebind,
                 );
 
                 if resolved.has_template_types() {
@@ -2638,6 +2646,7 @@ where
         calling_instance_type,
         method_class_type,
         preserve_template_conditionals,
+        false,
     )
 }
 
@@ -2651,6 +2660,7 @@ fn resolve_type_in_class_context<'ctx, A>(
     calling_instance_type: Option<&TAtomic>,
     method_class_type: Option<&StaticClassType>,
     preserve_template_conditionals: bool,
+    allow_mixin_static_rebind: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -2684,6 +2694,7 @@ where
             static_class_type,
             function_is_final: calling_class_like_metadata.is_some_and(|meta| meta.flags.is_final()),
             preserve_template_conditionals,
+            allow_mixin_static_rebind,
             ..Default::default()
         },
     );

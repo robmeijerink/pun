@@ -16,6 +16,7 @@ use pun_phpstan::types::{
 
 use super::super::declarations::immutable_tags;
 use super::super::overriding_property::{declaration_readonly, hook_names};
+use super::super::params::{PropertyArg, PropertyClass};
 use super::super::property_access::{has_instance_property, has_static_property};
 use super::super::{Checker, declared};
 use super::flow::unparen;
@@ -574,9 +575,10 @@ fn overlay_write_type(
 }
 
 fn in_own_hook(f: &Fetch, p: &PropertyMetadata) -> bool {
-    let this = f.holder.is_some_and(
-        |h| matches!(unparen(h), Expression::Variable(Variable::Direct(v)) if v.name == b"$this"),
-    );
+    in_own_hook_on(f, f.holder.is_some_and(Checker::is_this_expression), p)
+}
+
+fn in_own_hook_on(f: &Fetch, this: bool, p: &PropertyMetadata) -> bool {
     this && p.span.is_some_and(|s| s.has_offset(f.at.start.offset))
 }
 
@@ -614,10 +616,21 @@ fn can_write(c: &Checker, p: &Prop) -> bool {
 }
 
 fn read_only(c: &mut Checker, f: &Fetch, p: &Prop, offset: bool) {
+    let this = f.holder.is_some_and(Checker::is_this_expression);
+    let on_this = f
+        .holder
+        .and_then(|h| c.phpstan_type(h))
+        .is_some_and(|t| find_this(&t));
+    read_only_on(c, f, (this, on_this), p, offset);
+}
+
+/// ReadOnlyPropertyAssignRule and ReadOnlyByPhpDocPropertyAssignRule on a write to `f`, whose holder is written as
+/// `$this` and has the type of `$this`.
+fn read_only_on(c: &mut Checker, f: &Fetch, (this, on_this): (bool, bool), p: &Prop, offset: bool) {
     if !f.instance || !can_write(c, p) || !(p.native_readonly || p.phpdoc_readonly) {
         return;
     }
-    if p.phpdoc_readonly && in_own_hook(f, p.meta) {
+    if p.phpdoc_readonly && in_own_hook_on(f, this, p.meta) {
         return;
     }
     let (kind, id) = if p.native_readonly {
@@ -664,10 +677,6 @@ fn read_only(c: &mut Checker, f: &Fetch, p: &Prop, offset: bool) {
     // ReadOnlyPropertyAssignRule compares the method's declared name with the entries as written.
     let additional = c.additional_constructors_of(scope).contains(&declared);
     if method == "__construct" || additional || method == "__unserialize" || clone {
-        let on_this = f
-            .holder
-            .and_then(|h| c.phpstan_type(h))
-            .is_some_and(|t| find_this(&t));
         if !on_this {
             report(c, "AssignNotOnThis", "is not assigned on $this.");
         }
@@ -686,6 +695,74 @@ fn read_only(c: &mut Checker, f: &Fetch, p: &Prop, offset: bool) {
             "AssignNotInConstructor",
             "is assigned outside of the constructor.",
         );
+    }
+}
+
+/// A property passed to a by-reference parameter: FunctionCallParametersCheck's `argument.byRef` for a readonly one
+/// (`parameter` is set when checkArgumentsPassedByReference is on), and ReadOnlyPropertyAssignRule and
+/// ReadOnlyByPhpDocPropertyAssignRule on the PropertyAssignNode NodeScopeResolver emits for the argument.
+pub(in super::super) fn by_ref_argument(
+    c: &mut Checker,
+    arg: &PropertyArg,
+    parameter: Option<String>,
+    at: Span,
+) {
+    let holder = match (&arg.holder, &arg.class) {
+        (Some((span, this)), _) => c.phpstan_type_at(*span).or_else(|| {
+            c.class_scope()
+                .filter(|_| *this)
+                .map(|k| Type::This(c.reflected_name(k.name.as_bytes())))
+        }),
+        (None, Some(class)) => {
+            let scope = c.class_scope();
+            let name = |k: &ClassLikeMetadata| c.reflected_name(k.name.as_bytes());
+            match class {
+                PropertyClass::Named(span) => Some(Type::Object(
+                    c.reflected_name(c.resolved_span(*span).as_bytes()),
+                    vec![],
+                    false,
+                )),
+                PropertyClass::Self_ => scope.map(|k| Type::Object(name(k), vec![], false)),
+                PropertyClass::Static => scope.map(|k| Type::Static(name(k), vec![])),
+                PropertyClass::Parent => scope
+                    .and_then(|k| k.direct_parent_class.as_ref())
+                    .map(|p| Type::Object(c.reflected_name(p.as_bytes()), vec![], false)),
+                PropertyClass::Expression(span) => c.phpstan_type_at(*span),
+            }
+        }
+        (None, None) => None,
+    };
+    let Some(holder) = holder else { return };
+    let f = Fetch {
+        holder: None,
+        class: None,
+        name: arg.name.clone(),
+        at: arg.at,
+        instance: arg.holder.is_some(),
+        span: at,
+    };
+    let Some(p) = declared::with_classes(c, || find_on(c, &f, holder.clone(), false, false)) else {
+        return;
+    };
+    if let Some(parameter) = parameter
+        && (p.native_readonly || p.phpdoc_readonly)
+    {
+        let kind = match (f.instance, p.native_readonly) {
+            (true, true) => "readonly",
+            (true, false) => "@readonly",
+            (false, true) => "static readonly",
+            (false, false) => "static @readonly",
+        };
+        let message = format!(
+            "{parameter} is passed by reference so it does not accept {kind} property {}::${}.",
+            c.display(p.declaring),
+            p.name
+        );
+        c.report(at, "argument.byRef", message, None);
+    }
+    if c.level >= 3 {
+        let this = arg.holder.as_ref().is_some_and(|(_, this)| *this);
+        read_only_on(c, &f, (this, this || find_this(&holder)), &p, false);
     }
 }
 

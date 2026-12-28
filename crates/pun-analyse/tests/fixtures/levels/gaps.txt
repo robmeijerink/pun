@@ -137,7 +137,6 @@
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
-5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
 5 Functions/ParameterCastableToStringRuleTest::testEnum
@@ -168,7 +167,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
-9 Functions/CallToFunctionParametersRuleTest::testBug7823
 9 Functions/CallToFunctionParametersRuleTest::testBug8659
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift

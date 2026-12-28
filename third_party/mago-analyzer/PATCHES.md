@@ -6094,3 +6094,11 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## `$t::class` on a template without a class bound is `class-string<T>`
+
+`resolver/class_constant.rs`: `$t::class` on a template `T` whose bound is mixed resolved no class name, so the fetch
+was mixed. PHPStan's TemplateTypeTrait::toClassConstantType gives it `class-string<T>` (pun-analyse adds the
+`literal-string` accessory every dynamic `::class` fetch carries).
+`Functions/CallToFunctionParametersRuleTest::testBug7823` in `crates/pun-analyse/tests/fixtures/rules` and `levels`
+covers it against PHPStan 2.3.5 at levels 0, 5 and 9 (shipfastlabs/pun#508).

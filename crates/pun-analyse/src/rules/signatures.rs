@@ -423,7 +423,7 @@ fn reference(node: &Node, doc: &Doc, seen: &mut HashSet<String>) {
                 go(value);
             }
         }
-        Node::ObjectShape(items) => items.iter().for_each(|(_, _, n)| go(n)),
+        Node::ObjectShape(items) => items.iter().for_each(|i| go(&i.value)),
         Node::Projection(_, n) | Node::TemplateDeclaration(_, n) => go(n),
         Node::OffsetAccess(t, o) => [t, o].into_iter().for_each(|n| go(n)),
         Node::This | Node::Star(_) | Node::Const(_) => {}
@@ -480,8 +480,8 @@ fn referenced(c: &Checker, node: &Node, templates: &[String], out: &mut Vec<Stri
             }
         }
         Node::ObjectShape(items) => {
-            for (_, _, n) in items {
-                referenced(c, n, templates, out);
+            for i in items {
+                referenced(c, &i.value, templates, out);
             }
         }
         Node::Conditional {

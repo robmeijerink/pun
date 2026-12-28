@@ -884,9 +884,39 @@ pub(in super::super) fn check_static<'arena>(
     {
         return;
     }
-    let ClassLikeMemberSelector::Identifier(name) = selector else {
-        return;
-    };
+    match selector {
+        ClassLikeMemberSelector::Identifier(name) => check_static_named(c, class, name, call, None),
+        // CallStaticMethodsRule checks a variable method name against each of its constant strings
+        ClassLikeMemberSelector::Variable(_) | ClassLikeMemberSelector::Expression(_) => {
+            let Some(call) = call else {
+                return;
+            };
+            let at = super::dynamic_names::member(selector).unwrap_or(selector.span());
+            let scopes = c
+                .named_call_scopes
+                .get(&call.span())
+                .cloned()
+                .unwrap_or_default();
+            for scope in &scopes {
+                let name = LocalIdentifier {
+                    span: at,
+                    value: scope.name.as_bytes(),
+                };
+                check_static_named(c, class, &name, Some(call), Some(scope));
+            }
+        }
+        ClassLikeMemberSelector::Missing(_) => {}
+    }
+}
+
+/// `scope` is the call's scope for this name when the call names its method with a variable.
+fn check_static_named<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    class: &Expression<'arena>,
+    name: &LocalIdentifier,
+    call: Option<&StaticMethodCall<'arena>>,
+    scope: Option<&super::super::infer::NamedCallScope>,
+) {
     let ty = c.phpstan_type(class).map(|t| {
         if super::super::assign::contains_nullsafe(class) {
             t.remove_null()
@@ -973,6 +1003,7 @@ pub(in super::super) fn check_static<'arena>(
         forwarded_static_call(c, k, name, call);
         return;
     }
+    let mut static_call = false;
     if !method.is_static() && !forwarded {
         let in_instance_method = c.functions.last().is_some_and(|f| {
             f.kind == super::super::FunctionScopeKind::Method { is_static: false }
@@ -989,7 +1020,9 @@ pub(in super::super) fn check_static<'arena>(
             }
             let message = format!("Static call to instance method {declaring}::{declared}().");
             c.report(name, "method.staticCall", message, None);
-            return;
+            // StaticMethodCallCheck returns the method with this error: CallStaticMethodsRule still checks the
+            // arguments, but not the visibility or the name's case
+            static_call = true;
         }
     }
     let kind = if method.is_static() {
@@ -998,7 +1031,7 @@ pub(in super::super) fn check_static<'arena>(
         "method"
     };
     let visibility = method.visibility();
-    if !calls::can_call(c, c.class_scope(), &method.declaring_name(), visibility) {
+    if !static_call && !calls::can_call(c, c.class_scope(), &method.declaring_name(), visibility) {
         let v = super::super::restricted(visibility);
         let identifier = if visibility.is_private() {
             "staticMethod.private"
@@ -1009,7 +1042,9 @@ pub(in super::super) fn check_static<'arena>(
         c.report(name, identifier, message, None);
     }
     let Some(call) = call else {
-        calls::method_name_case(c, name, &method, &declaring, true);
+        if !static_call {
+            calls::method_name_case(c, name, &method, &declaring, true);
+        }
         return;
     };
     if c.classes_with(&t, name.value) != 1 {
@@ -1023,7 +1058,7 @@ pub(in super::super) fn check_static<'arena>(
     };
     let first_level = c.is_top_level(call.span());
     let counts = params::count(&call.argument_list);
-    params::check(
+    params::check_scoped(
         c,
         &params::select(c, method.variants(), &counts),
         &counts,
@@ -1035,6 +1070,7 @@ pub(in super::super) fn check_static<'arena>(
             void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
+        scope,
     );
 }
 

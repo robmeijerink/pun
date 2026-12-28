@@ -1,7 +1,11 @@
+//! Larastan 3.14's RelationExistenceRule and RelationExistenceHelper: the relation names a query, loading or
+//! aggregate method gets must be relations of its model, dotted paths followed through each related model.
+
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
@@ -12,33 +16,60 @@ use super::{MODEL, is_a, is_object_of};
 
 const QUERY_BUILDER: &[u8] = b"illuminate\\database\\query\\builder";
 const ELOQUENT_BUILDER: &[u8] = b"illuminate\\database\\eloquent\\builder";
+const ELOQUENT_COLLECTION: &[u8] = b"illuminate\\database\\eloquent\\collection";
 const RELATION: &[u8] = b"illuminate\\database\\eloquent\\relations\\relation";
 
-const METHODS: &[&[u8]] = &[
-    b"has",
-    b"with",
-    b"orHas",
-    b"doesntHave",
-    b"orDoesntHave",
-    b"whereHas",
-    b"withWhereHas",
-    b"orWhereHas",
-    b"whereDoesntHave",
-    b"orWhereDoesntHave",
-    b"whereRelation",
+const METHODS: &[&str] = &[
+    "has",
+    "orhas",
+    "doesnthave",
+    "ordoesnthave",
+    "wherehas",
+    "withwherehas",
+    "orwherehas",
+    "wheredoesnthave",
+    "orwheredoesnthave",
+    "whererelation",
+    "orwhererelation",
+    "withwhererelation",
+    "wheredoesnthaverelation",
+    "orwheredoesnthaverelation",
+    "hasmorph",
+    "orhasmorph",
+    "doesnthavemorph",
+    "ordoesnthavemorph",
+    "wherehasmorph",
+    "orwherehasmorph",
+    "wheredoesnthavemorph",
+    "orwheredoesnthavemorph",
+    "wheremorphrelation",
+    "orwheremorphrelation",
+    "wheremorphdoesnthaverelation",
+    "orwheremorphdoesnthaverelation",
+    "with",
+    "withonly",
+    "load",
+    "loadmissing",
 ];
 
-pub(super) fn relation_call<'a, 'arena>(
-    method: &ClassLikeMemberSelector<'arena>,
-    arguments: &'a ArgumentList<'arena>,
-) -> Option<&'a Expression<'arena>> {
+/// The checked method's lowercase name and whether it is an aggregate (`withCount()`, `loadSum()`, …), which names
+/// a relation of the model itself rather than a dotted path.
+fn checked(method: &ClassLikeMemberSelector) -> Option<(String, bool)> {
     let ClassLikeMemberSelector::Identifier(m) = method else {
         return None;
     };
-    if !METHODS.contains(&m.value) {
-        return None;
-    }
-    Some(arguments.arguments.first()?.value())
+    let name = String::from_utf8_lossy(m.value).to_ascii_lowercase();
+    let aggregate = ["with", "load"].iter().any(|prefix| {
+        name.strip_prefix(prefix).is_some_and(|rest| {
+            ["aggregate", "count", "max", "min", "sum", "avg", "exists"].contains(&rest)
+        })
+    });
+    (aggregate || METHODS.contains(&name.as_str())).then_some((name, aggregate))
+}
+
+/// Whether the rule checks a call to `method`, whose arguments' types it then reads.
+pub(super) fn checks(method: &ClassLikeMemberSelector) -> bool {
+    checked(method).is_some()
 }
 
 enum CalledOn {
@@ -47,9 +78,33 @@ enum CalledOn {
 }
 
 pub(super) fn method_call<'arena>(c: &mut Checker<'_, 'arena>, call: &MethodCall<'arena>) {
-    let on = c.type_of(call.object).cloned().map(CalledOn::Type);
-    if let Some((arg, on)) = relation_call(&call.method, &call.argument_list).zip(on) {
-        check(c, call, arg, on);
+    if let (Some(method), Some(on)) = (checked(&call.method), c.type_of(call.object).cloned()) {
+        check(c, call, method, &call.argument_list, CalledOn::Type(on));
+    }
+}
+
+pub(super) fn null_safe_method_call<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    call: &NullSafeMethodCall<'arena>,
+) {
+    let Some(method) = checked(&call.method) else {
+        return;
+    };
+    let Some(on) = c.type_of(call.object) else {
+        return;
+    };
+    let on: Vec<TAtomic> = (on.types.iter())
+        .filter(|a| !matches!(a, TAtomic::Null))
+        .cloned()
+        .collect();
+    if !on.is_empty() {
+        check(
+            c,
+            call,
+            method,
+            &call.argument_list,
+            CalledOn::Type(TUnion::from_vec(on)),
+        );
     }
 }
 
@@ -57,109 +112,273 @@ pub(super) fn static_method_call<'arena>(
     c: &mut Checker<'_, 'arena>,
     call: &StaticMethodCall<'arena>,
 ) {
+    let Some(method) = checked(&call.method) else {
+        return;
+    };
     let on = match call.class {
         Expression::Identifier(id) => Some(CalledOn::Class(c.resolved_span(id.span()))),
         e => c.type_of(e).cloned().map(CalledOn::Type),
     };
-    if let Some((arg, on)) = relation_call(&call.method, &call.argument_list).zip(on) {
-        check(c, call, arg, on);
+    if let Some(on) = on {
+        check(c, call, method, &call.argument_list, on);
     }
 }
 
-fn relations(ty: &TUnion) -> Vec<String> {
-    let strings = |t: &TUnion| -> Vec<String> {
-        t.types
-            .iter()
-            .map(|a| {
-                a.get_literal_string_value()
-                    .map(|v| String::from_utf8_lossy(v).into_owned())
-            })
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_default()
+/// `(new ObjectType(Closure::class))->isSuperTypeOf($type)->yes()`.
+fn is_closure(ty: &TUnion) -> bool {
+    !ty.types.is_empty()
+        && ty.types.iter().all(|a| match a {
+            TAtomic::Callable(TCallable::Signature(s)) => s.is_closure(),
+            TAtomic::Object(TObject::Named(n)) => {
+                n.name.as_bytes().eq_ignore_ascii_case(b"Closure")
+            }
+            _ => false,
+        })
+}
+
+fn named(arg: &Argument, names: &[&str]) -> bool {
+    matches!(arg, Argument::Named(n) if names.iter().any(|name| n.name.value == name.as_bytes()))
+}
+
+fn check<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    at: &impl HasSpan,
+    (method, aggregate): (String, bool),
+    arguments: &ArgumentList<'arena>,
+    on: CalledOn,
+) {
+    let all: Vec<&Argument> = arguments.arguments.iter().collect();
+    if all.first().is_none_or(|a| a.is_unpacked()) {
+        return;
+    }
+    // Laravel does not parse a column selection such as `posts:id` when the name is paired with a callback.
+    let mut constrained = false;
+    if method == "with" || method == "withwherehas" {
+        for (position, arg) in all.iter().enumerate() {
+            let callback = match arg {
+                Argument::Positional(_) => position == 1,
+                Argument::Named(_) => named(arg, &["callback"]),
+            };
+            if callback {
+                constrained = c.type_of(arg.value()).is_some_and(is_closure);
+            }
+        }
+    }
+    let args: Vec<&Argument> = match all
+        .iter()
+        .position(|a| named(a, &["relation", "relations"]))
+    {
+        Some(i) => vec![all[i]],
+        None => all,
     };
-    let constant_arrays: Option<Vec<&TArray>> = ty
-        .types
+    let mut on = on;
+    let mut collection = false;
+    if let CalledOn::Type(ty) = &on
+        && is_object_of(c, ty, ELOQUENT_COLLECTION)
+    {
+        if !method.starts_with("load") {
+            return;
+        }
+        collection = true;
+        let [TAtomic::Object(TObject::Named(n))] = ty.types.as_ref() else {
+            return;
+        };
+        let Some(model) = n.type_parameters.as_deref().and_then(|p| p.get(1)) else {
+            return;
+        };
+        on = CalledOn::Type(model.clone());
+    }
+    let is_model = match &on {
+        CalledOn::Class(name) => is_a(c, name.as_bytes(), MODEL),
+        CalledOn::Type(ty) => is_object_of(c, ty, MODEL),
+    };
+    let variadic = ["with", "load", "loadmissing", "withcount"].contains(&method.as_str())
+        || (method == "loadcount" && !collection && is_model);
+    let args = if variadic && c.type_of(args[0].value()).is_some_and(TUnion::is_string) {
+        args
+    } else {
+        vec![args[0]]
+    };
+    let mut messages = Vec::new();
+    for arg in args {
+        if arg.is_unpacked() {
+            continue;
+        }
+        let names = c
+            .type_of(arg.value())
+            .map(|ty| relation_names(ty, constrained, ""))
+            .unwrap_or_default();
+        messages.extend(missing_relations(c, &on, names, aggregate));
+    }
+    for message in messages {
+        c.report(at, "larastan.relationExistence", message, None);
+    }
+}
+
+/// RelationExistenceHelper::check(): one error per model and relation, each path followed until a relation is
+/// missing or the type has no model.
+fn missing_relations(
+    c: &Checker,
+    on: &CalledOn,
+    names: Vec<String>,
+    aggregate: bool,
+) -> Vec<String> {
+    let mut seen = Vec::new();
+    let mut errors: Vec<(String, String)> = Vec::new();
+    for name in names {
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name.clone());
+        let mut name = name.as_str();
+        if aggregate {
+            let alias: Vec<&str> = name.split(' ').collect();
+            if let [relation, as_, _] = alias.as_slice()
+                && as_.eq_ignore_ascii_case("as")
+            {
+                name = *relation;
+            }
+        }
+        // Aggregates call the relation method directly; they do not traverse dotted paths.
+        let path: Vec<&str> = if aggregate {
+            vec![name]
+        } else {
+            name.split('.').collect()
+        };
+        let mut called_on = None;
+        for relation in path {
+            let Some(k) = model(c, called_on.as_ref().unwrap_or(on)) else {
+                break;
+            };
+            let Some(next) = relation_type(c, k, relation) else {
+                let key = format!("{}::{relation}", k.name.as_str_lossy());
+                if !errors.iter().any(|(seen_key, _)| *seen_key == key) {
+                    let message = format!(
+                        "Relation '{relation}' is not found in {} model.",
+                        k.original_name.as_str_lossy()
+                    );
+                    errors.push((key, message));
+                }
+                break;
+            };
+            called_on = Some(CalledOn::Type(next));
+        }
+    }
+    errors.into_iter().map(|(_, message)| message).collect()
+}
+
+/// `$type->getConstantStrings()`: every member a literal string, or none.
+fn constant_strings(ty: &TUnion) -> Vec<String> {
+    ty.types
+        .iter()
+        .map(|a| {
+            a.get_literal_string_value()
+                .map(|v| String::from_utf8_lossy(v).into_owned())
+        })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+/// `$type->getConstantArrays()`: every member a constant array, or none.
+fn constant_arrays(ty: &TUnion) -> Vec<&TArray> {
+    ty.types
         .iter()
         .map(|t| match t {
             TAtomic::Array(a @ TArray::Keyed(k)) if k.parameters.is_none() => Some(a),
             TAtomic::Array(a @ TArray::List(l)) if l.element_type.is_never() => Some(a),
             _ => None,
         })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+/// `$type->isArray()`: `Some(true)` for yes, `Some(false)` for no, `None` for maybe.
+fn is_array(ty: &TUnion) -> Option<bool> {
+    let arrays = ty
+        .types
+        .iter()
+        .filter(|a| matches!(a, TAtomic::Array(_)))
+        .count();
+    let not = ty
+        .types
+        .iter()
+        .filter(|a| {
+            matches!(
+                a,
+                TAtomic::Scalar(_)
+                    | TAtomic::Callable(_)
+                    | TAtomic::Object(_)
+                    | TAtomic::Resource(_)
+                    | TAtomic::Null
+                    | TAtomic::Void
+                    | TAtomic::Never
+            )
+        })
+        .count();
+    match (arrays, not) {
+        (a, 0) if a == ty.types.len() && a > 0 => Some(true),
+        (0, n) if n == ty.types.len() => Some(false),
+        _ => None,
+    }
+}
+
+fn before_columns(name: &str) -> &str {
+    name.split(':').next().unwrap_or_default()
+}
+
+/// RelationExistenceHelper::relationNames(): Laravel parses column selections such as `posts:id` only for names
+/// without a callback, so a name paired with a callback (or `$constrained`, a name sent with one) stays whole.
+fn relation_names(ty: &TUnion, constrained: bool, prefix: &str) -> Vec<String> {
+    let mut names: Vec<String> = constant_strings(ty)
+        .into_iter()
+        .map(|name| {
+            let name = if constrained {
+                name.as_str()
+            } else {
+                before_columns(&name)
+            };
+            format!("{prefix}{name}")
+        })
         .collect();
-    let Some(arrays) = constant_arrays.filter(|a| !a.is_empty()) else {
-        return strings(ty);
-    };
-    let mut names = Vec::new();
-    for array in arrays {
-        let (keys, values): (Vec<String>, Vec<&TUnion>) = match array {
-            TArray::Keyed(k) => {
-                let items = k.known_items.iter().flat_map(|m| m.iter());
-                (
-                    items
-                        .clone()
-                        .filter_map(|(key, _)| match key {
-                            ArrayKey::String(s) => Some(s.as_str_lossy().into_owned()),
-                            _ => None,
-                        })
-                        .collect(),
-                    items.map(|(_, (_, v))| v).collect(),
-                )
-            }
-            TArray::List(l) => (
-                Vec::new(),
-                l.known_elements
-                    .iter()
-                    .flat_map(|m| m.values().map(|(_, v)| v))
-                    .collect(),
-            ),
+    for array in constant_arrays(ty) {
+        let entries: Vec<(Option<String>, &TUnion)> = match array {
+            TArray::Keyed(k) => (k.known_items.iter().flat_map(|m| m.iter()))
+                .map(|(key, (_, value))| {
+                    let key = match key {
+                        ArrayKey::String(s) => Some(s.as_str_lossy().into_owned()),
+                        _ => None,
+                    };
+                    (key, value)
+                })
+                .collect(),
+            TArray::List(l) => (l.known_elements.iter().flat_map(|m| m.values()))
+                .map(|(_, value)| (None, value))
+                .collect(),
         };
-        names.extend(keys);
-        names.extend(values.into_iter().flat_map(strings));
+        for (key, value) in entries {
+            match key {
+                Some(key) => {
+                    let name = format!("{prefix}{key}");
+                    let array = is_array(value);
+                    names.push(if array == Some(false) {
+                        name.clone()
+                    } else {
+                        before_columns(&name).to_string()
+                    });
+                    if array == Some(true) {
+                        let nested = format!("{}.", before_columns(&name));
+                        names.extend(relation_names(value, false, &nested));
+                    }
+                }
+                None => names.extend(
+                    constant_strings(value)
+                        .iter()
+                        .map(|name| format!("{prefix}{}", before_columns(name))),
+                ),
+            }
+        }
     }
     names
-}
-
-fn check<'arena>(
-    c: &mut Checker<'_, 'arena>,
-    at: &impl HasSpan,
-    arg: &Expression<'arena>,
-    on: CalledOn,
-) {
-    let names = c.type_of(arg).map(relations).unwrap_or_default();
-    let mut errors = Vec::new();
-    for relation in names {
-        let name = relation.split(':').next().unwrap_or_default();
-        if !name.contains('.') {
-            errors.extend(missing(c, &on, name));
-            continue;
-        }
-        errors.clear();
-        let mut on = on;
-        for part in name.split('.') {
-            if let Some(error) = missing(c, &on, part) {
-                errors.push(error);
-                break;
-            }
-            let Some(next) = model(c, &on).and_then(|k| relation_type(c, k, part)) else {
-                break;
-            };
-            on = CalledOn::Type(next);
-        }
-        break;
-    }
-    for message in errors {
-        c.report(at, "larastan.relationExistence", message, None);
-    }
-}
-
-fn missing(c: &Checker, on: &CalledOn, name: &str) -> Option<String> {
-    let k = model(c, on)?;
-    relation_type(c, k, name).is_none().then(|| {
-        format!(
-            "Relation '{name}' is not found in {} model.",
-            k.original_name.as_str_lossy()
-        )
-    })
 }
 
 fn relation_type(c: &Checker, k: &ClassLikeMetadata, name: &str) -> Option<TUnion> {
@@ -171,6 +390,7 @@ fn relation_type(c: &Checker, k: &ClassLikeMetadata, name: &str) -> Option<TUnio
     is_object_of(c, ty, RELATION).then(|| ty.clone())
 }
 
+/// ModelRuleHelper::findModelReflectionFromType().
 fn model<'a>(c: &Checker<'a, '_>, on: &CalledOn) -> Option<&'a ClassLikeMetadata> {
     let model = match on {
         CalledOn::Class(name) => {

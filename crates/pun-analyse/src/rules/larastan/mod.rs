@@ -33,7 +33,7 @@ use super::Checker;
 
 pub(super) use crate::laravel::snake;
 pub(crate) use appends::property;
-pub(crate) use calls::{function_call, method_call, static_method_call};
+pub(crate) use calls::{function_call, method_call, null_safe_method_call, static_method_call};
 pub(crate) use classes::{class, method};
 pub(crate) use collectors::finish;
 pub(super) use config::Types as ConfigTypes;
@@ -695,8 +695,13 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.extend(config::typed(self.names, call));
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.push(arg.span());
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
             if !matches!(call.class, Expression::Identifier(_)) {
                 self.spans.push(call.class.span());
             }
@@ -723,6 +728,21 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
             self.spans.push(call.class.span());
         }
     }
+    fn walk_in_null_safe_method_call(
+        &mut self,
+        call: &'ast NullSafeMethodCall<'arena>,
+        (): &mut (),
+    ) {
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
+        }
+    }
     fn walk_in_method_call(&mut self, call: &'ast MethodCall<'arena>, (): &mut ()) {
         if self
             .larastan
@@ -732,8 +752,14 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.push(call.object.span());
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.extend([arg.span(), call.object.span()]);
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
         }
         if self
             .larastan

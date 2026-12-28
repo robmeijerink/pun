@@ -1,5 +1,5 @@
 {
-    "how": "PHPStan 2.2.7 + Larastan 3.10.0 at level 0 on these files copied to app/PunRelations of a pinkary checkout",
+    "how": "PHPStan 2.3.5 + Larastan 3.14.0 at level 0 on these files copied to app/PunRelations of a pinkary checkout",
     "errors": [
         {
             "file": "Calls.php",
@@ -63,6 +63,12 @@
         },
         {
             "file": "Calls.php",
+            "line": 29,
+            "identifier": "larastan.relationExistence",
+            "message": "Relation 'foo' is not found in App\\PunRelations\\Author model."
+        },
+        {
+            "file": "Calls.php",
             "line": 30,
             "identifier": "larastan.relationExistence",
             "message": "Relation 'foo' is not found in App\\PunRelations\\Author model."
@@ -107,7 +113,31 @@
             "file": "Calls.php",
             "line": 39,
             "identifier": "larastan.relationExistence",
+            "message": "Relation 'bar' is not found in App\\PunRelations\\Author model."
+        },
+        {
+            "file": "Calls.php",
+            "line": 39,
+            "identifier": "larastan.relationExistence",
+            "message": "Relation 'foo' is not found in App\\PunRelations\\Author model."
+        },
+        {
+            "file": "Calls.php",
+            "line": 39,
+            "identifier": "larastan.relationExistence",
             "message": "Relation 'foo' is not found in App\\PunRelations\\Book model."
+        },
+        {
+            "file": "Calls.php",
+            "line": 40,
+            "identifier": "larastan.relationExistence",
+            "message": "Relation 'foo' is not found in App\\PunRelations\\Author model."
+        },
+        {
+            "file": "Calls.php",
+            "line": 41,
+            "identifier": "larastan.relationExistence",
+            "message": "Relation 'foo' is not found in App\\PunRelations\\Author model."
         },
         {
             "file": "Calls.php",

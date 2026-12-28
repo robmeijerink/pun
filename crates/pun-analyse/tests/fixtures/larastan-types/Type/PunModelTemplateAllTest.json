@@ -1,0 +1,22 @@
+{
+  "test": "Type/PunModelTemplateAllTest",
+  "configs": [
+    "tests/Type/data/config-with-migrations.neon"
+  ],
+  "cases": [
+    {
+      "file": "tests/Type/data/pun-model-template-all.php",
+      "declares": [
+        "punmodeltemplateall\\test",
+        "punmodeltemplateall\\repository"
+      ],
+      "asserts": [
+        21,
+        22,
+        23,
+        39
+      ],
+      "errors": []
+    }
+  ]
+}

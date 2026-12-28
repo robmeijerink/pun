@@ -22789,7 +22789,7 @@
         "rules": [
           "analyse/debug/dump-native-type"
         ],
-        "note": "Merged with DumpNativeTypeRule. Planned: not ported yet.",
+        "note": "Merged with DumpNativeTypeRule.",
         "unsupported": false
       },
       {

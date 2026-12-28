@@ -1246,7 +1246,7 @@ lumen = "Lumen routes: the Lumen framework's own route syntax"
 "dead-code/while-always-true" = { preset = "recommended", ported = true, status = "decided" }
 "dead-code/xor-always-constant" = { preset = "recommended", ported = true, status = "decided" }
 "debug/assert-type" = { preset = "basic", ported = true, ignorable = false, summary = "Reports each `assertType()`, `assertNativeType()`, `assertSuperType()` or `assertVariableCertainty()` call that does not hold. Ignore comments and baselines cannot suppress these diagnostics.", status = "decided" }
-"debug/dump-native-type" = { preset = "basic", status = "decided" }
+"debug/dump-native-type" = { preset = "basic", ported = true, ignorable = false, summary = "Reports each argument's native type, which leaves PHPDoc out, in PHPStan's precise notation. Ignore comments and baselines cannot suppress these diagnostics.", status = "decided" }
 "debug/dump-phpdoc-type" = { preset = "basic", ported = true, ignorable = false, summary = "Reports each argument's inferred type as PHPDoc. Ignore comments and baselines cannot suppress these diagnostics.", status = "decided" }
 "debug/dump-scope" = { preset = "basic", status = "decided" }
 "debug/dump-type" = { preset = "basic", ported = true, ignorable = false, summary = "Reports each argument's inferred type in PHPStan's precise notation. Ignore comments and baselines cannot suppress these diagnostics.", status = "decided" }

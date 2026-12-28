@@ -577,7 +577,8 @@ fn checker<'a, 'arena>(
     typed.extend(super::function_checks::typed_expressions(
         names, codebase, program,
     ));
-    typed.extend(super::debug::typed_expressions(names, codebase, program));
+    let (debug_typed, native_dump) = super::debug::typed_expressions(names, codebase, program);
+    typed.extend(debug_typed);
     typed.extend(super::disallowed::typed_expressions(
         project.disallowed.is_some(),
         program,
@@ -677,11 +678,12 @@ fn checker<'a, 'arena>(
         }
     }
     // the comparison rules' treatPhpDocTypesAsCertain tip and the throw-type extensions in `types/throw_points.rs` read
-    // them at level 4 whatever treatPhpDocTypesAsCertain is
+    // them at level 4 whatever treatPhpDocTypesAsCertain is, and `PHPStan\dumpNativeType()` at every level
     let (completed_native_types, phpdoc_reached, phpdoc_declared) = if project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
         && project.level < 4
+        && !native_dump
     {
         (HashMap::new(), HashSet::new(), HashMap::new())
     } else {

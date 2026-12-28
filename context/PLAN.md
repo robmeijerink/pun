@@ -8,8 +8,8 @@ each step's status, and the open questions. It does not list finished work; `git
 One lead agent works on `main` and spawns subagents in worktrees for independent slices (AGENTS.md "How work runs").
 
 - **Counts.** These rules are not yet `ported = true` in mapping.toml. One lint rule is pending,
-  `laravel/prefer-pivot-class` (§3 Foundations). Six analyse rules are pending: `classes/invalid-new`,
-  `debug/dump-native-type`, `debug/dump-scope`, `types/return-by-ref-finally`, `undefined/compact-variable` and
+  `laravel/prefer-pivot-class` (§3 Foundations). Five analyse rules are pending: `classes/invalid-new`,
+  `debug/dump-scope`, `types/return-by-ref-finally`, `undefined/compact-variable` and
   `undefined/variable`. Ported rules keep their parity gaps in the test gap lists
   (`crates/pun-analyse/tests/fixtures/**/gaps*.txt` and the `GAPS` constants in the tests).
 - **Red.** The Coverage workflow is red. It runs only on request (`gh workflow run coverage.yml`), and four crates are
@@ -350,7 +350,7 @@ status is `todo`, `doing`, `blocked (on what)` or `needs Pushpak`.
 
 | Work | Status |
 | --- | --- |
-| Analyse 3. Finish level 0 and the level-2 class rules (§0 has the counts). `debug/dump-scope` and `debug/dump-native-type` are not done yet. | todo |
+| Analyse 3. Finish level 0 and the level-2 class rules (§0 has the counts). `debug/dump-scope` is not done yet. | todo |
 | Analyse disallowed-calls follow-up. mago-syntax parses a statement that starts with `Enum::Foo;`, where `Enum` is a class name, as an enum declaration. The `disallowed/*` rules, like every other rule, therefore never see the access. `crates/pun-analyse/tests/fixtures/disallowed/gaps.txt` lists 13 lines. | todo |
 | Analyse type-coverage. type-coverage 2.5.1 bundles seven rector/type-perfect rules (`packages/type-perfect`, off by default, with `type_perfect.*` switches), and Pun has not ported them. Pun has ported the four coverage rules (`rules/type_coverage.rs`). | todo |
 | Analyse Mago 1.61 loop memo. Re-enable `statement/loop/memo.rs`, the nested-loop speedup. We disabled it in the 1.61.0 bump because a memo hit replays only issues, expression types and assignment targets. Its key or replay needs Pun's native lane, `variable_state` and the observation artifacts (third_party/mago-analyzer/PATCHES.md "Mago 1.61.0 merge adaptations"). | todo |

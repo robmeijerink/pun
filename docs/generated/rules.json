@@ -25245,7 +25245,7 @@
       "id": "analyse/debug/dump-native-type",
       "command": "analyse",
       "group": "debug",
-      "summary": "",
+      "summary": "Reports each argument's native type, which leaves PHPDoc out, in PHPStan's precise notation. Ignore comments and baselines cannot suppress these diagnostics.",
       "enabled": [
         "analyse-basic",
         "analyse-essential",
@@ -25263,7 +25263,7 @@
         "PHPStan\\Rules\\Debug\\DumpNativeTypeRule",
         "phpstan.dumpNativeType"
       ],
-      "ported": false
+      "ported": true
     },
     {
       "id": "analyse/debug/dump-phpdoc-type",

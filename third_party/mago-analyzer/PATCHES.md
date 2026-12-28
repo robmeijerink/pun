@@ -6208,3 +6208,15 @@ it does not model. Four places ended it where PHPStan's native scope goes on:
 `PhpDoc/WrongVariableNameInVarTagRuleTest::testEmptyArrayInitWithWiderPhpDoc` in
 `crates/pun-analyse/tests/fixtures/levels`, and `crates/pun-analyse/tests/fixtures/coverage/var-tag-changed-expressions`
 cover it against PHPStan 2.3.5 at level 2 (shipfastlabs/pun#516).
+
+## The native lane follows `array` returns, generic `new` and destructuring
+
+`native.rs`: three more places where PHPStan's native scope goes on:
+
+- `method_type()`: a method declaring `array` gives that type instead of ending the lane.
+- `after_expression()`: `new` of a generic class without a constructor is the class over its templates' bounds.
+- A `[...] = ` or `list(...) = ` assignment keeps its value's native type for the `@var` check, and the lane ends after
+  it, since the lane does not model the writes.
+
+`PhpDoc/WrongVariableNameInVarTagRuleTest::testReportWrongType` in `crates/pun-analyse/tests/fixtures/levels` covers
+it against PHPStan 2.3.5 at level 2 (shipfastlabs/pun#516).

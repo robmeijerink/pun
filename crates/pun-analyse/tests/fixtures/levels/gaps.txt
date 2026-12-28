@@ -34,8 +34,6 @@
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testBug10622B
 # `@phpstan-template TKey` with `@psalm-template TKey`, `@psalm-template T`: Pun lists the templates of every prefix.
 3 Methods/ReturnTypeRuleTest::testBug4605
-# Pun reports generics.notSupportedBound / generics.notSubtype on this template where PHPStan does not.
-2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testBug13652
 # Anonymous class names print the fixture path relative to the exporter's working directory.
 2 PhpDoc/RequireImplementsDefinitionClassRuleTest::testRule
 2 PhpDoc/RequireImplementsDefinitionTraitRuleTest::testRule
@@ -554,21 +552,7 @@
 # PHPStan 2.3.5: template types as object shape keys (9aaeccb14, with its "cannot be used as an object shape key"
 # unresolvable-type tips); not ported
 9 Methods/CallMethodsRuleTest::testObjectShapeTemplateKey
-# varTag.nativeType (VarTagTypeRuleHelper): the foreach, static and list() paths are not ported, and Mago's native
-# lane has no native type for a closure's signature, a `new` of a generic class or one with a constructor, or most
-# object expressions, and none after loops, try or object method returns, so these errors are missing
-2 PhpDoc/InvalidPhpDocVarTagTypeRuleTest::testRule
-2 PhpDoc/VarTagChangedExpressionTypeRuleTest::testAssignOfDifferentVariable
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testBug11535
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testReportWrongType#0
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testReportWrongType#1
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testReportWrongType#2
-2 PhpDoc/WrongVariableNameInVarTagRuleTest::testReportWrongType#3
-3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testRule
-3 Arrays/NonexistentOffsetInArrayDimFetchRuleTest::testAssignOp
-3 Arrays/OffsetAccessAssignOpRuleTest::testRule
-3 Arrays/OffsetAccessAssignOpRuleTest::testRuleWithoutUnions
-3 Arrays/OffsetAccessAssignmentRuleTest::testOffsetAccessAssignmentToScalar
-3 Arrays/OffsetAccessAssignmentRuleTest::testOffsetAccessAssignmentToScalarWithoutMaybes
+# varTag.nativeType (VarTagTypeRuleHelper): the foreach path is not ported, and Mago's native lane has no native type
+# for most object expressions, and none after loops, try or object method returns, so these errors are missing
 3 Methods/ReturnTypeRuleTest::testBug5065
 3 Methods/ReturnTypeRuleTest::testBug5065ExplicitMixed

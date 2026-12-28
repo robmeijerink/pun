@@ -157,6 +157,13 @@ impl ClassReflectionExtension for Larastan {
             {
                 return None;
             }
+            // MixedType::getMethod() is a DummyMethodReflection, which takes any arguments
+            if matches!(
+                value.resolve_to_bounds(),
+                Type::Mixed { .. } | Type::SubtractedMixed { .. } | Type::Error
+            ) {
+                return Some(MethodAnswer::Exists(None));
+            }
             return Some(MethodAnswer::Forward(value.clone(), Reflected::Instance));
         }
         if original.eq_ignore_ascii_case("Illuminate\\Support\\HigherOrderTapProxy") {

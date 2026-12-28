@@ -14,6 +14,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Node;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_word::Word;
 use mago_word::WordMap;
@@ -25,6 +26,7 @@ use crate::artifacts::BooleanExpressionScope;
 use crate::assertion::get_class_type_relations;
 use crate::code::IssueCode;
 use crate::context::Context;
+use crate::context::assertion::AssertionContext;
 use crate::context::block::BlockContext;
 use crate::context::scope::conditional_scope::IfConditionalScope;
 use crate::context::scope::if_scope::IfScope;
@@ -284,6 +286,22 @@ fn conjunction_holders<'ctx, A: Arena>(
         let key = key.as_bytes();
         key.starts_with(b"$") && !key.ends_with(b")")
     };
+    // SpecifiedTypes narrows the type `Scope::getType()` gives the expression. No local or declaration has the type of
+    // a magic property that the right side reads first (a model's column or accessor, a `__get()`), so it is the type
+    // that read got.
+    let read = |context: &Context<'ctx, '_, A>, scope: &mut BlockContext<'ctx>, key: Word| {
+        if !scope.locals.contains_key(&key)
+            && crate::reconciler::get_scope_type_for_key(context, key, scope).is_none()
+            && let Some(ty) = first_read_type(
+                Node::Binary(binary),
+                key,
+                context.get_assertion_context_from_block(scope),
+                artifacts,
+            )
+        {
+            scope.locals.insert(key, ty);
+        }
+    };
     let specify = |context: &mut Context<'ctx, '_, A>, scope: &BlockContext<'ctx>, subject: &Expression, truthy: bool| {
         let mut scope = scope.clone();
         let mut clauses = crate::formula::get_formula(
@@ -306,6 +324,13 @@ fn conjunction_holders<'ctx, A: Arena>(
             );
         }
         let (assertions, _) = mago_algebra::find_satisfying_assignments(&clauses, None, &mut WordSet::default());
+        let keys: Vec<Word> = assertions.keys().copied().filter(|key| trackable(key)).collect();
+        for key in &keys {
+            // createIssetSingleSubjectNonTrueTypes(): a false `isset()` makes only a natively typed property null
+            if !assertions.get(key).is_some_and(|set| set.iter().flatten().any(|a| matches!(a, Assertion::IsNotIsset))) {
+                read(context, &mut scope, *key);
+            }
+        }
         reconcile_keyed_types(
             context,
             &assertions,
@@ -317,7 +342,6 @@ fn conjunction_holders<'ctx, A: Arena>(
             false,
             false,
         );
-        let keys: Vec<Word> = assertions.keys().copied().filter(|key| trackable(key)).collect();
         Some((scope, keys, assertions))
     };
     let mut add = |context: &mut Context<'ctx, '_, A>,
@@ -349,6 +373,8 @@ fn conjunction_holders<'ctx, A: Arena>(
             return;
         }
         let mut guard_scope = left.clone();
+        read(context, &mut guard_scope, *guard);
+        let before = crate::reconciler::get_scope_type_for_key(context, *guard, &guard_scope);
         reconcile_keyed_types(
             context,
             &AssertionMap::from_iter([(*guard, negated)]),
@@ -364,13 +390,12 @@ fn conjunction_holders<'ctx, A: Arena>(
         // ConditionalExpressionHolderRecipe::evaluate() drops a condition that leaves its expression's type as it
         // was (#202). The scope type is read through the expression, so an offset or property path no local holds yet
         // (`$spec[1] !== '1'` leaves `string` as it was) is a no-op condition too.
-        if crate::reconciler::get_scope_type_for_key(context, *guard, left)
-            .is_some_and(|before| crate::context::block::equal_types(guard_type, &before))
-        {
+        if before.is_some_and(|before| crate::context::block::equal_types(guard_type, &before)) {
             return;
         }
         for target in targets.iter().filter(|target| *target != guard) {
-            if let Some(target_type) = target_scope.locals.get(target) {
+            // ConditionalExpressionHolderRecipe::evaluate(): a holder refines its target, it never makes it `never`
+            if let Some(target_type) = target_scope.locals.get(target).filter(|ty| !ty.is_never()) {
                 state.add_expression_condition(*guard, Rc::clone(guard_type), *target, Rc::clone(target_type));
             }
         }
@@ -387,6 +412,23 @@ fn conjunction_holders<'ctx, A: Arena>(
         let target = specify(context, left, binary.lhs, false);
         add(context, condition, target);
     }
+}
+
+/// The type of the first expression under `node`, in evaluation order, that reads `key` in the scope of `node`.
+fn first_read_type<A: Arena>(
+    node: Node<'_, '_>,
+    key: Word,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+) -> Option<Rc<TUnion>> {
+    match node {
+        Node::Closure(_) | Node::ArrowFunction(_) | Node::AnonymousClass(_) => return None,
+        Node::Expression(expression) if assertion_context.get_expression_id(expression) == Some(key) => {
+            return artifacts.get_rc_expression_type(expression).cloned();
+        }
+        _ => {}
+    }
+    node.children().into_iter().find_map(|child| first_read_type(child, key, assertion_context, artifacts))
 }
 
 pub(crate) fn analyze<'ctx, 'arena, A>(

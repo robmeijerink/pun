@@ -959,12 +959,16 @@ fn ancestors_check(names: &[String], types: &[Type], m: &AncestorMessages, out: 
     let tag = m.tag;
     let mut unused: Vec<&String> = names.iter().collect();
     for ty in types {
-        let Type::Object(class, args, _) = ty else {
-            out.push(
-                "generics.notCompatible",
-                sprintf(&m.incompatible, &[ty.describe(Level::TypeOnly)]),
-            );
-            continue;
+        // GenericAncestorsCheck takes only a GenericObjectType, never a plain object
+        let (class, args) = match ty {
+            Type::Object(class, args, _) if !args.is_empty() => (class, args),
+            _ => {
+                out.push(
+                    "generics.notCompatible",
+                    sprintf(&m.incompatible, &[ty.describe(Level::TypeOnly)]),
+                );
+                continue;
+            }
         };
         if !names.contains(class) {
             if names.is_empty() {

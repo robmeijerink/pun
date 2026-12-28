@@ -1540,6 +1540,18 @@ where
                         mixin_metadata,
                         resolution.declaring_class,
                     );
+
+                    // Pun: `static` in a mixin's type arguments (`@mixin Foo<static>`, also on a trait the class
+                    // uses) is the object the property is read on, as PHPStan's
+                    // CalledOnTypeUnresolvedPropertyPrototypeReflection::transformStaticType() resolves it.
+                    expander::expand_union(
+                        context.codebase,
+                        &mut resolved.property_type,
+                        &TypeExpansionOptions {
+                            static_class_type: StaticClassType::Object(object.clone()),
+                            ..Default::default()
+                        },
+                    );
                 }
 
                 // For an annotation-governed mixin property, the caller reports a missing

@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "lists.php",
+   "line": 31,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::arrayOfArrays() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 43,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listOfLists() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 49,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listOfArraysOfArrays() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 55,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listOfShapes() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 61,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listOfUnions() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 67,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listOfTraversables() return type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 79,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::listWithoutValue() return type has no value type specified in iterable type list.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "lists.php",
+   "line": 88,
+   "identifier": "missingType.iterableValue",
+   "message": "Method ListValueTypes\\Tree::parameters() has parameter $reported with no value type specified in iterable type list.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  }
+ ]
+}

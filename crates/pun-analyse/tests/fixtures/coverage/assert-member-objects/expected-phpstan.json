@@ -1,0 +1,138 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "objects.php",
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 95,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 97,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 101,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 110,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 112,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 119,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 121,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 125,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 127,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 133,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 134,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 135,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 135,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 142,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 144,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer|null",
+   "tip": null
+  },
+  {
+   "file": "objects.php",
+   "line": 151,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssertMemberObjects\\Customer",
+   "tip": null
+  }
+ ]
+}

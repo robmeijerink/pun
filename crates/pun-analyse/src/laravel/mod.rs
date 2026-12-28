@@ -30,7 +30,8 @@ use mago_word::Word;
 use crate::Project;
 use crate::codebase::read;
 pub(crate) use collections::{
-    collection_class, collection_of, proxy_result, references_collection, replace_collections,
+    collection_class, collection_of, proxied_member, proxy_result, references_collection,
+    replace_collections,
 };
 use schema::{Column, SchemaAggregator};
 pub(crate) use strings::{camel, snake};
@@ -1080,26 +1081,54 @@ impl ModelAttributes {
             return None;
         };
         let method = String::from_utf8_lossy(method.get_known_literal_value()?).into_owned();
-        let returned = match value.types.as_ref() {
-            [TAtomic::Object(TObject::Named(object))] => self.property(codebase, object, name)?,
-            // `Enum::cases()`: each case's `name` or `value` (getInstanceProperty() on the union of the cases)
-            enums if !enums.is_empty() => {
-                let mut types = Vec::new();
-                for atomic in enums {
-                    let TAtomic::Object(TObject::Enum(e)) = atomic else {
-                        return None;
-                    };
-                    types.extend(enum_property(codebase, e, name)?);
-                }
-                if types.is_empty() {
-                    return None;
-                }
-                TUnion::from_vec(types)
-            }
-            _ => return None,
-        };
-        collections::proxy_result(codebase, &method, value, || Some(returned), collection)
+        let returned = collections::proxied_member(value, &|item| match item {
+            TAtomic::Object(TObject::Named(object)) => (std::iter::once(item))
+                .chain(
+                    object
+                        .intersection_types
+                        .iter()
+                        .flat_map(|types| types.iter()),
+                )
+                .find_map(|t| match t {
+                    TAtomic::Object(TObject::Named(object)) => {
+                        tagged_property(codebase, object, name)
+                            .or_else(|| self.property(codebase, object, name))
+                    }
+                    _ => None,
+                }),
+            // `Enum::cases()`: each case's `name` or `value`
+            TAtomic::Object(TObject::Enum(e)) => (enum_property(codebase, e, name))
+                .filter(|types| !types.is_empty())
+                .map(TUnion::from_vec),
+            _ => None,
+        })?;
+        collections::proxy_result(codebase, &method, value, returned, collection)
     }
+}
+
+/// The type of the `@property` or `@property-read` tag that a read of `name` on `object` from outside its class finds.
+fn tagged_property(
+    codebase: &CodebaseMetadata,
+    object: &TNamedObject,
+    name: &str,
+) -> Option<TUnion> {
+    let class = object.name.as_bytes();
+    let dollar = format!("${name}");
+    if reads_native_property(codebase, class, dollar.as_bytes(), None) {
+        return None;
+    }
+    let tag = codebase.get_declaring_magic_property(class, dollar.as_bytes())?;
+    if tag.flags.is_writeonly() {
+        return Some(get_never());
+    }
+    let mut ty = tag.type_metadata.as_ref()?.type_union.clone();
+    let options = TypeExpansionOptions {
+        self_class: Some(codebase.get_class_like(class)?.name),
+        static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
+        ..Default::default()
+    };
+    expand_union(codebase, &mut ty, &options);
+    Some(ty)
 }
 
 /// The analyzer's expression ID of `$a->b->c`, a variable followed by named property fetches.
@@ -1157,6 +1186,8 @@ impl ExpressionHook for ModelAttributes {
         let dollar = format!("${name}");
         let mut types = Vec::new();
         let (mut short_circuits, mut properties, mut non_nullable) = (false, 0, 0);
+        let isset = context.block_context().flags.inside_isset();
+        let mut proxied = false;
         for atomic in object_type.types.iter() {
             let ty = match atomic {
                 TAtomic::Null if nullsafe => {
@@ -1167,10 +1198,13 @@ impl ExpressionHook for ModelAttributes {
                 TAtomic::Object(TObject::Named(n))
                     if n.name.as_bytes().eq_ignore_ascii_case(PROXY.as_bytes()) =>
                 {
-                    match self.proxy_property(context.codebase(), n, &name) {
-                        Some(ty) => ty,
-                        None => return Ok(()),
-                    }
+                    let Some(ty) = self.proxy_property(context.codebase(), n, &name) else {
+                        return Ok(());
+                    };
+                    proxied = true;
+                    // MutatingScope::issetCheck() can't tell for a property without a native reflection, so
+                    // `isset()` is a bool and `??` may take its right side
+                    if isset { ty.as_nullable() } else { ty }
                 }
                 TAtomic::Object(TObject::Named(n)) => {
                     // MixinPropertiesClassReflectionExtension: a class without the property reads it on its
@@ -1269,10 +1303,19 @@ impl ExpressionHook for ModelAttributes {
         // The analyzer remembers a fetch under its expression ID, first as its own `mixed`: this type replaces it,
         // so a later `instanceof` or `!== null` narrows it, and a remembered type that is not `mixed` (this one,
         // narrowed or assigned) is what the fetch reads, as for a declared property
-        if !nullsafe && let Some(id) = fetch_id(expr) {
+        if !nullsafe
+            && !(proxied && isset)
+            && let Some(id) = fetch_id(expr)
+        {
             let id = Word::new(id.as_bytes());
             match context.block_context().locals.get(&id) {
-                Some(remembered) if !remembered.is_mixed() => return Ok(()),
+                // only an `isset()` or `??` makes a proxy's result nullable, and it says nothing of a later read
+                Some(remembered)
+                    if !remembered.is_mixed()
+                        && !(proxied && remembered.accepts_null() && !ty.accepts_null()) =>
+                {
+                    return Ok(());
+                }
                 Some(_) => {
                     let remembered = std::rc::Rc::new(ty.clone());
                     context.block_context_mut().locals.insert(id, remembered);

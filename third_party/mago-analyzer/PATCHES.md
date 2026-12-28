@@ -6174,4 +6174,5 @@ the member is not the type". `crates/pun-analyse/tests/fixtures/coverage/assert-
 every property a `SimpleXMLElement` (or a subclass) doesn't declare as `__benevolent<Class|null>`; upstream Mago gave
 `mixed`, so a comparison such as `$xml->a->b == 1` went unreported. A declared property keeps its own type, and writes
 are unchanged. `Operators/InvalidComparisonOperationRuleTest::testRule` in `crates/pun-analyse/tests/fixtures/levels`
-and `crates/pun-analyse/tests/fixtures/coverage/simplexml-element-property` cover it against PHPStan 2.3.5 at level 2 (shipfastlabs/pun#526).
+and `crates/pun-analyse/tests/fixtures/coverage/simplexml-element-property` cover it against PHPStan 2.3.5 at level 2
+(shipfastlabs/pun#526).

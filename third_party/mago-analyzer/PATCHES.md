@@ -6094,3 +6094,27 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## The native lane runs on through `echo`, a body-less `declare` and closures, and keeps a return's value
+
+pun-analyse's `varTag.nativeType` checks read the native lane (`native.rs`), which ends at any statement or expression
+it does not model. Four places ended it where PHPStan's native scope goes on:
+
+- `native.rs` `before_statement()`: an `echo` has no transfer of its own beyond its values', and a `declare(...)`
+  without a body (the `strict_types` header) changes no scope state. Both used to end the lane, so a file starting
+  with `declare(strict_types=1)` had no native types at file scope.
+- `native.rs` `before_expression()`: a `throw` ended the lane before its value was analysed; the value now keeps its
+  native type, and the lane ends after the throw, which has none.
+- `statement/function_like/mod.rs`: a closure or arrow function in a scope without native state started without one
+  too. It now starts from its parameters' native types; a read of a captured variable it has no native type for ends
+  the lane there, as any unknown read does.
+- `statement/mod.rs`: a `@var` tag without a variable name above a `return` or a `throw` ended the lane before the
+  value was analysed. StatementsHandler::processStmtVarAnnotation() retypes that value and the flow ends after it, and
+  VarTagChangedExpressionTypeRule checks the tag against the value's native type in the scope before the tag, so the
+  lane keeps the value's own native type.
+
+`Cast/EchoRuleTest::testEchoRule`, `Operators/InvalidBinaryOperationRuleTest::testBug3515`,
+`PhpDoc/VarTagChangedExpressionTypeRuleTest::testRule` and `testBug12708`, and
+`PhpDoc/WrongVariableNameInVarTagRuleTest::testEmptyArrayInitWithWiderPhpDoc` in
+`crates/pun-analyse/tests/fixtures/levels`, and `crates/pun-analyse/tests/fixtures/coverage/var-tag-changed-expressions`
+cover it against PHPStan 2.3.5 at level 2 (shipfastlabs/pun#516).

@@ -288,6 +288,7 @@ pub(crate) struct Checker<'a, 'arena> {
     frames: Vec<Frame>,
     namespaces: Vec<Option<String>>,
     magic_defaults: HashSet<Span>,
+    var_tag_reads: HashMap<(Span, String), var_tags::VarRead>,
     declares_not_first: Vec<Span>,
     decls: Vec<declarations::Decl>,
     immutable: HashMap<String, bool>,

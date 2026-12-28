@@ -23,8 +23,8 @@ use mago_codex::ttype::{
 };
 use mago_span::HasSpan;
 use mago_syntax::cst::{
-    Access, ArgumentList, AssignmentOperator, Binary, BinaryOperator, Call, ClassLikeMemberSelector, Construct, Expression,
-    Literal, Statement, UnaryPrefix, UnaryPrefixOperator, Variable,
+    Access, ArgumentList, AssignmentOperator, Binary, BinaryOperator, Call, ClassLikeMemberSelector, Construct, Declare,
+    DeclareBody, Expression, Literal, Statement, UnaryPrefix, UnaryPrefixOperator, Variable,
 };
 use mago_word::WordMap;
 use mago_word::word;
@@ -200,6 +200,10 @@ pub(crate) fn before_statement(statement: &Statement<'_>, block: &mut BlockConte
             | Statement::Expression(_)
             | Statement::Return(_)
             | Statement::Unset(_)
+            // Pun: `echo` has no transfer of its own beyond its values', and a `declare(...)` without a body (the
+            // `strict_types` header) changes no scope state
+            | Statement::Echo(_)
+            | Statement::Declare(Declare { body: DeclareBody::Statement(Statement::Noop(_)), .. })
     ) {
         // Loop, reference and exceptional transfers are not implemented. Invalidation
         // happens BEFORE their children, so neither inner nor subsequent queries use stale state.
@@ -252,6 +256,8 @@ pub(crate) fn before_expression(expression: &Expression<'_>, block: &mut BlockCo
         Expression::Access(Access::NullSafeProperty(property)) => property.property.is_identifier(),
         Expression::ArrayAccess(_) | Expression::Array(_) | Expression::LegacyArray(_)
         | Expression::Construct(Construct::Isset(_)) | Expression::Closure(_) | Expression::ArrowFunction(_) => true,
+        // Pun: the thrown value keeps its native type; the throw has none, and the flow ends after it
+        Expression::Throw(_) => true,
         Expression::Instantiation(new) => matches!(new.class, Expression::Identifier(_))
             && new.argument_list.as_ref().is_none_or(|arguments| arguments.arguments.is_empty()),
         Expression::Call(Call::Method(call)) => call.method.is_identifier() && call.argument_list.arguments.is_empty(),

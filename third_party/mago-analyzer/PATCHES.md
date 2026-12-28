@@ -6157,3 +6157,13 @@ variable in `possibly_undefined_variable_ids`, as the other joins do. The reconc
 call narrows its null away, as `MutatingScope::specifyExpressionType()` does. A variable whose type has no null
 (`$x?->m($value = 1)`) is not listed, because the reconciler would read it as nullable.
 `crates/pun-analyse/tests/fixtures/coverage/nullsafe-receiver-assignments` covers it (shipfastlabs/pun#505).
+
+## A negated assertion on a member does not make its object null
+
+An `@phpstan-assert-if-true` or `@phpstan-assert-if-false` on `$a->b` or `$a?->b` also asserts that `$a` is not null
+(`add_access_base_assertions()` in `invocation/post_process.rs`). The call's other outcome negated that fact on its own
+when the member had no assertion a formula negates: an equality assertion (Laravel's `filled()` declares
+`!=null|''`), or a nullsafe method call, which has no expression id. `!filled($a->b)` then made `$a` null. In those cases
+the object now gets an identity assertion, which formulas do not negate. Otherwise the negation stays "`$a` is null, or
+the member is not the type". `crates/pun-analyse/tests/fixtures/coverage/assert-member-objects` covers it
+(shipfastlabs/pun#502).

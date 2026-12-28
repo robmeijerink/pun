@@ -49,6 +49,13 @@ const GAPS: &[(&str, &str, i64, &str)] = &[
         14,
         "return.type",
     ),
+    // Pun does not report a comparison that never holds on a variable that might not be defined.
+    (
+        "nullsafe-receiver-assignments",
+        "assignments.php",
+        105,
+        "identical.alwaysFalse",
+    ),
 ];
 
 const EXTRA: &[(&str, &str, i64, &str)] = &[

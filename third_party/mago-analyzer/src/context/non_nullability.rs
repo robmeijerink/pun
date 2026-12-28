@@ -73,6 +73,15 @@ pub(crate) fn merge_short_circuit<'ctx, A: Arena>(
         !(bytes.contains(&b'[') || bytes.windows(2).any(|part| part == b"->" || part == b"::"))
             || shared.contains(id)
     });
+    // Pun: a receiver assigned in the call (`($a = f())?->m()`) is Maybe defined after the join. Narrowing its null away
+    // proves the assignment ran, as MutatingScope::specifyExpressionType() gives the variable a Yes holder. A type
+    // without null is left out: the reconciler reads these variables as nullable, which would widen it.
+    let assigned = scope
+        .locals
+        .iter()
+        .filter(|(_, ty)| ty.possibly_undefined() && (ty.has_null() || ty.has_nullable_mixed()))
+        .map(|(id, _)| *id);
+    scope.possibly_undefined_variable_ids.extend(assigned);
 }
 
 fn tracked_id<'arena, A: Arena>(

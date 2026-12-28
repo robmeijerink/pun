@@ -1,0 +1,145 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "assignments.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 76,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board|null",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 76,
+   "identifier": "variable.undefined",
+   "message": "Variable $board might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board|null",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 82,
+   "identifier": "variable.undefined",
+   "message": "Variable $second might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board|null",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 86,
+   "identifier": "variable.undefined",
+   "message": "Variable $third might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 93,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NullsafeReceiverAssignments\\Board|null",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 93,
+   "identifier": "variable.undefined",
+   "message": "Variable $board might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 103,
+   "identifier": "variable.undefined",
+   "message": "Variable $value might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 105,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between int and null will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 105,
+   "identifier": "variable.undefined",
+   "message": "Variable $value might not be defined.",
+   "tip": null
+  },
+  {
+   "file": "assignments.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  }
+ ]
+}

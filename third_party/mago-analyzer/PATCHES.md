@@ -6148,3 +6148,12 @@ appended argument of `array_push()` or `array_unshift()` is an unpacked `array{}
 `array_unshift()` renumbers integer keys even then, so an array with a known one keeps the stub's type.
 `Variables/EmptyRuleTest::testBug6974` and `testBug6974TreatPhpDocTypesAsCertain` in
 `crates/pun-analyse/tests/fixtures/levels` cover it against PHPStan 2.3.5 at levels 1 and 4 (shipfastlabs/pun#514).
+
+## Narrowing an assigned nullsafe receiver proves it assigned
+
+`merge_short_circuit()` (`context/non_nullability.rs`) joins the scope before `($board = find())?->m()` with the scope
+after it, so `$board` is Maybe defined, as in PHPStan's `NullsafeMethodCallHandler`. It now also lists such a nullable
+variable in `possibly_undefined_variable_ids`, as the other joins do. The reconciler then makes it defined when a truthy
+call narrows its null away, as `MutatingScope::specifyExpressionType()` does. A variable whose type has no null
+(`$x?->m($value = 1)`) is not listed, because the reconciler would read it as nullable.
+`crates/pun-analyse/tests/fixtures/coverage/nullsafe-receiver-assignments` covers it (shipfastlabs/pun#505).

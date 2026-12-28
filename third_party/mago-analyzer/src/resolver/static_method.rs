@@ -421,7 +421,7 @@ where
             atomic => named_host(&atomic),
         }
         .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
-        let mixin_methods = find_static_method_in_mixins(
+        let mut mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
             &host,
@@ -432,6 +432,22 @@ where
             access_span,
             &mut HashSet::from_iter([class_metadata.name]),
         );
+
+        // Pun: Larastan's stub drops the Eloquent builder's `@mixin` of the query builder, whose methods its
+        // EloquentBuilderForwardsCallsExtension reflects as the called builder's own (EloquentBuilderMethodReflection).
+        // So their `static` and `$this` (a macro closure's `@param-closure-this $this`) are the builder the call names:
+        // the method keeps the query builder as the object it was found on, which lets them rebind across the mixin.
+        // Larastan forwards only a method the builder lacks, not one it declares (an instance `hasMacro()`).
+        if context.codebase.is_instance_of(fq_class_id.as_bytes(), b"Illuminate\\Database\\Eloquent\\Builder")
+            && !context.codebase.method_exists(fq_class_id.as_bytes(), method_name.as_bytes())
+        {
+            for method in mixin_methods.iter_mut().filter(|method| {
+                context.codebase.is_instance_of(method.classname.as_bytes(), b"Illuminate\\Database\\Query\\Builder")
+            }) {
+                method.static_class_type = StaticClassType::Object(host.clone());
+                method.declaring_object = Some(TNamedObject::new(method.classname));
+            }
+        }
 
         if let Some(mixin_classname) = mixin_methods.first().map(|resolved_method| resolved_method.classname)
             && magic_call_methods.is_empty()

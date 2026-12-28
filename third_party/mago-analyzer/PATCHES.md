@@ -6046,3 +6046,15 @@ the arms of `$i = 0; match (++$i) { … }`, where PHPStan has `1`. PHPStan does 
 class named without type arguments the ones its ancestor carries, as an `instanceof` does. pun-analyse's `filter()`
 narrowing uses it: `Collection<int, Gen<int>>` filtered by `instanceof GenChild` is `Collection<int, GenChild<int>>`.
 `crates/pun-analyse/tests/fixtures/larastan-types/Type/PunCollectionFilterInstanceofTest.json` covers it.
+
+## A static call on an Eloquent builder binds `static` to that builder
+
+`resolver/static_method.rs` and `invocation/analyzer.rs`: a static call on an Eloquent builder that finds its method
+on the query builder through `@mixin` binds `static` and `$this` to the builder the call names, unless the builder
+declares that method itself. Larastan's stub drops the Eloquent builder's `@mixin` of the query builder, and its
+EloquentBuilderForwardsCallsExtension reflects each query builder method the builder lacks as an
+EloquentBuilderMethodReflection of the called builder. The resolved method keeps the query builder as the object it was
+found on, so the expander rebinds the `$this` the query builder pre-bound (`allow_mixin_static_rebind`) in the
+`@param-closure-this $this` of a `macro()` closure, which is that builder. `Type/PunEloquentBuilderMacroThisTest` in
+`crates/pun-analyse/tests/fixtures/larastan-types` covers it against PHPStan 2.3.5 with Larastan 3.14.0
+(shipfastlabs/pun#477).

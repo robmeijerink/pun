@@ -914,6 +914,22 @@ pub(super) fn check(
     check_in(c, acceptor, counts, at, call, first_level, scope.as_ref());
 }
 
+/// [`check`], or with `scope` when the call has one for this method's name.
+pub(super) fn check_scoped(
+    c: &mut Checker,
+    acceptor: &Acceptor,
+    counts: &Counts,
+    at: impl HasSpan + Copy,
+    call: Call,
+    first_level: bool,
+    scope: Option<&super::infer::NamedCallScope>,
+) {
+    match scope {
+        Some(scope) => check_in(c, acceptor, counts, at, call, first_level, Some(scope)),
+        None => check(c, acceptor, counts, at, call, first_level),
+    }
+}
+
 pub(super) fn check_in(
     c: &mut Checker,
     acceptor: &Acceptor,

@@ -157,6 +157,12 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Requests {
             Expression::Call(Call::NullSafeMethod(call)) => {
                 (call.object, &call.method, &call.argument_list)
             }
+            // a static call only for its variable name, the methods CallStaticMethodsRule checks it against
+            Expression::Call(Call::StaticMethod(call))
+                if !matches!(call.method, ClassLikeMemberSelector::Identifier(_)) =>
+            {
+                (call.class, &call.method, &call.argument_list)
+            }
             _ => return,
         };
         if matches!(selector, ClassLikeMemberSelector::Identifier(_))

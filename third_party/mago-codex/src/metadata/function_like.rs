@@ -370,6 +370,13 @@ impl FunctionLikeMetadata {
     /// source declared the symbol. Diagnostics are appended to `patch.issues`; the full set of
     /// patching rules is documented in the `[source]` patching guide.
     pub fn apply_patch(&mut self, patch: &mut FunctionLikeMetadata) {
+        // Pun: PHPStan maps a stub's parameters by position onto `functionMap.php`, which spells out a variadic
+        // built-in's trailing parameters (`array_udiff(array $arr1, array $arr2, callable $data_comp_func)` where the
+        // prelude has `array_udiff(array $array, ...$rest)`). A patch that does so takes the parameters' place.
+        if self.spells_out_variadic(patch) {
+            self.parameters.clone_from(&patch.parameters);
+        }
+
         // A parameter count or name mismatch means types cannot be mapped positionally;
         // reject the patch wholesale rather than risk a silent misapply.
         if self.report_parameter_count_mismatch(patch) || self.report_parameter_name_mismatch(patch) {
@@ -389,6 +396,14 @@ impl FunctionLikeMetadata {
             PATCHABLE_FUNCTION_DOCBLOCK_FLAGS,
         );
         self.explicit_docblock_flags.insert(patch.explicit_docblock_flags & PATCHABLE_FUNCTION_DOCBLOCK_FLAGS);
+    }
+
+    /// Whether the patch replaces this function's trailing variadic parameter with as many plain ones as it needs:
+    /// it has no variadic of its own and at least the parameters before the original's variadic.
+    fn spells_out_variadic(&self, patch: &FunctionLikeMetadata) -> bool {
+        self.parameters.last().is_some_and(|p| p.flags.is_variadic())
+            && patch.parameters.len() >= self.parameters.len()
+            && patch.parameters.iter().all(|p| !p.flags.is_variadic())
     }
 
     /// Reports a parameter count mismatch between the patch and the original.

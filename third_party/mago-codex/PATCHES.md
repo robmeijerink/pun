@@ -1919,3 +1919,13 @@ be a subtype, so the declared type stands: `@param array|Arrayable` on `array|st
 while scanning, so a documented class always overlaps a declared one and keeps the docblock.
 `crates/pun-analyse/tests/fixtures/coverage/phpdoc-not-subtype-of-native` covers it against PHPStan 2.3.5
 (shipfastlabs/pun#465).
+
+## A patch that spells out a variadic built-in
+
+`metadata/function_like.rs` `apply_patch()`: when the original ends in a variadic parameter and the patch has no
+variadic and at least as many parameters, the patch's parameters replace the original's before the count and name
+checks. PHPStan maps a stub's parameters by position onto `functionMap.php`, which spells out such a built-in:
+`arrayFunctions.stub`'s `array_udiff(array $one, array $two, callable $three)` for the prelude's
+`array_udiff(array $array, ...$rest)`. The closure passed to it then gets the callable's parameter types.
+`crates/pun-analyse/tests/fixtures/coverage/array-callback-parameters` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#423).

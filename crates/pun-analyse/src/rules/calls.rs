@@ -148,6 +148,23 @@ pub(super) fn check_this_method<'arena>(
         return;
     }
     let Some(class) = c.class_scope() else {
+        // `$this` of a closure bound to a class that doesn't exist (`Closure::bind($f, $o, Foo::class)`,
+        // `$f->call(new Foo())`): RuleLevelHelper finds the unknown class
+        if call.is_some()
+            && c.this_defined()
+            && let Some(bound) = c.classes.last().filter(|k| k.bound)
+            && let Some(bound) = bound.name.clone()
+            && matches!(c.class_like(&bound), Lookup::NotFound)
+            && !c.in_class_exists(&bound)
+        {
+            let method = String::from_utf8_lossy(name.value);
+            c.report(
+                name,
+                "class.notFound",
+                format!("Call to method {method}() on an unknown class {bound}."),
+                Some(DISCOVERING_SYMBOLS_TIP),
+            );
+        }
         return;
     };
     if c.this_is_never(class) {

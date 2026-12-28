@@ -1102,11 +1102,24 @@ fn appends_only_possibly_empty_values(
 }
 
 /// Pun: FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the values of an unpacked constant
-/// array, so `array_push($a, ...[])` adds nothing and `$a` keeps its type.
-fn appends_only_empty_arrays(invocation: &Invocation<'_, '_, '_>, artifacts: &AnalysisArtifacts) -> bool {
+/// array, so `array_push($a, ...[])` adds nothing and `$a` keeps its type. `array_unshift()` still renumbers its
+/// integer keys.
+fn appends_only_empty_arrays(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array_type: &TUnion,
+) -> bool {
     let arguments = invocation.arguments_source.get_arguments();
+    let keeps_keys = matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name)) if name.as_bytes().eq_ignore_ascii_case(b"array_push")
+    ) || !array_type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Array(TArray::Keyed(keyed))
+            if keyed.known_items.iter().flat_map(|items| items.keys()).any(|key| matches!(key, ArrayKey::Integer(_))))
+    });
 
     is_array_appending(invocation)
+        && keeps_keys
         && arguments.len() > 1
         && arguments.iter().skip(1).all(|argument| {
             argument.is_unpacked()
@@ -1261,7 +1274,7 @@ where
                 new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
             }
 
-            if parameter_offset == 0 && appends_only_empty_arrays(invocation, artifacts) {
+            if parameter_offset == 0 && appends_only_empty_arrays(invocation, artifacts, &argument_type) {
                 new_type = argument_type.clone();
             } else if parameter_offset == 0
                 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type)

@@ -12,7 +12,10 @@
         "puncollectionfilterinstanceof\\base",
         "puncollectionfilterinstanceof\\child",
         "puncollectionfilterinstanceof\\sealed",
-        "puncollectionfilterinstanceof\\test"
+        "puncollectionfilterinstanceof\\gen",
+        "puncollectionfilterinstanceof\\genchild",
+        "puncollectionfilterinstanceof\\test",
+        "puncollectionfilterinstanceof\\generics"
       ],
       "asserts": [
         35,
@@ -20,7 +23,9 @@
         37,
         38,
         39,
-        40
+        40,
+        55,
+        56
       ],
       "errors": [
         {

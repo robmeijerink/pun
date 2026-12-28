@@ -39,3 +39,19 @@ function test(Collection $fixers, Collection $bases, Collection $sealed): void
     assertType('Illuminate\Support\Collection<int, PunCollectionFilterInstanceof\Base~PunCollectionFilterInstanceof\Child>', $bases->reject(fn ($b) => $b instanceof Child));
     assertType('Illuminate\Support\Collection<int, PunCollectionFilterInstanceof\Fixer>', $fixers->reject(fn ($f) => $f instanceof HasDeps));
 }
+
+/** @template T */
+class Gen {}
+
+/**
+ * @template T
+ * @extends Gen<T>
+ */
+class GenChild extends Gen {}
+
+/** @param Collection<int, Gen<int>> $generics */
+function generics(Collection $generics): void
+{
+    assertType('Illuminate\Support\Collection<int, PunCollectionFilterInstanceof\GenChild<int>>', $generics->filter(fn ($g) => $g instanceof GenChild));
+    assertType('Illuminate\Support\Collection<int, PunCollectionFilterInstanceof\Gen<int>&PunCollectionFilterInstanceof\HasDeps>', $generics->filter(fn ($g) => $g instanceof HasDeps));
+}

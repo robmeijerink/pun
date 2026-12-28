@@ -6039,3 +6039,10 @@ the arms of `$i = 0; match (++$i) { … }`, where PHPStan has `1`. PHPStan does 
 `function f(int $n)`, `$n` is `int` in each arm of `match (++$n)`.
 `crates/pun-analyse/tests/fixtures/coverage/match-call-subjects` covers it against PHPStan 2.3.5 at level 9
 (shipfastlabs/pun#433).
+
+## Specialising a class from its ancestor is public
+
+`template_arguments.rs` re-exports `reconciler/assertion_reconciler.rs` `specialize_from_ancestor()`, which gives a generic
+class named without type arguments the ones its ancestor carries, as an `instanceof` does. pun-analyse's `filter()`
+narrowing uses it: `Collection<int, Gen<int>>` filtered by `instanceof GenChild` is `Collection<int, GenChild<int>>`.
+`crates/pun-analyse/tests/fixtures/larastan-types/Type/PunCollectionFilterInstanceofTest.json` covers it.

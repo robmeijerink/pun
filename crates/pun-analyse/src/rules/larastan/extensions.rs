@@ -4,6 +4,7 @@ use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
 use mago_analyzer::plugin::provider::method::{MethodReturnTypeProvider, MethodTarget};
 use mago_analyzer::plugin::provider::{Provider, ProviderMeta};
+use mago_analyzer::template_arguments::specialize_from_ancestor;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -818,8 +819,7 @@ fn narrow(
                     }
                 })
             }
-            // TypeSpecifier's `instanceof` with a class name: an object of another class stays as it is, where
-            // PHPStan would intersect it
+            // TypeSpecifier's `instanceof` with a class name
             BinaryOperator::Instanceof(_) => {
                 let (Some(path), Expression::Identifier(class)) =
                     (target(binary.lhs), binary.rhs.unparenthesized())
@@ -838,6 +838,18 @@ fn narrow(
                         .types
                         .iter()
                         .filter_map(|t| {
+                            // `Gen<int>` that is a `GenChild` is a `GenChild<int>`
+                            let class = match (&class, t) {
+                                (
+                                    TAtomic::Object(TObject::Named(descendant)),
+                                    TAtomic::Object(TObject::Named(ancestor)),
+                                ) => specialize_from_ancestor(codebase, descendant, ancestor)
+                                    .map_or_else(
+                                        || class.clone(),
+                                        |n| TAtomic::Object(TObject::Named(n)),
+                                    ),
+                                _ => class.clone(),
+                            };
                             if contained(t, &class) {
                                 Some(vec![t.clone()])
                             } else if contained(&class, t) {

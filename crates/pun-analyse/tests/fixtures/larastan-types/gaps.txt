@@ -67,7 +67,6 @@ tests/Type/data/relationship-query-callbacks.php:200
 tests/Type/data/relationship-query-callbacks.php:204
 tests/Type/data/relationship-query-callbacks.php:223
 tests/Type/data/relationship-query-callbacks.php:231
-tests/Type/data/relationship-query-callbacks.php:242
 tests/Type/data/relationship-query-callbacks.php:250
 tests/Type/data/relationship-query-callbacks.php:254
 tests/Type/data/relationship-query-callbacks.php:274

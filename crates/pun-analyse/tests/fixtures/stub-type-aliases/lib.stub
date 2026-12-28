@@ -1,0 +1,25 @@
+<?php
+
+namespace Lib;
+
+/**
+ * @phpstan-type Stubbed string|list<string>
+ */
+class Replaced
+{
+    /** @param Stubbed $value */
+    public function stubbed($value): void;
+}
+
+class Undocumented
+{
+    /** @param int $value */
+    public function stubbed($value): void;
+}
+
+/**
+ * @phpstan-type Same string
+ */
+class Redefined
+{
+}

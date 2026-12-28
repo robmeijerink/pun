@@ -550,6 +550,7 @@ pub(super) struct Arg {
 #[derive(Clone, Debug)]
 pub(super) enum ArgKind {
     Writable,
+    Property(PropertyArg),
     Nullsafe,
     Function(Span),
     MethodCall(Span, Option<Vec<u8>>),
@@ -558,6 +559,27 @@ pub(super) enum ArgKind {
     Constants(Vec<ConstantFetch>),
     StaticClosure,
     Other,
+}
+
+/// A property fetch with a named property, by the spans `types::properties` reads it from.
+#[derive(Clone, Debug)]
+pub(super) struct PropertyArg {
+    /// The holder of `$holder->name`, and whether it is `$this`.
+    pub holder: Option<(Span, bool)>,
+    /// The class of `Class::$name`.
+    pub class: Option<PropertyClass>,
+    /// The name with its `$`.
+    pub name: Vec<u8>,
+    pub at: Span,
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum PropertyClass {
+    Named(Span),
+    Self_,
+    Static,
+    Parent,
+    Expression(Span),
 }
 
 #[derive(Clone, Debug)]
@@ -626,6 +648,31 @@ fn kind(e: &Expression) -> ArgKind {
         Expression::Parenthesized(p) => kind(p.expression),
         Expression::Closure(f) if f.r#static.is_some() => ArgKind::StaticClosure,
         Expression::ArrowFunction(f) if f.r#static.is_some() => ArgKind::StaticClosure,
+        Expression::Access(Access::Property(p))
+            if let ClassLikeMemberSelector::Identifier(id) = &p.property =>
+        {
+            ArgKind::Property(PropertyArg {
+                holder: Some((p.object.span(), Checker::is_this_expression(p.object))),
+                class: None,
+                name: [b"$", id.value].concat(),
+                at: id.span(),
+            })
+        }
+        Expression::Access(Access::StaticProperty(p)) if let Variable::Direct(v) = &p.property => {
+            let class = match p.class {
+                Expression::Identifier(id) => PropertyClass::Named(id.span()),
+                Expression::Self_(_) => PropertyClass::Self_,
+                Expression::Static(_) => PropertyClass::Static,
+                Expression::Parent(_) => PropertyClass::Parent,
+                e => PropertyClass::Expression(e.span()),
+            };
+            ArgKind::Property(PropertyArg {
+                holder: None,
+                class: Some(class),
+                name: v.name.to_vec(),
+                at: v.span(),
+            })
+        }
         Expression::Variable(_)
         | Expression::ArrayAccess(_)
         | Expression::ArrayAppend(_)
@@ -1103,6 +1150,8 @@ pub(super) fn check_bound_in(
                 }
             }
         }
+    } else if semantic && c.level >= 3 {
+        super::types::by_ref_properties(c, acceptor, &arguments, &parameters);
     }
 }
 

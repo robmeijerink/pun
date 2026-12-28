@@ -137,7 +137,6 @@
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
-5 Functions/CallToFunctionParametersRuleTest::testBug12676
 5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
@@ -160,7 +159,6 @@
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
 5 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 5 Methods/CallMethodsRuleTest::testObjectShapes
-5 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 5 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 5 Methods/CallStaticMethodsRuleTest::testBug3641
 5 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
@@ -172,7 +170,6 @@
 5 Properties/AccessPropertiesRuleTest::testNewIsAlwaysFinalClass
 9 Functions/CallToFunctionParametersRuleTest::testBug10974
 9 Functions/CallToFunctionParametersRuleTest::testBug11533
-9 Functions/CallToFunctionParametersRuleTest::testBug12676
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
@@ -208,7 +205,6 @@
 9 Methods/CallMethodsRuleTest::testNegatedInstanceof
 9 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 9 Methods/CallMethodsRuleTest::testObjectShapes
-9 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 9 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 9 Methods/CallStaticMethodsRuleTest::testBug2164
 9 Methods/CallStaticMethodsRuleTest::testBug3641

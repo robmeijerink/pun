@@ -554,6 +554,8 @@ mod tests {
             keep_void_types: Default::default(),
             native_types: Default::default(),
             completed_native_types: Default::default(),
+            phpdoc_reached: Default::default(),
+            phpdoc_declared: Default::default(),
             nullsafe_method_receiver_types: Default::default(),
             property_offset_writes: Default::default(),
             variable_writes: Default::default(),

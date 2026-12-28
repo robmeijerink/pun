@@ -994,7 +994,19 @@ fn type_node(
             if super::declared::has_template(t)
                 && RESOLVE_UNRESOLVABLE.with(std::cell::Cell::get) =>
         {
-            type_node(codebase, larastan, name, &[t.resolve_to_bounds()])
+            // CollectionHelper::determineCollectionClass(): the bound's own collection, generic in the template itself
+            match (
+                type_node(codebase, larastan, name, &[t.resolve_to_bounds()])?,
+                t,
+            ) {
+                (Type::Object(collection, mut arguments, nullable), Type::Template(_)) => {
+                    if let Some(model) = arguments.last_mut() {
+                        *model = t.clone();
+                    }
+                    Some(Type::Object(collection, arguments, nullable))
+                }
+                (collection, _) => Some(collection),
+            }
         }
         ("collection-of", [t]) if super::declared::has_template(t) => Some(Type::Object(
             "Illuminate\\Database\\Eloquent\\Collection".into(),

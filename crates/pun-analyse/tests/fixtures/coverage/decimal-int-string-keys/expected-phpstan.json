@@ -1,0 +1,145 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<'x'|int, 1|2>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int, array{n: 1}>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int, bool>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int, 'a'|'b'>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int|numeric-string, true>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 35,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $ints of function DecimalIntStringKeys\\takes expects array<int, bool>, array<int|string, bool> given.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<non-empty-string, true>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<int|numeric-string, 1>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<non-decimal-int-string, true>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string, true>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, int<0, max>>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|numeric-string, int<0, max>>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|numeric-string, int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, true>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|numeric-string, int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<non-decimal-int-string, int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 58,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $ints of function DecimalIntStringKeys\\takes expects array<int, bool>, array<int, int> given.",
+   "tip": null
+  }
+ ]
+}

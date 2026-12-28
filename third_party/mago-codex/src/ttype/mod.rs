@@ -363,19 +363,30 @@ pub fn get_int() -> TUnion {
 }
 
 /// PHP stores a decimal integer string key such as `'12'` as the integer `12`, so a
-/// non-literal `numeric-string` key may also be an `int`.
+/// non-literal `numeric-string` key may also be an `int`, and a `decimal-int-string` key is
+/// always one (`AccessoryDecimalIntegerStringType::toArrayKey()`).
 #[must_use]
 pub fn widen_numeric_string_key(key: &TUnion) -> Option<TUnion> {
-    let has_numeric_string = key.types.iter().any(|atomic| {
+    let numeric = |atomic: &TAtomic| {
         matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_numeric && string.literal.is_none())
-    });
+    };
+    let decimal = |atomic: &TAtomic| {
+        matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.decimal_integer == Some(true) && string.literal.is_none())
+    };
 
-    if !has_numeric_string || key.types.contains(INT_ATOMIC) {
+    if !key.types.iter().any(numeric) {
         return None;
     }
 
-    let mut types = key.types.to_vec();
-    types.push(INT_ATOMIC.clone());
+    let has_decimal = key.types.iter().any(decimal);
+    if !has_decimal && key.types.contains(INT_ATOMIC) {
+        return None;
+    }
+
+    let mut types: Vec<TAtomic> = key.types.iter().filter(|atomic| !decimal(atomic)).cloned().collect();
+    if !types.contains(INT_ATOMIC) {
+        types.push(INT_ATOMIC.clone());
+    }
 
     Some(key.clone_with_types(types))
 }

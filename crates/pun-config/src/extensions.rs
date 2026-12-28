@@ -26,7 +26,9 @@ pub static LARAVEL: ExtensionMeta = ExtensionMeta {
     name: "Laravel",
     description: "Laravel's rules and Larastan's analysis",
     groups: &["laravel"],
-    packages: &["laravel/framework"],
+    // a Laravel Zero app requires the split `illuminate/*` packages, and PHPStan analyses it with Larastan too; the
+    // first package gives the Laravel version that versioned groups need
+    packages: &["laravel/framework", "larastan/larastan"],
 };
 
 pub static PEST: ExtensionMeta = ExtensionMeta {

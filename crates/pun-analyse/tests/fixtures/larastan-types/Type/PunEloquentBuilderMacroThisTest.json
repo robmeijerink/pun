@@ -1,0 +1,21 @@
+{
+  "test": "Type/PunEloquentBuilderMacroThisTest",
+  "configs": [
+    "tests/Type/data/config-with-migrations.neon"
+  ],
+  "cases": [
+    {
+      "file": "tests/Type/data/pun-eloquent-builder-macro-this.php",
+      "declares": [
+        "puneloquentbuildermacrothis\\test"
+      ],
+      "asserts": [
+        15,
+        21,
+        27,
+        31
+      ],
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "void.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "void.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "void.php",
+   "line": 37,
+   "identifier": "method.void",
+   "message": "Result of method PhpDocVoidOverNative\\Terminator::nothing() (void) is used.",
+   "tip": null
+  },
+  {
+   "file": "void.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  }
+ ]
+}

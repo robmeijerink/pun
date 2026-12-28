@@ -1,0 +1,180 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "subjects.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{}",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-array<string>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MatchCallSubjects\\A",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MatchCallSubjects\\A",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ''",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<int>",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 74,
+   "identifier": "match.alwaysTrue",
+   "message": "Match arm comparison between 1 and 1 is always true.",
+   "tip": "Remove remaining cases below this one and this error will disappear too."
+  },
+  {
+   "file": "subjects.php",
+   "line": 75,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 89,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "subjects.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  }
+ ]
+}

@@ -17,6 +17,7 @@ use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::{
     combine_union_types, get_array_parameters, get_arraykey, get_empty_keyed_array, get_int,
+    widen_numeric_string_key,
 };
 
 static META: ProviderMeta = ProviderMeta::new(
@@ -156,7 +157,8 @@ fn to_array_key(t: &TUnion) -> TUnion {
             _ => return get_arraykey(),
         }
     }
-    TUnion::from_vec(out)
+    let key = TUnion::from_vec(out);
+    widen_numeric_string_key(&key).unwrap_or(key)
 }
 
 fn literal_key(atomic: &TAtomic) -> Option<ArrayKey> {

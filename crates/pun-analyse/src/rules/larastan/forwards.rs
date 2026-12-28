@@ -990,20 +990,27 @@ fn own_collection(
             return None;
         }
         let collection = crate::laravel::collection_class(codebase, receiver_class);
-        // `$class::all()` on `class-string<Model&Publishable>` collects `Model&Publishable`
-        let collection = match collection {
-            TAtomic::Object(TObject::Named(mut c)) if receiver.intersection_types.is_some() => {
+        // ModelDynamicStaticMethodReturnTypeExtension collects the receiver's object type intersected with the model:
+        // `$class::all()` on `class-string<T>` collects `T` itself, on `class-string<Model&Publishable>` the intersection
+        let whole = match &target.class_type {
+            StaticClassType::Generic(template) => Some(TAtomic::GenericParameter(template.clone())),
+            _ if receiver.intersection_types.is_some() => {
+                Some(TAtomic::Object(TObject::Named(TNamedObject {
+                    is_static: false,
+                    is_this: false,
+                    ..receiver.clone()
+                })))
+            }
+            _ => None,
+        };
+        let collection = match (collection, whole) {
+            (TAtomic::Object(TObject::Named(mut c)), Some(whole)) => {
                 if let Some(value) = c.type_parameters.as_mut().and_then(|p| p.last_mut()) {
-                    let whole = TNamedObject {
-                        is_static: false,
-                        is_this: false,
-                        ..receiver.clone()
-                    };
-                    *value = TUnion::from_atomic(TAtomic::Object(TObject::Named(whole)));
+                    *value = TUnion::from_atomic(whole);
                 }
                 TAtomic::Object(TObject::Named(c))
             }
-            c => c,
+            (c, _) => c,
         };
         return Some(TUnion::from_atomic(collection));
     }

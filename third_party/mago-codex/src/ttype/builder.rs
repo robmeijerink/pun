@@ -1483,8 +1483,10 @@ fn get_reference_from_kind(
     }
 }
 
-/// PHP stores a decimal integer string key such as `'123'` as the integer `123`.
+/// PHP stores a decimal integer string key such as `'123'` as the integer `123`; a `decimal-int-string` key is `int`
+/// and a `numeric-string` one `int|numeric-string` (Pun: their `toArrayKey()`).
 fn normalize_numeric_string_keys(key: TUnion) -> TUnion {
+    let key = crate::ttype::widen_numeric_string_key(&key).unwrap_or(key);
     if !key.types.iter().any(|atomic| matches!(atomic.to_array_key(), Some(ArrayKey::Integer(_))) && atomic.is_string())
     {
         return key;

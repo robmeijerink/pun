@@ -1,0 +1,138 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "arguments.php",
+   "line": 16,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Native::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 16,
+   "identifier": "property.readOnlyAssignNotInConstructor",
+   "message": "Readonly property ReadonlyByRefArguments\\Native::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 42,
+   "identifier": "property.readOnlyByPhpDocAssignNotInConstructor",
+   "message": "@readonly property ReadonlyByRefArguments\\DocTagged::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 42,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept @readonly property ReadonlyByRefArguments\\DocTagged::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 43,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept static @readonly property ReadonlyByRefArguments\\DocTagged::$all.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 44,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept static @readonly property ReadonlyByRefArguments\\DocTagged::$all.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 62,
+   "identifier": "property.readOnlyByPhpDocAssignNotInConstructor",
+   "message": "@readonly property ReadonlyByRefArguments\\Immutable::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 62,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept @readonly property ReadonlyByRefArguments\\Immutable::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 69,
+   "identifier": "property.uninitializedReadonly",
+   "message": "Class ReadonlyByRefArguments\\Constructor has an uninitialized readonly property $items. Assign it in the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 76,
+   "identifier": "property.uninitializedReadonly",
+   "message": "Access to an uninitialized readonly property ReadonlyByRefArguments\\Constructor::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 76,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $array is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Constructor::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 143,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $a is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Calls::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 143,
+   "identifier": "property.readOnlyAssignNotInConstructor",
+   "message": "Readonly property ReadonlyByRefArguments\\Calls::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 144,
+   "identifier": "argument.byRef",
+   "message": "Parameter #1 $a is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Calls::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 144,
+   "identifier": "property.readOnlyAssignNotInConstructor",
+   "message": "Readonly property ReadonlyByRefArguments\\Calls::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 145,
+   "identifier": "argument.byRef",
+   "message": "Parameter $a is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Calls::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 145,
+   "identifier": "property.readOnlyAssignNotInConstructor",
+   "message": "Readonly property ReadonlyByRefArguments\\Calls::$items is assigned outside of the constructor.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 147,
+   "identifier": "argument.byRef",
+   "message": "Parameter $array is passed by reference so it does not accept readonly property ReadonlyByRefArguments\\Calls::$items.",
+   "tip": null
+  },
+  {
+   "file": "arguments.php",
+   "line": 147,
+   "identifier": "property.readOnlyAssignNotInConstructor",
+   "message": "Readonly property ReadonlyByRefArguments\\Calls::$items is assigned outside of the constructor.",
+   "tip": null
+  }
+ ]
+}

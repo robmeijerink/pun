@@ -658,6 +658,46 @@ pub(super) struct Counts {
     pub args: Vec<Arg>,
 }
 
+/// A call as the method checks see it: its span and its argument list, or the one value a pipe passes to a first-class
+/// callable (`$x |> $this->doFoo(...)`, which PHPStan's PipeTransformerVisitor makes the call `$this->doFoo($x)`).
+#[derive(Clone, Copy)]
+pub(super) struct Site<'a, 'arena> {
+    pub span: Span,
+    list: Option<&'a ArgumentList<'arena>>,
+    piped: Option<&'a Expression<'arena>>,
+}
+
+impl<'a, 'arena> Site<'a, 'arena> {
+    pub(super) fn of(span: Span, list: &'a ArgumentList<'arena>) -> Self {
+        Site {
+            span,
+            list: Some(list),
+            piped: None,
+        }
+    }
+
+    pub(super) fn piped(pipe: &'a Pipe<'arena>) -> Self {
+        Site {
+            span: pipe.span(),
+            list: None,
+            piped: Some(pipe.input),
+        }
+    }
+
+    pub(super) fn counts(&self) -> Counts {
+        match (self.list, self.piped) {
+            (Some(list), _) => count(list),
+            (None, Some(value)) => Counts::of_value(value),
+            (None, None) => Counts::default(),
+        }
+    }
+
+    /// The written arguments, which a pipe has none of.
+    pub(super) fn list(&self) -> Option<&'a ArgumentList<'arena>> {
+        self.list
+    }
+}
+
 pub(super) fn count(args: &ArgumentList) -> Counts {
     let mut counts = Counts {
         any: !args.arguments.is_empty(),

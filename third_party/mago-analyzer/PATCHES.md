@@ -6184,3 +6184,20 @@ possible null, as `float|int`, benevolent as the operand is (ObjectType::toNumbe
 `-$xml->a` was `0`, from the null alone. `utils/expression/array.rs`: an offset read of a benevolent union stays
 benevolent, as in BenevolentUnionType::getOffsetValueType(), so `$xml->a[0]->b` is not a property of a possible null.
 `crates/pun-analyse/tests/fixtures/coverage/simplexml-element-values` covers both against PHPStan 2.3.5 at level 9.
+
+## `array_key_exists()` leaves implicit mixed key and value types
+
+`reconciler/simple_assertion_reconciler.rs` `implicit_mixed_parameters()`: PHPStan's
+ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `array<mixed, mixed>`, whose implicit mixed
+types replace an explicit one, so `array<mixed>` narrowed by `array_key_exists()` is described without `<mixed>`.
+pun-analyse's `restore_metadata()` keeps those types on an array that holds an offset.
+`Functions/CallToFunctionParametersRuleTest::testBug7156` in `crates/pun-analyse/tests/fixtures/rules` covers it
+against PHPStan 2.3.5 (shipfastlabs/pun#528).
+
+## Writing a key to `array|null` keeps the key
+
+`expression/assignment/array_assignment.rs` `update_type_with_key_values()`: the `null` alternative became
+`array{key: value}`, and combining it with a general array that has the same key written dropped the key, so
+`array|null` lost `hasOffsetValue()`. A general array alternative already covers that shape, so `null` is left out
+beside one. `Variables/UnsetRuleTest::testBug3391` in `crates/pun-analyse/tests/fixtures/rules` covers it against
+PHPStan 2.3.5 (shipfastlabs/pun#528).

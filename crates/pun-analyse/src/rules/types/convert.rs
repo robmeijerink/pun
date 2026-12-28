@@ -2106,12 +2106,26 @@ fn restore_metadata(actual: Type, source: &Type, restore_list: bool) -> Type {
         (Type::Iterable(k, v), Type::Array(sk, sv) | Type::Iterable(sk, sv)) => {
             Type::Iterable(Box::new(restore(*k, sk)), Box::new(restore(*v, sv)))
         }
-        (Type::Intersection(parts), source) => intersect(
-            parts
-                .into_iter()
-                .map(|t| restore_metadata(t, source, restore_list))
-                .collect(),
-        ),
+        (Type::Intersection(parts), source) => {
+            // an array narrowed to hold an offset keeps its own key and value types: `array_key_exists()` leaves an
+            // implicit mixed where the declared `array<mixed>` says explicit
+            let holds_offset = parts
+                .iter()
+                .any(|p| matches!(p, Type::Accessory(Accessory::HasOffsetValue(..))));
+            intersect(
+                parts
+                    .into_iter()
+                    .map(|t| match t {
+                        Type::Array(k, v)
+                            if holds_offset && matches!(*v, Type::Mixed { explicit: false }) =>
+                        {
+                            Type::Array(k, v)
+                        }
+                        t => restore_metadata(t, source, restore_list),
+                    })
+                    .collect(),
+            )
+        }
         (Type::Mixed { .. }, source @ (Type::Intersection(_) | Type::ConstArray(_)))
             if source.is_array().yes() && source.is_callable().yes() =>
         {

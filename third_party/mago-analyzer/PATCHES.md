@@ -6085,3 +6085,12 @@ class's templates, they stay placeholders, as PHPStan takes the property's type 
 
 `crates/pun-analyse/tests/fixtures/receiver-template-parameters/new-bounds.php` covers it against PHPStan 2.3.5 at
 levels 5 and 9 (shipfastlabs/pun#436).
+
+## An assertion on a variadic parameter narrows each argument
+
+`invocation/post_process.rs` `resolve_invocation_assertion()` and `variadic_arguments()`: an `@phpstan-assert`,
+`@phpstan-assert-if-true` or `@phpstan-assert-if-false` on a variadic parameter asserts the type of each argument the
+parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream asserted only the first. A conditional
+assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
+the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
+9 (shipfastlabs/pun#499).

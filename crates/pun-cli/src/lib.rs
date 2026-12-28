@@ -11,6 +11,7 @@ mod baseline;
 mod cache;
 mod composer;
 mod composer_audit;
+mod composer_browse;
 mod composer_bump;
 mod composer_check_platform_reqs;
 mod composer_clear_cache;

@@ -504,6 +504,10 @@ enum ComposerCmd {
     Policy(crate::composer_policy::PolicyArgs),
     /// Show what Pun is and which Composer it follows, as `composer about` does for Composer.
     About(Taken),
+    /// Open a package's repository URL or homepage in the browser (or with --show print it), as `composer browse`
+    /// does.
+    #[command(visible_alias = "home")]
+    Browse(crate::composer_browse::BrowseArgs),
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
@@ -721,6 +725,7 @@ pub(crate) fn run(mut a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Status(s) => crate::composer_status::run(&s, &globals),
         ComposerCmd::Reinstall(r) => crate::composer_reinstall::run(&r, &globals),
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
+        ComposerCmd::Browse(b) => crate::composer_browse::run(&b, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
         ComposerCmd::Policy(p) => crate::composer_policy::run(&p, &globals),

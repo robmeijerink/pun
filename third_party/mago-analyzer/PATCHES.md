@@ -6094,3 +6094,12 @@ parameter takes, as `TypeSpecifier::specifyTypesFromAsserts()` does. Upstream as
 assertion's other context gets each argument's negation too, because PHPStan negates expression by expression; negating
 the formula of all the arguments narrows none. CallToFunctionParametersRuleTest::testBug8389 covers it at levels 0 and
 9 (shipfastlabs/pun#499).
+
+## Unpacking only `array{}` into `array_push()` leaves the array as it was
+
+`invocation/post_process.rs`: PHPStan's FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the value
+types of an unpacked constant array, and `array{}` has none, so `$a = []; array_push($a, ...[]);` keeps `$a` as
+`array{}`. Mago took the stub's `@param-out` (`list<*NEVER*>`), and `empty($a)` was no longer always falsy. When every
+appended argument of `array_push()` or `array_unshift()` is an unpacked `array{}`, the array keeps its type.
+`Variables/EmptyRuleTest::testBug6974` and `testBug6974TreatPhpDocTypesAsCertain` in
+`crates/pun-analyse/tests/fixtures/levels` cover it against PHPStan 2.3.5 at levels 1 and 4 (shipfastlabs/pun#514).

@@ -530,8 +530,11 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
             .ok()
             .and_then(|name| name.split_once("::"))
             .map_or_default(|(c, m)| method(c, m)),
-        Type::ConstArray(a) => a.callable_parts().map_or_default(|(class, _, names)| {
-            names.into_iter().flat_map(|m| method(class, m)).collect()
+        Type::ConstArray(a) => a.callable_parts().map_or_default(|(classes, _, names)| {
+            classes
+                .into_iter()
+                .flat_map(|c| names.iter().flat_map(move |m| method(c, m)))
+                .collect()
         }),
         _ => Vec::new(),
     };

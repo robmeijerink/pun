@@ -438,7 +438,6 @@
 # an-types2: CallCallablesRule: `new Foo()` is an exact (final) object type in PHPStan, a union of constant-array
 # callables is not split into its arrays, pipe calls by expression are not checked, and Pun reports bug-3616's constant PHPDoc
 2 Functions/CallCallablesRuleTest::testBug3616
-2 Functions/CallCallablesRuleTest::testRule
 # an-types2: PHPDoc classes (FunctionDefinitionCheck, level 2): imported type aliases that import each other, and an anonymous
 # class's use of its enclosing method's template are not resolved; Closure::bind() returns ?Closure (no dynamic return type extension)
 # class's use of its enclosing method's template are not resolved
@@ -493,14 +492,12 @@
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsages
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsagesOfGenericObject
 9 Functions/CallToFunctionParametersRuleTest::testOversizedArrayUnionWithEmptyArray
-9 Methods/CallMethodsRuleTest::testBug15251
 9 Methods/CallMethodsRuleTest::testBug8441
 9 Methods/CallMethodsRuleTest::testClassConstantWildcardArguments
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#0
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#1
 9 Methods/CallMethodsRuleTest::testNullSafeOnTemplateTypeNarrowedAgainstNull
 9 Methods/CallMethodsRuleTest::testUnconstrainedCollectionTemplateArguments
-9 Methods/CallStaticMethodsRuleTest::testBug15251
 # an-types: class constant values: `self::C` of a constant with a @var reads the @var type, not the value; generics.notGeneric and IncompatibleClassConstantPhpDocTypeRule are not ported
 # an-types: property writes: trait context, `already assigned`, WeakMap's template default, array offset and list values, generic declaring-class display, set-hook parameter types, accepts tips, @param-out values, clone with, constant/range types where Mago's differ
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ

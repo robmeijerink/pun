@@ -7,7 +7,7 @@ use crate::install::{Unloaded, fetcher, print_warnings, project_without_lock};
 use anyhow::{Result, bail};
 use pun_packages::resolver::pool::{ArrayRepository, Repository};
 use pun_packages::resolver::repos;
-use pun_packages::resolver::search::{Mode, Query, in_packages, truthy};
+use pun_packages::resolver::search::{Mode, Query, in_packages, sanitize, truthy};
 use serde_json::Value;
 use std::io::Write;
 
@@ -115,7 +115,7 @@ pub(crate) fn run(a: &SearchArgs, globals: &Globals) -> Result<Exit> {
         results.extend(repository.search(index + 1, &mut arena, &query)?);
         // The warnings its answers carried, as Composer prints them when they come.
         for notice in repository.take_notices() {
-            eprintln!("{notice}");
+            eprintln!("{}", crate::console::format(&notice, false));
         }
     }
     print_warnings(&downloads);
@@ -128,8 +128,8 @@ pub(crate) fn run(a: &SearchArgs, globals: &Globals) -> Result<Exit> {
         )?;
     } else {
         for line in lines(&results, crate::console::width().max(80)) {
-            out.write_all(&line)?;
-            out.write_all(b"\n")?;
+            // `ConsoleIO::write` takes the control codes out, then Symfony's formatter the tags.
+            writeln!(out, "{}", crate::console::format(&sanitize(&line), false))?;
         }
     }
     Ok(Exit::Success)

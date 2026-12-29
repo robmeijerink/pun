@@ -7,6 +7,7 @@ use pcre2::bytes::{Regex, RegexBuilder};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::fmt::Write as _;
+use std::sync::LazyLock;
 
 /// `RepositoryInterface::SEARCH_FULLTEXT`, `SEARCH_NAME` and `SEARCH_VENDOR`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +145,36 @@ pub fn in_packages<'a>(
     Ok(found)
 }
 
+/// `ConsoleIO::sanitize`: a repository's text without its escape sequences and control characters, so it can't drive the
+/// terminal, a byte that isn't UTF-8 as `?`. The C1 controls go too, which Composer keeps: a terminal may take U+009B
+/// for the start of a sequence.
+pub fn sanitize(text: &[u8]) -> String {
+    static CODES: LazyLock<Regex> = LazyLock::new(|| {
+        RegexBuilder::new()
+            .utf(true)
+            .build(concat!(
+                r"\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\|\x07)|\x1B.",
+                r"|[\x01-\x09\x0B\x0C\x0E-\x1A\x{80}-\x{9F}]|\r(?!\n)",
+            ))
+            .expect("a valid pattern")
+    });
+    let mut valid = String::with_capacity(text.len());
+    for chunk in text.utf8_chunks() {
+        valid.push_str(chunk.valid());
+        if !chunk.invalid().is_empty() {
+            valid.push('?');
+        }
+    }
+    let mut out = String::with_capacity(valid.len());
+    let mut from = 0;
+    for code in CODES.find_iter(valid.as_bytes()).flatten() {
+        out.push_str(&valid[from..code.start()]);
+        from = code.end();
+    }
+    out.push_str(&valid[from..]);
+    out
+}
+
 /// PHP's truthiness of a JSON value (`(bool)`, `!empty()`).
 pub fn truthy(v: &Value) -> bool {
     match v {
@@ -186,4 +217,18 @@ pub fn urlencode(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Composer keeps the C1 controls, so no recorded case covers them; the letters next to them stay.
+    #[test]
+    fn sanitize_takes_the_c1_controls_out() {
+        assert_eq!(
+            sanitize("a\u{9b}31mb\u{80}\u{9f}\u{a0}é".as_bytes()),
+            "a31mb\u{a0}é"
+        );
+    }
 }

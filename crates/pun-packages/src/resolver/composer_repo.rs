@@ -368,7 +368,7 @@ fn unique(names: impl IntoIterator<Item = String>) -> Vec<String> {
 
 /// `ResponseWarnings::output` for an answer of `url`: its `warning` and `info` (unless their `-versions` leave
 /// Composer 2.11.2 out), then the `warnings` and `infos` it lists for versions that take Composer 2.11.2 in, as the
-/// lines Composer prints on stderr, each set once per host and content. Without a terminal, colour codes come out.
+/// lines Composer prints on stderr, each set once per host and content.
 fn response_warnings(url: &str, data: &Map<String, Value>) -> Vec<String> {
     static SHOWN: LazyLock<std::sync::Mutex<HashSet<String>>> = LazyLock::new(Default::default);
     const KEYS: [&str; 6] = [
@@ -408,11 +408,7 @@ fn response_warnings(url: &str, data: &Map<String, Value>) -> Vec<String> {
     };
     let text = |v: &Value| {
         let text = v.as_str().map_or_else(|| v.to_string(), String::from);
-        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-            text
-        } else {
-            strip_colours(&text)
-        }
+        search::sanitize(text.as_bytes())
     };
     let mut lines = vec![];
     for (kind, shown_as) in [("warning", "Warning"), ("info", "Info")] {
@@ -455,28 +451,6 @@ fn response_warnings(url: &str, data: &Map<String, Value>) -> Vec<String> {
         seen.insert(shown);
     }
     lines
-}
-
-/// `Preg::replace('{\x1b\[[;\d]*m}u', '', $text)`: the text without its colour codes.
-fn strip_colours(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("\x1b[") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + 2..];
-        let codes = after.len()
-            - after
-                .trim_start_matches(|c: char| c == ';' || c.is_ascii_digit())
-                .len();
-        if after[codes..].starts_with('m') {
-            rest = &after[codes + 1..];
-        } else {
-            out.push_str("\x1b[");
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// A package list's `packageNames`, as strings.
@@ -789,7 +763,7 @@ impl<'a> ComposerRepository<'a> {
             Api::Failed { status, json, .. } => {
                 let details = json.map_or_else(String::new, |body| {
                     let more = if body.len() > 200 { "..." } else { "" };
-                    let start = String::from_utf8_lossy(&body[..body.len().min(200)]).into_owned();
+                    let start = search::sanitize(&body[..body.len().min(200)]);
                     format!(":\n{start}{more}")
                 });
                 bail!(

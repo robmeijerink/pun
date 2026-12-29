@@ -66,12 +66,23 @@ BODIES = {
         'results': [{'name': 'iota/widget', 'description': 'With warnings'}],
         'warning': 'Search is \u001b[31mslow\u001b[0m today', 'warning-versions': '>=2.0',
         'info': 'Only for Composer 1', 'info-versions': '<2.0',
-        'warnings': [{'message': 'Listed warning', 'versions': '>=2.11'}, {'message': 'Old Composer only', 'versions': '<2'}],
+        'warnings': [{'message': 'Listed\x1b[2J \x1b]0;title\x07warning', 'versions': '>=2.11'}, {'message': 'Old Composer only', 'versions': '<2'}],
         'infos': [{'message': 'Listed info', 'versions': '*'}],
     },
 }
 # The search API's answers, by query and type.
 SEARCH = {
+    # What a repository could send to drive the terminal, or to break the text output.
+    ('codes', ''): [
+        {'name': 'evil/clear', 'description': '\x1b[2J\x1b[Hwiped \x1b]8;;http://x\x07link\x1b]8;;\x07 \x1bc end'},
+        {'name': 'evil/return', 'description': 'safe\rFAKE\tTab \x08back'},
+        {'name': 'evil/na\x1b[31mme', 'description': 'A coloured name'},
+        {'name': 'evil/unended', 'description': 'An unended \x1b]0;title'},
+        {'name': 'evil/cut', 'description': 'a' + '\u00e9' * 60},
+        {'name': 'evil/cut', 'description': '\u00e9' * 60},
+    ],
+    # Only for the text output: Composer takes the tags out of its JSON too, which leaves `\<`, not valid JSON.
+    ('tagged', ''): [{'name': 'evil/tag', 'description': '<error>tagged</error> \\<b>'}],
     ('widget', ''): [
         {'name': 'acme/widget', 'description': 'A widget from the search API', 'url': 'https://example.org/acme/widget',
          'repository': 'https://github.com/acme/widget', 'downloads': 1200, 'favers': 3},
@@ -153,6 +164,9 @@ CASES = [
     ('fulltext-type', PROJECT, ['search', 'widget', '--type', 'project']),
     ('fulltext-type-json', PROJECT, ['search', 'widget', '-t', 'project', '-f', 'json']),
     ('fulltext-type-uppercase', PROJECT, ['search', 'widget', '--type', 'Project']),
+    ('control-codes', PROJECT, ['search', 'codes'], NARROW),
+    ('tags', PROJECT, ['search', 'tagged']),
+    ('control-codes-json', PROJECT, ['search', 'codes', '--format=json']),
     ('fulltext-nothing', PROJECT, ['search', 'nothing-matches-this']),
     ('fulltext-nothing-json', PROJECT, ['search', 'nothing-matches-this', '--format', 'json']),
     ('fulltext-regex', PROJECT, ['search', 'wid.et']),

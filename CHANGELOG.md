@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.5.3 (2026-12-29)
+
+**Before you upgrade:** `pun analyse` is closer to PHPStan and Larastan, so it drops many false errors and can also report errors it missed before, such as a misspelled relation in `load()` or `withCount()`.
+
+### Features
+
+- **analyse:** print the last result again when nothing changed since the last run; `--no-cache` analyses anyway
+- **analyse:** check relation names in every query, `load` and aggregate method, including dotted paths, as Larastan does (#408)
+- **analyse:** type `Arr::get()` and `Arr::pull()` from the array's shape, and report a key that can't exist (#425)
+- **analyse:** support `PHPStan\dumpNativeType()` (#484)
+- **analyse:** take `undefined/variable` in `[analyse.rules]` (#486)
+- **packages:** add `composer browse` (`home`), `composer policy` and `composer about` (#392, #393)
+- **packages:** show a package from the repositories with `composer show --all` and `--available` (#398)
+- **release:** show a changelog on the GitHub release (#389)
+
+### Fixes
+
+- **analyse:** fix dozens of differences from PHPStan and Larastan, in Eloquent models and builders, collections, generics, closures, array shapes, `@phpstan-assert`, throw types, `SimpleXMLElement` and class-strings
+- **analyse:** report a static call that only `__callStatic` backs, as Larastan does (#406)
+- **analyse:** turn the `laravel` extension on for a project with `larastan/larastan` but without `laravel/framework`
+- **format:** add only the imports Pint keeps (#390)
+- **lint:** skip the `_ide_helper` files Pint skips (#407)
+- **serve:** use PHP's own server when FrankenPHP's download isn't the build Pun checked, instead of stopping
+- **packages:** turn on the options that Composer's environment variables turn on, such as `COMPOSER_NO_DEV`
+- **packages:** lay out `--format=json` as Composer does
+- **packages:** refuse unknown options and wrong arguments with Composer's messages
+- **packages:** show an older `--latest` version when the installed one needs another PHP version
+- **packages:** stop `composer create-project` without a package where there is no `composer.json` (#394)
+
 ## 0.5.2 (2026-12-25)
 
 **Before you upgrade:** `pun install`, `update`, `require` and `remove` now stop on a `composer.json` that composer refuses, such as one with an invalid package name or constraint.

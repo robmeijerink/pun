@@ -5,6 +5,7 @@ use super::package::Package;
 use crate::error::{Result, bail};
 use pcre2::bytes::{Regex, RegexBuilder};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 /// `RepositoryInterface::SEARCH_FULLTEXT`, `SEARCH_NAME` and `SEARCH_VENDOR`.
@@ -77,7 +78,8 @@ pub fn in_packages<'a>(
         query.text.to_string()
     };
     let regex = regex(&text, "preg_match")?;
-    let mut found: Vec<(String, Map<String, Value>)> = vec![];
+    let mut seen = HashSet::new();
+    let mut found = vec![];
     for (package, data) in packages {
         let name = match query.mode {
             Mode::Vendor => package
@@ -88,7 +90,7 @@ pub fn in_packages<'a>(
                 .to_string(),
             _ => package.name.clone(),
         };
-        if found.iter().any(|(n, _)| *n == name) {
+        if seen.contains(&name) {
             continue;
         }
         // `ArrayLoader` keeps the type in lowercase, `library` without one.
@@ -136,9 +138,10 @@ pub fn in_packages<'a>(
                 _ => {}
             }
         }
-        found.push((name, result));
+        seen.insert(name);
+        found.push(result);
     }
-    Ok(found.into_iter().map(|(_, result)| result).collect())
+    Ok(found)
 }
 
 /// PHP's truthiness of a JSON value (`(bool)`, `!empty()`).

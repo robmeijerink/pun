@@ -52,14 +52,6 @@ pub struct ComposerRepository<'a> {
     ahead: HashMap<String, Answer>,
     /// The config's `require-published-time`, true unless false.
     pub require_published_time: bool,
-    /// What the root gives `search`: its search API's URL (`search`), its package list's (`list`), and the names of
-    /// `available-packages` in lowercase, each once, in its order.
-    search_url: Option<String>,
-    list_url: Option<String>,
-    available: Option<Vec<String>>,
-    /// The names of the root's own packages (`initializePartialPackages`): each version's name in lowercase, each
-    /// once, in their order.
-    inline_names: Vec<String>,
     /// The warnings and notices `search`'s answers carried, for the command to print.
     notices: std::cell::RefCell<Vec<String>>,
 }
@@ -358,9 +350,16 @@ fn last_modified(text: &[u8]) -> Option<Option<String>> {
     Some(stamp.modified.and_then(|m| m.as_str().map(String::from)))
 }
 
+/// The URL a root gives under `key`, from the repository at `url`.
+fn link(root: &Map<String, Value>, key: &str, url: &str) -> Option<String> {
+    (root.get(key).and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .map(|s| canonical(url, s))
+}
+
 /// Each of `names` once, where it first comes (a repository lists hundreds of thousands).
 fn unique(names: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     names
         .into_iter()
         .filter(|name| seen.insert(name.clone()))
@@ -682,10 +681,6 @@ impl<'a> ComposerRepository<'a> {
             wanted_ahead: vec![],
             ahead: HashMap::new(),
             require_published_time: true,
-            search_url: None,
-            list_url: None,
-            available: None,
-            inline_names: vec![],
             notices: std::cell::RefCell::default(),
         }
     }
@@ -733,9 +728,13 @@ impl<'a> ComposerRepository<'a> {
     }
 
     fn root(&mut self) -> Result<()> {
-        if !self.metadata_url.is_empty() {
-            return Ok(());
+        if self.metadata_url.is_empty() {
+            self.read_root()?;
         }
+        Ok(())
+    }
+
+    fn read_root(&mut self) -> Result<Map<String, Value>> {
         let url = self.url.clone();
         let key = "packages.json";
         let root = match self.cached_or_fetch(&format!("{url}/{key}"), key, 600) {
@@ -763,40 +762,7 @@ impl<'a> ComposerRepository<'a> {
         self.advisory_metadata = flag("security-advisories");
         self.audit = AuditInfo::of(&root, &url)?;
         self.inline = inline(&root)?;
-        let url_of = |key: &str| {
-            (root.get(key).and_then(Value::as_str))
-                .filter(|s| !s.is_empty())
-                .map(|s| canonical(&url, s))
-        };
-        self.search_url = url_of("search");
-        self.list_url = url_of("list");
-        self.inline_names = vec![];
-        self.inline_names = unique(
-            (root.get("packages").and_then(Value::as_object).into_iter())
-                .flat_map(|p| p.values())
-                .flat_map(|versions| match versions {
-                    Value::Object(v) => v.values().collect(),
-                    Value::Array(v) => v.iter().collect(),
-                    _ => vec![],
-                })
-                .map(|version| {
-                    (version.get("name").and_then(Value::as_str))
-                        .unwrap_or_default()
-                        .to_lowercase()
-                }),
-        );
-        // `array_combine` of the names in lowercase: each once, where it first comes.
-        self.available = (root.get("available-packages").and_then(Value::as_array))
-            .filter(|names| !names.is_empty())
-            .map(|names| {
-                unique(
-                    names
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_lowercase),
-                )
-            });
-        Ok(())
+        Ok(root)
     }
 
     /// A JSON object `search` asks the server for, uncached, with the warnings it carries printed for the repository
@@ -837,14 +803,39 @@ impl<'a> ComposerRepository<'a> {
     /// `getPackageNames` without a filter, for a root with a `metadata-url`: `available-packages`, else the package
     /// list (`loadPackageList`, kept in the repository's cache for 600 seconds as `package-list.txt`), else the names
     /// of the root's own packages.
-    fn package_names(&self) -> Result<Vec<String>> {
-        if let Some(available) = &self.available {
-            return Ok(available.clone());
+    ///
+    /// Only a search works these out: a root can hold a hundred thousand versions, which every `install` and `update`
+    /// would pay for.
+    fn package_names(&self, root: &Map<String, Value>) -> Result<Vec<String>> {
+        // `array_combine` of the names in lowercase: each once, where it first comes.
+        if let Some(names) = (root.get("available-packages").and_then(Value::as_array))
+            .filter(|names| !names.is_empty())
+        {
+            let names = names.iter().filter_map(Value::as_str);
+            return Ok(unique(names.map(str::to_lowercase)));
         }
-        let Some(list) = &self.list_url else {
-            return Ok(self.inline_names.clone());
-        };
-        let key = "package-list.txt";
+        if let Some(list) = link(root, "list", &self.url) {
+            return self.kept_names("package-list.txt", || {
+                Ok(names_of(&self.fetch_json(&list)?))
+            });
+        }
+        let versions = (root.get("packages").and_then(Value::as_object).into_iter())
+            .flat_map(|p| p.values())
+            .flat_map(elements);
+        Ok(unique(versions.map(|version| {
+            (version.get("name").and_then(Value::as_str))
+                .unwrap_or_default()
+                .to_lowercase()
+        })))
+    }
+
+    /// The names the cache holds under `key`, one a line, when they are at most 600 seconds old; else those `find`
+    /// gives, which go in the cache.
+    fn kept_names(
+        &self,
+        key: &str,
+        find: impl FnOnce() -> Result<Vec<String>>,
+    ) -> Result<Vec<String>> {
         if let Some((text, at)) = self.read_cache(key)
             && at.elapsed().unwrap_or(Duration::MAX) < Duration::from_secs(600)
         {
@@ -853,39 +844,23 @@ impl<'a> ComposerRepository<'a> {
                 .map(String::from)
                 .collect());
         }
-        let names = names_of(&self.fetch_json(list)?);
+        let names = find()?;
         if let Some(path) = self.cache_path(key).filter(|_| !self.fetcher.vcs.read_only) {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::write(path, names.join("\n"));
+            // The cache is best effort: a failed write only costs a download next time.
+            let _ = crate::fetch::store(&path, names.join("\n").as_bytes());
         }
         Ok(names)
     }
 
     /// `getVendorNames`: the vendors of `package_names`, each once, kept in the cache for 600 seconds as
     /// `vendor-list.txt`.
-    fn vendor_names(&self) -> Result<Vec<String>> {
-        let key = "vendor-list.txt";
-        if let Some((text, at)) = self.read_cache(key)
-            && at.elapsed().unwrap_or(Duration::MAX) < Duration::from_secs(600)
-        {
-            return Ok(String::from_utf8_lossy(&text)
-                .split('\n')
-                .map(String::from)
-                .collect());
-        }
-        let vendors = unique(
-            (self.package_names()?.into_iter())
-                .map(|name| name.split('/').next().unwrap_or_default().to_string()),
-        );
-        if let Some(path) = self.cache_path(key).filter(|_| !self.fetcher.vcs.read_only) {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::write(path, vendors.join("\n"));
-        }
-        Ok(vendors)
+    fn vendor_names(&self, root: &Map<String, Value>) -> Result<Vec<String>> {
+        self.kept_names("vendor-list.txt", || {
+            let names = self.package_names(root)?;
+            Ok(unique(names.iter().map(|name| {
+                name.split('/').next().unwrap_or_default().to_string()
+            })))
+        })
     }
 
     /// Whether `load` asks the server about `name`: not for a package the root holds, nor for one outside the names
@@ -1325,9 +1300,9 @@ impl Repository for ComposerRepository<'_> {
         _arena: &mut Vec<Package>,
         query: &Query,
     ) -> Result<Vec<Value>> {
-        self.root()?;
+        let root = self.read_root()?;
         if query.mode == Mode::Fulltext
-            && let Some(search) = &self.search_url
+            && let Some(search) = link(&root, "search", &self.url)
         {
             let url = search
                 .replace("%query%", &urlencode(query.text))
@@ -1346,9 +1321,9 @@ impl Repository for ComposerRepository<'_> {
         }
         let regex = search::regex(query.text, "preg_grep")?;
         let names = if query.mode == Mode::Vendor {
-            self.vendor_names()?
+            self.vendor_names(&root)?
         } else {
-            if let Some(list) = &self.list_url
+            if let Some(list) = link(&root, "list", &self.url)
                 && let Some(caps) = CARET.captures(query.text.as_bytes()).ok().flatten()
             {
                 let text = |name: &str| String::from_utf8_lossy(&caps[name]).into_owned();
@@ -1360,7 +1335,7 @@ impl Repository for ComposerRepository<'_> {
                 let listed = names_of(&self.fetch_json(&url)?);
                 return Ok(listed.iter().map(|n| Value::Object(named(n))).collect());
             }
-            self.package_names()?
+            self.package_names(&root)?
         };
         Ok(grep(&regex, &names)
             .iter()

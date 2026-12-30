@@ -104,16 +104,15 @@ impl<'arena> Checker<'_, 'arena> {
         let class = class.and_then(|class| match members::method(self, class, name.value) {
             Some(method) => Some((class, method)),
             None => {
-                let display = self
+                let declaring = self
                     .reflected_method(
                         &Type::Object(self.display(class), vec![], false),
                         name.value,
                     )
                     .ok()??
-                    .display;
-                let mixin = self
-                    .class_like(display.split('<').next().unwrap_or(&display))
-                    .found()?;
+                    .declaring
+                    .declaring_name();
+                let mixin = self.class_like(&declaring).found()?;
                 Some((mixin, members::method(self, mixin, name.value)?))
             }
         });

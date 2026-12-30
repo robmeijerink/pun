@@ -67,7 +67,8 @@ fn image_size_optional_keys() {
 
 /// `proc_open()`'s `$pipes` is keyed by the descriptor spec's keys, and `openssl_pkey_get_details()` returns
 /// PHPStan's `array|false`, so reading a pipe or a detail is not "might not exist"; an offset the spec lacks still
-/// does not exist, and the `false` still cannot be read.
+/// does not exist, and the `false` still cannot be read. `openssl_csr_new()` returns a request or a `bool`, never a
+/// resource.
 #[test]
 fn proc_open_pipes_and_key_details() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/proc-open");
@@ -92,7 +93,7 @@ fn proc_open_pipes_and_key_details() {
             )
         })
         .collect();
-    assert_eq!(want.len(), 6);
+    assert_eq!(want.len(), 7);
     assert_eq!(got, want);
 }
 

@@ -501,6 +501,13 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
             function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
         }
     }
+    // `openssl_csr_new()`'s stub documents PHP 7's resource and leaves out `true`: its declaration has PHPStan's type.
+    if let Some(function) = metadata
+        .function_likes
+        .get_mut(&(mago_word::empty_word(), mago_word::word("openssl_csr_new")))
+    {
+        function.return_type_metadata = function.return_type_declaration_metadata.clone();
+    }
     // Mago's stubs narrow the filename of `is_file()`, `is_dir()`, `is_link()`, `file_exists()` and `is_writeable()`
     // to `non-empty-string|Stringable` when true; PHPStan's stubs/file.stub asserts nothing on them.
     for name in [

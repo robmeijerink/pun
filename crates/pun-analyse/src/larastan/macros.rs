@@ -157,7 +157,10 @@ impl Macros {
         files.push(framework.join("Foundation/Providers/FoundationServiceProvider.php"));
         files.extend(discovered_providers(root));
         let mut seen = HashSet::new();
-        let mut read_files = Reader::default();
+        let mut read_files = Reader {
+            test_cases: test_cases(codebase),
+            ..Reader::default()
+        };
         read_files.read_all(files, &mut seen);
         // A class a provider instantiates or names may register the macros (laravel/head's `(new
         // HeadRouteMacros)->register()` in its service provider, Livewire's feature classes); it sits where Composer's
@@ -517,6 +520,19 @@ struct Reader {
     returned: HashMap<(String, String), Option<TUnion>>,
     /// The classes `new` or a `::class` constant names in the files read.
     instantiated: HashSet<String>,
+    /// The PHPUnit test cases (lowercased): their methods never run while the application boots, so Larastan knows
+    /// nothing of the macros they register.
+    test_cases: HashSet<String>,
+}
+
+/// The classes that are PHPUnit test cases, lowercased.
+fn test_cases(codebase: &CodebaseMetadata) -> HashSet<String> {
+    codebase
+        .class_likes
+        .keys()
+        .filter(|name| codebase.is_instance_of(name.as_bytes(), b"PHPUnit\\Framework\\TestCase"))
+        .map(|name| String::from_utf8_lossy(name.as_bytes()).to_ascii_lowercase())
+        .collect()
 }
 
 /// The `X::macro()` calls of `files` and of the files they include: the class each is called on, the macro's name
@@ -947,6 +963,11 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Walker<'_, '_, 'arena> {
         let ClassLikeMemberSelector::Identifier(method) = &call.method else {
             return;
         };
+        if (self.class.as_ref())
+            .is_some_and(|class| self.reader.test_cases.contains(&class.to_ascii_lowercase()))
+        {
+            return;
+        }
         let Expression::Identifier(class) = call.class else {
             self.reader.unread_class |= matches!(call.class, Expression::Variable(_))
                 && (method.value.eq_ignore_ascii_case(b"macro")

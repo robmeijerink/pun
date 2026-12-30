@@ -1953,4 +1953,3 @@ TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array
 PhpDocInheritanceResolver inherits PHPDoc types only.
 `crates/pun-analyse/tests/fixtures/coverage/inheritdoc-native-types` covers it against PHPStan 2.3.5 at level 9
 (shipfastlabs/pun#543).
-

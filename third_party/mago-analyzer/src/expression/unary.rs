@@ -37,6 +37,7 @@ use mago_codex::ttype::get_error;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_int;
+use mago_codex::ttype::get_explicit_mixed;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
@@ -1493,9 +1494,12 @@ where
                     reported_object_warning = true;
                 }
 
+                // Pun: MixedType::toArray() keys and values it with mixed as explicit as the operand's
+                let explicit = matches!(atomic_type, TAtomic::Mixed(mixed) if mixed.is_explicit());
+                let part = || if explicit { get_explicit_mixed() } else { get_mixed() };
                 resulting_array_atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
-                    Arc::new(get_arraykey()),
-                    Arc::new(get_mixed()),
+                    Arc::new(part()),
+                    Arc::new(part()),
                 ))));
             }
             _ => {

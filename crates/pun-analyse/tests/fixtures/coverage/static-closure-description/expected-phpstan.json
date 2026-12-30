@@ -63,6 +63,146 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: Closure(): int",
    "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 56,
+   "identifier": "method.resultUnused",
+   "message": "Call to method StaticClosures\\Items::flat() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 56,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method StaticClosures\\Items<int,int>::flat() expects callable(int, int): (array<mixed>|StaticClosures\\Items<int|string, mixed>), static-Closure(int): mixed given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 56,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 56,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 57,
+   "identifier": "method.resultUnused",
+   "message": "Call to method StaticClosures\\Items::flat() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 57,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method StaticClosures\\Items<int,int>::flat() expects callable(int, int): (array<mixed>|StaticClosures\\Items<int|string, mixed>), Closure(int): mixed given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 57,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 57,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 58,
+   "identifier": "method.resultUnused",
+   "message": "Call to method StaticClosures\\Items::flat() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 58,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method StaticClosures\\Items<int,int>::flat() expects callable(int, int): (array<mixed>|StaticClosures\\Items<int|string, mixed>), static-Closure(int): mixed given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 58,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 58,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 59,
+   "identifier": "method.resultUnused",
+   "message": "Call to method StaticClosures\\Items::flat() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 59,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method StaticClosures\\Items<int,int>::flat() expects callable(int, int): (array<mixed>|StaticClosures\\Items<int|string, mixed>), Closure(int): int given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 59,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 59,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 60,
+   "identifier": "method.resultUnused",
+   "message": "Call to method StaticClosures\\Items::flat() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 60,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method StaticClosures\\Items<int,int>::flat() expects callable(int, int): (array<mixed>|StaticClosures\\Items<int|string, mixed>), Closure(string): string given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 60,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "closures.php",
+   "line": 60,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method StaticClosures\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
   }
  ]
 }

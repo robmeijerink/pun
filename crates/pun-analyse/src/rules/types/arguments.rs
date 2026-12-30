@@ -447,10 +447,20 @@ fn unresolvable_templates(c: &Checker, acceptor: &Acceptor, inference: &Inferenc
     }
     declared::with_classes(c, || collect(&ret, &in_return));
     let in_return = in_return.into_inner();
+    // ResolvedPhpDocBlock::merge() keeps the `@template` tags of the callee's own PHPDoc: one from an inherited PHPDoc
+    // is no template of the call
+    let own = |name: &str| {
+        acceptor.user(c).is_none_or(|(f, _)| {
+            f.flags.is_built_in()
+                || declared::doc_at(c, f.span)
+                    .is_some_and(|(_, entry, _)| entry.doc.templates.iter().any(|t| t.name == name))
+        })
+    };
     templates
         .iter()
         .filter(|t| t.default.is_none() && in_return.contains(&t.name))
         .filter(|t| resolved_to(t) == Some(Type::Error) && !map.is_absorbed(&t.name, &t.scope))
+        .filter(|t| own(&t.name))
         .map(|t| t.name.clone())
         .collect()
 }

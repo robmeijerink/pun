@@ -1266,6 +1266,13 @@ fn infer_templates_from_input_and_container_types<A>(
                                     input_meta,
                                     input_obj.get_type_parameters(),
                                 ) {
+                                    // Pun: an object without type arguments (`$x instanceof Items`) has its class's
+                                    // templates at their bounds, unless it is `$this` or `static`
+                                    let inferred_bound = if input_obj.type_parameters.is_none() && !input_obj.is_static {
+                                        crate::template_arguments::resolve_to_bounds(&inferred_bound, context.codebase)
+                                    } else {
+                                        inferred_bound
+                                    };
                                     bind_templates_named_by_constraint(
                                         context,
                                         generic_parameter,

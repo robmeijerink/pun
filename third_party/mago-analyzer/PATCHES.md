@@ -6246,3 +6246,12 @@ the first.
 `expression/binary/arithmetic.rs` `key_could_be_in_param()`: an array with such keys may already hold a key that `+`
 adds, so `((array) $value + ['mode' => 1])['mode']` is `mixed`, not `1`.
 `crates/pun-analyse/tests/fixtures/coverage/array-cast-mixed` covers them against PHPStan 2.3.5 at level 9.
+
+## An argument without type arguments gives a class template its bound
+
+`invocation/template_inference.rs`: `$x instanceof Items` leaves `Items` without type arguments, and `new Items($x)` took
+the templates its class passes to a parent (`Items<TKey, TValue>`) as if they were known, so a later call "contains
+unresolvable type". They are now read by their bounds, as PHPStan reads a raw class; `$this` and `static` keep them.
+`expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
+unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
+`crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.

@@ -245,6 +245,20 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: PropertyConditionNarrowing\\Item",
    "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 184,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'x'",
+   "tip": null
   }
  ]
 }

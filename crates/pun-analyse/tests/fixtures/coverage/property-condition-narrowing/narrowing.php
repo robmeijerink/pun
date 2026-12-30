@@ -175,3 +175,12 @@ function chain(?Item $item): void
 		dumpType($item->child);
 	}
 }
+
+// a parameter of an arrow function shadows the outer variable and what is known of its properties
+function shadowed(Item $item): void
+{
+	$item->name = 'x';
+	echo count([fn (Item $item) => dumpType($item->name)]);
+	echo count([fn () => dumpType($item->name)]);
+}
+

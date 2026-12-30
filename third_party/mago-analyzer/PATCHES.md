@@ -6218,5 +6218,6 @@ condition narrows only the nullsafe ones.
 
 `expression/arrow_function.rs` carried only readonly property chains into an arrow function, as for a closure.
 PHPStan's enterArrowFunction() keeps every expression type, so `$this->item` narrowed before `fn () => $this->item`
-stays narrowed inside it; a static arrow function gets no `$this` chain. The same fixture covers it.
+stays narrowed inside it; a static arrow function gets no `$this` chain, and a parameter shadows the outer variable.
+The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest::testBug6473` in `levels` the shadowing.
 

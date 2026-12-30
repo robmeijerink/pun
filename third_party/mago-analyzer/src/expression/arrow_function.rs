@@ -143,8 +143,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         // a closure keeps only those of readonly ones; a static arrow function has no `$this`
         for (variable_id, variable_type) in &block_context.locals {
             let key = variable_id.as_bytes();
+            let root = (0..key.len())
+                .find(|&at| key[at] == b'[' || key[at..].starts_with(b"->"))
+                .map_or(key, |at| &key[..at]);
+            // a parameter of the same name shadows the outer variable
             if key.windows(2).any(|window| window == b"->")
-                && !(self.r#static.is_some() && key.starts_with(b"$this->"))
+                && !params.contains(&root)
+                && !(self.r#static.is_some() && root == b"$this")
             {
                 inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
             }

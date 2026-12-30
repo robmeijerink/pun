@@ -6255,3 +6255,10 @@ unresolvable type". They are now read by their bounds, as PHPStan reads a raw cl
 `expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
 unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
 `crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.
+
+## An object offset drops a failed `null` or `false` arm
+
+`utils/expression/array.rs`: reading `$a['k']` of `ArrayAccess|false` or `SimpleXMLElement|null` joined the failed
+arm's error type with the object's value, which absorbed it. UnionType::getOffsetValueType() discards failed arms, as
+the array arms here already did.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.

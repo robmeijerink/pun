@@ -1953,3 +1953,9 @@ TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array
 PhpDocInheritanceResolver inherits PHPDoc types only.
 `crates/pun-analyse/tests/fixtures/coverage/inheritdoc-native-types` covers it against PHPStan 2.3.5 at level 9
 (shipfastlabs/pun#543).
+
+## A traversable class given one type argument of several iterates it
+
+`ttype/mod.rs` `value_only_argument()`: `Collection<Song>` of a class with `TKey` and `TModel` bound `Song` to `TKey`,
+so `foreach` gave `TModel`'s bound. TypeNodeResolver reads it as `Collection&iterable<Song>`.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.

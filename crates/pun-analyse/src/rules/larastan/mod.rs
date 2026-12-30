@@ -1,4 +1,5 @@
 mod appends;
+mod arr;
 mod calls;
 mod classes;
 mod collections;
@@ -33,7 +34,7 @@ use super::Checker;
 
 pub(super) use crate::laravel::snake;
 pub(crate) use appends::property;
-pub(crate) use calls::{function_call, method_call, static_method_call};
+pub(crate) use calls::{function_call, method_call, null_safe_method_call, static_method_call};
 pub(crate) use classes::{class, method};
 pub(crate) use collectors::finish;
 pub(super) use config::Types as ConfigTypes;
@@ -392,6 +393,7 @@ impl crate::AnalyseExtension for Larastan {
         names: &mago_names::ResolvedNames<'_>,
     ) {
         registry.register_method_provider(Macros(Arc::clone(&self.app), Arc::clone(&self.macros)));
+        registry.register_method_provider(arr::ArrTypes);
         if self.switches.contains(LarastanSwitches::CHECK_CONFIG_TYPES) {
             registry.register_function_provider(ConfigTypes(Arc::clone(&self.configs)));
             registry.register_method_provider(ConfigTypes(Arc::clone(&self.configs)));
@@ -688,6 +690,11 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         self.spans.extend(wanted.map(|a| a.value().span()));
     }
     fn walk_in_static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>, (): &mut ()) {
+        self.spans.extend(
+            arr::checked_arguments(call, self.names)
+                .into_iter()
+                .map(HasSpan::span),
+        );
         if self
             .larastan
             .switches
@@ -695,8 +702,13 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.extend(config::typed(self.names, call));
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.push(arg.span());
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
             if !matches!(call.class, Expression::Identifier(_)) {
                 self.spans.push(call.class.span());
             }
@@ -723,6 +735,21 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
             self.spans.push(call.class.span());
         }
     }
+    fn walk_in_null_safe_method_call(
+        &mut self,
+        call: &'ast NullSafeMethodCall<'arena>,
+        (): &mut (),
+    ) {
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
+        }
+    }
     fn walk_in_method_call(&mut self, call: &'ast MethodCall<'arena>, (): &mut ()) {
         if self
             .larastan
@@ -732,8 +759,14 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.push(call.object.span());
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.extend([arg.span(), call.object.span()]);
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
         }
         if self
             .larastan

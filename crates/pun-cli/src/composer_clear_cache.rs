@@ -21,18 +21,7 @@ pub(crate) fn run(a: &ClearCacheArgs, globals: &Globals) -> Result<Exit> {
     // `tryComposer`: the project's config when the project loads, else the global one, also when Composer refuses
     // composer.json (the schema or `RootPackageLoader`). JSON it can't read, or an environment it refuses, stops it.
     let dir = globals.working_dir.as_ref();
-    let project = match crate::install::project_without_lock(dir) {
-        Ok(project) => Some(project),
-        Err(e)
-            if matches!(
-                crate::install::Unloaded::of(&e),
-                Some(crate::install::Unloaded::Missing | crate::install::Unloaded::Refused)
-            ) =>
-        {
-            None
-        }
-        Err(e) => return Err(e),
-    };
+    let project = crate::install::try_composer(dir)?;
     let root = match &project {
         Some(p) => p.root.clone(),
         None => crate::install::bare_project(dir)?.root,

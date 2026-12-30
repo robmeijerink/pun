@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::phpdoc::{self, ConstExpr, Node, ShapeKey, TemplateTag};
+use crate::phpdoc::{self, ConstExpr, Node, ObjectShapeItem, ShapeKey, TemplateTag};
 use crate::symbols;
 use crate::types::{
     ARRAY_KEY_SCOPE, Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature,
@@ -558,15 +558,37 @@ pub fn resolve_in(node: &Node, scope: &dyn Scope) -> Type {
             accessories.insert(0, array);
             intersect(accessories)
         }
-        Node::ObjectShape(items) => Type::ObjectShape(
-            items
-                .iter()
-                .map(|(name, optional, ty)| (name.clone(), r(ty), *optional))
-                .collect(),
-        ),
+        Node::ObjectShape(items) => object_shape(items, scope),
         Node::Const(c) => constant(c, scope),
         Node::OffsetAccess(t, o) => offset_access(r(t), r(o)),
     }
+}
+
+/// LateResolvableObjectShapeType: a bare key naming a template is unknown until the template is replaced, and degrades to
+/// the template's bound. A string names no property, so the key is left out. Any other type cannot be a shape key:
+/// PHPStan's result is then an ErrorType, only once resolved, so an implicit mixed here rather than an unresolvable
+/// tag.
+fn object_shape(items: &[ObjectShapeItem], scope: &dyn Scope) -> Type {
+    let mut properties = Vec::new();
+    for item in items {
+        if !item.quoted
+            && let Some(Type::Template(template)) = scope.template(&item.name)
+        {
+            if template.bound.is_string().no() {
+                return Type::Mixed { explicit: false };
+            }
+            continue;
+        }
+        properties.push((
+            item.name.clone(),
+            resolve_in(&item.value, scope),
+            item.optional,
+        ));
+    }
+    if properties.is_empty() && !items.is_empty() {
+        return Type::ObjectWithoutClass;
+    }
+    Type::ObjectShape(properties)
 }
 
 fn int_value(s: &str) -> i64 {

@@ -18,8 +18,4 @@ Classes/ExistingClassInClassExtendsRuleTest::testEnums
 # phpstan.type (FileAssertRule, which runs at every level): the fixture's assertType() calls, where Pun's inferred type
 # still differs from PHPStan's (subtracted types, array accessories, mixin and template resolution, closures)
 Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass
-Functions/CallToFunctionParametersRuleTest::testBug7156
-Variables/UnsetRuleTest::testBug3391
 Variables/UnsetRuleTest::testBug8113
-# PHPStan 2.3.5: template types as object shape keys (`object{TKey: int}` with `TKey` resolved, 9aaeccb14); not ported
-Methods/CallMethodsRuleTest::testObjectShapeTemplateKey

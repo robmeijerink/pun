@@ -22,6 +22,7 @@ pub(crate) const IDENTIFIERS: &[&str] = &[
     "typeCoverage.constantTypeCoverage",
     "phpstan.dumpType",
     "phpstan.dumpPhpDocType",
+    "phpstan.dumpNativeType",
     "phpstan.type",
     "phpstan.nativeType",
     "phpstan.superType",

@@ -34,6 +34,7 @@ impl<'arena> Checker<'_, 'arena> {
         }
         internal::method_call(self, call.span(), call.object, &call.method);
         strict::dynamic_call(self, call.span(), call.object, &call.method, true);
+        larastan::null_safe_method_call(self, call);
         if self.method_rules.call_methods {
             types::method_call(
                 self,

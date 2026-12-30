@@ -7,7 +7,8 @@ declare(strict_types=1);
  * in crates/pun-packages/src/php.rs and src/validate/schema.rs. Writes crates/pun-packages/tests/fixtures/php-filters.json:
  * - email: {input: valid}, filter_var(FILTER_VALIDATE_EMAIL), as ValidatingArrayLoader checks;
  * - email_unicode: {input: valid}, the same with FILTER_FLAG_EMAIL_UNICODE, as the schema's "email" format checks;
- * - url: {input: {scheme, host} | false}, parse_url's scheme and host, or false when it fails;
+ * - url: {input: {scheme, host, user, pass} | false}, parse_url's scheme, host and user info, or false when it fails;
+ * - validate_url: {input: valid}, filter_var(FILTER_VALIDATE_URL), as `composer browse` checks a URL;
  * - uri: {input: valid}, json-schema's UriValidator (the "uri" format), from .oracle/composer/composer.phar.
  *
  *   php scripts/export-php-filters.php
@@ -47,7 +48,28 @@ $uris = array_merge($urls, [
     'git+ssh://example.com/repo', 'https://example.com/%7Euser', "https://example.com/a\nb", 'https://', 'https:',
 ]);
 
-$out = ['email' => [], 'email_unicode' => [], 'url' => [], 'uri' => []];
+// The URLs above, and what FILTER_VALIDATE_URL checks beyond parse_url: the characters it keeps, the host of an http
+// or https URL (a hostname, its labels and their length, or an IPv6 address in brackets), the schemes that need no
+// host, and the user info.
+$validateUrls = array_merge($urls, [
+    'https://example.com/', 'https://example.com.', 'https://a.b.c.d.example', 'https://ex-ample.com', 'https://-example.com',
+    'https://example-.com', 'https://exa_mple.com', 'https://1example.com', 'https://123', 'https://example..com',
+    'https://.example.com', 'https://a-', 'https://a.-b', 'https://a.b-', 'https://'.str_repeat('a', 63).'.com',
+    'https://'.str_repeat('a', 64).'.com', 'https://'.implode('.', array_fill(0, 63, 'abc')).'.com',
+    'https://'.implode('.', array_fill(0, 64, 'abc')), 'https://[::1]/', 'https://[2001:db8::1]:443/x', 'https://[::ffff:1.2.3.4]/',
+    'https://[1:2:3:4:5:6:7:8]/', 'https://[1:2:3:4:5:6:7:8:9]/', 'https://[::g]/', 'https://[]/', 'https://[fe80::1%25eth0]/',
+    'https://127.0.0.1/', 'https://256.0.0.1/', 'ftp://ex_ample.com', 'ftp://-x', 'git://github.com/acme/x.git',
+    'ssh://git@github.com/acme/x', 'mailto:', 'news:comp.lang.php', 'file:///etc/passwd', 'file:/etc/passwd',
+    'urn:isbn:0451450523', 'MAILTO:a@example.com', 'https://user@example.com', 'https://us%41er@example.com',
+    'https://us%a1er@example.com', 'https://us%4ger@example.com', 'https://us%4@example.com', 'https://us"er@example.com',
+    'https://us{er@example.com', 'https://:pass@example.com', 'https://user:p:ss@example.com', 'https://user:pa%20ss@example.com',
+    'https://user:pa ss@example.com', 'https://example.com/a{b}', 'https://example.com/a|b', 'https://example.com/a\\b',
+    'https://example.com/a^b~c', 'https://example.com/a`b', "https://example.com/\x7f", "https://example.com/\x01", 'https://example.com/<x>',
+    'https://github.com/composer/composer', 'https://github.com/composer/composer/issues', 'http://getcomposer.org/',
+    'https://gitlab.com/acme/x.git', 'git@github.com:acme/x.git', 'https://example.com:8080', 'HTTP://Example.COM/',
+]);
+
+$out = ['email' => [], 'email_unicode' => [], 'url' => [], 'validate_url' => [], 'uri' => []];
 foreach ($emails as $email) {
     $out['email'][$email] = false !== filter_var($email, FILTER_VALIDATE_EMAIL);
     $out['email_unicode'][$email] = false !== filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE);
@@ -55,12 +77,16 @@ foreach ($emails as $email) {
 foreach ($uris as $uri) {
     $out['uri'][$uri] = JsonSchema\Tool\Validator\UriValidator::isValid($uri);
 }
-foreach ($urls as $url) {
+foreach ($validateUrls as $url) {
     $bits = parse_url($url);
-    $out['url'][$url] = false === $bits ? false : ['scheme' => $bits['scheme'] ?? null, 'host' => $bits['host'] ?? null];
+    $out['url'][$url] = false === $bits ? false : [
+        'scheme' => $bits['scheme'] ?? null, 'host' => $bits['host'] ?? null,
+        'user' => $bits['user'] ?? null, 'pass' => $bits['pass'] ?? null,
+    ];
+    $out['validate_url'][$url] = false !== filter_var($url, FILTER_VALIDATE_URL);
 }
 file_put_contents(
     dirname(__DIR__).'/crates/pun-packages/tests/fixtures/php-filters.json',
     json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n",
 );
-printf("PHP %s: %d emails, %d urls, %d uris\n", PHP_VERSION, count($emails), count($urls), count($uris));
+printf("PHP %s: %d emails, %d urls, %d uris\n", PHP_VERSION, count($emails), count($validateUrls), count($uris));

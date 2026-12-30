@@ -70,45 +70,16 @@ tests/Type/data/relationship-query-callbacks.php:231
 tests/Type/data/relationship-query-callbacks.php:250
 tests/Type/data/relationship-query-callbacks.php:254
 tests/Type/data/relationship-query-callbacks.php:274
-# new in Larastan 3.11+: ArrGetDynamicStaticMethodReturnTypeExtension (`Arr::get()`/`Arr::pull()` shapes) and the `Arr::map()` stub are not ported
-tests/Type/data/arr-get-pull.php
-tests/Type/data/arr-get-pull.php:52
-tests/Type/data/arr-get-pull.php:53
-tests/Type/data/arr-get-pull.php:54
-tests/Type/data/arr-get-pull.php:55
-tests/Type/data/arr-get-pull.php:56
-tests/Type/data/arr-get-pull.php:57
-tests/Type/data/arr-get-pull.php:58
-tests/Type/data/arr-get-pull.php:59
-tests/Type/data/arr-get-pull.php:62
-tests/Type/data/arr-get-pull.php:63
-tests/Type/data/arr-get-pull.php:64
-tests/Type/data/arr-get-pull.php:65
-tests/Type/data/arr-get-pull.php:66
-tests/Type/data/arr-get-pull.php:74
-tests/Type/data/arr-get-pull.php:75
-tests/Type/data/arr-get-pull.php:77
-tests/Type/data/arr-get-pull.php:78
-tests/Type/data/arr-get-pull.php:79
-tests/Type/data/arr-get-pull.php:93
-tests/Type/data/arr-get-pull.php:94
-tests/Type/data/arr-get-pull.php:96
-tests/Type/data/arr-get-pull.php:97
-tests/Type/data/arr-get-pull.php:98
-tests/Type/data/arr-get-pull.php:110
+# new in Larastan 3.11+: ArrPullParameterOutTypeExtension (the array `Arr::pull()` leaves) needs a method parameter-out
+# hook in Mago, and the `Arr::map()` stub is not ported
 tests/Type/data/arr-get-pull.php:111
-tests/Type/data/arr-get-pull.php:114
 tests/Type/data/arr-get-pull.php:115
-tests/Type/data/arr-get-pull.php:118
 tests/Type/data/arr-get-pull.php:119
 tests/Type/data/arr-get-pull.php:123
-tests/Type/data/arr-get-pull.php:127
-tests/Type/data/arr-get-pull.php:130
 tests/Type/data/arr-get-pull.php:131
 tests/Type/data/arr-get-pull.php:145
 tests/Type/data/arr-get-pull.php:149
 tests/Type/data/arr-get-pull.php:153
-tests/Type/data/arr-get-pull.php:159
 tests/Type/data/arr-get-pull.php:160
 tests/Type/data/arr-map.php:25
 # new in Larastan 3.12+: ModelSerializationDynamicMethodReturnTypeExtension (`toArray()`/`attributesToArray()` shapes) is not ported

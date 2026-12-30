@@ -208,6 +208,15 @@
             "general": []
         },
         {
+            "method": "testBug10228",
+            "files": [
+                "Variables/data/bug-10228.php"
+            ],
+            "scan": [],
+            "errors": [],
+            "general": []
+        },
+        {
             "method": "testBug9426",
             "files": [
                 "Variables/data/bug-9426.php"

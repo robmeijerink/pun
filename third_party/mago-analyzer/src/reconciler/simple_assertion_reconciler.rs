@@ -2570,6 +2570,7 @@ where
         match &mut atomic {
             TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, non_empty, .. })) => {
                 did_remove_type = true;
+                implicit_mixed_parameters(parameters);
                 if let Some(known_items) = known_items {
                     let known_items = Arc::make_mut(known_items);
                     if let Some(known_item) = known_items.get_mut(&key_name) {
@@ -2693,6 +2694,25 @@ where
 
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
+}
+
+/// Pun: ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with `array<mixed, mixed>`, whose implicit
+/// mixed key and value types take the place of an explicit `mixed`: `array<mixed>` becomes
+/// `non-empty-array&hasOffset()`. An array with a narrower key, such as `array<string, mixed>`, is the narrower side of
+/// the intersection and keeps its types.
+fn implicit_mixed_parameters(parameters: &mut Option<(Arc<TUnion>, Arc<TUnion>)>) {
+    let Some((key, value)) = parameters.as_mut().filter(|(key, _)| key.is_mixed() || key.is_array_key()) else {
+        return;
+    };
+
+    for parameter in [key, value] {
+        if let [TAtomic::Mixed(mixed)] = parameter.types.as_ref()
+            && mixed.is_explicit()
+        {
+            let implicit = TAtomic::Mixed(mixed.clone().with_is_explicit(false));
+            Arc::make_mut(parameter).types = Cow::Owned(vec![implicit]);
+        }
+    }
 }
 
 /// Pun: an entry that `isset()`, `??` or `array_key_exists()` adds to an array with a template key type is one of the

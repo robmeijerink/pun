@@ -432,12 +432,15 @@ fn email_pattern(unicode: bool) -> pcre2::bytes::Regex {
         .expect("PHP's email pattern")
 }
 
-/// The scheme and host `parse_url` finds, as far as `php_url_parse_ex2` (ext/standard/url.c) reads them; `None` where
-/// it returns false. Control characters in either become `_`, as `php_replace_controlchars_ex` makes them.
+/// The scheme, host and user info `parse_url` finds, as far as `php_url_parse_ex2` (ext/standard/url.c) reads them;
+/// `None` where it returns false. Control characters in any of them become `_`, as `php_replace_controlchars_ex`
+/// makes them.
 #[derive(Debug, PartialEq, Eq)]
 pub struct UrlParts {
     pub scheme: Option<String>,
     pub host: Option<String>,
+    pub user: Option<String>,
+    pub pass: Option<String>,
 }
 
 #[expect(
@@ -464,6 +467,8 @@ pub fn parse_url(url: &str) -> Option<UrlParts> {
     let mut parts = UrlParts {
         scheme: None,
         host: None,
+        user: None,
+        pass: None,
     };
     // `ret->port`: 0 until a port is read.
     let mut port = 0i64;
@@ -554,7 +559,15 @@ pub fn parse_url(url: &str) -> Option<UrlParts> {
         .filter_map(|&c| find(s, ue, c))
         .min()
         .unwrap_or(ue);
+    // The user info, up to the last '@': the user up to its first ':', the password after it.
     if let Some(at) = rfind(s, e, b'@') {
+        match find(s, at, b':') {
+            Some(colon) => {
+                parts.user = text(s, colon);
+                parts.pass = text(colon + 1, at);
+            }
+            None => parts.user = text(s, at),
+        }
         s = at + 1;
     }
     let colon = if s < ue && b[s] == b'[' && e > s && b[e - 1] == b']' {
@@ -599,6 +612,103 @@ pub fn parse_url(url: &str) -> Option<UrlParts> {
     }
     parts.host = text(s, p);
     Some(parts)
+}
+
+/// PHP 8.5's `filter_var($url, FILTER_VALIDATE_URL)` without flags (`php_filter_validate_url`, ext/filter): only the
+/// characters `FILTER_SANITIZE_URL` keeps; then what `parse_url` reads must have a scheme; an http or https URL a host
+/// that is a hostname or an IPv6 address in brackets, any other URL a host unless its scheme is mailto, news or file;
+/// and the user info only the characters of RFC 3986's userinfo.
+pub fn is_url(url: &str) -> bool {
+    // `php_filter_url`: letters, digits and `$-_.+!*'(),{}|\^~[]`<>#%";/?:@&=`; it drops any other byte, which then
+    // changes the length.
+    let kept =
+        |c: u8| c.is_ascii_alphanumeric() || b"$-_.+!*'(),{}|\\^~[]`<>#%\";/?:@&=".contains(&c);
+    if !url.bytes().all(kept) {
+        return false;
+    }
+    let Some(parts) = parse_url(url) else {
+        return false;
+    };
+    let Some(scheme) = &parts.scheme else {
+        return false;
+    };
+    if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+        let Some(host) = &parts.host else {
+            return false;
+        };
+        let ipv6 = host.len() >= 2
+            && host.starts_with('[')
+            && host.ends_with(']')
+            && host[1..host.len() - 1]
+                .parse::<std::net::Ipv6Addr>()
+                .is_ok();
+        if ipv6 {
+            return true;
+        }
+        if !is_hostname(host.as_bytes()) {
+            return false;
+        }
+    }
+    if parts.host.is_none() && !["mailto", "news", "file"].contains(&scheme.as_str()) {
+        return false;
+    }
+    [&parts.user, &parts.pass]
+        .into_iter()
+        .flatten()
+        .all(|info| is_userinfo(info.as_bytes()))
+}
+
+/// `_php_filter_validate_domain` with `FILTER_FLAG_HOSTNAME`: at most 253 characters (a final dot left out), labels of
+/// at most 63, and each label's first and last character alphanumeric, any other one alphanumeric or `-`. The host is
+/// read as PHP reads its string, with a NUL after it.
+fn is_hostname(host: &[u8]) -> bool {
+    let at = |i: usize| host.get(i).copied().unwrap_or(0);
+    let mut end = host.len();
+    if end > 0 && host[end - 1] == b'.' {
+        end -= 1;
+    }
+    if end > 253 || at(0) == b'.' || !at(0).is_ascii_alphanumeric() {
+        return false;
+    }
+    let mut label = 1u8;
+    for (i, &c) in host[..end].iter().enumerate() {
+        if c == b'.' {
+            let before = i.checked_sub(1).map_or(0, at);
+            if at(i + 1) == b'.'
+                || !before.is_ascii_alphanumeric()
+                || !at(i + 1).is_ascii_alphanumeric()
+            {
+                return false;
+            }
+            label = 1;
+        } else {
+            if label > 63 || ((c != b'-' || at(i + 1) == 0) && !c.is_ascii_alphanumeric()) {
+                return false;
+            }
+            label = label.saturating_add(1);
+        }
+    }
+    true
+}
+
+/// `is_userinfo_valid`: letters, digits, `-._~!$&'()*+,;=:`, and `%` with a digit and a hex digit after it.
+fn is_userinfo(info: &[u8]) -> bool {
+    let mut i = 0;
+    while i < info.len() {
+        let c = info[i];
+        if c.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:".contains(&c) {
+            i += 1;
+        } else if c == b'%'
+            && i + 3 <= info.len()
+            && info[i + 1].is_ascii_digit()
+            && info[i + 2].is_ascii_hexdigit()
+        {
+            i += 3;
+        } else {
+            return false;
+        }
+    }
+    true
 }
 
 /// PHP's `preg_quote` with no delimiter.

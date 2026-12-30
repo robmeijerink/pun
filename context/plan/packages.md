@@ -71,10 +71,9 @@ These are the gaps, cheapest and most used first:
    `metadata-url`), the root `filter.summary-url`, and the drivers for Bitbucket's and Forgejo's APIs, whose
    repositories the type `git` reads. `svn`, `hg`, `fossil` and `perforce` are not planned.
 4. `--locked` and `--offline` are not built (§7.3).
-5. Pun has not built these commands: `init`, `search`, `diagnose`,
-   `browse`/`home`, `archive`, `about`, `completion`, `policy`, `repository`.
-6. Some commands are partial. Still missing are `show --all` and `--available`, `status` for hg, fossil and svn
-   checkouts, and `reinstall` from source.
+5. Pun has not built these commands: `init`, `search`, `diagnose`, `archive`, `completion`, `repository`.
+6. Some commands are partial. Still missing are `show --all` and `--available` without a package name, `status` for hg,
+   fossil and svn checkouts, and `reinstall` from source.
 7. Source installs. Pun installs a package from git when it has no dist archive. `--prefer-source` and
    `preferred-install: source` for a package that has one are still an error, and so are `hg`, `svn`, `fossil` and
    `perforce` sources.

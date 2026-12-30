@@ -303,7 +303,7 @@ pub enum Node {
         sealed: bool,
         unsealed: Option<(Option<Box<Node>>, Box<Node>)>,
     },
-    ObjectShape(Vec<(String, bool, Node)>),
+    ObjectShape(Vec<ObjectShapeItem>),
     Const(ConstExpr),
 }
 
@@ -319,6 +319,15 @@ pub struct CallableParam {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeItem {
     pub key: Option<ShapeKey>,
+    pub optional: bool,
+    pub value: Node,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ObjectShapeItem {
+    pub name: String,
+    /// a quoted key is the name as written; a bare one may name a template
+    pub quoted: bool,
     pub optional: bool,
     pub value: Node,
 }
@@ -1117,21 +1126,26 @@ fn parse_object_shape(t: &mut Tokens) -> R<Node> {
             return Ok(Node::ObjectShape(items));
         }
         t.skip_nl();
-        let key = match t.kind() {
+        let (name, quoted) = match t.kind() {
             Tok::SingleQuoted | Tok::DoubleQuoted => {
                 let key = String::from_utf8_lossy(&unescape(t.bytes())).into_owned();
                 t.next();
-                key
+                (key, true)
             }
             _ => {
                 let key = t.value().to_string();
                 t.consume(Tok::Ident)?;
-                key
+                (key, false)
             }
         };
         let optional = t.try_consume(Tok::Nullable);
         t.consume(Tok::Colon)?;
-        items.push((key, optional, parse_type(t)?));
+        items.push(ObjectShapeItem {
+            name,
+            quoted,
+            optional,
+            value: parse_type(t)?,
+        });
         t.skip_nl();
         if !t.try_consume(Tok::Comma) {
             break;

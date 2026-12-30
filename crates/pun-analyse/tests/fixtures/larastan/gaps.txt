@@ -9,12 +9,9 @@ Rules/UnusedViewsRuleTest::testNamespacedViewFunctionIsNotLaravelView
 Rules/UnusedViewsRuleTest::testRule
 # 3.14 also checks bindings written as arrow functions and more forbidden services (FORBIDDEN_SERVICES): not ported
 Rules/OctaneCompatibilityRuleTest::testNoContainerInjection
-# 3.14's RelationExistenceHelper (relation paths in the loading methods, bare relation strings, column selection like
-# `posts:id,title`, nested relations) is not ported
+# a `whereHas()` callback's `$query` on a relation path stays `Builder<Model>` (Larastan 3.12+'s `builder-of<TModel,
+# TRelation>` closure parameter, a larastan-types gap), so the relation named on it inside the callback isn't checked
 Rules/RelationExistenceRuleTest::testBareRelationPaths
-Rules/RelationExistenceRuleTest::testColumnSelection
-Rules/RelationExistenceRuleTest::testLoading
-Rules/RelationExistenceRuleTest::testRule
 # 3.14 resolves the commands the console kernel registers and loads (ConsoleApplicationResolver), whose
 # signatures Pun does not read: Pun reports their arguments and options as undefined
 Rules/UndefinedArgumentOrOptionRuleTest::testRuleWithCommandsRegisteredByTheConsoleKernel

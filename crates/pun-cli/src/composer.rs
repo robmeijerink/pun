@@ -508,6 +508,8 @@ enum ComposerCmd {
     /// does.
     #[command(visible_alias = "home")]
     Browse(crate::composer_browse::BrowseArgs),
+    /// Search the installed packages, the platform's and the repositories', as `composer search` does.
+    Search(crate::composer_search::SearchArgs),
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
@@ -726,6 +728,7 @@ pub(crate) fn run(mut a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Reinstall(r) => crate::composer_reinstall::run(&r, &globals),
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
         ComposerCmd::Browse(b) => crate::composer_browse::run(&b, &globals),
+        ComposerCmd::Search(s) => crate::composer_search::run(&s, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
         ComposerCmd::Policy(p) => crate::composer_policy::run(&p, &globals),

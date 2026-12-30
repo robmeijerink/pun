@@ -1,6 +1,7 @@
 use super::filters::{Advisory, Filters, ListEntry};
 use super::fx;
 use super::package::{Origin, Package, alias_package, load};
+use super::search::{Query, in_packages};
 use crate::constraint::{Bound, Constraint, Op};
 use crate::error::{Result, bail};
 use crate::version::{is_platform, name_matches};
@@ -69,6 +70,23 @@ pub trait Repository {
     fn all_packages(&mut self, _index: usize, _arena: &mut Vec<Package>) -> Result<Vec<usize>> {
         bail!("Pun can't read every package of this repository")
     }
+
+    /// The warnings and notices this repository's answers carried since it was last asked (Composer's
+    /// `ResponseWarnings`), for the command to print.
+    fn take_notices(&mut self) -> Vec<String> {
+        vec![]
+    }
+
+    /// `search`: what this repository finds for `query`, as `composer search` reports it. Its packages go in `arena`,
+    /// as `load` puts them there.
+    fn search(
+        &mut self,
+        _index: usize,
+        _arena: &mut Vec<Package>,
+        _query: &Query,
+    ) -> Result<Vec<Value>> {
+        bail!("Pun can't search this repository")
+    }
 }
 
 #[derive(Default)]
@@ -80,6 +98,15 @@ pub struct ArrayRepository {
 }
 
 impl ArrayRepository {
+    /// Puts the packages still pending in `arena`, as the first `load` (or `search`) does.
+    fn load_pending(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<()> {
+        for data in std::mem::take(&mut self.pending) {
+            self.packages
+                .extend(load(data, Origin::Repository(index), arena)?);
+        }
+        Ok(())
+    }
+
     pub fn of(data: Vec<Map<String, Value>>) -> ArrayRepository {
         ArrayRepository {
             pending: data,
@@ -146,10 +173,7 @@ impl Repository for ArrayRepository {
         stabilities: &Stabilities,
         loaded: &Loaded,
     ) -> Result<Found> {
-        for data in std::mem::take(&mut self.pending) {
-            self.packages
-                .extend(load(data, Origin::Repository(index), arena)?);
-        }
+        self.load_pending(index, arena)?;
         let mut names: Vec<String> = vec![];
         let mut result: IndexMap<usize, ()> = IndexMap::new();
         for &i in &self.packages {
@@ -199,6 +223,20 @@ impl Repository for ArrayRepository {
             .filter(|e| names.contains(&e.package))
             .cloned()
             .collect())
+    }
+
+    fn search(
+        &mut self,
+        index: usize,
+        arena: &mut Vec<Package>,
+        query: &Query,
+    ) -> Result<Vec<Value>> {
+        self.load_pending(index, arena)?;
+        let arena = &*arena;
+        let packages = (self.packages.iter())
+            .map(|&i| (&arena[i], arena[arena[i].alias_of.unwrap_or(i)].data()));
+        let found = in_packages(packages, query)?;
+        Ok(found.into_iter().map(Value::Object).collect())
     }
 
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
@@ -330,6 +368,24 @@ impl Repository for Filtered<'_> {
     fn default_branches(&mut self, names: &[String]) -> Result<Vec<Map<String, Value>>> {
         let names: Vec<String> = names.iter().filter(|n| self.allowed(n)).cloned().collect();
         self.inner.default_branches(&names)
+    }
+
+    fn take_notices(&mut self) -> Vec<String> {
+        self.inner.take_notices()
+    }
+
+    /// `FilterRepository::search`: what the repository finds, but the names it may not supply.
+    fn search(
+        &mut self,
+        index: usize,
+        arena: &mut Vec<Package>,
+        query: &Query,
+    ) -> Result<Vec<Value>> {
+        let found = self.inner.search(index, arena, query)?;
+        Ok(found
+            .into_iter()
+            .filter(|r| (r.get("name").and_then(Value::as_str)).is_none_or(|n| self.allowed(n)))
+            .collect())
     }
 }
 

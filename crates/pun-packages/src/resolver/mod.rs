@@ -9,6 +9,7 @@ pub mod platform;
 pub mod policy;
 pub mod pool;
 pub mod repos;
+pub mod search;
 pub mod solver;
 pub mod version_selector;
 

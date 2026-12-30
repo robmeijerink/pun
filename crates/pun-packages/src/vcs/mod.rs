@@ -745,4 +745,14 @@ impl Repository for VcsRepository<'_> {
     fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
         self.packages()?.all_packages(index, arena)
     }
+
+    /// `VcsRepository` searches as an `ArrayRepository` of every version it reads.
+    fn search(
+        &mut self,
+        index: usize,
+        arena: &mut Vec<Package>,
+        query: &crate::resolver::search::Query,
+    ) -> Result<Vec<Value>> {
+        self.packages()?.search(index, arena, query)
+    }
 }

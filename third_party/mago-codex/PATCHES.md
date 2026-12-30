@@ -1945,3 +1945,12 @@ as TypeNodeResolver's `toArrayKey()`, so `array_combine()` and `array_fill_keys(
 `ttype/builder.rs` `normalize_numeric_string_keys()`: a PHPDoc `array<K, V>` key goes through it too, as
 TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array<int, int>`.
 `crates/pun-analyse/tests/fixtures/coverage/decimal-int-string-keys` covers it against PHPStan 2.3.5.
+
+## `@inheritDoc` does not take a parent's native type
+
+`populator/docblock.rs` `should_inherit_docblock_type()` inherited from a parent without PHPDoc when the child had
+`@inheritDoc`, so an untyped override took the parent's native parameter and return types. PHPStan's
+PhpDocInheritanceResolver inherits PHPDoc types only.
+`crates/pun-analyse/tests/fixtures/coverage/inheritdoc-native-types` covers it against PHPStan 2.3.5 at level 9
+(shipfastlabs/pun#543).
+

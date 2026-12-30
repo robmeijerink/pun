@@ -2125,6 +2125,20 @@ where
                     let Some(assertion_atomic) = variable_assertion.get_type() else {
                         add_and_assertion(&mut new_variable_possibilities, variable_assertion.clone());
                         always_redundant = false;
+                        // Pun: a truthy `$a?->b` proves `$a`, as `if ($a?->b)` does
+                        if let Some(expression) = assertion_expression
+                            && expression_is_nullsafe(expression)
+                        {
+                            add_access_base_assertions(
+                                context,
+                                block_context,
+                                artifacts,
+                                expression,
+                                std::slice::from_ref(variable_assertion),
+                                &mut type_assertions,
+                                true,
+                            );
+                        }
 
                         continue;
                     };

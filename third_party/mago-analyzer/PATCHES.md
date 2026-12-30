@@ -6284,3 +6284,13 @@ dropped what a condition had narrowed. A reconciled condition clears the mark.
 arm's error type with the object's value, which absorbed it. UnionType::getOffsetValueType() discards failed arms, as
 the array arms here already did.
 `crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.
+
+## Narrowing gaps found on Koel
+
+- `formula.rs` `in_literal_array_clause()`: a strict `in_array(false, [$a, $b])` or `in_array(null, ...)` is
+  `$a === false || $b === false`, so where it is false neither is (InArrayFunctionTypeSpecifyingExtension).
+- `expression/match.rs`: a method call subject is narrowed in the arms, as PHPStan remembers its value.
+- `invocation/post_process.rs`: a truthy assertion on `$a?->b` proves `$a`, as a condition on it does.
+
+`crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
+them against PHPStan 2.3.5.

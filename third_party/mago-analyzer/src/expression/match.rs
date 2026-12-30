@@ -552,8 +552,13 @@ where
             Some(self.context.codebase),
         )?;
 
-        (memchr::memmem::find(id.as_bytes(), b"?->").is_none() && memchr::memmem::find(id.as_bytes(), b"()").is_none())
-            .then_some((id, subject))
+        // Pun: PHPStan narrows a method call it remembers as it narrows a variable
+        let is_method_call =
+            matches!(unwrap_expression(subject), Expression::Call(Call::Method(_) | Call::StaticMethod(_)));
+
+        (memchr::memmem::find(id.as_bytes(), b"?->").is_none()
+            && (is_method_call || memchr::memmem::find(id.as_bytes(), b"()").is_none()))
+        .then_some((id, subject))
     }
 
     fn get_subject_info(

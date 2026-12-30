@@ -73,6 +73,7 @@ pub(super) fn registry(
     );
     registry.register_function_provider(super::array_column::ArrayColumn);
     registry.register_function_provider(ParseUrl);
+    registry.register_function_provider(FilterVar);
     registry.register_function_provider(MinMax);
     registry.register_function_provider(Pow);
     registry.register_function_provider(super::implode::Implode);
@@ -2016,6 +2017,65 @@ impl FunctionReturnTypeProvider for Benevolent {
         Some(benevolent(
             function.return_type_metadata.as_ref()?.type_union.clone(),
         ))
+    }
+}
+
+/// FilterVarDynamicReturnTypeExtension, where the filter is a constant and there is no options argument: a sanitize
+/// filter of a scalar, `null` or `mixed` gives `string|false`, a URL, email, IP or MAC filter of anything that may be
+/// a scalar `non-falsy-string|false`, and another validate filter of a `mixed` value its type or `false`. Other calls
+/// keep the stub's `mixed`.
+struct FilterVar;
+
+impl Provider for FilterVar {
+    fn meta() -> &'static ProviderMeta {
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for FilterVar {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::Exact(b"filter_var")
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        if invocation.get_argument(2, &[b"options"]).is_some() {
+            return None;
+        }
+        let value = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+        let filter = match invocation.get_argument(1, &[b"filter"]) {
+            Some(filter) => context
+                .get_expression_type(filter)?
+                .get_single_literal_int_value()?,
+            None => 516, // FILTER_DEFAULT
+        };
+        let string = || TAtomic::Scalar(TScalar::String(TString::general()));
+        let sanitized = matches!(filter, 513..=515 | 517..=520 | 523)
+            && (value.types.iter())
+                .all(|a| matches!(a, TAtomic::Scalar(_) | TAtomic::Null | TAtomic::Mixed(_)));
+        // FILTER_VALIDATE_URL, _EMAIL, _IP and _MAC narrow no input, so any that may be a scalar gives their type
+        let may_be_scalar = (value.types.iter())
+            .any(|a| matches!(a, TAtomic::Scalar(_) | TAtomic::Null | TAtomic::Mixed(_)));
+        let passed = match filter {
+            _ if sanitized => string(),
+            273..=276 if may_be_scalar => TAtomic::Scalar(TScalar::String(TString::truthy())),
+            _ if !value.is_mixed() => return None,
+            // FILTER_DEFAULT, FILTER_VALIDATE_REGEXP and FILTER_VALIDATE_DOMAIN
+            516 | 272 | 277 => string(),
+            // FILTER_VALIDATE_INT and _FLOAT
+            257 => TAtomic::Scalar(TScalar::int()),
+            259 => TAtomic::Scalar(TScalar::float()),
+            // FILTER_VALIDATE_BOOL, whose failure is one of its values
+            258 => return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::bool()))),
+            _ => return None,
+        };
+        Some(TUnion::from_vec(vec![
+            passed,
+            TAtomic::Scalar(TScalar::r#false()),
+        ]))
     }
 }
 

@@ -643,6 +643,9 @@ pub fn reconcile_keyed_types<'ctx, A>(
             }
 
             block_context.locals.insert(*key, Rc::new(result_type));
+            // Pun: a condition on a fetch first read inside `??` specifies it, so the next read takes the narrowed
+            // value and still reports a nullable receiver
+            block_context.unchecked_property_ids.remove(key);
         }
 
         if !did_type_exist && !reference_graph.is_empty() {

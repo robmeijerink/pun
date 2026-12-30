@@ -6264,3 +6264,16 @@ cast, and `isset()` and `empty()` of a variable do now, as AssignHandler's truth
 `empty()` holds nothing (`!isset($x) || !$x`), and offsets and properties under `isset()` and `empty()` are left out,
 where PHPStan keeps only part of the narrowing.
 `crates/pun-analyse/tests/fixtures/coverage/truth-test-holders` covers it against PHPStan 2.3.5 at level 9.
+
+## A `??` condition leaves a property's object nullable
+
+`assertion.rs`: a condition on `$a->b ?? null` (bare, `instanceof`, `!== null`, `=== null`, a type check) asserted
+`isset($a->b)`, and `add_nested_assertions()` took that to prove `$a` not null. `invocation/post_process.rs` did the
+same for a type check's `@assert` (`asserts_set_value`). PHPStan narrows only the property
+there; `isset()`, `!empty()` and `?->` still prove the object.
+`expression/binary/null_coalesce.rs`: joining the two edges of `$a->b ?? $c` for a nullable `$a` also held
+`$a->b !== null` to prove `$a`, from the fetch pinned on both edges. PHPStan knows nothing of `$a->b` on the right edge,
+so no such holder is kept (`context/variable_scope.rs` `remove_conditions_guarded_by()`).
+`reconciler/mod.rs`: a fetch first read inside `??` was marked unchecked, so a later read on a nullable receiver
+dropped what a condition had narrowed. A reconciled condition clears the mark.
+`crates/pun-analyse/tests/fixtures/coverage/property-condition-narrowing` covers both against PHPStan 2.3.5 at level 9.

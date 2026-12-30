@@ -377,6 +377,13 @@ where
         continuing_scopes.push(rhs_scope);
     }
     block_context.merge_variable_scope_types(&continuing_scopes, context.codebase);
+    // Pun: PHPStan knows nothing of `$a->b` on the right edge of a nullable `$a`, so the join holds nothing it guards
+    if matches!(unwrap_expression(binary.lhs), Expression::Access(_))
+        && has_nullable_property_receiver(binary.lhs, artifacts)
+        && let Some(id) = lhs_id
+    {
+        block_context.remove_conditions_guarded_by(id);
+    }
     let mut native_scopes = vec![native_left_scope];
     if !artifacts.get_expression_type(binary.rhs).is_some_and(TUnion::is_never) {
         native_scopes.push(native_right_scope);

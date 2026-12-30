@@ -40,6 +40,10 @@ it caches compiled code, serves with more than one worker, and will ship a tuned
 StaticPHP compiles one `php` file per PHP version and system, with the extensions Laravel and Symfony projects use. The
 ready-made StaticPHP downloads are no use: some are packed with UPX and start slowly, and the others lack `pdo_pgsql`.
 
+PHP is compiled twice. scripts/train-php.sh runs a new Laravel app's commands, tests and pages on the first one, and the
+compiler arranges the second one for the code they used. Pages, tests and cached commands then take less processor time,
+and nothing we timed got slower.
+
 ## 5. Build
 
 1. Publish the builds. .github/workflows/php.yml builds them on request, and publishes a finished build in a second run.
@@ -47,6 +51,4 @@ ready-made StaticPHP downloads are no use: some are packed with UPX and start sl
    StaticPHP lacks. GMP and libiconv are LGPL, so its README says how to build the file again with a changed copy.
 2. Pin them: `scripts/pin-php.sh <tag>` writes `crates/pun-cli/data/php-builds.txt`. Until then Pun offers no PHP of its
    own. Done when a clean container with only Pun runs a new Laravel app and its tests.
-3. Profile-guided builds. Train the compiler on a Laravel request and a test run. Done when `scripts/bench.py` shows a
-   gain over the plain build.
-4. `pun run <script>` for composer.json's scripts, and `pun test`.
+3. `pun run <script>` for composer.json's scripts, and `pun test`.

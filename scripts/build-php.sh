@@ -3,6 +3,9 @@
 # system. StaticPHP compiles it from PHP's source. On Linux it needs glibc 2.17 or later and loads shared
 # extensions such as Xdebug. UPX stays off, because unpacking makes every start slower.
 #
+# PHP is compiled twice. The first one records which of its code a Laravel project runs (scripts/train-php.sh), and the
+# compiler arranges the second one for that code.
+#
 #   scripts/build-php.sh 8.5 [folder]    writes php-<version>-<target>.tar.gz and its .sha256 to the folder (default .)
 #   scripts/build-php.sh 8.5 dist --dl-custom-local=gmp:/path    builds with another copy of a library; what follows
 #                                                                the folder goes to StaticPHP
@@ -65,10 +68,30 @@ fi
 # The buildroot of another PHP version is no use here; the downloads and built packages stay.
 rm -rf buildroot source/php-src
 ./spc doctor --auto-fix --no-interaction
-./spc build:php "$extensions" --build-cli --dl-with-php="$minor" --dl-parallel=8 --dl-retry=5 \
+php=$PWD/buildroot/bin/php profile=$PWD/profile
+cflags=$(./spc dev:env --no-interaction | sed -n 's/^SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS=//p')
+[[ $cflags == *-O3* ]] || { echo "can't read StaticPHP's compiler flags" >&2; exit 1; }
+# With the default number of value counters, PHP runs out of them.
+SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS="$cflags -fprofile-generate=$profile -mllvm -vp-counters-per-site=8" \
+SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM="-fprofile-generate=$profile" \
+    ./spc build:php "$extensions" --build-cli --dl-with-php="$minor" --dl-parallel=8 --dl-retry=5 \
     --dl-ignore-cache=php-src --dl-prefer-binary --no-interaction "${@:3}"
 
-php=$PWD/buildroot/bin/php
+# The build ran PHP too: only the training counts.
+rm -rf "$profile"
+"$repo/scripts/train-php.sh" "$php" train
+if [[ $spc == linux-* ]]; then
+    ./spc install-pkg llvm-tools --no-interaction
+    profdata=$(echo pkgroot/*/llvm-tools/bin/llvm-profdata)
+else
+    profdata=$(xcrun --find llvm-profdata)
+fi
+"$profdata" merge -o php.profdata "$profile"
+
+rm -rf source/php-src "$php"
+SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS="$cflags -fprofile-use=$PWD/php.profdata" \
+    ./spc build:php "$extensions" --build-cli --dl-with-php="$minor" --dl-parallel=8 --dl-retry=5 \
+    --dl-prefer-binary --no-interaction "${@:3}"
 version=$("$php" -n -r 'echo PHP_VERSION;')
 [[ $version == "$minor".* ]] || { echo "asked for PHP $minor, built $version" >&2; exit 1; }
 # Each extension answers; mbregex is part of mbstring, and opcache has another name.

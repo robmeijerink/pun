@@ -11,7 +11,9 @@
                 "puneloquentbuilders\\commentbuilder",
                 "puneloquentbuilders\\post",
                 "puneloquentbuilders\\postbuilder",
-                "puneloquentbuilders\\test"
+                "puneloquentbuilders\\test",
+                "puneloquentbuilders\\article",
+                "puneloquentbuilders\\articlebuilder"
             ],
             "asserts": [
                 21,
@@ -35,9 +37,17 @@
                 39,
                 64,
                 77,
-                78
+                78,
+                109
             ],
-            "errors": []
+            "errors": [
+                {
+                    "line": 103,
+                    "identifier": "missingType.generics",
+                    "message": "PHPDoc tag @method for method PunEloquentBuilders\\ArticleBuilder::whereAuthor() return type contains generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types: TModel",
+                    "tip": null
+                }
+            ]
         }
     ]
 }

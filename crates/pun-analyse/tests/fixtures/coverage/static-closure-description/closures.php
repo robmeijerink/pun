@@ -29,3 +29,33 @@ class Foo
 
     public static function make(): int { return 1; }
 }
+
+/**
+ * @template TKey of array-key
+ * @template TValue
+ */
+final class Items
+{
+    /**
+     * @template TK of array-key
+     * @template TV
+     * @param callable(TValue, TKey): (Items<TK, TV>|array<TK, TV>) $callback
+     * @return array<TK, TV>
+     */
+    public function flat(callable $callback): array { return []; }
+}
+
+/**
+ * A closure expression is described precisely where the parameter names an invariant template.
+ *
+ * @param Items<int, int> $items
+ * @param \Closure(int): int $documented
+ */
+function read(Items $items, \Closure $documented, mixed $value): void
+{
+    $items->flat(static fn (int $i) => $value);
+    $items->flat(fn (int $i) => $value);
+    $items->flat(static function (int $i) use ($value) { return $value; });
+    $items->flat($documented);
+    $items->flat(strrev(...));
+}

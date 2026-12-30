@@ -1,0 +1,67 @@
+{
+    "test": "Type/PunBuilderForwardErrorsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-builder-forward-errors.php",
+            "declares": [
+                "punbuilderforwarderrors\\author",
+                "punbuilderforwarderrors\\comment",
+                "punbuilderforwarderrors\\authorbuilder"
+            ],
+            "asserts": [],
+            "errors": [
+                {
+                    "line": 26,
+                    "identifier": "arguments.count",
+                    "message": "Method Illuminate\\Database\\Eloquent\\Builder<PunBuilderForwardErrors\\Author>::orderBy() invoked with 0 parameters, 1-2 required.",
+                    "tip": null
+                },
+                {
+                    "line": 27,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $value of method Illuminate\\Database\\Eloquent\\Builder<PunBuilderForwardErrors\\Author>::limit() expects int|null, string given.",
+                    "tip": null
+                },
+                {
+                    "line": 28,
+                    "identifier": "arguments.count",
+                    "message": "Method PunBuilderForwardErrors\\AuthorBuilder::orderBy() invoked with 0 parameters, 1-2 required.",
+                    "tip": null
+                },
+                {
+                    "line": 29,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $value of method PunBuilderForwardErrors\\AuthorBuilder::limit() expects int|null, string given.",
+                    "tip": null
+                },
+                {
+                    "line": 30,
+                    "identifier": "arguments.count",
+                    "message": "Method Illuminate\\Database\\Eloquent\\Builder<PunBuilderForwardErrors\\Comment>::orderBy() invoked with 0 parameters, 1-2 required.",
+                    "tip": null
+                },
+                {
+                    "line": 31,
+                    "identifier": "arguments.count",
+                    "message": "Method Illuminate\\Database\\Eloquent\\Builder<PunBuilderForwardErrors\\Author>::whereIn() invoked with 1 parameter, 2-4 required.",
+                    "tip": null
+                },
+                {
+                    "line": 32,
+                    "identifier": "arguments.count",
+                    "message": "Static method Illuminate\\Database\\Eloquent\\Builder<PunBuilderForwardErrors\\Author>::orderBy() invoked with 0 parameters, 1-2 required.",
+                    "tip": null
+                },
+                {
+                    "line": 33,
+                    "identifier": "arguments.count",
+                    "message": "Method Illuminate\\Database\\Query\\Builder::orderBy() invoked with 0 parameters, 1-2 required.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

@@ -6228,6 +6228,34 @@ UnionType::inferTemplateTypes() tries the members that are no naked template fir
 Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
 `crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.
 
+## A parameter a named argument skips binds its default's templates
+
+`invocation/analyzer.rs` inferred templates from the defaults of omitted parameters only after the last argument, so in
+`rescue($callback, report: false)` the skipped `$rescue = null` bound nothing and the result was `mixed`. With a named
+argument, every unfilled parameter is now read. `crates/pun-analyse/tests/fixtures/coverage/named-argument-skips-default`
+covers it against PHPStan 2.3.5 at level 9 (shipfastlabs/pun#542).
+
+## An explicit `mixed` casts to an array of explicit `mixed`
+
+`expression/unary.rs` `cast_type_to_array()`: `(array) $value` of a written `mixed` took implicit `mixed` keys and
+values, so the result was described as `array`. MixedType::toArray() keeps the operand's explicitness, and PHPStan says
+`array<mixed, mixed>`; an untyped value still casts to `array`.
+A closure that declares `array` and returns such a cast is still that `array`: `statement/function_like/mod.rs`
+`intersect_but_not_never()` keeps the declared type when the two hold each other, as TypeCombinator::intersect() keeps
+the first.
+`expression/binary/arithmetic.rs` `key_could_be_in_param()`: an array with such keys may already hold a key that `+`
+adds, so `((array) $value + ['mode' => 1])['mode']` is `mixed`, not `1`.
+`crates/pun-analyse/tests/fixtures/coverage/array-cast-mixed` covers them against PHPStan 2.3.5 at level 9.
+
+## An argument without type arguments gives a class template its bound
+
+`invocation/template_inference.rs`: `$x instanceof Items` leaves `Items` without type arguments, and `new Items($x)` took
+the templates its class passes to a parent (`Items<TKey, TValue>`) as if they were known, so a later call "contains
+unresolvable type". They are now read by their bounds, as PHPStan reads a raw class; `$this` and `static` keep them.
+`expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
+unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
+`crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.
+
 ## A `??` condition leaves a property's object nullable
 
 `assertion.rs`: a condition on `$a->b ?? null` (bare, `instanceof`, `!== null`, `=== null`, a type check) asserted

@@ -673,7 +673,11 @@ pub(in super::super) fn check_method<'arena>(
     }
     let dynamic = match selector {
         ClassLikeMemberSelector::Identifier(name) => {
-            if arguments.is_some() && is_this(object) && !c.this_retyped(object) {
+            if arguments.is_some()
+                && is_this(object)
+                && !c.this_retyped(object)
+                && !is_mixed_in(c, name.value)
+            {
                 return;
             }
             check_single_method(c, object, name, arguments, nullsafe, None, false);
@@ -708,6 +712,17 @@ pub(in super::super) fn check_method<'arena>(
             method_exists,
         );
     }
+}
+
+/// Whether `$this` has `name` only through a mixin or a forwarded call, which `calls::check_this_method` leaves be.
+fn is_mixed_in(c: &Checker, name: &[u8]) -> bool {
+    c.class_scope().is_some_and(|class| {
+        crate::rules::members::reflected_method(c, class, name).is_none()
+            && matches!(
+                c.method_of(&String::from_utf8_lossy(class.name.as_bytes()), name),
+                Ok(Some(_))
+            )
+    })
 }
 
 fn check_single_method<'arena>(

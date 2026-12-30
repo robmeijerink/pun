@@ -39,3 +39,13 @@ function closureReturn(mixed $value): void
     $inferred = fn () => (array) $value;
     text($inferred());
 }
+
+/** The cast array may already hold a key that `+` adds. */
+function defaults(mixed $value): bool
+{
+    $options = (array) $value + ['mode' => 1, 5 => 'five'];
+    text($options['mode']);
+    text($options[5]);
+
+    return $options['mode'] === 2;
+}

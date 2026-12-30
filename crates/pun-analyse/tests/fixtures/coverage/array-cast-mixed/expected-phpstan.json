@@ -56,6 +56,20 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array<mixed, mixed> given.",
    "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 47,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 48,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, mixed given.",
+   "tip": null
   }
  ]
 }

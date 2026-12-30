@@ -6243,4 +6243,6 @@ values, so the result was described as `array`. MixedType::toArray() keeps the o
 A closure that declares `array` and returns such a cast is still that `array`: `statement/function_like/mod.rs`
 `intersect_but_not_never()` keeps the declared type when the two hold each other, as TypeCombinator::intersect() keeps
 the first.
-`crates/pun-analyse/tests/fixtures/coverage/array-cast-mixed` covers both against PHPStan 2.3.5 at level 9.
+`expression/binary/arithmetic.rs` `key_could_be_in_param()`: an array with such keys may already hold a key that `+`
+adds, so `((array) $value + ['mode' => 1])['mode']` is `mixed`, not `1`.
+`crates/pun-analyse/tests/fixtures/coverage/array-cast-mixed` covers them against PHPStan 2.3.5 at level 9.

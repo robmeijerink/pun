@@ -2602,7 +2602,7 @@ where
         Assertion::IsNotIdentical(TAtomic::Null)
     };
     let mut added_assertion = false;
-    for base in get_access_base_expressions(expression, artifacts) {
+    for base in get_access_base_expressions(expression, artifacts, false) {
         let Some(base_id) = get_block_expression_id(base, context, block_context) else {
             continue;
         };

@@ -142,6 +142,10 @@ impl Line {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "ExecCommand::execute's steps, in their order"
+)]
 pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
     // A word before `--` that is `--help` or `-h`, or starts with it (`-hx`, `--help=x`), shows the command's help
     // whatever else the words hold (Symfony's `hasParameterOption`), once Composer has checked `-d`; nothing under -q
@@ -237,6 +241,7 @@ pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
         }
         return Ok(Exit::Success);
     };
+    crate::install::provide_php(&project.root)?;
     let mut runner = Runner::new(
         &project.root,
         &dirs.vendor,

@@ -1,0 +1,138 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "members.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: A of int (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 55,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function TemplateArgumentMembers\\iterableOr expects iterable<(int|string), string>|string, B of array<string, string>|int given.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 56,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function TemplateArgumentMembers\\iterableOr expects int|iterable<(int|string), int>, C of list<int>|string|null given.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 57,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function TemplateArgumentMembers\\iterableOr expects iterable<(int|string), string>|string, D of ArrayObject<int, string>|DateTime given.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: E (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: A of int (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 62,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function TemplateArgumentMembers\\listOr expects list<string>|string, B of array<string, string>|int given.",
+   "tip": "• Type #1 from the union: B of array<string, string>|int is not a list.\n• Type #1 from the union: int is not a list.\n• Type #1 from the union: array<string, string> is not a list."
+  },
+  {
+   "file": "members.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 63,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function TemplateArgumentMembers\\listOr expects int|list<int>, C of list<int>|string|null given.",
+   "tip": "• Type #2 from the union: C of list<int>|string|null might not be a list.\n• Type #2 from the union: string is not a list.\n• Type #2 from the union: null is not a list."
+  },
+  {
+   "file": "members.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: E (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: F of int|iterable<(int|string), int> (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: A of int (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: B of array<string, string>|int (function TemplateArgumentMembers\\templates(), argument)",
+   "tip": null
+  }
+ ]
+}

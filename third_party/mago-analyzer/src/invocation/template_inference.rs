@@ -487,6 +487,17 @@ fn infer_templates_from_input_and_container_types<A>(
         residual
     };
 
+    // UnionType::inferTemplateTypes(): `iterable<array-key, T>|T` receiving a template infers `T` from the template's
+    // bound, as an `iterable<int>` in it, and takes the template whole only when no member inferred anything
+    let bound_input_type = if has_bare_generic_parameter
+        && generic_container_parts.len() > 1
+        && residual_input_type.types.iter().any(TAtomic::is_generic_parameter)
+    {
+        Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(&residual_input_type)))
+    } else {
+        Cow::Borrowed(&residual_input_type)
+    };
+
     let mut potential_template_violations = HashMap::default();
     let generic_container_parts_len = generic_container_parts.len();
     let bound_count =
@@ -497,7 +508,7 @@ fn infer_templates_from_input_and_container_types<A>(
         match container_atomic_part {
             TAtomic::Array(container_array) => {
                 let container_array = &*container_array.bound_form(context.codebase);
-                for input_atomic in residual_input_type.types.as_ref() {
+                for input_atomic in bound_input_type.types.as_ref() {
                     if let TAtomic::Array(input_array) = input_atomic {
                         let input_array = &*input_array.bound_form(context.codebase);
                         // ArrayType::inferTemplateTypes() includes empty arrays: both iterable
@@ -851,7 +862,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 }
             }
             TAtomic::Iterable(container_iterable) => {
-                for input_atomic in residual_input_type.types.as_ref() {
+                for input_atomic in bound_input_type.types.as_ref() {
                     // IterableType::inferTemplateTypes() infers nothing from a type that is not iterable (a
                     // `Closure` beside `iterable<TKey, TValue>|(Closure(): Generator<TKey, TValue>)`), and the
                     // union's other members still infer from it
@@ -901,7 +912,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 let arm_violations: &mut Vec<TemplateInferenceViolation> =
                     if has_callable_alternatives { &mut sandboxed_violations } else { violations };
 
-                for input_atomic in split_array_callables(&residual_input_type.types).iter() {
+                for input_atomic in split_array_callables(&bound_input_type.types).iter() {
                     let (input_signature, is_cast_from_non_callable) = match input_atomic {
                         TAtomic::Callable(TCallable::Signature(argument_signature)) => {
                             (Cow::Borrowed(argument_signature), false)
@@ -1135,7 +1146,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         continue;
                     };
 
-                    for input_atomic in residual_input_type.types.as_ref() {
+                    for input_atomic in bound_input_type.types.as_ref() {
                         let TAtomic::Object(TObject::Named(input_obj)) = input_atomic else {
                             continue;
                         };
@@ -1358,7 +1369,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 // anything. `class-string<It>` against `class-string<It<K, V>>` would otherwise
                 // bind `K` and `V` to their bare constraints and wipe out the bounds that other
                 // arguments already pinned.
-                let input_objects = collect_class_string_object_types(context, &residual_input_type)
+                let input_objects = collect_class_string_object_types(context, &bound_input_type)
                     .into_iter()
                     .filter(|input_object| !names_the_same_unspecialized_class(constraint, input_object))
                     .collect::<Vec<_>>();
@@ -1388,7 +1399,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         .and_then(|map| map.get(defining_entity))
                         .is_none_or(std::vec::Vec::is_empty);
 
-                let input_objects = collect_class_string_object_types(context, &residual_input_type);
+                let input_objects = collect_class_string_object_types(context, &bound_input_type);
                 if input_objects.is_empty() || !should_add_bound {
                     continue;
                 }

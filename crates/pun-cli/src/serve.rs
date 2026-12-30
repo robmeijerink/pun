@@ -1,6 +1,9 @@
 //! `pun serve`: the project's web server for development. FrankenPHP serves it: the one on the PATH, else a pinned
 //! release that Pun downloads once. A project that FrankenPHP's PHP can't run, or a machine without a build, gets
 //! PHP's own server with several workers.
+//!
+//! `--worker` keeps the app in memory between requests. The app must be made for that: a Laravel app with Octane, or a
+//! Symfony app whose runtime has a FrankenPHP worker. FrankenPHP restarts the workers when a file changes.
 
 use crate::Exit;
 use anyhow::{Context as _, Result, bail};
@@ -8,6 +11,7 @@ use pun_packages::constraint::{Constraint, parse};
 use pun_packages::version::normalize;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+use std::fmt::Write as _;
 use std::io::{Read, Write as _};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -72,6 +76,14 @@ chdir($_SERVER['DOCUMENT_ROOT']);
 require $_SERVER['SCRIPT_FILENAME'];
 ";
 
+/// Octane's worker, started from outside the project: `octane:install` puts such a file in public.
+const OCTANE: &str = "<?php
+require $_SERVER['APP_BASE_PATH'].'/vendor/laravel/octane/bin/frankenphp-worker.php';
+";
+
+/// The folders of a project whose files change while it runs, or are too many to watch.
+const UNWATCHED: [&str; 4] = ["node_modules", "storage", "var", "vendor"];
+
 #[derive(clap::Args)]
 pub(crate) struct ServeArgs {
     /// The folder to serve (default: public, web, webroot, pub or this folder, the first with an index.php)
@@ -82,6 +94,9 @@ pub(crate) struct ServeArgs {
     /// The port to listen on (default: 8000, or the next free one)
     #[arg(short, long)]
     port: Option<u16>,
+    /// Keep the app in memory between requests (Laravel Octane, or Symfony 7.4 and later)
+    #[arg(long)]
+    worker: bool,
 }
 
 pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
@@ -103,11 +118,25 @@ pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
         |f| format!("./{}", f.display()),
     );
     let serving = format!("Serving {shown} at http://{host}:{port}");
-    match frankenphp(&requirements(&folder)?)? {
+    let project = Project::around(&folder)?;
+    let worker = if a.worker {
+        Some(Worker::of(project.as_ref(), &folder, &files)?)
+    } else {
+        None
+    };
+    let requirements = project.map_or_default(|p| p.requirements());
+    match frankenphp(&requirements)? {
         Ok((binary, php)) => {
             let config = files.join(format!("{port}.caddyfile"));
-            std::fs::write(&config, caddyfile(&a.host, port, &files))?;
-            eprintln!("{serving}\nFrankenPHP, PHP {php}. Press Ctrl+C to stop.");
+            let server = worker.as_ref().map(|w| w.server.as_str());
+            std::fs::write(&config, caddyfile(&a.host, port, &files, server))?;
+            let mode = worker.map_or_default(|w| {
+                format!(
+                    " {} stays in memory and restarts when a file changes.",
+                    w.app
+                )
+            });
+            eprintln!("{serving}\nFrankenPHP, PHP {php}.{mode} Press Ctrl+C to stop.");
             let mut command = Command::new(binary);
             command
                 .args(["run", "--adapter", "caddyfile", "--config"])
@@ -115,15 +144,15 @@ pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
                 .current_dir(&folder);
             crate::x::replace(command)
         }
+        Err(reason) if a.worker => bail!("--worker needs FrankenPHP: {reason}"),
         Err(reason) => {
             let router = files.join("router.php");
             std::fs::write(&router, ROUTER)?;
             eprintln!("{serving}\nPHP's own server: {reason}. Press Ctrl+C to stop.");
-            let mut command = Command::new(crate::install::php_binary());
+            let mut command = Command::new(crate::install::php_binary(&folder)?);
+            pun_packages::env::apply(&mut command);
             if std::env::var_os("PHP_CLI_SERVER_WORKERS").is_none() {
-                let workers =
-                    std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8));
-                command.env("PHP_CLI_SERVER_WORKERS", workers.to_string());
+                command.env("PHP_CLI_SERVER_WORKERS", workers().to_string());
             }
             command
                 .args(["-S", &format!("{host}:{port}"), "-t"])
@@ -132,6 +161,11 @@ pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
             serve_with_php(command)
         }
     }
+}
+
+/// How many requests the project answers at once.
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -194,46 +228,182 @@ fn port(host: &str, asked: Option<u16>) -> Result<u16> {
 }
 
 /// A `php` or `ext-*` requirement and the package that has it.
-struct Requirement {
-    package: String,
-    name: String,
-    constraint: String,
+pub(crate) struct Requirement {
+    pub(crate) package: String,
+    pub(crate) name: String,
+    pub(crate) constraint: String,
 }
 
-/// What the project around `folder` and its locked packages need of PHP.
-fn requirements(folder: &Path) -> Result<Vec<Requirement>> {
-    let Some(root) = (folder.ancestors()).find(|d| d.join("composer.json").is_file()) else {
-        return Ok(vec![]);
-    };
-    let read = |file: &str| -> Result<Value> {
-        let path = root.join(file);
-        if !path.is_file() {
-            return Ok(Value::Null);
-        }
-        serde_json::from_slice(&std::fs::read(&path)?)
-            .with_context(|| format!("can't read {}", path.display()))
-    };
-    let (manifest, lock) = (read("composer.json")?, read("composer.lock")?);
-    let locked = ["packages", "packages-dev"]
-        .into_iter()
-        .filter_map(|k| lock[k].as_array())
-        .flatten();
-    let mut found = vec![];
-    for package in std::iter::once(&manifest).chain(locked) {
-        for (name, constraint) in package["require"].as_object().into_iter().flatten() {
-            let name = name.to_ascii_lowercase();
-            if (name == "php" || name.starts_with("ext-"))
-                && let Some(constraint) = constraint.as_str()
-            {
-                found.push(Requirement {
-                    package: package["name"].as_str().unwrap_or("the project").into(),
-                    name,
-                    constraint: constraint.into(),
-                });
+impl Requirement {
+    /// Whether a requirement of PHP itself allows the version `php`. One that Pun can't read allows every version.
+    pub(crate) fn allows(&self, php: &str) -> bool {
+        let version = normalize(php).ok().map(|v| Constraint::exact(&v));
+        (parse(&self.constraint).ok().zip(version)).is_none_or(|(c, v)| c.matches(&v))
+    }
+}
+
+/// A Composer project: its folder, composer.json and composer.lock.
+pub(crate) struct Project {
+    root: PathBuf,
+    manifest: Value,
+    lock: Value,
+}
+
+impl Project {
+    /// The project around `folder`, if there is one.
+    pub(crate) fn around(folder: &Path) -> Result<Option<Self>> {
+        let Some(root) = (folder.ancestors()).find(|d| d.join("composer.json").is_file()) else {
+            return Ok(None);
+        };
+        let read = |file: &str| -> Result<Value> {
+            let path = root.join(file);
+            if !path.is_file() {
+                return Ok(Value::Null);
+            }
+            serde_json::from_slice(&std::fs::read(&path)?)
+                .with_context(|| format!("can't read {}", path.display()))
+        };
+        Ok(Some(Self {
+            root: root.into(),
+            manifest: read("composer.json")?,
+            lock: read("composer.lock")?,
+        }))
+    }
+
+    fn locked(&self) -> impl Iterator<Item = &Value> {
+        ["packages", "packages-dev"]
+            .into_iter()
+            .filter_map(|k| self.lock[k].as_array())
+            .flatten()
+    }
+
+    /// The version of a locked package.
+    fn version(&self, name: &str) -> Option<&str> {
+        self.locked().find(|p| p["name"] == name)?["version"].as_str()
+    }
+
+    /// What the project and its locked packages need of PHP.
+    pub(crate) fn requirements(&self) -> Vec<Requirement> {
+        let mut found = vec![];
+        for package in std::iter::once(&self.manifest).chain(self.locked()) {
+            for (name, constraint) in package["require"].as_object().into_iter().flatten() {
+                let name = name.to_ascii_lowercase();
+                if (name == "php" || name.starts_with("ext-"))
+                    && let Some(constraint) = constraint.as_str()
+                {
+                    found.push(Requirement {
+                        package: package["name"].as_str().unwrap_or("the project").into(),
+                        name,
+                        constraint: constraint.into(),
+                    });
+                }
             }
         }
+        found
     }
-    Ok(found)
+
+    /// What a change in restarts the workers: the project's own folders, its environment and its installed packages.
+    fn watched(&self) -> Result<Vec<PathBuf>> {
+        let mut folders = vec![];
+        for entry in std::fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if entry.path().is_dir()
+                && !name.as_encoded_bytes().starts_with(b".")
+                && !UNWATCHED.iter().any(|u| name == *u)
+            {
+                folders.push(entry.path().join("**/*.{php,json,twig,yaml,yml}"));
+            }
+        }
+        folders.sort();
+        folders.push(self.root.join(".env*"));
+        folders.push(self.root.join("vendor/composer/*.php"));
+        Ok(folders)
+    }
+}
+
+/// An app that stays in memory between requests.
+struct Worker {
+    app: &'static str,
+    /// The part of the Caddyfile that serves it.
+    server: String,
+}
+
+impl Worker {
+    fn of(project: Option<&Project>, folder: &Path, files: &Path) -> Result<Self> {
+        let new_enough = |version: &str| {
+            let (from, version) = (parse(">=7.4").ok(), normalize(version).ok());
+            from.zip(version)
+                .is_some_and(|(from, v)| from.matches(&Constraint::exact(&v)))
+        };
+        let Some(project) = project else {
+            bail!(
+                "--worker needs a Composer project around {}",
+                folder.display()
+            );
+        };
+        let mut env = vec![];
+        let (app, script) = if project.version("laravel/octane").is_some() {
+            env = vec![
+                ("APP_BASE_PATH", quoted(&project.root)),
+                ("APP_PUBLIC_PATH", quoted(folder)),
+                ("LARAVEL_OCTANE", "1".into()),
+                // What `artisan octane:start` gives it.
+                ("MAX_REQUESTS", "500".into()),
+            ];
+            let own = folder.join("frankenphp-worker.php");
+            let script = if own.is_file() {
+                own
+            } else {
+                let script = files.join("octane.php");
+                std::fs::write(&script, OCTANE)?;
+                script
+            };
+            ("Laravel", script)
+        } else if project.version("symfony/runtime").is_some_and(new_enough) {
+            ("Symfony", folder.join("index.php"))
+        } else if project.version("laravel/framework").is_some() {
+            bail!("--worker needs Laravel Octane: run `pun require laravel/octane` first");
+        } else {
+            bail!(
+                "--worker needs an app that can stay in memory: a Laravel app with laravel/octane, or a Symfony app with symfony/runtime 7.4 or later"
+            );
+        };
+
+        // A PHP file in the folder runs by itself, as it does without a worker.
+        let mut server = format!(
+            "	route {{
+		@script {{
+			path *.php
+			not path /index.php
+			file
+		}}
+		php @script
+		php_server {{
+			worker {{
+				file {}
+				num {}
+				match *
+				max_consecutive_failures -1
+",
+            quoted(&script),
+            workers()
+        );
+        for (name, value) in env {
+            let _ = writeln!(server, "\t\t\t\tenv {name} {value}");
+        }
+        for path in project.watched()? {
+            let _ = writeln!(server, "\t\t\t\twatch {}", quoted(&path));
+        }
+        server.push_str("\t\t\t}\n\t\t}\n\t}\n");
+        Ok(Self { app, server })
+    }
+}
+
+/// `path` as a value in a Caddyfile.
+fn quoted(path: &Path) -> String {
+    let path = path.display().to_string();
+    format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// The first requirement a PHP does not meet, as the reason Pun gives.
@@ -245,11 +415,9 @@ fn unmet<'e>(
     let extensions: Vec<String> = extensions
         .map(|e| format!("ext-{}", e.to_ascii_lowercase().replace(' ', "-")))
         .collect();
-    let version = normalize(php).ok().map(|v| Constraint::exact(&v));
     requirements.iter().find_map(|r| {
         let met = if r.name == "php" {
-            // A constraint Pun can't read keeps nothing from running.
-            (parse(&r.constraint).ok().zip(version.as_ref())).is_none_or(|(c, v)| c.matches(v))
+            r.allows(php)
         } else {
             extensions.contains(&r.name)
         };
@@ -298,7 +466,13 @@ fn frankenphp(
             "https://github.com/php/frankenphp/releases/download/v{FRANKENPHP}/{}",
             build.asset
         );
-        if !download(&crate::self_update::agent(true), &url, build, &binary)? {
+        if !download(
+            &crate::self_update::agent(true),
+            &url,
+            build.size,
+            build.sha256,
+            &binary,
+        )? {
             return Ok(Err(format!(
                 "FrankenPHP {FRANKENPHP}'s download is not the build this version of Pun checked"
             )));
@@ -341,7 +515,13 @@ fn build() -> Option<&'static Build> {
 
 /// Downloads an executable to `target`, which exists only when it is the pinned build. False when it is another one,
 /// which the size mostly tells before the download.
-fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Result<bool> {
+pub(crate) fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    size: u64,
+    sha256: &str,
+    target: &Path,
+) -> Result<bool> {
     let dir = target.parent().context("a file in a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("can't write to {}", dir.display()))?;
     let part = dir.join(format!(".{}.part", std::process::id()));
@@ -351,7 +531,7 @@ fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Res
             .call()
             .with_context(|| format!("download failed: {url}"))?
             .into_body();
-        if body.content_length().is_some_and(|n| n != build.size) {
+        if body.content_length().is_some_and(|n| n != size) {
             return Ok(false);
         }
         let mut body = body.into_reader();
@@ -375,7 +555,7 @@ fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Res
                 .with_context(|| format!("can't write to {}", dir.display()))?;
         }
         drop(file);
-        if crate::self_update::hex(&hash.finalize()) != build.sha256 {
+        if crate::self_update::hex(&hash.finalize()) != sha256 {
             return Ok(false);
         }
         std::fs::rename(&part, target)?;
@@ -387,16 +567,17 @@ fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Res
     result
 }
 
-/// FrankenPHP's configuration: plain HTTP, no admin port, and PHP's messages as the only log.
-fn caddyfile(host: &str, port: u16, files: &Path) -> String {
-    let storage = files.display().to_string();
-    let storage = storage.replace('\\', "\\\\").replace('"', "\\\"");
+/// FrankenPHP's configuration: plain HTTP, no admin port, and PHP's messages as the only log. `server` replaces the
+/// plain PHP server.
+fn caddyfile(host: &str, port: u16, files: &Path, server: Option<&str>) -> String {
+    let storage = quoted(files);
+    let server = server.unwrap_or("\tphp_server\n");
     format!(
         "{{
 	admin off
 	persist_config off
 	auto_https off
-	storage file_system \"{storage}\"
+	storage file_system {storage}
 	servers {{
 		protocols h1
 	}}
@@ -421,8 +602,7 @@ http://:{port} {{
 	bind {host}
 	root \".\"
 	encode zstd br gzip
-	php_server
-}}
+{server}}}
 "
     )
 }
@@ -471,10 +651,10 @@ mod tests {
                 ..pinned
             },
         ] {
-            assert!(!download(&agent, &url, &other, &target).unwrap());
+            assert!(!download(&agent, &url, other.size, other.sha256, &target).unwrap());
             assert_eq!(std::fs::read_dir(dir.join("1.0")).unwrap().count(), 0);
         }
-        assert!(download(&agent, &url, &pinned, &target).unwrap());
+        assert!(download(&agent, &url, pinned.size, pinned.sha256, &target).unwrap());
         assert_eq!(std::fs::read(&target).unwrap(), b"abc");
         assert_eq!(
             target.metadata().unwrap().permissions().mode() & 0o777,

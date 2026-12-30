@@ -1322,7 +1322,7 @@ fn read_php<T: serde::de::DeserializeOwned>(
     script: &str,
     extra: &[PathBuf],
 ) -> Result<T> {
-    let out = std::process::Command::new("php")
+    let out = std::process::Command::new(crate::install::php_binary(root)?)
         .args([
             "-d",
             "display_errors=stderr",
@@ -1339,7 +1339,7 @@ fn read_php<T: serde::de::DeserializeOwned>(
         .args(extra)
         .current_dir(root)
         .output()
-        .context("it needs `php` on PATH")?;
+        .context("it needs PHP")?;
     let at = (out.stdout.windows(MARKER.len())).rposition(|w| w == MARKER);
     let own = at.map(|at| &out.stdout[at + MARKER.len()..]);
     match own {

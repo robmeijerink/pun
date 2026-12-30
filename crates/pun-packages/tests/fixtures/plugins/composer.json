@@ -15,7 +15,13 @@
         }
     },
     "scripts": {
+        "pre-operations-exec": "@php -r \"file_put_contents('events.log', 'pre-operations-exec script '.getenv('COMPOSER_DEV_MODE').PHP_EOL, FILE_APPEND);\"",
         "post-autoload-dump": "@php -r \"file_put_contents('events.log', 'post-autoload-dump script '.getenv('COMPOSER_DEV_MODE').PHP_EOL, FILE_APPEND);\"",
-        "post-install-cmd": "@php -r \"file_put_contents('events.log', 'post-install-cmd script '.getenv('COMPOSER_DEV_MODE').PHP_EOL, FILE_APPEND);\""
+        "post-install-cmd": [
+            "@php -r \"file_put_contents('events.log', 'post-install-cmd script '.getenv('COMPOSER_DEV_MODE').PHP_EOL, FILE_APPEND);\"",
+            "@recorded one two",
+            "@halt"
+        ],
+        "halt": "@php -r \"file_put_contents('events.log', 'halt script'.PHP_EOL, FILE_APPEND);\""
     }
 }

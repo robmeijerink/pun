@@ -107,6 +107,25 @@ fn runs_only_php_files_and_keeps_its_own_commands() {
     }
 }
 
+/// The JIT is on for a run with `--jit` only, and the script gets the words after it as `php` gives them.
+#[test]
+fn compiles_to_machine_code_with_jit() {
+    let dir = scratch("php", "jit");
+    write_files(
+        &dir,
+        &[(
+            "calc.php",
+            "<?php echo json_encode([opcache_get_status(false)['jit']['on'] ?? false, $argv]);",
+        )],
+    );
+    let (out, err, _) = pun(&dir, &["--jit", "calc.php", "--jit", "x"]);
+    assert_eq!(out, r#"[true,["calc.php","--jit","x"]]"#, "{err}");
+    assert_eq!(pun(&dir, &["calc.php"]).0, r#"[false,["calc.php"]]"#);
+    let (_, err, code) = pun(&dir, &["--jit"]);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("--jit needs a PHP file to run"), "{err}");
+}
+
 #[test]
 fn names_the_php_it_can_not_find() {
     let dir = scratch("php", "missing");
@@ -367,6 +386,96 @@ fn serve_uses_the_frankenphp_on_the_path() {
             "Serving ./web at http://0.0.0.0:{port}\nFrankenPHP, PHP 8.4.9. Press Ctrl+C to stop.\n"
         )
     );
+}
+
+/// The Caddyfile that `pun serve --worker` gives FrankenPHP for a project with `lock`'s packages, or its error.
+fn worker(name: &str, lock: &str, files: &[(&str, &str)]) -> (PathBuf, Result<String, String>) {
+    let dir = scratch("php", name);
+    let lock = format!(r#"{{"packages": [{lock}]}}"#);
+    write_files(
+        &dir,
+        &[
+            ("composer.json", r#"{"name": "acme/app"}"#),
+            ("composer.lock", &lock),
+            ("public/index.php", ""),
+            ("src/a.php", ""),
+            ("var/cache/b.php", ""),
+        ],
+    );
+    write_files(&dir, files);
+    let port = free_port().to_string();
+    let mut run = command(PUN, &dir, &["serve", "--worker", "--port", &port]);
+    run.env("PATH", frankenphp(&dir, "8.4.9"));
+    let (out, err, code) = output(run, "");
+    let result = if code == Some(0) { Ok(out) } else { Err(err) };
+    (dir, result)
+}
+
+/// A Laravel app runs through Octane's worker, the project's own file when it has one. A Symfony app is its own worker.
+/// FrankenPHP 1.14.2 served both kinds of app with such a configuration. It restarts them on a change in the project's
+/// folders, but not in those the app writes to.
+#[test]
+fn serve_keeps_an_app_in_memory() {
+    let octane = r#"{"name": "laravel/octane", "version": "v2.28.0"}"#;
+    let (dir, out) = worker("octane", octane, &[]);
+    let config = out.unwrap();
+    let path = |file: &str| dir.join(file).display().to_string();
+    let script = path("cache/serve/octane.php");
+    for line in [
+        format!("file \"{script}\""),
+        "match *".into(),
+        format!("env APP_BASE_PATH \"{}\"", dir.display()),
+        format!("env APP_PUBLIC_PATH \"{}\"", path("public")),
+        format!("watch \"{}\"", path("src/**/*.{php,json,twig,yaml,yml}")),
+        format!("watch \"{}\"", path(".env*")),
+    ] {
+        assert!(
+            config.lines().any(|l| l.trim() == line),
+            "no {line}: {config}"
+        );
+    }
+    assert!(!config.contains("/var/"), "{config}");
+    assert!(
+        std::fs::read_to_string(script)
+            .unwrap()
+            .contains("octane/bin/frankenphp-worker.php")
+    );
+
+    let own = ("public/frankenphp-worker.php", "<?php");
+    let (dir, out) = worker("octane-own", octane, &[own]);
+    let config = out.unwrap();
+    let file = format!("file \"{}\"", dir.join(own.0).display());
+    assert!(config.contains(&file), "{config}");
+
+    let runtime = r#"{"name": "symfony/runtime", "version": "v7.4.0"}"#;
+    let (dir, out) = worker("runtime", runtime, &[]);
+    let config = out.unwrap();
+    let file = format!("file \"{}\"", dir.join("public/index.php").display());
+    assert!(config.contains(&file), "{config}");
+}
+
+#[test]
+fn serve_says_why_an_app_cant_stay_in_memory() {
+    for (name, lock, reason) in [
+        (
+            "no-octane",
+            r#"{"name": "laravel/framework", "version": "v13.0.0"}"#,
+            "--worker needs Laravel Octane: run `pun require laravel/octane` first",
+        ),
+        (
+            "old-runtime",
+            r#"{"name": "symfony/runtime", "version": "v7.3.4"}"#,
+            "symfony/runtime 7.4 or later",
+        ),
+        (
+            "no-frankenphp",
+            r#"{"name": "laravel/octane", "version": "v2.28.0", "require": {"ext-imap": "*"}}"#,
+            "--worker needs FrankenPHP: laravel/octane needs the imap extension, which FrankenPHP lacks",
+        ),
+    ] {
+        let err = worker(name, lock, &[]).1.unwrap_err();
+        assert!(err.contains(reason), "{name}: {err}");
+    }
 }
 
 #[test]

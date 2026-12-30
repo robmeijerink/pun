@@ -86,7 +86,7 @@ impl Runner {
     /// no `> binary` line.
     pub fn exec(&mut self, binary: &str, args: &[String]) -> Result<()> {
         self.stack.push(EXEC_EVENT.to_string());
-        let result = self.run(EXEC_EVENT, binary, args);
+        let result = self.run(EXEC_EVENT, binary, args, &mut NoPlugins);
         self.stack.pop();
         result
     }
@@ -119,21 +119,52 @@ impl Runner {
     }
 
     pub fn dispatch(&mut self, event: &str, args: &[String]) -> Result<()> {
+        self.dispatch_to(event, args, true, &mut NoPlugins)
+            .map(drop)
+    }
+
+    /// Dispatches `event` with `args` as Composer's `EventDispatcher` does: the `plugins`' listeners before the
+    /// scripts, the scripts when `scripts` says so, then the plugins' listeners after them. A listener that stops the
+    /// event's propagation skips the rest. Whether anything listens to it.
+    pub fn dispatch_to(
+        &mut self,
+        event: &str,
+        args: &[String],
+        scripts: bool,
+        plugins: &mut dyn Plugins,
+    ) -> Result<bool> {
         if self.stack.iter().any(|e| e == event) {
             bail!("Circular call to script handler '{event}' detected");
         }
         self.stack.push(event.to_string());
         let result = (|| {
-            for callable in self.listeners(event) {
-                self.run(event, &callable, args)?;
+            let before = plugins.listen(event, args, true)?;
+            let callables = if scripts {
+                self.listeners(event)
+            } else {
+                vec![]
+            };
+            let heard = before.listened || !callables.is_empty();
+            if before.stopped {
+                return Ok(heard);
             }
-            Ok(())
+            for callable in callables {
+                self.run(event, &callable, args, plugins)?;
+            }
+            plugins.listen(event, args, false)?;
+            Ok(heard)
         })();
         self.stack.pop();
         result
     }
 
-    fn run(&mut self, event: &str, callable: &str, args: &[String]) -> Result<()> {
+    fn run(
+        &mut self,
+        event: &str,
+        callable: &str,
+        args: &[String],
+        plugins: &mut dyn Plugins,
+    ) -> Result<()> {
         let (callable, args) = if callable.contains("@no_additional_args") {
             (
                 callable
@@ -187,12 +218,14 @@ impl Runner {
                 };
                 eprintln!("> {with_args}: {callable}");
             }
-            if self.listeners(&name).is_empty() {
+            // `@name` dispatches the event `name` to the plugins too. Composer warns before it when nothing listens:
+            // nothing has run then, so the warning comes after it here.
+            let heard = (self.dispatch_to(&name, &forwarded, true, plugins))
+                .with_context(|| format!("Script {callable} was called via {event}"))?;
+            if !heard {
                 eprintln!("You made a reference to a non-existent script {callable}");
             }
-            return self
-                .dispatch(&name, &forwarded)
-                .with_context(|| format!("Script {callable} was called via {event}"));
+            return Ok(());
         }
         if !callable.contains(' ') && callable.contains("::") {
             // Composer's own callback, which turns the timeout off for the commands after it.
@@ -323,6 +356,30 @@ impl Runner {
             };
         }
         c
+    }
+}
+
+/// What the plugins' listeners of one phase of an event did.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Heard {
+    /// The event has a listener, in either phase.
+    pub listened: bool,
+    /// A listener stopped the event's propagation.
+    pub stopped: bool,
+}
+
+/// The plugins an event goes to around its scripts.
+pub trait Plugins {
+    /// Runs the listeners of `event` that Composer runs `before` its scripts (priority 0 and up), or after them.
+    fn listen(&mut self, event: &str, args: &[String], before: bool) -> Result<Heard>;
+}
+
+/// No plugins: `--no-plugins`, or none the host runs.
+pub struct NoPlugins;
+
+impl Plugins for NoPlugins {
+    fn listen(&mut self, _: &str, _: &[String], _: bool) -> Result<Heard> {
+        Ok(Heard::default())
     }
 }
 

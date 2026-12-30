@@ -1357,6 +1357,7 @@ fn run_script(project: &Project, r: &RunArgs, alias: bool) -> Result<Exit> {
         Some(_) => bail!("Timeout value must be numeric and positive if defined, or 0 for forever"),
         None => None,
     };
+    crate::install::provide_php(&project.root)?;
     let mut events = Dispatcher::new(
         &project.root,
         &project.manifest,
@@ -1532,7 +1533,7 @@ fn dump(d: &DumpArgs, globals: &Globals) -> Result<Exit> {
             no_plugins: d.no_plugins,
             ..InstallArgs::default()
         };
-        project.dispatch(&a, event)
+        project.dispatch_bare(&a, event)
     };
     let report = dump_autoload(
         &project.root,

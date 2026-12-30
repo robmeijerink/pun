@@ -119,7 +119,7 @@ fn run(
     };
     let platform = Repo::of(
         platform::detect(
-            &php_binary(),
+            &php_binary(&project.root)?,
             overrides.as_ref().and_then(Value::as_object),
             crate::composer::pun_cache().as_deref(),
         )?,

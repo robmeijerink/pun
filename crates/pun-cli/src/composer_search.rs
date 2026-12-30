@@ -95,7 +95,7 @@ pub(crate) fn run(a: &SearchArgs, globals: &Globals) -> Result<Exit> {
     // `PlatformRepository::search` finds no vendor: the platform's packages have none.
     if mode != Mode::Vendor {
         let detected = pun_packages::resolver::platform::detect(
-            &crate::install::php_binary(),
+            &crate::install::php_binary(&project.root)?,
             None,
             crate::composer::pun_cache().as_deref(),
         )?;

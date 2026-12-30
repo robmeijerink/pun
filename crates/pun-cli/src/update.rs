@@ -560,7 +560,7 @@ fn resolve(project: &Project, plan: &Plan, a: &InstallArgs) -> Result<Resolved> 
         ignore_platform: IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs),
         temporary: plan.temporary.clone(),
     };
-    let php = crate::install::php_binary();
+    let php = crate::install::php_binary(&project.root)?;
     let overrides = (project.manifest.get("config"))
         .and_then(|c| c.get("platform"))
         .and_then(Value::as_object);

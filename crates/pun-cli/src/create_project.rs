@@ -277,7 +277,7 @@ fn install_root_package(
     let env = |k: &str| pun_packages::env::var(k);
     let mut repositories = repos::open(cwd, &lookup, global_repositories, &downloads, &env)?;
     let detected = platform::detect(
-        &crate::install::php_binary(),
+        &crate::install::php_binary(cwd)?,
         global_setting("platform").and_then(Value::as_object),
         pun_config::cache_dir().as_deref(),
     )?;

@@ -11,6 +11,7 @@ use mago_word::{Word, word};
 const USE_ELOQUENT_BUILDER: &[u8] =
     b"Illuminate\\Database\\Eloquent\\Attributes\\UseEloquentBuilder";
 const COLLECTED_BY: &[u8] = b"Illuminate\\Database\\Eloquent\\Attributes\\CollectedBy";
+const MODEL: &[u8] = b"Illuminate\\Database\\Eloquent\\Model";
 
 /// BuilderHelper::findUseEloquentBuilderClassName(): the class the model's `#[UseEloquentBuilder]` names; since Laravel
 /// 13.31 the first one on the model, its traits, then each parent and its traits.
@@ -67,7 +68,7 @@ fn class_argument(argument: &AttributeArgumentMetadata) -> Option<Word> {
     }
 }
 
-/// The class and its parents, nearest first.
+/// The class and its parents below Model, nearest first: Model and its traits carry none of these attributes.
 fn lineage<'c>(
     codebase: &'c CodebaseMetadata,
     class: &[u8],
@@ -75,6 +76,7 @@ fn lineage<'c>(
     std::iter::successors(codebase.get_class_like(class), |k| {
         codebase.get_class_like(k.direct_parent_class?.as_bytes())
     })
+    .take_while(|k| !k.name.as_bytes().eq_ignore_ascii_case(MODEL))
 }
 
 /// The traits a class names itself, as `class_uses()` gives them: Mago's `used_traits` also holds its parents' traits

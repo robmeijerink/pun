@@ -1,11 +1,11 @@
 {
     "totals": {
         "errors": 0,
-        "file_errors": 6
+        "file_errors": 7
     },
     "files": {
         "Processes.php": {
-            "errors": 6,
+            "errors": 7,
             "messages": [
                 {
                     "message": "Dumped type: array<0|1|2, resource>",
@@ -42,6 +42,12 @@
                     "line": 43,
                     "ignorable": true,
                     "identifier": "offsetAccess.nonOffsetAccessible"
+                },
+                {
+                    "message": "Dumped type: bool|OpenSSLCertificateSigningRequest",
+                    "line": 55,
+                    "ignorable": false,
+                    "identifier": "phpstan.dumpType"
                 }
             ]
         }

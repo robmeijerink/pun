@@ -11,6 +11,7 @@ use pun_packages::audit::{Audited, Mode, Policy, Report, audit, names, repositor
 use pun_packages::composer_config::Config;
 use pun_packages::lock::{Lock, LockedPackage};
 use pun_packages::manifest_edit::Php;
+use pun_packages::resolver::search::sanitize;
 use serde_json::Value;
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -323,41 +324,40 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
         }
         for advisories in map.values() {
             for a in advisories {
-                let id = if a.advisory_id.starts_with("PKSA-") {
+                let id = sanitize(&a.advisory_id);
+                let id = if id.starts_with("PKSA-") {
                     look.link(
-                        &format!(
-                            "https://packagist.org/security-advisories/{}",
-                            a.advisory_id
-                        ),
-                        &a.advisory_id,
+                        &format!("https://packagist.org/security-advisories/{id}"),
+                        &id,
                     )
                 } else {
-                    a.advisory_id.clone()
+                    id
                 };
                 let Some(d) = &a.details else {
                     _ = writeln!(
                         out,
                         "   {}  {id}  affects {}",
-                        a.package_name, a.affected_versions
+                        sanitize(&a.package_name),
+                        sanitize(&a.affected_versions)
                     );
                     continue;
                 };
-                let severity = d.severity.as_deref().unwrap_or("unknown severity");
-                let cve = d.cve.as_ref().map_or_else(
+                let severity = sanitize(d.severity.as_deref().unwrap_or("unknown severity"));
+                let cve = d.cve.as_ref().map(sanitize).map_or_else(
                     || "no CVE".to_string(),
-                    |c| look.link(&format!("https://www.cve.org/CVERecord?id={c}"), c),
+                    |c| look.link(&format!("https://www.cve.org/CVERecord?id={c}"), &c),
                 );
                 _ = write!(
                     out,
                     "   {}  {id}  {}  {cve}\n     {}\n     affects {} · reported {}",
-                    a.package_name,
-                    look.paint(if ignored { Role::Dim } else { role }, severity),
+                    sanitize(&a.package_name),
+                    look.paint(if ignored { Role::Dim } else { role }, &severity),
                     sanitize(&d.title),
-                    a.affected_versions,
-                    d.reported_at,
+                    sanitize(&a.affected_versions),
+                    sanitize(&d.reported_at),
                 );
-                if let Some(link) = &d.link {
-                    _ = write!(out, " · {}", look.link(link, link));
+                if let Some(link) = d.link.as_ref().map(sanitize) {
+                    _ = write!(out, " · {}", look.link(&link, &link));
                 }
                 out.push('\n');
                 if ignored {
@@ -388,8 +388,9 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
             plural(report.abandoned.len(), "package is", "packages are")
         );
         for (name, replacement) in &report.abandoned {
+            let name = sanitize(name);
             match replacement {
-                Some(r) => _ = writeln!(out, "   {name}  use {r} instead"),
+                Some(r) => _ = writeln!(out, "   {name}  use {} instead", sanitize(r)),
                 None => _ = writeln!(out, "   {name}  no replacement suggested"),
             }
         }
@@ -409,8 +410,14 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
         );
         if !summary {
             for (name, entries) in &report.filter {
+                let name = sanitize(name);
                 for e in entries {
-                    _ = write!(out, "   {name}  {}  {}", e.list_name, e.constraint);
+                    _ = write!(
+                        out,
+                        "   {name}  {}  {}",
+                        sanitize(&e.list_name),
+                        sanitize(&e.constraint)
+                    );
                     for (label, v) in [
                         ("reason", &e.reason),
                         ("id", &e.id),
@@ -442,8 +449,11 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
             for (name, e) in &report.cooldown {
                 _ = writeln!(
                     out,
-                    "   {name}  {}  published {} · available in {}",
-                    e.pretty_version, e.release_date, e.available_in
+                    "   {}  {}  published {} · available in {}",
+                    sanitize(name),
+                    sanitize(&e.pretty_version),
+                    e.release_date,
+                    e.available_in
                 );
                 if e.source == "time" {
                     _ = writeln!(
@@ -461,14 +471,7 @@ pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
             err.paint(Role::Warning, err.glyph("⚠", "!"))
         );
         for r in &report.unreachable {
-            eprintln!("   {r}");
+            eprintln!("   {}", sanitize(r));
         }
     }
-}
-
-/// Text from a repository with its control characters left out, so it can't drive the terminal.
-fn sanitize(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_control() || *c == '\n')
-        .collect()
 }

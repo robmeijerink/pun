@@ -8,9 +8,11 @@ use clap::Parser;
 use pun_packages::fetch::composer_dirs;
 use pun_packages::install::{Options, dump_autoload};
 use pun_packages::plugin_host::Dispatcher;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::scripts::SCRIPT_EVENTS;
 use pun_packages::version::IgnorePlatform;
 use serde_json::Value;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 #[derive(clap::Args)]
@@ -167,9 +169,19 @@ pub(crate) fn php_json(value: &Value) -> Value {
 }
 
 /// `JsonFile::encode`, as Composer prints a command's JSON: PHP's arrays (see [`php_json`]) pretty printed with four
-/// spaces, slashes and Unicode unescaped.
+/// spaces, slashes and Unicode unescaped. The C1 controls are escaped, which Composer writes as they are: the value is
+/// the same, and a terminal can't take U+009B for the start of a sequence.
 pub(crate) fn encode_json(value: &Value) -> String {
-    pun_packages::php::json_pretty(&php_json(value))
+    let json = pun_packages::php::json_pretty(&php_json(value));
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        if matches!(c, '\u{80}'..='\u{9f}') {
+            let _ = write!(out, "\\u{:04x}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `(bool) Platform::getEnv($name)`, as `BaseCommand::initialize` reads the variables that turn options on.
@@ -508,6 +520,8 @@ enum ComposerCmd {
     /// does.
     #[command(visible_alias = "home")]
     Browse(crate::composer_browse::BrowseArgs),
+    /// Search the installed packages, the platform's and the repositories', as `composer search` does.
+    Search(crate::composer_search::SearchArgs),
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
@@ -726,6 +740,7 @@ pub(crate) fn run(mut a: ComposerArgs) -> Result<Exit> {
         ComposerCmd::Reinstall(r) => crate::composer_reinstall::run(&r, &globals),
         ComposerCmd::Bump(b) => crate::composer_bump::run(&b, &globals),
         ComposerCmd::Browse(b) => crate::composer_browse::run(&b, &globals),
+        ComposerCmd::Search(s) => crate::composer_search::run(&s, &globals),
         ComposerCmd::CreateProject(c) => crate::create_project::run(&c, &globals),
         ComposerCmd::ClearCache(c) => crate::composer_clear_cache::run(&c, &globals),
         ComposerCmd::Policy(p) => crate::composer_policy::run(&p, &globals),
@@ -1342,6 +1357,7 @@ fn run_script(project: &Project, r: &RunArgs, alias: bool) -> Result<Exit> {
         Some(_) => bail!("Timeout value must be numeric and positive if defined, or 0 for forever"),
         None => None,
     };
+    crate::install::provide_php(&project.root)?;
     let mut events = Dispatcher::new(
         &project.root,
         &project.manifest,
@@ -1458,7 +1474,10 @@ fn list_scripts(project: &Project) {
     let (names, descriptions) = (width(|r| &r.0), width(|r| &r.1));
     eprintln!("scripts:");
     for (name, description) in &rows {
-        println!("{name:names$} {description:descriptions$} ");
+        println!(
+            "{}",
+            sanitize(format!("{name:names$} {description:descriptions$} "))
+        );
     }
 }
 
@@ -1514,7 +1533,7 @@ fn dump(d: &DumpArgs, globals: &Globals) -> Result<Exit> {
             no_plugins: d.no_plugins,
             ..InstallArgs::default()
         };
-        project.dispatch(&a, event)
+        project.dispatch_bare(&a, event)
     };
     let report = dump_autoload(
         &project.root,
@@ -1534,7 +1553,7 @@ fn dump(d: &DumpArgs, globals: &Globals) -> Result<Exit> {
     };
     eprintln!(" {ok} autoloader: {} {noun}", report.classes);
     for w in &report.warnings {
-        eprintln!(" {warn} {w}");
+        eprintln!(" {warn} {}", sanitize(w));
     }
     let violations = (report.warnings.iter())
         .filter(|w| w.contains(" does not comply with "))

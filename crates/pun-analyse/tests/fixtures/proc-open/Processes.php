@@ -48,3 +48,12 @@ function publicKeyOf(OpenSSLAsymmetricKey $key): string
 
     return $details['key'];
 }
+
+function requestFor(OpenSSLAsymmetricKey $key): OpenSSLCertificateSigningRequest
+{
+    $request = openssl_csr_new(['commonName' => 'Example'], $key);
+    \PHPStan\dumpType($request);
+    assert($request !== false && $request !== true);
+
+    return $request;
+}

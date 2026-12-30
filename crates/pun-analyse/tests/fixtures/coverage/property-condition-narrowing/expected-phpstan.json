@@ -1,0 +1,264 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "narrowing.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 52,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of static method PropertyConditionNarrowing\\Role::from() expects int|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 53,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of static method PropertyConditionNarrowing\\Role::tryFrom() expects int|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 54,
+   "identifier": "staticMethod.nonObject",
+   "message": "Cannot call static method make() on class-string<PropertyConditionNarrowing\\Item>|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 61,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 69,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 77,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 78,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 85,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 93,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 94,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 101,
+   "identifier": "method.nonObject",
+   "message": "Cannot call method label() on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 109,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 109,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 115,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 118,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 126,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 134,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 142,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 150,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 158,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 165,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 166,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 166,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 173,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 173,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 174,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 175,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 175,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 184,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'x'",
+   "tip": null
+  }
+ ]
+}

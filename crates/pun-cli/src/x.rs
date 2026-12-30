@@ -530,8 +530,9 @@ fn pick<'c, 'a>(
 
 /// Runs the command in the current directory with the terminal, and exits with its status.
 fn exec(command: &Path, args: &[String]) -> Result<Exit> {
+    crate::install::provide_php(&std::env::current_dir()?)?;
     let mut cmd = std::process::Command::new(command);
-    cmd.args(args);
+    pun_packages::env::apply(cmd.args(args));
     replace(cmd)
 }
 

@@ -8,6 +8,7 @@ use crate::install::{fetcher, print_warnings, project};
 use anyhow::Result;
 use pcre2::bytes::Regex;
 use pun_packages::resolver::repos;
+use pun_packages::resolver::search::sanitize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -113,7 +114,7 @@ pub(crate) fn run(a: &FundArgs, globals: &Globals) -> Result<Exit> {
             return Ok(Exit::Failure);
         }
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
     Ok(Exit::Success)
 }
 

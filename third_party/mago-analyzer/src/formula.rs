@@ -691,7 +691,7 @@ where
         };
 
         if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(unary_prefix.operand) {
-            add_access_base_clauses(
+            add_isset_base_clauses(
                 empty.value,
                 &mut negated,
                 conditional_object_id,
@@ -870,11 +870,11 @@ fn add_access_condition_clauses<A>(
             let is_strict = matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_));
             let never_equals_null = |ty: &TUnion| if is_strict { !ty.can_be_null() } else { ty.is_always_truthy() };
 
-            let access_operand = if !get_access_base_expressions(binary.lhs, artifacts).is_empty()
+            let access_operand = if !get_access_base_expressions(binary.lhs, artifacts, false).is_empty()
                 && artifacts.get_expression_type(binary.rhs).is_some_and(never_equals_null)
             {
                 Some(binary.lhs)
-            } else if !get_access_base_expressions(binary.rhs, artifacts).is_empty()
+            } else if !get_access_base_expressions(binary.rhs, artifacts, false).is_empty()
                 && artifacts.get_expression_type(binary.lhs).is_some_and(never_equals_null)
             {
                 Some(binary.rhs)
@@ -902,7 +902,7 @@ fn add_access_condition_clauses<A>(
         }
         Expression::Construct(Construct::Isset(isset)) => {
             for value in isset.values.iter() {
-                add_access_base_clauses(
+                add_isset_base_clauses(
                     value,
                     formula,
                     conditional_object_id,
@@ -1320,6 +1320,7 @@ fn disjoin_conditional_assertions(
     });
 }
 
+/// The base clauses of a condition on a value: see get_access_base_expressions().
 pub(crate) fn add_access_base_clauses<A>(
     expression: &Expression,
     formula: &mut Vec<Clause>,
@@ -1330,7 +1331,51 @@ pub(crate) fn add_access_base_clauses<A>(
 ) where
     A: Arena,
 {
-    for base in get_access_base_expressions(expression, artifacts).into_iter().rev() {
+    add_base_clauses(
+        expression,
+        formula,
+        conditional_object_id,
+        creating_object_id,
+        assertion_context,
+        artifacts,
+        false,
+    );
+}
+
+/// The base clauses of isset(), !empty() and `??`.
+pub(crate) fn add_isset_base_clauses<A>(
+    expression: &Expression,
+    formula: &mut Vec<Clause>,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+) where
+    A: Arena,
+{
+    add_base_clauses(
+        expression,
+        formula,
+        conditional_object_id,
+        creating_object_id,
+        assertion_context,
+        artifacts,
+        true,
+    );
+}
+
+fn add_base_clauses<A>(
+    expression: &Expression,
+    formula: &mut Vec<Clause>,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    isset: bool,
+) where
+    A: Arena,
+{
+    for base in get_access_base_expressions(expression, artifacts, isset).into_iter().rev() {
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
     }
 
@@ -1393,7 +1438,7 @@ fn add_null_equality_base_clauses<A>(
 ) where
     A: Arena,
 {
-    let base_ids = get_access_base_expressions(expression, artifacts)
+    let base_ids = get_access_base_expressions(expression, artifacts, false)
         .into_iter()
         .filter_map(|base| assertion_context.get_expression_id(base))
         .map(|id| get_non_nullsafe_expression_id(id).unwrap_or(id))
@@ -1781,7 +1826,7 @@ where
         Some(mut negated_clauses) => {
             normalize_array_key_clauses(&mut negated_clauses);
             if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(conditional) {
-                add_access_base_clauses(
+                add_isset_base_clauses(
                     empty.value,
                     &mut negated_clauses,
                     conditional.span(),
@@ -1804,7 +1849,7 @@ where
             // Pun: a false `empty($x?->p)` is the `!empty()` that get_formula() gives the access's bases, so its
             // object is not null and the nullsafe holder is the plain access, as IssetHandler specifies them.
             if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(conditional) {
-                add_access_base_clauses(
+                add_isset_base_clauses(
                     empty.value,
                     &mut negated_clauses,
                     conditional.span(),

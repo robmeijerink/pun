@@ -10,7 +10,7 @@ use crate::fetch::{Auth, Fetcher, composer_dirs, store};
 use crate::install::dirs;
 use crate::php::sha256;
 use crate::plugins::{NATIVE, allowed};
-use crate::scripts::{Helper, Runner};
+use crate::scripts::{Heard, Helper, Runner};
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -77,6 +77,10 @@ impl Host {
         clippy::print_stderr,
         reason = "the line before Composer's download goes to stderr, beside the scripts' echo"
     )]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the host's inputs, each from another part of the command"
+    )]
     fn start(
         root: &Path,
         php: &str,
@@ -85,6 +89,7 @@ impl Host {
         late: bool,
         plugins: &[String],
         quiet: bool,
+        options: &Value,
     ) -> Result<Host> {
         let helper = Helper::new("plugin-host.php", include_str!("../assets/plugin-host.php"))?;
         let phar = phar(cache, read_only, helper.dir(), || {
@@ -102,6 +107,7 @@ impl Host {
             .args(NATIVE)
             .current_dir(root)
             .env("PUN_PLUGIN_HOST_TOKEN", &token)
+            .env("PUN_PLUGIN_HOST_OPTIONS", options.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn();
@@ -116,19 +122,18 @@ impl Host {
             token,
             _helper: helper,
         };
-        host.answer()
-            .context("Composer couldn't load the project's plugins")?;
+        (host.answer()).context("Composer couldn't load the project's plugins")?;
         Ok(host)
     }
 
-    fn request(&mut self, request: &Value) -> Result<()> {
+    fn request(&mut self, request: &Value) -> Result<Map<String, Value>> {
         writeln!(self.stdin, "{request}")?;
         self.stdin.flush()?;
         self.answer()
     }
 
     /// Passes the plugins' output on until the host's answer.
-    fn answer(&mut self) -> Result<()> {
+    fn answer(&mut self) -> Result<Map<String, Value>> {
         let mut out = std::io::stdout().lock();
         let mut line = vec![];
         loop {
@@ -145,7 +150,7 @@ impl Host {
             let reply: Map<String, Value> = serde_json::from_str(reply.trim_end())?;
             return match reply.get("error").and_then(Value::as_str) {
                 Some(e) => Err(Error::msg(e)),
-                None => Ok(()),
+                None => Ok(reply),
             };
         }
     }
@@ -199,11 +204,36 @@ pub struct Dispatcher {
     plugins: Option<Plugins>,
 }
 
+/// What Composer's install, update, require and create-project commands set on the `Installer` that runs the
+/// events. Symfony Flex finds that installer in the backtrace and clones it to run an install of its own.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one bool per option of Composer's command"
+)]
+pub struct InstallerOptions {
+    pub ignore_platform_reqs: bool,
+    pub ignore_platform_req: Vec<String>,
+    pub prefer_source: bool,
+    pub prefer_dist: bool,
+    pub no_autoloader: bool,
+    pub optimize_autoloader: bool,
+    pub classmap_authoritative: bool,
+    pub apcu_autoloader: bool,
+    pub apcu_autoloader_prefix: Option<String>,
+}
+
+/// The name of Composer's event between writing the lock and changing `vendor/`, which carries the operations.
+pub const PRE_OPERATIONS_EXEC: &str = "pre-operations-exec";
+
 struct Plugins {
     root: PathBuf,
     vendor: PathBuf,
     config: Map<String, Value>,
     cache: Option<PathBuf>,
+    /// The host's `PUN_PLUGIN_HOST_OPTIONS`.
+    options: Value,
     host: Option<Host>,
     /// installed.json's modification time and size when the command started, and when the host was last checked
     /// against it.
@@ -242,7 +272,14 @@ impl Plugins {
                     )
                     .flag("cache-read-only")?;
                     self.host = Some(Host::start(
-                        &self.root, php, cache, read_only, late, &plugins, quiet,
+                        &self.root,
+                        php,
+                        cache,
+                        read_only,
+                        late,
+                        &plugins,
+                        quiet,
+                        &self.options,
                     )?);
                 }
             }
@@ -270,6 +307,7 @@ impl Dispatcher {
                 .cloned()
                 .unwrap_or_default(),
             cache: cache.map(Path::to_path_buf),
+            options: json!({"scripts": run_scripts, "installer": null}),
             host: None,
             seen: None,
         });
@@ -282,6 +320,14 @@ impl Dispatcher {
 
     pub fn dispatch(&mut self, event: &str) -> Result<()> {
         self.dispatch_script(event, &[])
+    }
+
+    /// Runs the events in Composer's `Installer`, set up with `options`, as an install or update does. Before the host
+    /// starts.
+    pub fn installer(&mut self, options: &InstallerOptions) {
+        if let Some(p) = &mut self.plugins {
+            p.options["installer"] = json!(options);
+        }
     }
 
     /// Whether the scripts print each command before it runs (the default).
@@ -302,24 +348,48 @@ impl Dispatcher {
 
     /// Dispatches `event` with the arguments `composer run-script` passes on to its scripts.
     pub fn dispatch_script(&mut self, event: &str, args: &[String]) -> Result<()> {
-        let dev = self.scripts.dev_mode;
-        let mut host = match &mut self.plugins {
+        let host = match &mut self.plugins {
             Some(p) => p.host(&self.scripts.php, self.scripts.quiet)?,
             None => None,
         };
-        let phase = |host: &mut Option<&mut Host>, phase: &str| -> Result<()> {
-            match host {
-                Some(h) => h
-                    .request(&json!({"op": "dispatch", "event": event, "dev": dev, "phase": phase}))
-                    .with_context(|| format!("a Composer plugin failed on the {event} event")),
-                None => Ok(()),
-            }
+        let mut hosted = Hosted {
+            host,
+            dev: self.scripts.dev_mode,
         };
-        phase(&mut host, "before")?;
-        if self.run_scripts {
-            self.scripts.dispatch(event, args)?;
-        }
-        phase(&mut host, "after")
+        (self.scripts)
+            .dispatch_to(event, args, self.run_scripts, &mut hosted)
+            .map(drop)
+    }
+}
+
+/// The host's plugins, for the events of one dispatch: the event's own, and those its scripts name with `@`.
+struct Hosted<'a> {
+    host: Option<&'a mut Host>,
+    dev: bool,
+}
+
+impl crate::scripts::Plugins for Hosted<'_> {
+    fn listen(&mut self, event: &str, args: &[String], before: bool) -> Result<Heard> {
+        let Some(host) = &mut self.host else {
+            return Ok(Heard::default());
+        };
+        let phase = if before { "before" } else { "after" };
+        let request = if event == PRE_OPERATIONS_EXEC {
+            // The host runs every listener of this one at once.
+            if !before {
+                return Ok(Heard::default());
+            }
+            json!({"op": "operations", "dev": self.dev})
+        } else {
+            json!({"op": "dispatch", "event": event, "args": args, "dev": self.dev, "phase": phase})
+        };
+        let reply = (host.request(&request))
+            .with_context(|| format!("a Composer plugin failed on the {event} event"))?;
+        let flag = |k: &str| reply.get(k) == Some(&Value::Bool(true));
+        Ok(Heard {
+            listened: flag("listened"),
+            stopped: flag("stopped"),
+        })
     }
 }
 

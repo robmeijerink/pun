@@ -252,7 +252,8 @@ fn workspace_members_share_one_lock() {
 /// An allowed Composer plugin runs through the plugin host, in the order Composer 2.11.2 logged on the same project
 /// (tests/fixtures/plugins): listeners at priority 0 and up before the project's scripts and negative ones after,
 /// `init` only for a plugin installed before the command started, `--no-scripts` keeping the plugins, a plugin
-/// update activating the new version mid-command, and the plugin `allow-plugins` denies never loading.
+/// update activating the new version mid-command, `pre-operations-exec` with the operations, events run inside
+/// Composer's Installer, `@name` events reaching the plugins, and the plugin `allow-plugins` denies never loading.
 #[test]
 fn composer_plugins_run_as_composer_runs_them() {
     let d = common::scratch("update", "plugins");
@@ -276,30 +277,43 @@ fn composer_plugins_run_as_composer_runs_them() {
         let _ = std::fs::remove_file(d.join("events.log"));
         log
     };
-    let installed = "pre-autoload-dump plugin 0 1\npost-autoload-dump plugin 10 1\npost-autoload-dump plugin 0 1\npost-autoload-dump script 1\npost-autoload-dump plugin -10 1\n";
+    // The recorder marks the lines Composer's Installer runs, which is then in the backtrace; it gets the arguments
+    // of `@recorded one two`, and stops `@halt` before its script.
+    let installed = "pre-autoload-dump plugin 0 1 (installer)\npost-autoload-dump plugin 10 1 (installer)\npost-autoload-dump plugin 0 1 (installer)\npost-autoload-dump script 1\npost-autoload-dump plugin -10 1 (installer)\n";
+    let scripted = "post-install-cmd script 1\nrecorded plugin 0 1 (one, two) (installer)\nhalt plugin 0, stopped (installer)\n";
     assert_eq!(
         log(&["install"]),
         format!(
-            "activate acme/app\n{installed}post-install-cmd plugin 0 1\npost-install-cmd script 1\n"
+            "pre-operations-exec script 1\nactivate acme/app (installer)\n{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}"
         )
     );
     let started = "activate acme/app\ninit plugin 0 \n";
+    let pre =
+        "pre-install-cmd plugin 0 1 (installer)\npre-operations-exec plugin 0 dev:  (installer)\n";
     assert_eq!(
         log(&["install"]),
         format!(
-            "{started}pre-install-cmd plugin 0 1\n{installed}post-install-cmd plugin 0 1\npost-install-cmd script 1\n"
+            "{started}{pre}pre-operations-exec script 1\n{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}"
         )
     );
     assert_eq!(
         log(&["install", "--no-scripts"]),
         format!(
-            "{started}pre-install-cmd plugin 0 1\n{}post-install-cmd plugin 0 1\n",
+            "{started}{pre}{}post-install-cmd plugin 0 1 (installer)\n",
             installed.replace("post-autoload-dump script 1\n", "")
         )
     );
     assert_eq!(
         log(&["install", "--no-plugins"]),
-        "post-autoload-dump script 1\npost-install-cmd script 1\n"
+        "pre-operations-exec script 1\npost-autoload-dump script 1\npost-install-cmd script 1\nhalt script\n"
+    );
+    // Composer's reinstall runs no Installer, and announces neither its operations nor the dump.
+    assert_eq!(
+        log(&["composer", "reinstall", "acme/denied"]),
+        format!(
+            "{started}pre-install-cmd plugin 0 1\npost-install-cmd plugin 0 1\n{}",
+            scripted.replace(" (installer)", "")
+        )
     );
     std::fs::write(d.join("fail"), "post-install-cmd echo").unwrap();
     let (out, err, code) = common::pty::pun_with(&d, &["install"], &env);
@@ -313,7 +327,7 @@ fn composer_plugins_run_as_composer_runs_them() {
     assert_eq!(
         log(&["update"]),
         format!(
-            "{started}pre-update-cmd plugin 0 1\nactivate acme/app\n{installed}post-update-cmd plugin 0 1\n"
+            "{started}pre-update-cmd plugin 0 1 (installer)\npre-operations-exec plugin 0 dev: Upgrading acme/recorder (1.0.0 => 1.1.0) (installer)\npre-operations-exec script 1\nactivate acme/app (installer)\n{installed}post-update-cmd plugin 0 1 (installer)\n"
         )
     );
 }
@@ -960,10 +974,10 @@ fn composer_dump_autoload_and_unknown_commands() {
     );
     assert_eq!(code, Some(1), "{out}{err}");
     assert!(err.contains("Not all dependencies are installed"), "{err}");
-    let (_, err, code) = pun(&d, &["composer", "search"]);
+    let (_, err, code) = pun(&d, &["composer", "archive"]);
     assert_eq!(code, Some(2));
     assert!(
-        err.contains("`pun composer search` is not built yet"),
+        err.contains("`pun composer archive` is not built yet"),
         "{err}"
     );
 }

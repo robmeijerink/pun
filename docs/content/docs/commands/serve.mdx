@@ -15,6 +15,7 @@ pun serve [folder] [options]
 pun serve                        # http://127.0.0.1:8000
 pun serve web --port 3000
 pun serve --host 0.0.0.0         # other machines can connect
+pun serve --worker               # keep the app in memory
 ```
 
 Press `Ctrl+C` to stop. PHP's errors and `error_log()` messages show in the terminal.
@@ -26,8 +27,28 @@ Press `Ctrl+C` to stop. PHP's errors and `error_log()` messages show in the term
 | `[folder]` | The folder to serve. Without it, Pun takes the first of `public`, `web`, `webroot`, `pub` and the current folder that has an `index.php`. |
 | `-p`, `--port <port>` | The port. Without it, Pun takes 8000, or the next free port. |
 | `--host <address>` | The address to listen on (default `127.0.0.1`). |
+| `--worker` | Keep the app in memory between requests. See [Worker mode](#worker-mode). |
 
 A request for a file gets that file. Every other request goes to `index.php`.
+
+## Worker mode
+
+PHP normally starts your app again for every request. With `--worker`, the app starts once and stays in memory, so each request skips that work.
+
+```bash
+pun serve --worker
+```
+
+Worker mode runs these apps:
+
+- **Laravel** with [Octane](https://laravel.com/docs/octane). Run `pun require laravel/octane` first. You don't need `octane:install`; if your app has a `public/frankenphp-worker.php`, Pun uses it.
+- **Symfony** with `symfony/runtime` 7.4 or later.
+
+When you change a file, FrankenPHP starts the app again. Pun watches the PHP, JSON, Twig and YAML files in your project's folders, its `.env` files, and your installed packages. It doesn't watch `storage`, `var` or `node_modules`. If a change stops the app from starting, the error shows in the terminal. A Laravel app then answers again once you fix it; a Symfony app shows the error on the page.
+
+An app in memory keeps its static properties and singletons from one request to the next. If a page shows old data, compare it with `pun serve` without `--worker`, and see [Octane's advice on dependency injection](https://laravel.com/docs/octane#dependency-injection-and-octane).
+
+Worker mode needs FrankenPHP. Pun stops with the reason when your project can't run on it.
 
 ## Which server runs
 

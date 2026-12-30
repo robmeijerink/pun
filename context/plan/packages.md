@@ -64,14 +64,15 @@ These are the gaps, cheapest and most used first:
    `--minimal-changes`). The resolver doesn't yet take `--ignore-platform-req=name+`, which leaves out only the upper
    bound (`filterConstraint`), or stop at a Composer repository's version without a `published-time` under the
    cooldown (`assertPublishedTimeProvided`); `show`, `outdated` and `create-project` do both.
-2. Plugins. The plugin host does not yet pass the package, installer, pool and download events. Also missing are
+2. Plugins. The plugin host does not yet pass the package, pool and download events (it passes
+   `pre-operations-exec`, and runs the events inside Composer's `Installer`). Also missing are
    custom install paths (composer/installers), plugin commands (`pest:dump-plugins`), the interactive allow-plugins
    prompt, and native ports of `phpstan/extension-installer` and `dealerdirect/phpcodesniffer-composer-installer`.
 3. Repositories. Pun lacks `artifact` repositories, Composer repositories in the v1 format (packages inline, no
    `metadata-url`), the root `filter.summary-url`, and the drivers for Bitbucket's and Forgejo's APIs, whose
    repositories the type `git` reads. `svn`, `hg`, `fossil` and `perforce` are not planned.
 4. `--locked` and `--offline` are not built (§7.3).
-5. Pun has not built these commands: `init`, `search`, `diagnose`, `archive`, `completion`, `repository`.
+5. Pun has not built these commands: `init`, `diagnose`, `archive`, `completion`, `repository`.
 6. Some commands are partial. Still missing are `show --all` and `--available` without a package name, `status` for hg,
    fossil and svn checkouts, and `reinstall` from source.
 7. Source installs. Pun installs a package from git when it has no dist archive. `--prefer-source` and

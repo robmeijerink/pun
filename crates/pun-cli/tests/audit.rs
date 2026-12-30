@@ -374,3 +374,40 @@ fn cooldown_report() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// An advisory's text can't drive the terminal: every field but the date reaches the report from the repository.
+#[test]
+fn an_advisory_cant_drive_the_terminal() {
+    let fixture: Value = serde_json::from_str(CASES).unwrap();
+    let codes = "\x1b[2J\x1b]0;title\x07\u{9b}";
+    let text = |start: &str, end: &str| format!("{start}{codes}{end}");
+    let advisory = json!({
+        "advisoryId": text("PKSA-", "id"), "packageName": "acme/log", "affectedVersions": "*",
+        "title": text("the ", "title"), "cve": text("CVE-", "1"), "link": text("https://", "example.com"),
+        "reportedAt": "2024-01-01 00:00:00", "sources": [], "severity": text("hi", "gh"),
+    });
+    let port = serve(
+        fixture["files"].as_object().unwrap().clone(),
+        Map::from_iter([("acme/log".to_string(), json!([advisory]))]),
+    );
+    let (dir, _) = project(&fixture["cases"][0], port);
+    let out = common::clean_env(&mut Command::new(PUN), &["PATH"])
+        .args(["composer", "audit", "--format=plain"])
+        .current_dir(&dir)
+        .env("PUN_AGENT", "0")
+        .env("HOME", &dir)
+        .env("COMPOSER_HOME", dir.join(".home"))
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let shown = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !shown.contains(|c: char| c.is_control() && c != '\n'),
+        "{shown:?}"
+    );
+    assert!(
+        shown.contains("acme/log  PKSA-id  high  CVE-1\n     the title\n"),
+        "{shown}"
+    );
+    assert!(shown.contains(" · https://example.com\n"), "{shown}");
+}

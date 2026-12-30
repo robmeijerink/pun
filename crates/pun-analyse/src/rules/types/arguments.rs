@@ -85,12 +85,11 @@ pub(in super::super) fn declared_types(c: &Checker, acceptor: &Acceptor) -> Vec<
 
 fn return_type(c: &Checker, acceptor: &Acceptor) -> Option<Type> {
     let (f, declaring) = acceptor.user(c)?;
-    Some(declared::codex_return_type(
-        c,
-        f,
-        declaring,
-        &acceptor.callee.as_ref()?.reflected_name,
-    ))
+    let name = &acceptor.callee.as_ref()?.reflected_name;
+    // the project's classes resolve a PHPDoc `static<...>`
+    Some(declared::with_classes(c, || {
+        declared::codex_return_type(c, f, declaring, name)
+    }))
 }
 
 pub(in super::super) fn is_late(t: &Type) -> bool {

@@ -39,3 +39,23 @@ function f(Items $items, mixed $value): void
 	dumpType($items->flat(fn (int $i) => ['a' => 'x']));
 	echo count([$items->flat(fn (int $i) => $value)]);
 }
+
+/** @template TGet */
+final class Attribute
+{
+	/**
+	 * @param callable(mixed): TGet $get
+	 * @return Attribute<TGet>
+	 */
+	public static function get(callable $get): Attribute
+	{
+		return new Attribute();
+	}
+}
+
+// the declaring class of a static call has its type arguments
+function read(): void
+{
+	echo count([Attribute::get(1)]);
+}
+

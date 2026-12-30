@@ -1056,6 +1056,7 @@ pub(crate) fn build(
         .map(|l| {
             let mut bound = crate::larastan::app::framework_bindings(&l.root);
             bound.extend(crate::larastan::app::bootstrap_bindings(&l.root));
+            bound.extend(crate::larastan::app::app_bindings(&l.root));
             bound
         })
         .next()

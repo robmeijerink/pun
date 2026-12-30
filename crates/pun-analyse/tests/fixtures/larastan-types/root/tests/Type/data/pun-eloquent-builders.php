@@ -89,3 +89,22 @@ class Comment extends Model
 class CommentBuilder extends Builder
 {
 }
+
+// a `where…` name that only an `@method` tag declares is still Larastan's dynamic `where`
+#[UseEloquentBuilder(ArticleBuilder::class)]
+class Article extends Model
+{
+}
+
+/**
+ * @extends Builder<Article>
+ * @method Builder whereAuthor(string $name)
+ */
+class ArticleBuilder extends Builder
+{
+}
+
+function dynamicWhereWithTag(): void
+{
+    assertType('PunEloquentBuilders\\ArticleBuilder', Article::query()->whereAuthor('a'));
+}

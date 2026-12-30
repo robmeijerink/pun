@@ -6203,3 +6203,11 @@ against PHPStan 2.3.5 (shipfastlabs/pun#528).
 `array|null` lost `hasOffsetValue()`. A general array alternative already covers that shape, so `null` is left out
 beside one. `Variables/UnsetRuleTest::testBug3391` in `crates/pun-analyse/tests/fixtures/rules` covers it against
 PHPStan 2.3.5 (shipfastlabs/pun#528).
+
+## A parameter a named argument skips binds its default's templates
+
+`invocation/analyzer.rs` inferred templates from the defaults of omitted parameters only after the last argument, so in
+`rescue($callback, report: false)` the skipped `$rescue = null` bound nothing and the result was `mixed`. With a named
+argument, every unfilled parameter is now read. `crates/pun-analyse/tests/fixtures/coverage/named-argument-skips-default`
+covers it against PHPStan 2.3.5 at level 9 (shipfastlabs/pun#542).
+

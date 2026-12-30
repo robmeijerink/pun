@@ -8,6 +8,10 @@
 //!   by a newer one would run its old code. Each set of installed packages, and each phar, has its own folder.
 //! - PHP stops when `opcache.file_cache` names a folder it can't write to, but skips an ini folder it can't read. The
 //!   settings that child processes read therefore lie next to the cache, and vanish with it.
+//!
+//! `pun --jit script.php` has PHP compile the script's hot code to machine code instead. It speeds up long calculations
+//! and slows down the start of an app, so it is never on by itself. The compiled code needs shared memory and the
+//! optimiser, so such a run doesn't use the cache.
 
 use crate::Exit;
 use anyhow::Result;
@@ -18,18 +22,37 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+/// The tracing JIT, with PHP's own buffer size from 8.4 on; PHP 8.3 has none by default, which turns the JIT off.
+const JIT: [&str; 3] = [
+    "opcache.enable_cli=1",
+    "opcache.jit=tracing",
+    "opcache.jit_buffer_size=64M",
+];
+
 const DAY: Duration = Duration::from_hours(24);
 
 /// Runs PHP when the arguments ask for it, and None when they are one of Pun's own commands.
 pub(crate) fn dispatch(args: &[OsString]) -> Option<Result<Exit>> {
-    let args = args.get(1..)?;
+    let mut args = args.get(1..)?;
     let first = args.first()?;
-    if php_option(first).is_none() && !is_script(first) {
+    let jit = first == "--jit";
+    if jit {
+        args = &args[1..];
+        if script(args).is_none() {
+            return Some(Err(anyhow::anyhow!(
+                "--jit needs a PHP file to run, such as `pun --jit script.php`"
+            )));
+        }
+    } else if php_option(first).is_none() && !is_script(first) {
         return None;
     }
     let php = crate::install::php_binary();
     let mut command = Command::new(&php);
-    if let Some(at) = script(args)
+    if jit {
+        for setting in JIT {
+            command.args(["-d", setting]);
+        }
+    } else if let Some(at) = script(args)
         && let Some(cache) = Cache::open(Path::new(&args[at]))
     {
         for setting in cache.settings() {

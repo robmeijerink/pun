@@ -107,6 +107,25 @@ fn runs_only_php_files_and_keeps_its_own_commands() {
     }
 }
 
+/// The JIT is on for a run with `--jit` only, and the script gets the words after it as `php` gives them.
+#[test]
+fn compiles_to_machine_code_with_jit() {
+    let dir = scratch("php", "jit");
+    write_files(
+        &dir,
+        &[(
+            "calc.php",
+            "<?php echo json_encode([opcache_get_status(false)['jit']['on'] ?? false, $argv]);",
+        )],
+    );
+    let (out, err, _) = pun(&dir, &["--jit", "calc.php", "--jit", "x"]);
+    assert_eq!(out, r#"[true,["calc.php","--jit","x"]]"#, "{err}");
+    assert_eq!(pun(&dir, &["calc.php"]).0, r#"[false,["calc.php"]]"#);
+    let (_, err, code) = pun(&dir, &["--jit"]);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("--jit needs a PHP file to run"), "{err}");
+}
+
 #[test]
 fn names_the_php_it_can_not_find() {
     let dir = scratch("php", "missing");

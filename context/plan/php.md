@@ -16,6 +16,8 @@ it caches compiled code, serves with more than one worker, and will ship a tuned
   hash of `vendor/composer/installed.json`, or a phar's modification time and size, because opcache compares only the
   time of a file and a phar's files keep one time in every build.
 - The optimiser stays off. With it, pcov reports other lines as covered, and a command starts no faster.
+- `--jit` turns on PHP's tracing JIT for one run, without the file cache. It is a flag because it helps long
+  calculations and makes a framework's commands slower than plain PHP.
 - Child processes get the cache through `PHP_INI_SCAN_DIR`, except those of `artisan serve`, which serves faster on
   PHP's own settings.
 

@@ -170,12 +170,14 @@ fn should_inherit_docblock_type(
         return false;
     }
 
-    if has_explicit_inheritdoc {
-        return true;
-    }
-
+    // Pun: PhpDocInheritanceResolver inherits PHPDoc types only, `@inheritDoc` or not; a parent's native type is not
+    // the child's
     if parent_docblock.is_none() {
         return false;
+    }
+
+    if has_explicit_inheritdoc {
+        return true;
     }
 
     let Some(child_native) = child_native else {

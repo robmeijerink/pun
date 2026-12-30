@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::{TObject, named::TNamedObject};
 use mago_codex::ttype::atomic::scalar::{TScalar, class_like_string::TClassLikeString};
@@ -340,6 +341,9 @@ impl<'a> Checker<'a, '_> {
                 if members::method(self, k, b"__callStatic").is_some() {
                     method.reflect(&Reflected::StaticDeclared);
                 }
+                if let Some(display) = self.forwarding_builder(k, t, &method.declaring) {
+                    method.display = display;
+                }
                 return Ok(Some(method));
             }
         }
@@ -419,6 +423,39 @@ impl<'a> Checker<'a, '_> {
             }
         }
         Ok(None)
+    }
+
+    /// Larastan's EloquentBuilderMethodReflection: a query builder method forwarded to an Eloquent builder is that
+    /// builder's, so errors name it, with the receiver's type arguments.
+    fn forwarding_builder(
+        &self,
+        k: &ClassLikeMetadata,
+        receiver: &Type,
+        method: &members::Method,
+    ) -> Option<String> {
+        const BUILDER: &[u8] = b"Illuminate\\Database\\Eloquent\\Builder";
+        self.larastan?;
+        if !method
+            .declaring_name()
+            .eq_ignore_ascii_case("Illuminate\\Database\\Query\\Builder")
+            || !(k.name.as_bytes().eq_ignore_ascii_case(BUILDER)
+                || self.codebase.is_instance_of(k.name.as_bytes(), BUILDER))
+        {
+            return None;
+        }
+        let display = self.display(k);
+        match receiver {
+            Type::Object(_, args, _) if !args.is_empty() => {
+                let args = declared::with_classes(self, || {
+                    args.iter()
+                        .map(|t| t.describe(Level::TypeOnly))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                });
+                Some(format!("{display}<{args}>"))
+            }
+            _ => Some(display),
+        }
     }
 
     pub(in super::super) fn method_mixins(

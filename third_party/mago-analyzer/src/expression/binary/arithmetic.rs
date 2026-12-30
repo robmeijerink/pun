@@ -1610,6 +1610,11 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
 }
 
 fn key_could_be_in_param(key: &ArrayKey, param: &TUnion) -> bool {
+    // Pun: the keys of `(array) $mixed` are mixed
+    if param.is_mixed() {
+        return true;
+    }
+
     match key {
         ArrayKey::Integer(_) => param.has_int(),
         ArrayKey::String(_) => param.has_string() || param.has_array_key(),

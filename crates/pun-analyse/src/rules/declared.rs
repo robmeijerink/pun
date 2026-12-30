@@ -2259,7 +2259,7 @@ fn method_signatures(
         params,
         ret: ty(f.return_type_metadata.as_ref()),
         templates: Vec::new(),
-        is_static: false,
+        is_static: pun_phpstan::types::Tri::Maybe,
     }])
 }
 

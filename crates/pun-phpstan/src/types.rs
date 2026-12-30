@@ -206,13 +206,24 @@ pub struct Param {
     pub variadic: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Signature {
     pub params: Vec<Param>,
     pub ret: Type,
     pub templates: Vec<Template>,
-    /// `ClosureType::$isStatic`: a `static function` or `static fn`, described as `static-Closure`.
-    pub is_static: bool,
+    /// `ClosureType::$isStatic`: yes for a `static function` or `static fn`, no for another closure expression and maybe
+    /// for a type nothing was written as a closure for. Only yes is described, as `static-Closure`.
+    pub is_static: Tri,
+}
+
+/// ClosureType::equals() compares the precise descriptions, which tell only a static closure apart.
+impl PartialEq for Signature {
+    fn eq(&self, other: &Self) -> bool {
+        self.params == other.params
+            && self.ret == other.ret
+            && self.templates == other.templates
+            && self.is_static.yes() == other.is_static.yes()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

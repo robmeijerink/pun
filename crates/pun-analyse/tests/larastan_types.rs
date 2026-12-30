@@ -41,6 +41,9 @@
 //! (`staticMethod.notFound` on a static call that `__callStatic` alone backs: `Str`, `Arr` and `Rule`, a class of its
 //! own that uses `Macroable` or declares `__callStatic`, and Carbon) has errors from PHPStan 2.3.5 with Larastan 3.14.0
 //! at level 8 in Larastan's checkout, the case file loaded as a bootstrap file so Larastan reads its classes' macros.
+//! Type/PunBuilderForwardErrorsTest.json (argument errors of query builder methods called on an Eloquent builder, a
+//! custom one and a relation, which name the Eloquent builder) has errors from PHPStan 2.3.5 with Larastan 3.14.0 at
+//! level 9 in a Laravel 13 app.
 //! Type/PunUnreadMacrosTest.json (macros Larastan sees at runtime and Pun can't read: a mixin or a closure in a
 //! variable, a computed name; the class stays unchecked, beside one whose macros Pun reads) has its error from PHPStan
 //! 2.4.1 with Larastan 3.16.0 at level 8 in a Laravel 13.49 app, the case file loaded as a bootstrap file.

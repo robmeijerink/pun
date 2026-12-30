@@ -159,6 +159,10 @@ impl App {
                 .entry(key.to_ascii_lowercase())
                 .or_insert(concrete);
         }
+        // the app's providers boot last, so theirs replace the others
+        for (key, concrete) in app_bindings(root) {
+            app.container.insert(key.to_ascii_lowercase(), concrete);
+        }
         app
     }
 
@@ -387,7 +391,7 @@ pub(crate) fn framework_bindings(root: &Path) -> Vec<(String, String)> {
     crate::php_files(&framework, &["php".to_string()])
         .iter()
         .filter(|path| path.to_string_lossy().ends_with("ServiceProvider.php"))
-        .flat_map(|path| provider_bindings(path, false))
+        .flat_map(|path| provider_bindings(path, Providers::Framework))
         .collect()
 }
 
@@ -427,13 +431,46 @@ pub(crate) fn bootstrap_bindings(root: &Path) -> Vec<(String, String)> {
 /// ExceptionHandler(...))`), with a class constant or a string as the abstract.
 fn package_bindings(root: &Path) -> Vec<(String, String)> {
     (super::macros::discovered_providers(root).iter())
-        .flat_map(|path| provider_bindings(path, true))
+        .flat_map(|path| provider_bindings(path, Providers::Package))
         .collect()
 }
 
-/// A provider's `bind()`, `singleton()` and `scoped()` calls whose abstract is a string and whose closure returns one
-/// `new` instance.
-fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
+/// The bindings of the app's own providers, which `bootstrap/providers.php` or `config/app.php` name and composer.json's
+/// PSR-4 autoloading finds. A binding to another one (`'License'` to an interface the app binds to a class) is followed
+/// to its class.
+pub(crate) fn app_bindings(root: &Path) -> Vec<(String, String)> {
+    let composer: serde_json::Value = std::fs::read(root.join("composer.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let Some(psr4) = composer["autoload"]["psr-4"].as_object() else {
+        return Vec::new();
+    };
+    let bound: HashMap<String, (String, String)> = ["bootstrap/providers.php", "config/app.php"]
+        .iter()
+        .flat_map(|file| class_constants(&root.join(file)))
+        .flat_map(|class| super::macros::autoload_files(psr4, root, &class, false))
+        .flat_map(|path| provider_bindings(&path, Providers::App))
+        .map(|(key, concrete)| (key.to_ascii_lowercase(), (key, concrete)))
+        .collect();
+    bound
+        .values()
+        .map(|(key, concrete)| {
+            let mut concrete = concrete;
+            // bounded, for bindings that name each other
+            for _ in 0..bound.len() {
+                match bound.get(&concrete.to_ascii_lowercase()) {
+                    Some((_, next)) if next != concrete => concrete = next,
+                    _ => break,
+                }
+            }
+            (key.clone(), concrete.clone())
+        })
+        .collect()
+}
+
+/// The classes a file names as `X::class`.
+fn class_constants(path: &Path) -> Vec<String> {
     let Some(file) = read(path, FileType::Vendored).ok().flatten() else {
         return Vec::new();
     };
@@ -441,7 +478,51 @@ fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
     let (program, names) = parse(&arena, &file);
     struct Find<'n, 'arena> {
         names: &'n ResolvedNames<'arena>,
-        class_keys: bool,
+        found: Vec<String>,
+    }
+    impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Find<'_, 'arena> {
+        fn walk_in_class_constant_access(
+            &mut self,
+            access: &'ast ClassConstantAccess<'arena>,
+            (): &mut (),
+        ) {
+            if let ClassLikeConstantSelector::Identifier(constant) = &access.constant
+                && constant.value.eq_ignore_ascii_case(b"class")
+                && let Expression::Identifier(id) = access.class
+            {
+                self.found
+                    .push(String::from_utf8_lossy(self.names.get(&id.span())).into_owned());
+            }
+        }
+    }
+    let mut find = Find {
+        names: &names,
+        found: Vec::new(),
+    };
+    find.walk_program(program, &mut ());
+    find.found
+}
+
+/// Whose provider is read: the framework's bind strings, a package's strings and classes, and the app's may also bind
+/// a class name or another binding (`fn () => app(X::class)`).
+#[derive(Clone, Copy, PartialEq)]
+enum Providers {
+    Framework,
+    Package,
+    App,
+}
+
+/// A provider's `bind()`, `singleton()` and `scoped()` calls whose abstract is a string and whose closure returns one
+/// `new` instance.
+fn provider_bindings(path: &Path, providers: Providers) -> Vec<(String, String)> {
+    let Some(file) = read(path, FileType::Vendored).ok().flatten() else {
+        return Vec::new();
+    };
+    let arena = LocalArena::new();
+    let (program, names) = parse(&arena, &file);
+    struct Find<'n, 'arena> {
+        names: &'n ResolvedNames<'arena>,
+        providers: Providers,
         found: Vec<(String, String)>,
     }
     impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Find<'_, 'arena> {
@@ -462,7 +543,7 @@ fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
                 Expression::Literal(Literal::String(LiteralString {
                     value: Some(key), ..
                 })) => String::from_utf8_lossy(key).into_owned(),
-                e if self.class_keys => {
+                e if self.providers != Providers::Framework => {
                     let Some(key) = class_constant(self.names, e) else {
                         return;
                     };
@@ -470,6 +551,11 @@ fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
                 }
                 _ => return,
             };
+            let app = self.providers == Providers::App;
+            if app && let Some(class) = class_constant(self.names, concrete.value()) {
+                self.found.push((key, class));
+                return;
+            }
             let returned = match concrete.value() {
                 Expression::Closure(c) => match c.body.statements.as_slice().last() {
                     Some(Statement::Return(Return { value: Some(e), .. })) => *e,
@@ -487,16 +573,43 @@ fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
                     key,
                     String::from_utf8_lossy(self.names.get(&id.span())).into_owned(),
                 ));
+            } else if app && let Some(class) = resolved_class(self.names, returned) {
+                self.found.push((key, class));
             }
         }
     }
     let mut find = Find {
         names: &names,
-        class_keys,
+        providers,
         found: Vec::new(),
     };
     find.walk_program(program, &mut ());
     find.found
+}
+
+/// The class `app(X::class)`, `resolve(X::class)` or `...->make(X::class)` asks the container for.
+fn resolved_class(names: &ResolvedNames, e: &Expression) -> Option<String> {
+    let (arguments, named) = match e {
+        Expression::Call(Call::Function(call)) => {
+            let Expression::Identifier(id) = call.function else {
+                return None;
+            };
+            let name = names.get(&id.span());
+            let short = name.rsplit(|b| *b == b'\\').next().unwrap_or(name);
+            (
+                &call.argument_list,
+                short.eq_ignore_ascii_case(b"app") || short.eq_ignore_ascii_case(b"resolve"),
+            )
+        }
+        Expression::Call(Call::Method(call)) => (
+            &call.argument_list,
+            matches!(&call.method, ClassLikeMemberSelector::Identifier(m) if m.value.eq_ignore_ascii_case(b"make")),
+        ),
+        _ => return None,
+    };
+    named
+        .then(|| class_constant(names, arguments.arguments.first()?.value()))
+        .flatten()
 }
 
 fn class_constant(names: &ResolvedNames, e: &Expression) -> Option<String> {

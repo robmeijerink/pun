@@ -6,6 +6,7 @@ use pun_packages::fetch::{self, composer_dirs};
 use pun_packages::lock::Lock;
 use pun_packages::manifest_edit::{BumpScope, bump, json_remove, json_set, name_version_pairs};
 use pun_packages::resolver::pool::Transitive;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::resolver::{self, Options, Resolution, explain, locker, platform, repos};
 use pun_packages::version::{IgnorePlatform, compare, is_platform, name_matches, normalize};
 use serde_json::{Map, Value};
@@ -559,7 +560,7 @@ fn resolve(project: &Project, plan: &Plan, a: &InstallArgs) -> Result<Resolved> 
         ignore_platform: IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs),
         temporary: plan.temporary.clone(),
     };
-    let php = crate::install::php_binary();
+    let php = crate::install::php_binary(&project.root)?;
     let overrides = (project.manifest.get("config"))
         .and_then(|c| c.get("platform"))
         .and_then(Value::as_object);
@@ -610,7 +611,7 @@ fn print_problems(problems: &[Vec<String>]) -> Exit {
     for (i, lines) in problems.iter().enumerate() {
         eprintln!("\n  Problem {}", i + 1);
         for l in lines {
-            eprintln!("    - {l}");
+            eprintln!("    - {}", sanitize(l));
         }
     }
     Exit::RunError
@@ -848,7 +849,7 @@ fn versions(lock: &Lock) -> Vec<(String, String, String)> {
             (
                 p.name(),
                 p.version().to_string(),
-                reference.chars().take(7).collect(),
+                sanitize(reference).chars().take(7).collect(),
             )
         })
         .collect();

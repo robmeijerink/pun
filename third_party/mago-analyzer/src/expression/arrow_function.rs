@@ -23,7 +23,6 @@ use crate::statement::function_like::resolve_closure_like_type;
 use crate::statement::function_like::unused_parameter;
 use crate::utils::expression::variable::get_variables_referenced_in_expression;
 use crate::utils::expression::variable::get_variables_with_mutated_objects;
-use crate::utils::expression::variable::is_readonly_property_chain;
 use crate::utils::missing_type_hints;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
@@ -140,9 +139,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             inner_block_context.variables_possibly_in_scope.insert(variable_atom);
         }
 
+        // Pun: enterArrowFunction() keeps every expression type of the enclosing scope, narrowed properties included, where
+        // a closure keeps only those of readonly ones; a static arrow function has no `$this`
         for (variable_id, variable_type) in &block_context.locals {
-            if variable_id.as_bytes().windows(2).any(|window| window == b"->")
-                && is_readonly_property_chain(context.codebase, &block_context.locals, variable_id.as_bytes())
+            let key = variable_id.as_bytes();
+            let root = (0..key.len())
+                .find(|&at| key[at] == b'[' || key[at..].starts_with(b"->"))
+                .map_or(key, |at| &key[..at]);
+            // a parameter of the same name shadows the outer variable
+            if key.windows(2).any(|window| window == b"->")
+                && !params.contains(&root)
+                && !(self.r#static.is_some() && root == b"$this")
             {
                 inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
             }

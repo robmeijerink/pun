@@ -37,6 +37,7 @@ mod install;
 mod lint_plan;
 mod list_files;
 mod migrate;
+mod own_php;
 mod php;
 mod php_diff;
 mod pint_error;

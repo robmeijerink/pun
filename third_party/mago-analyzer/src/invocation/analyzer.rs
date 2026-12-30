@@ -1803,13 +1803,15 @@ where
     );
 
     if !has_too_many_arguments {
-        loop {
-            last_argument_offset += 1;
-            if last_argument_offset as usize >= invocation.target.parameter_count() {
-                break;
+        // Pun: a named argument can skip parameters before it, whose defaults bind templates as trailing ones do
+        let named = invocation.arguments_source.get_arguments().iter().any(|argument| argument.get_named_argument().is_some());
+        let first_omitted = if named { 0 } else { (last_argument_offset + 1) as usize };
+        for parameter_offset in first_omitted..invocation.target.parameter_count() {
+            if named && filled_parameter_offsets.contains(&parameter_offset) {
+                continue;
             }
 
-            let Some(unused_parameter) = invocation.target.get_parameter(last_argument_offset as usize) else {
+            let Some(unused_parameter) = invocation.target.get_parameter(parameter_offset) else {
                 break;
             };
 

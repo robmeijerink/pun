@@ -21,6 +21,13 @@ impl Flags {
         };
         if t.is_callable().yes() {
             self.more.set(true);
+            // a closure expression is described precisely, `static-` and all
+            if let Type::Closure(signature) = t
+                && !signature.is_static.maybe()
+            {
+                self.very.set(true);
+                return;
+            }
             children();
             return;
         }

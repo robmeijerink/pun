@@ -94,7 +94,7 @@ pub(crate) fn psr4_files(
 
 /// The files a composer.json `psr-4` or `psr-0` map, relative to `base`, autoloads `class` from
 /// (ClassLoader::findFileWithExtension(): a `psr-0` path keeps the prefix).
-fn autoload_files(
+pub(crate) fn autoload_files(
     map: &serde_json::Map<String, serde_json::Value>,
     base: &Path,
     class: &str,

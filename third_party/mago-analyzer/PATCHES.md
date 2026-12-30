@@ -6203,3 +6203,55 @@ against PHPStan 2.3.5 (shipfastlabs/pun#528).
 `array|null` lost `hasOffsetValue()`. A general array alternative already covers that shape, so `null` is left out
 beside one. `Variables/UnsetRuleTest::testBug3391` in `crates/pun-analyse/tests/fixtures/rules` covers it against
 PHPStan 2.3.5 (shipfastlabs/pun#528).
+
+## A condition on a property leaves its object nullable
+
+Mago, as Psalm, took any condition on `$a->b` (a truthy test, `!== null`, `===`, `instanceof`, a type check, a method
+result) to prove `$a` not null, so the errors on a nullable `$a` after it went unreported. PHPStan does that only for
+`isset()`, `!empty()` and `??`, and for a `?->` chain. `utils/expression/mod.rs` `get_access_base_expressions()` now
+takes the plain `->` bases only for `isset()` and `!empty()` (`formula.rs` `add_isset_base_clauses()`); every other
+condition narrows only the nullsafe ones.
+`crates/pun-analyse/tests/fixtures/coverage/property-condition-narrowing` covers it against PHPStan 2.3.5 at level 9
+(shipfastlabs/pun#540).
+
+## An arrow function keeps narrowed properties
+
+`expression/arrow_function.rs` carried only readonly property chains into an arrow function, as for a closure.
+PHPStan's enterArrowFunction() keeps every expression type, so `$this->item` narrowed before `fn () => $this->item`
+stays narrowed inside it; a static arrow function gets no `$this` chain, and a parameter shadows the outer variable.
+The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest::testBug6473` in `levels` the shadowing.
+
+## A template argument is read by its bound beside a naked template
+
+`invocation/template_inference.rs`: `iterable<array-key, W>|W` receiving a template took the template whole for `W`.
+UnionType::inferTemplateTypes() tries the members that are no naked template first, and they read the argument's bound:
+Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
+`crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.
+
+## A parameter a named argument skips binds its default's templates
+
+`invocation/analyzer.rs` inferred templates from the defaults of omitted parameters only after the last argument, so in
+`rescue($callback, report: false)` the skipped `$rescue = null` bound nothing and the result was `mixed`. With a named
+argument, every unfilled parameter is now read. `crates/pun-analyse/tests/fixtures/coverage/named-argument-skips-default`
+covers it against PHPStan 2.3.5 at level 9 (shipfastlabs/pun#542).
+
+## An explicit `mixed` casts to an array of explicit `mixed`
+
+`expression/unary.rs` `cast_type_to_array()`: `(array) $value` of a written `mixed` took implicit `mixed` keys and
+values, so the result was described as `array`. MixedType::toArray() keeps the operand's explicitness, and PHPStan says
+`array<mixed, mixed>`; an untyped value still casts to `array`.
+A closure that declares `array` and returns such a cast is still that `array`: `statement/function_like/mod.rs`
+`intersect_but_not_never()` keeps the declared type when the two hold each other, as TypeCombinator::intersect() keeps
+the first.
+`expression/binary/arithmetic.rs` `key_could_be_in_param()`: an array with such keys may already hold a key that `+`
+adds, so `((array) $value + ['mode' => 1])['mode']` is `mixed`, not `1`.
+`crates/pun-analyse/tests/fixtures/coverage/array-cast-mixed` covers them against PHPStan 2.3.5 at level 9.
+
+## An argument without type arguments gives a class template its bound
+
+`invocation/template_inference.rs`: `$x instanceof Items` leaves `Items` without type arguments, and `new Items($x)` took
+the templates its class passes to a parent (`Items<TKey, TValue>`) as if they were known, so a later call "contains
+unresolvable type". They are now read by their bounds, as PHPStan reads a raw class; `$this` and `static` keep them.
+`expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
+unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
+`crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.

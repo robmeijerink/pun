@@ -1656,13 +1656,18 @@ fn create_enum_methods(codebase: &mut CodebaseMetadata, class_like: &mut ClassLi
         };
 
     let enum_name_word = class_like.original_name;
-    let backing_type = class_like.enum_type.clone();
 
-    if let Some(backing_type) = backing_type {
+    // Pun: PHPStan takes BackedEnum's declared `int|string`; the backing type only under bleeding edge, which pun-analyse
+    // puts back
+    if class_like.enum_type.is_some() {
+        let value_type = TUnion::from_vec(vec![
+            TAtomic::Scalar(TScalar::int()),
+            TAtomic::Scalar(TScalar::string()),
+        ]);
         let from_method = create_enum_method(
             "from",
             span,
-            vec![create_enum_value_parameter(backing_type.clone(), span)],
+            vec![create_enum_value_parameter(value_type.clone(), span)],
             enum_instance_union(enum_name_word),
             vec![TypeMetadata::new(get_named_object(word("ValueError"), None), span)],
         );
@@ -1671,7 +1676,7 @@ fn create_enum_methods(codebase: &mut CodebaseMetadata, class_like: &mut ClassLi
         let try_from_method = create_enum_method(
             "tryFrom",
             span,
-            vec![create_enum_value_parameter(backing_type, span)],
+            vec![create_enum_value_parameter(value_type, span)],
             TUnion::from_vec(vec![
                 TAtomic::Object(TObject::Enum(TEnum { name: enum_name_word, case: None })),
                 TAtomic::Null,
@@ -1692,15 +1697,15 @@ fn enum_instance_union(name: Word) -> TUnion {
     TUnion::from_vec(vec![TAtomic::Object(TObject::Enum(TEnum { name, case: None }))])
 }
 
-fn create_enum_value_parameter(backing_type: TAtomic, enum_method_span: Span) -> FunctionLikeParameterMetadata {
+fn create_enum_value_parameter(value_type: TUnion, enum_method_span: Span) -> FunctionLikeParameterMetadata {
     FunctionLikeParameterMetadata {
         attributes: vec![],
         name: VariableIdentifier(word("$value")),
         type_declaration_metadata: Some(TypeMetadata::new(
-            TUnion::from_vec(vec![backing_type.clone()]),
+            value_type.clone(),
             enum_method_span,
         )),
-        type_metadata: Some(TypeMetadata::new(TUnion::from_vec(vec![backing_type]), enum_method_span)),
+        type_metadata: Some(TypeMetadata::new(value_type, enum_method_span)),
         out_type: None,
         closure_this_type: None,
         default_type: None,

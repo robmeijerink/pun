@@ -9,6 +9,7 @@ use pun_packages::constraint::Constraint;
 use pun_packages::resolver::package::{Package, stability_value};
 use pun_packages::resolver::pool::{Loaded, Repository, Stabilities};
 use pun_packages::resolver::repos;
+use pun_packages::resolver::search::sanitize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -115,7 +116,7 @@ pub(crate) fn run(a: &BrowseArgs, globals: &Globals) -> Result<Exit> {
             url = versions;
         }
         match url {
-            Some(url) if a.show => println!("{url}"),
+            Some(url) if a.show => println!("{}", sanitize(&url)),
             Some(url) => open(&url),
             None => {
                 exit = Exit::Failure;
@@ -241,7 +242,10 @@ fn open(url: &str) {
                 .stdin(std::process::Stdio::null())
                 .output();
         }
-        None => eprintln!("No suitable browser opening command found, open yourself: {url}"),
+        None => eprintln!(
+            "No suitable browser opening command found, open yourself: {}",
+            sanitize(url)
+        ),
     }
 }
 

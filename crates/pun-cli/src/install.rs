@@ -7,7 +7,8 @@ use pun_packages::composer_config::Config;
 use pun_packages::fetch::{Auth, Fetcher, composer_dirs};
 use pun_packages::install::{Options, install};
 use pun_packages::lock::Lock;
-use pun_packages::plugin_host::Dispatcher;
+use pun_packages::plugin_host::{Dispatcher, InstallerOptions};
+use pun_packages::resolver::search::sanitize;
 use pun_packages::store::LinkMode;
 use pun_packages::vcs::Settings;
 use pun_packages::verify::missing_requirements;
@@ -195,16 +196,38 @@ pub(crate) struct Project {
 }
 
 impl Project {
-    /// Dispatches `event` to the plugins and the scripts, as `a` allows them.
+    /// Dispatches `event` of an install or update to the plugins and the scripts, as `a` allows them.
     pub(crate) fn dispatch(&self, a: &InstallArgs, event: &str) -> pun_packages::error::Result<()> {
+        self.dispatch_in(a, event, true)
+    }
+
+    /// Dispatches `event` of `dump-autoload` or `reinstall`, which Composer runs outside its `Installer`.
+    pub(crate) fn dispatch_bare(
+        &self,
+        a: &InstallArgs,
+        event: &str,
+    ) -> pun_packages::error::Result<()> {
+        self.dispatch_in(a, event, false)
+    }
+
+    fn dispatch_in(
+        &self,
+        a: &InstallArgs,
+        event: &str,
+        installer: bool,
+    ) -> pun_packages::error::Result<()> {
         // Composer runs no scripts in a dry run.
         if a.dry_run {
             return Ok(());
         }
         let started = Instant::now();
         let mut events = self.events.borrow_mut();
+        if events.is_none() {
+            provide_php(&self.root)
+                .map_err(|e| pun_packages::error::Error::msg(format!("{e:#}")))?;
+        }
         let events = events.get_or_insert_with(|| {
-            Dispatcher::new(
+            let mut d = Dispatcher::new(
                 &self.root,
                 &self.manifest,
                 !a.no_dev,
@@ -212,7 +235,21 @@ impl Project {
                 !a.no_plugins,
                 crate::composer::composer_cache().as_deref(),
                 &|k| pun_packages::env::var(k),
-            )
+            );
+            if installer {
+                d.installer(&InstallerOptions {
+                    ignore_platform_reqs: a.ignore_platform_reqs,
+                    ignore_platform_req: a.ignore_platform_req.clone(),
+                    prefer_source: a.prefer_source(),
+                    prefer_dist: a.prefer_dist || a.prefer_install.as_deref() == Some("dist"),
+                    no_autoloader: a.no_autoloader,
+                    optimize_autoloader: a.optimize_autoloader,
+                    classmap_authoritative: a.classmap_authoritative,
+                    apcu_autoloader: a.apcu_autoloader,
+                    apcu_autoloader_prefix: a.apcu_autoloader_prefix.clone(),
+                });
+            }
+            d
         });
         let result = events.dispatch(event);
         self.composer.set(self.composer.get() + started.elapsed());
@@ -220,12 +257,26 @@ impl Project {
     }
 }
 
-/// The PHP Composer runs on: `PHP_BINARY`, else the `php` on the PATH.
-pub(crate) fn php_binary() -> String {
-    std::env::var("PHP_BINARY")
-        .ok()
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "php".into())
+/// The PHP Composer runs on: `PHP_BINARY`, else the `php` on the PATH, else one of Pun's own that fits the project
+/// around `project`.
+pub(crate) fn php_binary(project: &Path) -> Result<String> {
+    if let Some(php) = pun_packages::env::var("PHP_BINARY").filter(|p| !p.is_empty()) {
+        return Ok(php);
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if std::env::split_paths(&path).any(|dir| dir.join("php").is_file()) {
+        return Ok("php".into());
+    }
+    crate::own_php::php(project)
+}
+
+/// Sees to it that a command which may run PHP finds one, as [`php_binary`] does. The command runs without PHP where Pun
+/// has none to offer: it may not need any.
+pub(crate) fn provide_php(project: &Path) -> Result<()> {
+    if crate::own_php::offered() {
+        php_binary(project)?;
+    }
+    Ok(())
 }
 
 /// The downloader for a project: Composer's cache, the project's and the global auth.json, and `secure-http`.
@@ -252,7 +303,11 @@ pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Result<Fetc
 pub(crate) fn print_warnings(fetcher: &Fetcher) {
     let look = Look::stderr(crate::composer::color());
     for w in fetcher.warnings() {
-        eprintln!(" {} {w}", look.paint(Role::Warning, look.glyph("⚠", "!")));
+        eprintln!(
+            " {} {}",
+            look.paint(Role::Warning, look.glyph("⚠", "!")),
+            sanitize(w)
+        );
     }
 }
 
@@ -720,7 +775,7 @@ pub(crate) fn apcu(enabled: bool, prefix: Option<&String>) -> Apcu {
 fn meets_requirements(manifest: &Map<String, Value>, lock: &Lock, no_dev: bool) -> Result<bool> {
     let missing = missing_requirements(manifest, lock, !no_dev)?;
     for line in &missing {
-        eprintln!("{line}");
+        eprintln!("{}", sanitize(line));
     }
     let allowed = (manifest
         .get("config")
@@ -756,7 +811,7 @@ pub(crate) fn install_locked(
         no_autoloader: a.no_autoloader,
         no_plugins: a.no_plugins,
         ignore_platform: IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs),
-        php: (!update).then(php_binary),
+        php: (!update).then(|| php_binary(root)).transpose()?,
         cache: crate::composer::pun_cache(),
         link: link_mode(a.link_mode.as_deref())?,
         dry_run: a.dry_run,
@@ -787,7 +842,8 @@ pub(crate) fn install_locked(
     if let Some(problems) = &report.incompatible {
         let cross = look.paint(Role::Error, look.glyph("✖", "x"));
         eprintln!(
-            "{cross} Your lock file does not contain a compatible set of packages. Please run pun update.\n{problems}"
+            "{cross} Your lock file does not contain a compatible set of packages. Please run pun update.\n{}",
+            sanitize(problems)
         );
         return Ok(Exit::RunError);
     }
@@ -846,7 +902,7 @@ pub(crate) fn install_locked(
         eprintln!(" {ok} autoloader: {} {noun}", report.classes);
     }
     for w in &report.warnings {
-        eprintln!(" {warn} {w}");
+        eprintln!(" {warn} {}", sanitize(w));
     }
     eprintln!(
         "{}",
@@ -872,7 +928,11 @@ fn psr_violations(warnings: &[String]) -> bool {
     }
     let look = Look::stderr(crate::composer::color());
     for w in warnings {
-        eprintln!(" {} {w}", look.paint(Role::Warning, look.glyph("⚠", "!")));
+        eprintln!(
+            " {} {}",
+            look.paint(Role::Warning, look.glyph("⚠", "!")),
+            sanitize(w)
+        );
     }
     let cross = look.paint(Role::Error, look.glyph("✖", "x"));
     eprintln!(

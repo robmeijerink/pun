@@ -145,9 +145,12 @@ pub(crate) const fn expression_is_nullsafe(expr: &'_ Expression<'_>) -> bool {
     }
 }
 
+/// The objects a condition on `expression` proves not null: those reached through `?->`, and with `isset` (isset(),
+/// !empty() and `??`) those of a plain `->` chain too. PHPStan leaves `$a` nullable after `if ($a->b)`.
 pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
     artifacts: &AnalysisArtifacts,
+    isset: bool,
 ) -> Vec<&'ast Expression<'arena>> {
     let mut bases = vec![];
     let mut current = Some(unwrap_expression(expression));
@@ -161,6 +164,7 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
 
                 if matches!(expression, Expression::Access(Access::NullSafeProperty(_)))
                     || (can_narrow_ordinary_bases
+                        && (isset || expression_is_nullsafe(object))
                         && artifacts.get_expression_type(object).is_some_and(TUnion::can_be_null))
                 {
                     bases.push(*object);
@@ -178,6 +182,7 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
 
                 if matches!(expression, Expression::Call(Call::NullSafeMethod(_)))
                     || (can_narrow_ordinary_bases
+                        && (isset || expression_is_nullsafe(object))
                         && artifacts.get_expression_type(object).is_some_and(TUnion::can_be_null))
                 {
                     bases.push(*object);

@@ -145,10 +145,11 @@ pub fn in_packages<'a>(
     Ok(found)
 }
 
-/// `ConsoleIO::sanitize`: a repository's text without its escape sequences and control characters, so it can't drive the
-/// terminal, a byte that isn't UTF-8 as `?`. The C1 controls go too, which Composer keeps: a terminal may take U+009B
-/// for the start of a sequence.
-pub fn sanitize(text: &[u8]) -> String {
+/// `ConsoleIO::sanitize`: a package's or a repository's text without its escape sequences and control characters, so it
+/// can't drive the terminal, a byte that isn't UTF-8 as `?`. Composer cleans everything it writes; Pun cleans what it
+/// writes from metadata, before it adds its own colours. The C1 controls go too, which Composer keeps: a terminal may
+/// take U+009B for the start of a sequence.
+pub fn sanitize(text: impl AsRef<[u8]>) -> String {
     static CODES: LazyLock<Regex> = LazyLock::new(|| {
         RegexBuilder::new()
             .utf(true)
@@ -158,6 +159,7 @@ pub fn sanitize(text: &[u8]) -> String {
             ))
             .expect("a valid pattern")
     });
+    let text = text.as_ref();
     let mut valid = String::with_capacity(text.len());
     for chunk in text.utf8_chunks() {
         valid.push_str(chunk.valid());
@@ -226,9 +228,6 @@ mod tests {
     /// Composer keeps the C1 controls, so no recorded case covers them; the letters next to them stay.
     #[test]
     fn sanitize_takes_the_c1_controls_out() {
-        assert_eq!(
-            sanitize("a\u{9b}31mb\u{80}\u{9f}\u{a0}é".as_bytes()),
-            "a31mb\u{a0}é"
-        );
+        assert_eq!(sanitize("a\u{9b}31mb\u{80}\u{9f}\u{a0}é"), "a31mb\u{a0}é");
     }
 }

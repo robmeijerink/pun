@@ -1,0 +1,103 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "reads.php",
+   "line": 46,
+   "identifier": "missingType.generics",
+   "message": "Function ContainerReads\\iterate() has parameter $songs with generic class ContainerReads\\Collection but does not specify its types: TKey, TModel",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (int|string)",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ContainerReads\\Song",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ContainerReads\\Song",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ContainerReads\\Model|null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 69,
+   "identifier": "offsetAccess.nonOffsetAccessible",
+   "message": "Cannot access offset 'a' on ContainerReads\\Bag|false.",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 70,
+   "identifier": "offsetAccess.nonOffsetAccessible",
+   "message": "Cannot access offset 'a' on SimpleXMLElement|false.",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SimpleXMLElement|null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 71,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on ContainerReads\\Bag|null.",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SimpleXMLElement|null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 72,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on SimpleXMLElement|null.",
+   "tip": null
+  }
+ ]
+}

@@ -587,7 +587,8 @@ where
                     assign_value_type,
                 );
 
-                value_type = Some(add_optional_union_type(new_type, value_type.as_ref(), context.codebase));
+                // Pun: as for an array, a failed `null` or `false` arm read before the object is dropped, not joined in
+                accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
             }
             _ => {
                 // String with int index assignment is valid (character replacement),

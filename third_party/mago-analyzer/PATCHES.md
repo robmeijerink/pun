@@ -6277,3 +6277,10 @@ so no such holder is kept (`context/variable_scope.rs` `remove_conditions_guarde
 `reconciler/mod.rs`: a fetch first read inside `??` was marked unchecked, so a later read on a nullable receiver
 dropped what a condition had narrowed. A reconciled condition clears the mark.
 `crates/pun-analyse/tests/fixtures/coverage/property-condition-narrowing` covers both against PHPStan 2.3.5 at level 9.
+
+## An object offset drops a failed `null` or `false` arm
+
+`utils/expression/array.rs`: reading `$a['k']` of `ArrayAccess|false` or `SimpleXMLElement|null` joined the failed
+arm's error type with the object's value, which absorbed it. UnionType::getOffsetValueType() discards failed arms, as
+the array arms here already did.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.

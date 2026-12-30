@@ -1962,3 +1962,9 @@ type. TypehintHelper::decideType() adds every member of a native union that the 
 A type that resolves later, such as a conditional return, rules no member out yet and stays as it is
 (`crates/pun-analyse/tests/fixtures/trait-inherited-phpdoc`).
 `crates/pun-analyse/tests/fixtures/coverage/inherited-native-union` covers it against PHPStan 2.3.5 at level 9.
+
+## A traversable class given one type argument of several iterates it
+
+`ttype/mod.rs` `value_only_argument()`: `Collection<Song>` of a class with `TKey` and `TModel` bound `Song` to `TKey`,
+so `foreach` gave `TModel`'s bound. TypeNodeResolver reads it as `Collection&iterable<Song>`.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.

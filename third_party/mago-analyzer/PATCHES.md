@@ -6227,3 +6227,12 @@ The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest:
 UnionType::inferTemplateTypes() tries the members that are no naked template first, and they read the argument's bound:
 Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
 `crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.
+
+## A variable assigned from a truth test holds what it narrows
+
+`expression/assignment/mod.rs` `is_boolean_logic()`: only a comparison, `!` of one, and a call with assertions gave the
+assigned variable conditional holders, so `$isNew = !$song` said nothing about `$song` under `!$isNew`. Any `!`, a bool
+cast, and `isset()` and `empty()` of a variable do now, as AssignHandler's truthy and falsey specified types. An offset under `!` holds nothing either. A true
+`empty()` holds nothing (`!isset($x) || !$x`), and offsets and properties under `isset()` and `empty()` are left out,
+where PHPStan keeps only part of the narrowing.
+`crates/pun-analyse/tests/fixtures/coverage/truth-test-holders` covers it against PHPStan 2.3.5 at level 9.

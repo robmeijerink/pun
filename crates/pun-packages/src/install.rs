@@ -217,6 +217,8 @@ pub fn install(
         preview(fetcher, &packages, &before, &todo, base, o, &mut report)?;
         return Ok(report);
     }
+    // Composer's point for it: the lock is written, and vendor/ is not touched yet.
+    events(crate::plugin_host::PRE_OPERATIONS_EXEC)?;
     let checkouts = checkouts(fetcher, &before, &packages, &todo, &project.dirs, o)?;
     let store = (o.cache.as_deref()).map(|c| Store::new(c, o.link));
     remove_stale(

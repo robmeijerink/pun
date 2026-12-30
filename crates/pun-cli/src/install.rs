@@ -7,7 +7,7 @@ use pun_packages::composer_config::Config;
 use pun_packages::fetch::{Auth, Fetcher, composer_dirs};
 use pun_packages::install::{Options, install};
 use pun_packages::lock::Lock;
-use pun_packages::plugin_host::Dispatcher;
+use pun_packages::plugin_host::{Dispatcher, InstallerOptions};
 use pun_packages::resolver::search::sanitize;
 use pun_packages::store::LinkMode;
 use pun_packages::vcs::Settings;
@@ -196,8 +196,26 @@ pub(crate) struct Project {
 }
 
 impl Project {
-    /// Dispatches `event` to the plugins and the scripts, as `a` allows them.
+    /// Dispatches `event` of an install or update to the plugins and the scripts, as `a` allows them.
     pub(crate) fn dispatch(&self, a: &InstallArgs, event: &str) -> pun_packages::error::Result<()> {
+        self.dispatch_in(a, event, true)
+    }
+
+    /// Dispatches `event` of `dump-autoload`, which Composer runs outside its `Installer`.
+    pub(crate) fn dispatch_dump(
+        &self,
+        a: &InstallArgs,
+        event: &str,
+    ) -> pun_packages::error::Result<()> {
+        self.dispatch_in(a, event, false)
+    }
+
+    fn dispatch_in(
+        &self,
+        a: &InstallArgs,
+        event: &str,
+        installer: bool,
+    ) -> pun_packages::error::Result<()> {
         // Composer runs no scripts in a dry run.
         if a.dry_run {
             return Ok(());
@@ -205,7 +223,7 @@ impl Project {
         let started = Instant::now();
         let mut events = self.events.borrow_mut();
         let events = events.get_or_insert_with(|| {
-            Dispatcher::new(
+            let mut d = Dispatcher::new(
                 &self.root,
                 &self.manifest,
                 !a.no_dev,
@@ -213,7 +231,21 @@ impl Project {
                 !a.no_plugins,
                 crate::composer::composer_cache().as_deref(),
                 &|k| pun_packages::env::var(k),
-            )
+            );
+            if installer {
+                d.installer(&InstallerOptions {
+                    ignore_platform_reqs: a.ignore_platform_reqs,
+                    ignore_platform_req: a.ignore_platform_req.clone(),
+                    prefer_source: a.prefer_source(),
+                    prefer_dist: a.prefer_dist || a.prefer_install.as_deref() == Some("dist"),
+                    no_autoloader: a.no_autoloader,
+                    optimize_autoloader: a.optimize_autoloader,
+                    classmap_authoritative: a.classmap_authoritative,
+                    apcu_autoloader: a.apcu_autoloader,
+                    apcu_autoloader_prefix: a.apcu_autoloader_prefix.clone(),
+                });
+            }
+            d
         });
         let result = events.dispatch(event);
         self.composer.set(self.composer.get() + started.elapsed());

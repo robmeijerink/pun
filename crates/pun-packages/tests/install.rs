@@ -43,11 +43,14 @@ fn try_run(dir: &Path, lock: &Lock, o: &Options) -> pun_packages::error::Result<
             Ok(())
         },
     )?;
-    let expected: &[&str] = if o.no_autoloader {
-        &[]
-    } else {
-        &["pre-autoload-dump", "post-autoload-dump"]
-    };
+    // A skipped install changes nothing in vendor/, so it has no operations to announce.
+    let mut expected = vec![];
+    if !report.fresh {
+        expected.push("pre-operations-exec");
+    }
+    if !o.no_autoloader {
+        expected.extend(["pre-autoload-dump", "post-autoload-dump"]);
+    }
     assert_eq!(events, expected);
     Ok(report)
 }
@@ -534,7 +537,7 @@ fn pest_plugins_follow_composers_repository_order() {
 /// and never hears `init`, and an upgraded one is re-activated before the autoload dump.
 #[test]
 fn composer_plugins_run_on_composers_classes() {
-    use pun_packages::plugin_host::Dispatcher;
+    use pun_packages::plugin_host::{Dispatcher, InstallerOptions};
     let tmp = std::env::temp_dir().join(format!("pun-plugin-host-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     copy(&Path::new(FIXTURES).join("plugins"), &tmp);
@@ -548,7 +551,9 @@ fn composer_plugins_run_on_composers_classes() {
     std::fs::write(cache.join("pun/composer-2.11.2.phar"), "not composer").unwrap();
     let fetcher = Fetcher::new(Some(cache.clone()), Auth::default(), true);
     let events = |lock: &Lock, command: &str| {
+        std::fs::write(tmp.join("composer.lock"), lock.to_composer_lock()).unwrap();
         let mut d = Dispatcher::new(&tmp, &manifest, true, true, true, Some(&cache), &|_| None);
+        d.installer(&InstallerOptions::default());
         d.dispatch(&format!("pre-{command}-cmd")).unwrap();
         let o = Options::default();
         install(&tmp, &manifest, lock, &fetcher, &o, &|_| None, &mut |e| {
@@ -560,47 +565,53 @@ fn composer_plugins_run_on_composers_classes() {
         std::fs::remove_file(tmp.join("events.log")).unwrap();
         log
     };
-    let dumped = "pre-autoload-dump plugin 0 1\npost-autoload-dump plugin 10 1\npost-autoload-dump plugin 0 1\npost-autoload-dump script 1\npost-autoload-dump plugin -10 1\n";
+    // Composer's own logs on this fixture: `composer install`, then again with the recorder at 1.1.0 in the lock
+    // (where `update` here dispatches the update events in place of the install ones). The plugin marks each line
+    // that Composer's Installer runs, as it is in the backtrace then. `@recorded one two` reaches the plugin with
+    // its arguments, and the plugin stops `@halt`, so its script doesn't run.
+    let dumped = "pre-autoload-dump plugin 0 1 (installer)\npost-autoload-dump plugin 10 1 (installer)\npost-autoload-dump plugin 0 1 (installer)\npost-autoload-dump script 1\npost-autoload-dump plugin -10 1 (installer)\n";
+    let scripted = "post-install-cmd script 1\nrecorded plugin 0 1 (one, two) (installer)\nhalt plugin 0, stopped (installer)\n";
     assert_eq!(
         events(&lock, "install"),
         format!(
-            "activate acme/app\n{dumped}post-install-cmd plugin 0 1\npost-install-cmd script 1\n"
+            "activate acme/app (installer)\n{dumped}post-install-cmd plugin 0 1 (installer)\n{scripted}"
         )
     );
     let recorder = (lock.packages.iter_mut())
         .find(|p| p.name() == "acme/recorder")
         .unwrap();
     recorder.0.insert("version".into(), "1.1.0".into());
+    let upgrade =
+        "pre-operations-exec plugin 0 dev: Upgrading acme/recorder (1.0.0 => 1.1.0) (installer)";
     assert_eq!(
         events(&lock, "update"),
         format!(
-            "activate acme/app\ninit plugin 0 \npre-update-cmd plugin 0 1\nactivate acme/app\n{dumped}post-update-cmd plugin 0 1\n"
+            "activate acme/app\ninit plugin 0 \npre-update-cmd plugin 0 1 (installer)\n{upgrade}\nactivate acme/app (installer)\n{dumped}post-update-cmd plugin 0 1 (installer)\n"
         )
     );
 
-    let post_install = |manifest: &Map<String, Value>, scripts, plugins| {
-        let mut d = Dispatcher::new(
-            &tmp,
-            manifest,
-            true,
-            scripts,
-            plugins,
-            Some(&cache),
-            &|_| None,
-        );
+    let post_install = |m: &Map<String, Value>, scripts, plugins| {
+        let mut d = Dispatcher::new(&tmp, m, true, scripts, plugins, Some(&cache), &|_| None);
         d.dispatch("post-install-cmd").unwrap();
         let log = std::fs::read_to_string(tmp.join("events.log")).unwrap_or_default();
         let _ = std::fs::remove_file(tmp.join("events.log"));
         log
     };
+    // `composer run-script post-install-cmd`, which runs no Installer, with and without --no-plugins.
     let started = "activate acme/app\ninit plugin 0 \n";
+    assert_eq!(
+        post_install(&manifest, true, true),
+        format!(
+            "{started}post-install-cmd plugin 0 1\npost-install-cmd script 1\nrecorded plugin 0 1 (one, two)\nhalt plugin 0, stopped\n"
+        )
+    );
     assert_eq!(
         post_install(&manifest, false, true),
         format!("{started}post-install-cmd plugin 0 1\n")
     );
     assert_eq!(
         post_install(&manifest, true, false),
-        "post-install-cmd script 1\n"
+        "post-install-cmd script 1\nhalt script\n"
     );
     let mut denied = manifest.clone();
     denied["config"]["allow-plugins"]["acme/recorder"] = false.into();

@@ -1945,3 +1945,11 @@ as TypeNodeResolver's `toArrayKey()`, so `array_combine()` and `array_fill_keys(
 `ttype/builder.rs` `normalize_numeric_string_keys()`: a PHPDoc `array<K, V>` key goes through it too, as
 TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array<int, int>`.
 `crates/pun-analyse/tests/fixtures/coverage/decimal-int-string-keys` covers it against PHPStan 2.3.5.
+
+## A patch keeps its `@phpstan-this-out`
+
+`metadata/function_like.rs` `apply_patch()` copied a stub's types, templates, throws and assertions onto the vendor
+method but not its `method_metadata.this_out_type`, so Larastan's `Pagination.stub` never retyped a paginator on
+`setCollection()`. `crates/pun-analyse/tests/fixtures/larastan-types/root/tests/Type/data/paginator-extension.php`
+covers it against Larastan 3.14.0 (shipfastlabs/pun#537).
+

@@ -331,6 +331,7 @@ where
     let mut expected_index_types = vec![];
     let mut has_union_key_mismatch = false; // Track if we're in a union where key exists in some but not all variants
     let mut reported_undefined_key = false;
+    let mut object_without_offsets = false;
     while let Some(atomic_var_type) = array_atomic_types.pop() {
         if let TAtomic::Derived(TDerived::Intersection(intersection)) = atomic_var_type {
             array_atomic_types.extend(intersection.get_base_type().types.iter().rev());
@@ -587,8 +588,14 @@ where
                     assign_value_type,
                 );
 
-                // Pun: as for an array, a failed `null` or `false` arm read before the object is dropped, not joined in
-                accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
+                // Pun: as for an array, a failed `null` or `false` arm read before the object is dropped, not joined in.
+                // An object without offsets reads as `mixed`, which takes in every other arm.
+                object_without_offsets |= new_type.is_error();
+                if object_without_offsets {
+                    value_type = Some(add_optional_union_type(new_type, value_type.as_ref(), context.codebase));
+                } else {
+                    accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
+                }
             }
             _ => {
                 // String with int index assignment is valid (character replacement),

@@ -6282,7 +6282,8 @@ dropped what a condition had narrowed. A reconciled condition clears the mark.
 
 `utils/expression/array.rs`: reading `$a['k']` of `ArrayAccess|false` or `SimpleXMLElement|null` joined the failed
 arm's error type with the object's value, which absorbed it. UnionType::getOffsetValueType() discards failed arms, as
-the array arms here already did.
+the array arms here already did. An object that may gain offsets in a subclass reads as `mixed`, so `App|null` without
+`ArrayAccess` stays `mixed`.
 `crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.
 
 ## Narrowing gaps found on Koel

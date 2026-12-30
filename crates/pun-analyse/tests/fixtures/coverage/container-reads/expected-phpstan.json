@@ -98,6 +98,34 @@
    "identifier": "offsetAccess.notFound",
    "message": "Offset 'a' might not exist on SimpleXMLElement|null.",
    "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 87,
+   "identifier": "offsetAccess.nonOffsetAccessible",
+   "message": "Cannot access offset 'config' on ContainerReads\\App|false.",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~null",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 89,
+   "identifier": "offsetAccess.nonOffsetAccessible",
+   "message": "Cannot access offset 'a' on ContainerReads\\App|ContainerReads\\Bag.",
+   "tip": null
+  },
+  {
+   "file": "reads.php",
+   "line": 89,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed~null",
+   "tip": null
   }
  ]
 }

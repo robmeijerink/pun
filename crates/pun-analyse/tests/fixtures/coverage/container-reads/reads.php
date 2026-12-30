@@ -71,3 +71,20 @@ function offsets($bag, $xml, ?Bag $maybe, ?\SimpleXMLElement $node): void
 	dumpType($maybe['a']);
 	dumpType($node['a']);
 }
+
+interface App
+{
+}
+
+// an object without offsets reads as `mixed`, so the read after it is not one of `null`
+/**
+ * @param App|false $app
+ * @param App|Bag $either
+ */
+function noOffsets($app, $either): void
+{
+	echo 1;
+	$config = $app['config']['disks'] ?? [];
+	dumpType($config['throw'] ?? false);
+	dumpType($either['a']['b'] ?? false);
+}

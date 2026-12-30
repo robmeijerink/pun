@@ -6203,3 +6203,14 @@ against PHPStan 2.3.5 (shipfastlabs/pun#528).
 `array|null` lost `hasOffsetValue()`. A general array alternative already covers that shape, so `null` is left out
 beside one. `Variables/UnsetRuleTest::testBug3391` in `crates/pun-analyse/tests/fixtures/rules` covers it against
 PHPStan 2.3.5 (shipfastlabs/pun#528).
+
+## A method provider can unset offsets from a by-reference argument
+
+Plugins could type a by-reference parameter after a call only for functions (`get_parameter_out_type()`). Larastan's
+ArrPullParameterOutTypeExtension types `Arr::pull()`'s array as `$arrayType->unsetOffset($key)`, so
+`MethodReturnTypeProvider::get_parameter_unset_offset()` gives the keys the parameter loses, and
+`invocation/post_process.rs` takes them off with `statement/unset.rs` `without_offset()`, the same transfer `unset()`
+uses. `plugin/registry.rs` `get_method_parameter_unset_offset()` asks the method's providers.
+`crates/pun-analyse/tests/fixtures/larastan-types/root/tests/Type/data/arr-get-pull.php` covers it against Larastan
+3.14.0 (shipfastlabs/pun#417).
+

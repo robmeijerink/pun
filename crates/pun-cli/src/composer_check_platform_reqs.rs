@@ -118,7 +118,11 @@ pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> 
 
     // The real platform: `config.platform` doesn't apply here.
     let platform = Repo::of(
-        platform::detect(&php_binary(), None, crate::composer::pun_cache().as_deref())?,
+        platform::detect(
+            &php_binary(&project.root)?,
+            None,
+            crate::composer::pun_cache().as_deref(),
+        )?,
         Origin::Platform,
     )?;
     // Every installed package can meet a requirement, a dev one under --no-dev too.

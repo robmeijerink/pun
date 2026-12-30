@@ -71,7 +71,7 @@ pub(crate) fn run(a: &SuggestsArgs, globals: &Globals) -> Result<Exit> {
     };
     let platform = Repo::of(
         platform::detect(
-            &php_binary(),
+            &php_binary(&project.root)?,
             overrides.and_then(Value::as_object),
             crate::composer::pun_cache().as_deref(),
         )?,

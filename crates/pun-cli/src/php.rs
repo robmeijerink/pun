@@ -46,8 +46,15 @@ pub(crate) fn dispatch(args: &[OsString]) -> Option<Result<Exit>> {
     } else if php_option(first).is_none() && !is_script(first) {
         return None;
     }
-    let php = crate::install::php_binary();
+    // The project around the script, else around this folder.
+    let near = script(args).and_then(|at| std::path::absolute(&args[at]).ok());
+    let near = near.or_else(|| std::env::current_dir().ok());
+    let php = match crate::install::php_binary(near.as_deref().unwrap_or(Path::new("."))) {
+        Ok(php) => php,
+        Err(e) => return Some(Err(e)),
+    };
     let mut command = Command::new(&php);
+    pun_packages::env::apply(&mut command);
     if jit {
         for setting in JIT {
             command.args(["-d", setting]);

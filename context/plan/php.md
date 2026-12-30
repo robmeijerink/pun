@@ -42,12 +42,11 @@ ready-made StaticPHP downloads are no use: some are packed with UPX and start sl
 
 ## 5. Build
 
-1. Publish the builds. .github/workflows/php.yml builds them on request and keeps them as workflow artifacts.
-   Publishing them as a release needs Pushpak's go. Done when each archive has a checksum and an attestation.
-   The archive has the license of every library; `licenses/php/` holds the texts that StaticPHP lacks. GMP and libiconv
-   are LGPL, so its README says how to build the file again with a changed copy.
-2. Use them. When a machine has no PHP, `pun <file>` and the package commands download the newest version that
-   composer.json allows. Done when a clean container with only Pun runs a new Laravel app and its tests.
+1. Publish the builds. .github/workflows/php.yml builds them on request, and publishes a finished build in a second run.
+   Publishing needs Pushpak's go. The archive has the license of every library; `licenses/php/` holds the texts that
+   StaticPHP lacks. GMP and libiconv are LGPL, so its README says how to build the file again with a changed copy.
+2. Pin them: `scripts/pin-php.sh <tag>` writes `crates/pun-cli/data/php-builds.txt`. Until then Pun offers no PHP of its
+   own. Done when a clean container with only Pun runs a new Laravel app and its tests.
 3. Profile-guided builds. Train the compiler on a Laravel request and a test run. Done when `scripts/bench.py` shows a
    gain over the plain build.
 4. `pun run <script>` for composer.json's scripts, and `pun test`.

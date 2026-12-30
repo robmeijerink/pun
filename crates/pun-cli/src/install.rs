@@ -222,6 +222,10 @@ impl Project {
         }
         let started = Instant::now();
         let mut events = self.events.borrow_mut();
+        if events.is_none() {
+            provide_php(&self.root)
+                .map_err(|e| pun_packages::error::Error::msg(format!("{e:#}")))?;
+        }
         let events = events.get_or_insert_with(|| {
             let mut d = Dispatcher::new(
                 &self.root,
@@ -253,12 +257,26 @@ impl Project {
     }
 }
 
-/// The PHP Composer runs on: `PHP_BINARY`, else the `php` on the PATH.
-pub(crate) fn php_binary() -> String {
-    std::env::var("PHP_BINARY")
-        .ok()
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "php".into())
+/// The PHP Composer runs on: `PHP_BINARY`, else the `php` on the PATH, else one of Pun's own that fits the project
+/// around `project`.
+pub(crate) fn php_binary(project: &Path) -> Result<String> {
+    if let Some(php) = pun_packages::env::var("PHP_BINARY").filter(|p| !p.is_empty()) {
+        return Ok(php);
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if std::env::split_paths(&path).any(|dir| dir.join("php").is_file()) {
+        return Ok("php".into());
+    }
+    crate::own_php::php(project)
+}
+
+/// Sees to it that a command which may run PHP finds one, as [`php_binary`] does. The command runs without PHP where Pun
+/// has none to offer: it may not need any.
+pub(crate) fn provide_php(project: &Path) -> Result<()> {
+    if crate::own_php::offered() {
+        php_binary(project)?;
+    }
+    Ok(())
 }
 
 /// The downloader for a project: Composer's cache, the project's and the global auth.json, and `secure-http`.
@@ -793,7 +811,7 @@ pub(crate) fn install_locked(
         no_autoloader: a.no_autoloader,
         no_plugins: a.no_plugins,
         ignore_platform: IgnorePlatform::new(a.ignore_platform_req.clone(), a.ignore_platform_reqs),
-        php: (!update).then(php_binary),
+        php: (!update).then(|| php_binary(root)).transpose()?,
         cache: crate::composer::pun_cache(),
         link: link_mode(a.link_mode.as_deref())?,
         dry_run: a.dry_run,

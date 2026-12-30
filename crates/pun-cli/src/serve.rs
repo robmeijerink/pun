@@ -149,7 +149,8 @@ pub(crate) fn run(a: &ServeArgs) -> Result<Exit> {
             let router = files.join("router.php");
             std::fs::write(&router, ROUTER)?;
             eprintln!("{serving}\nPHP's own server: {reason}. Press Ctrl+C to stop.");
-            let mut command = Command::new(crate::install::php_binary());
+            let mut command = Command::new(crate::install::php_binary(&folder)?);
+            pun_packages::env::apply(&mut command);
             if std::env::var_os("PHP_CLI_SERVER_WORKERS").is_none() {
                 command.env("PHP_CLI_SERVER_WORKERS", workers().to_string());
             }
@@ -227,14 +228,22 @@ fn port(host: &str, asked: Option<u16>) -> Result<u16> {
 }
 
 /// A `php` or `ext-*` requirement and the package that has it.
-struct Requirement {
-    package: String,
-    name: String,
-    constraint: String,
+pub(crate) struct Requirement {
+    pub(crate) package: String,
+    pub(crate) name: String,
+    pub(crate) constraint: String,
+}
+
+impl Requirement {
+    /// Whether a requirement of PHP itself allows the version `php`. One that Pun can't read allows every version.
+    pub(crate) fn allows(&self, php: &str) -> bool {
+        let version = normalize(php).ok().map(|v| Constraint::exact(&v));
+        (parse(&self.constraint).ok().zip(version)).is_none_or(|(c, v)| c.matches(&v))
+    }
 }
 
 /// A Composer project: its folder, composer.json and composer.lock.
-struct Project {
+pub(crate) struct Project {
     root: PathBuf,
     manifest: Value,
     lock: Value,
@@ -242,7 +251,7 @@ struct Project {
 
 impl Project {
     /// The project around `folder`, if there is one.
-    fn around(folder: &Path) -> Result<Option<Self>> {
+    pub(crate) fn around(folder: &Path) -> Result<Option<Self>> {
         let Some(root) = (folder.ancestors()).find(|d| d.join("composer.json").is_file()) else {
             return Ok(None);
         };
@@ -274,7 +283,7 @@ impl Project {
     }
 
     /// What the project and its locked packages need of PHP.
-    fn requirements(&self) -> Vec<Requirement> {
+    pub(crate) fn requirements(&self) -> Vec<Requirement> {
         let mut found = vec![];
         for package in std::iter::once(&self.manifest).chain(self.locked()) {
             for (name, constraint) in package["require"].as_object().into_iter().flatten() {
@@ -406,11 +415,9 @@ fn unmet<'e>(
     let extensions: Vec<String> = extensions
         .map(|e| format!("ext-{}", e.to_ascii_lowercase().replace(' ', "-")))
         .collect();
-    let version = normalize(php).ok().map(|v| Constraint::exact(&v));
     requirements.iter().find_map(|r| {
         let met = if r.name == "php" {
-            // A constraint Pun can't read keeps nothing from running.
-            (parse(&r.constraint).ok().zip(version.as_ref())).is_none_or(|(c, v)| c.matches(v))
+            r.allows(php)
         } else {
             extensions.contains(&r.name)
         };
@@ -459,7 +466,13 @@ fn frankenphp(
             "https://github.com/php/frankenphp/releases/download/v{FRANKENPHP}/{}",
             build.asset
         );
-        if !download(&crate::self_update::agent(true), &url, build, &binary)? {
+        if !download(
+            &crate::self_update::agent(true),
+            &url,
+            build.size,
+            build.sha256,
+            &binary,
+        )? {
             return Ok(Err(format!(
                 "FrankenPHP {FRANKENPHP}'s download is not the build this version of Pun checked"
             )));
@@ -502,7 +515,13 @@ fn build() -> Option<&'static Build> {
 
 /// Downloads an executable to `target`, which exists only when it is the pinned build. False when it is another one,
 /// which the size mostly tells before the download.
-fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Result<bool> {
+pub(crate) fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    size: u64,
+    sha256: &str,
+    target: &Path,
+) -> Result<bool> {
     let dir = target.parent().context("a file in a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("can't write to {}", dir.display()))?;
     let part = dir.join(format!(".{}.part", std::process::id()));
@@ -512,7 +531,7 @@ fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Res
             .call()
             .with_context(|| format!("download failed: {url}"))?
             .into_body();
-        if body.content_length().is_some_and(|n| n != build.size) {
+        if body.content_length().is_some_and(|n| n != size) {
             return Ok(false);
         }
         let mut body = body.into_reader();
@@ -536,7 +555,7 @@ fn download(agent: &ureq::Agent, url: &str, build: &Build, target: &Path) -> Res
                 .with_context(|| format!("can't write to {}", dir.display()))?;
         }
         drop(file);
-        if crate::self_update::hex(&hash.finalize()) != build.sha256 {
+        if crate::self_update::hex(&hash.finalize()) != sha256 {
             return Ok(false);
         }
         std::fs::rename(&part, target)?;
@@ -632,10 +651,10 @@ mod tests {
                 ..pinned
             },
         ] {
-            assert!(!download(&agent, &url, &other, &target).unwrap());
+            assert!(!download(&agent, &url, other.size, other.sha256, &target).unwrap());
             assert_eq!(std::fs::read_dir(dir.join("1.0")).unwrap().count(), 0);
         }
-        assert!(download(&agent, &url, &pinned, &target).unwrap());
+        assert!(download(&agent, &url, pinned.size, pinned.sha256, &target).unwrap());
         assert_eq!(std::fs::read(&target).unwrap(), b"abc");
         assert_eq!(
             target.metadata().unwrap().permissions().mode() & 0o777,

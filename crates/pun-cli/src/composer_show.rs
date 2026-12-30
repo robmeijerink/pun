@@ -402,7 +402,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
         .and_then(Value::as_object);
     let platform_repo = || -> Result<Repo<'static>> {
         let detected = platform::detect(
-            &php_binary(),
+            &php_binary(&cx.project.root)?,
             overrides,
             crate::composer::pun_cache().as_deref(),
         )?;
@@ -441,7 +441,7 @@ pub(crate) fn run(a: &ShowArgs, globals: &Globals) -> Result<Exit> {
     } else if a.platform {
         // The list holds the packages config.platform disables too; a package asked for by name is never one.
         let detected = platform::detect_with_disabled(
-            &php_binary(),
+            &php_binary(&cx.project.root)?,
             overrides,
             crate::composer::pun_cache().as_deref(),
         )?;

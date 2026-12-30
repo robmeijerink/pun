@@ -47,6 +47,10 @@ pub fn decide_type(ty: Type, phpdoc: Option<Type>) -> Type {
         }
     }
     let narrows = (ty.is_callable().yes() && doc.is_callable().yes())
+        // StaticType::isSuperTypeOf() of the same class's `static<...>` is yes: a native `static` has no type
+        // arguments to compare them with
+        || matches!((&ty, &doc), (Type::Static(native, _), Type::Static(documented, _))
+            if native.eq_ignore_ascii_case(documented))
         || ((!matches!(doc, Type::Never(_)) || ty.is_implicit_mixed())
             && is_super_type_of(&ty, &doc.resolve_to_bounds()).yes());
     let result = if narrows { doc } else { ty.clone() };

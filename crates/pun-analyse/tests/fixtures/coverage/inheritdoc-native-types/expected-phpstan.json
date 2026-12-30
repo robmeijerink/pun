@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "inherit.php",
+   "line": 43,
+   "identifier": "missingType.return",
+   "message": "Method InheritDocNativeTypes\\Child::label() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 43,
+   "identifier": "method.childReturnType",
+   "message": "Return type mixed of method InheritDocNativeTypes\\Child::label() is not covariant with return type string of method InheritDocNativeTypes\\Base::label().",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 49,
+   "identifier": "method.childReturnType",
+   "message": "Return type mixed of method InheritDocNativeTypes\\Child::documented() is not covariant with return type string of method InheritDocNativeTypes\\Base::documented().",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 55,
+   "identifier": "missingType.parameter",
+   "message": "Method InheritDocNativeTypes\\Child::handle() has parameter $request with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "inherit.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  }
+ ]
+}

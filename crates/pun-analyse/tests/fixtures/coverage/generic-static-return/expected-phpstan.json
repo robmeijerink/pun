@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "collection.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: GenericStaticReturn\\Items<string, string>",
+   "tip": null
+  },
+  {
+   "file": "collection.php",
+   "line": 40,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of method GenericStaticReturn\\Items<int,int>::flat() expects callable(int): array<mixed>, Closure(int): mixed given.",
+   "tip": null
+  },
+  {
+   "file": "collection.php",
+   "line": 40,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TK in call to method GenericStaticReturn\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  },
+  {
+   "file": "collection.php",
+   "line": 40,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TV in call to method GenericStaticReturn\\Items<int,int>::flat()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "casts.php",
+   "line": 11,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array<mixed, mixed> given.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 17,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array<mixed, mixed> given.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 20,
+   "identifier": "missingType.parameter",
+   "message": "Function ArrayCastMixed\\untyped() has parameter $value with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 22,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array given.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 30,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of function array_map expects (callable(mixed): mixed)|null, 'strval' given.",
+   "tip": "Type #1 from the union: Type bool|float|GMP|int|resource|string|null of parameter #1 $value of passed callable needs to be same or wider than parameter type mixed of accepting callable."
+  },
+  {
+   "file": "casts.php",
+   "line": 31,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of function array_map expects (callable(mixed): mixed)|null, '\\\\strtolower' given.",
+   "tip": "Type #1 from the union: Type string of parameter #1 $string of passed callable needs to be same or wider than parameter type mixed of accepting callable."
+  },
+  {
+   "file": "casts.php",
+   "line": 38,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array given.",
+   "tip": null
+  },
+  {
+   "file": "casts.php",
+   "line": 40,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function ArrayCastMixed\\text expects string, array<mixed, mixed> given.",
+   "tip": null
+  }
+ ]
+}

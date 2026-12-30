@@ -57,6 +57,7 @@ use mago_syntax::walker::MutWalker;
 use rayon::prelude::*;
 
 use crate::bitset::BitSet;
+use crate::project::ProjectOptions;
 use crate::rules::Facts;
 use crate::{Project, autoload};
 
@@ -1329,8 +1330,43 @@ pub(crate) fn build(
         Default::default(),
     );
     ancestor_stub_docs(&mut metadata);
+    if project.options.contains(ProjectOptions::BLEEDING_EDGE) {
+        backed_enum_parameters(&mut metadata);
+    }
     resolve_initializers(&mut metadata, &sources, project);
     Ok((metadata, sources))
+}
+
+/// PHPStan 2.3.2's bleeding edge: a backed enum's `from()` and `tryFrom()` take its backing type, not BackedEnum's
+/// declared `int|string`.
+fn backed_enum_parameters(metadata: &mut CodebaseMetadata) {
+    let backed: Vec<_> = metadata
+        .class_likes
+        .iter()
+        .filter(|(_, k)| k.kind.is_enum())
+        .filter_map(|(name, k)| Some((*name, k.enum_type.clone()?)))
+        .collect();
+    for (class, backing) in backed {
+        for method in [&b"from"[..], b"tryfrom"] {
+            let Some(function) = metadata
+                .function_likes
+                .get_mut(&(class, mago_word::word(method)))
+            else {
+                continue;
+            };
+            for parameter in &mut function.parameters {
+                for metadata in [
+                    &mut parameter.type_metadata,
+                    &mut parameter.type_declaration_metadata,
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    metadata.type_union = TUnion::from_atomic(backing.clone());
+                }
+            }
+        }
+    }
 }
 
 fn ancestor_stub_docs(metadata: &mut CodebaseMetadata) {

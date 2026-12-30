@@ -4,12 +4,15 @@
 # extensions such as Xdebug. UPX stays off, because unpacking makes every start slower.
 #
 #   scripts/build-php.sh 8.5 [folder]    writes php-<version>-<target>.tar.gz and its .sha256 to the folder (default .)
+#   scripts/build-php.sh 8.5 dist --dl-custom-local=gmp:/path    builds with another copy of a library; what follows
+#                                                                the folder goes to StaticPHP
 #
 # The work folder (PUN_PHP_WORK, default ./target/php) keeps the sources and libraries for the next build.
 # .github/workflows/php.yml runs this on each system.
 set -euo pipefail
 
-minor=${1:?usage: scripts/build-php.sh <8.3|8.4|8.5|8.6> [folder]}
+repo=$(cd "$(dirname "$0")/.." && pwd)
+minor=${1:?usage: scripts/build-php.sh <8.3|8.4|8.5|8.6> [folder] [StaticPHP options]}
 out=$(mkdir -p "${2:-.}" && cd "${2:-.}" && pwd)
 work=${PUN_PHP_WORK:-target/php}
 
@@ -63,7 +66,7 @@ fi
 rm -rf buildroot source/php-src
 ./spc doctor --auto-fix --no-interaction
 ./spc build:php "$extensions" --build-cli --dl-with-php="$minor" --dl-parallel=8 --dl-retry=5 \
-    --dl-ignore-cache=php-src --dl-prefer-binary --no-interaction
+    --dl-ignore-cache=php-src --dl-prefer-binary --no-interaction "${@:3}"
 
 php=$PWD/buildroot/bin/php
 version=$("$php" -n -r 'echo PHP_VERSION;')
@@ -80,6 +83,24 @@ rm -rf "$name"
 mkdir "$name"
 cp "$php" "$name/php"
 cp -R buildroot/license "$name/licenses"
+# StaticPHP names these libraries in SUMMARY.json but has no text for them.
+cp "$repo"/licenses/php/*_LICENSE.txt "$name/licenses/"
+"$php" -n -r '
+    foreach (json_decode(file_get_contents("$argv[1]/SUMMARY.json"), true)["artifacts"] as $library => $_) {
+        is_file("$argv[1]/{$library}_LICENSE.txt") || $missing[] = $library;
+    }
+    if (isset($missing)) { fwrite(STDERR, "no license text for: ".implode(" ", $missing)."\n"); exit(1); }
+' "$name/licenses"
+# GMP and libiconv are under the LGPL: whoever gets the file must be able to build it with a changed copy of them.
+"$php" -n -r '
+    printf("This is PHP %s, built with StaticPHP %s by scripts/build-php.sh of https://github.com/shipfastlabs/pun\n", PHP_VERSION, $argv[1]);
+    printf("at commit %s. The licenses folder has the license of every library in it.\n\n", $argv[2]);
+    printf("GNU MP %s and GNU libiconv are under the GNU LGPL and unchanged. Their source is at\n", GMP_VERSION);
+    printf("https://ftp.gnu.org/gnu/gmp/gmp-%s.tar.xz\n", GMP_VERSION);
+    printf("https://ftp.gnu.org/gnu/libiconv/libiconv-%s.tar.gz\n\n", ICONV_VERSION);
+    echo "To use a changed copy of either, build PHP again with it:\n\n";
+    printf("    scripts/build-php.sh %d.%d dist --dl-custom-local=gmp:/path/to/gmp\n", PHP_MAJOR_VERSION, PHP_MINOR_VERSION);
+' "$spc_version" "$(git -C "$repo" rev-parse HEAD)" > "$name/README"
 tar czf "$out/$name.tar.gz" "$name"
 (cd "$out" && checksum "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "$out/$name.tar.gz"

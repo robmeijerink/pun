@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "skipped.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NamedArgumentSkipsDefault\\Uri|null",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NamedArgumentSkipsDefault\\Uri|null",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NamedArgumentSkipsDefault\\Uri|null",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: NamedArgumentSkipsDefault\\Uri|null",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'none'",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'none'",
+   "tip": null
+  },
+  {
+   "file": "skipped.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  }
+ ]
+}

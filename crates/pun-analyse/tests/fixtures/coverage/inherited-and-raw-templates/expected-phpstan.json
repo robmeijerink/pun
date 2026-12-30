@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "templates.php",
+   "line": 21,
+   "identifier": "constructor.unusedParameter",
+   "message": "Constructor of class InheritedAndRawTemplates\\Items has an unused parameter $items.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 32,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of function array_map expects (callable(never): mixed)|null, callable(TValue, TKey): TMap given.",
+   "tip": "Type #1 from the union: Parameter #2 of passed callable is required but accepting callable does not have that parameter. It will be called without it."
+  },
+  {
+   "file": "templates.php",
+   "line": 38,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function InheritedAndRawTemplates\\text expects string, static(InheritedAndRawTemplates\\Items<TKey of (int|string), TValue>) given.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 39,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function InheritedAndRawTemplates\\text expects string, static(InheritedAndRawTemplates\\Items<(int|string), mixed>) given.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 95,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function InheritedAndRawTemplates\\text expects string, InheritedAndRawTemplates\\Items<(int|string), mixed> given.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 96,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function InheritedAndRawTemplates\\text expects string, InheritedAndRawTemplates\\Items<(int|string), int> given.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 99,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function InheritedAndRawTemplates\\text expects string, InheritedAndRawTemplates\\Items<(int|string), mixed> given.",
+   "tip": null
+  },
+  {
+   "file": "templates.php",
+   "line": 111,
+   "identifier": "argument.templateType",
+   "message": "Unable to resolve the template type TNew in call to method InheritedAndRawTemplates\\Models<int,string>::groupBy()",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+  }
+ ]
+}

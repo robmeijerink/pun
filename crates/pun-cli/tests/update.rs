@@ -284,7 +284,7 @@ fn composer_plugins_run_as_composer_runs_them() {
     assert_eq!(
         log(&["install"]),
         format!(
-            "activate acme/app (installer)\n{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}"
+            "pre-operations-exec script 1\nactivate acme/app (installer)\n{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}"
         )
     );
     let started = "activate acme/app\ninit plugin 0 \n";
@@ -292,7 +292,9 @@ fn composer_plugins_run_as_composer_runs_them() {
         "pre-install-cmd plugin 0 1 (installer)\npre-operations-exec plugin 0 dev:  (installer)\n";
     assert_eq!(
         log(&["install"]),
-        format!("{started}{pre}{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}")
+        format!(
+            "{started}{pre}pre-operations-exec script 1\n{installed}post-install-cmd plugin 0 1 (installer)\n{scripted}"
+        )
     );
     assert_eq!(
         log(&["install", "--no-scripts"]),
@@ -303,7 +305,15 @@ fn composer_plugins_run_as_composer_runs_them() {
     );
     assert_eq!(
         log(&["install", "--no-plugins"]),
-        "post-autoload-dump script 1\npost-install-cmd script 1\nhalt script\n"
+        "pre-operations-exec script 1\npost-autoload-dump script 1\npost-install-cmd script 1\nhalt script\n"
+    );
+    // Composer's reinstall runs no Installer, and announces neither its operations nor the dump.
+    assert_eq!(
+        log(&["composer", "reinstall", "acme/denied"]),
+        format!(
+            "{started}pre-install-cmd plugin 0 1\npost-install-cmd plugin 0 1\n{}",
+            scripted.replace(" (installer)", "")
+        )
     );
     std::fs::write(d.join("fail"), "post-install-cmd echo").unwrap();
     let (out, err, code) = common::pty::pun_with(&d, &["install"], &env);
@@ -317,7 +327,7 @@ fn composer_plugins_run_as_composer_runs_them() {
     assert_eq!(
         log(&["update"]),
         format!(
-            "{started}pre-update-cmd plugin 0 1 (installer)\npre-operations-exec plugin 0 dev: Upgrading acme/recorder (1.0.0 => 1.1.0) (installer)\nactivate acme/app (installer)\n{installed}post-update-cmd plugin 0 1 (installer)\n"
+            "{started}pre-update-cmd plugin 0 1 (installer)\npre-operations-exec plugin 0 dev: Upgrading acme/recorder (1.0.0 => 1.1.0) (installer)\npre-operations-exec script 1\nactivate acme/app (installer)\n{installed}post-update-cmd plugin 0 1 (installer)\n"
         )
     );
 }

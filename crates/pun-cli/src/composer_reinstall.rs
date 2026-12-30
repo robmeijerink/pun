@@ -152,11 +152,9 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         no_plugins: a.no_plugins,
         ..InstallArgs::default()
     };
-    pun_packages::env::set("COMPOSER_DEV_MODE", Some(u8::from(dev_mode).to_string()));
-    crate::composer::finish(project.dispatch(&events, "pre-install-cmd"), false)?;
+    crate::composer::finish(project.dispatch_bare(&events, "pre-install-cmd"), false)?;
     let fetcher = fetcher(&project.root, &project.manifest)?;
     let env = events.env(false);
-    let mut dispatch = |event: &str| project.dispatch(&events, event);
     let report = install(
         &project.root,
         &project.manifest,
@@ -164,9 +162,10 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         &fetcher,
         &options,
         &env,
-        &mut dispatch,
+        // Composer's reinstall announces neither its operations nor the autoload dump.
+        &mut |_| Ok(()),
     )?;
-    crate::composer::finish(project.dispatch(&events, "post-install-cmd"), false)?;
+    crate::composer::finish(project.dispatch_bare(&events, "post-install-cmd"), false)?;
     let ok = look.paint(Role::Ok, look.glyph("✔", "+"));
     let names = (report.reinstalled.iter())
         .chain(report.updated.iter().map(|u| &u.name))

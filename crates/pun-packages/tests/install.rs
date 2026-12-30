@@ -43,11 +43,7 @@ fn try_run(dir: &Path, lock: &Lock, o: &Options) -> pun_packages::error::Result<
             Ok(())
         },
     )?;
-    // A skipped install changes nothing in vendor/, so it has no operations to announce.
-    let mut expected = vec![];
-    if !report.fresh {
-        expected.push("pre-operations-exec");
-    }
+    let mut expected = vec!["pre-operations-exec"];
     if !o.no_autoloader {
         expected.extend(["pre-autoload-dump", "post-autoload-dump"]);
     }
@@ -574,7 +570,7 @@ fn composer_plugins_run_on_composers_classes() {
     assert_eq!(
         events(&lock, "install"),
         format!(
-            "activate acme/app (installer)\n{dumped}post-install-cmd plugin 0 1 (installer)\n{scripted}"
+            "pre-operations-exec script 1\nactivate acme/app (installer)\n{dumped}post-install-cmd plugin 0 1 (installer)\n{scripted}"
         )
     );
     let recorder = (lock.packages.iter_mut())
@@ -586,7 +582,7 @@ fn composer_plugins_run_on_composers_classes() {
     assert_eq!(
         events(&lock, "update"),
         format!(
-            "activate acme/app\ninit plugin 0 \npre-update-cmd plugin 0 1 (installer)\n{upgrade}\nactivate acme/app (installer)\n{dumped}post-update-cmd plugin 0 1 (installer)\n"
+            "activate acme/app\ninit plugin 0 \npre-update-cmd plugin 0 1 (installer)\n{upgrade}\npre-operations-exec script 1\nactivate acme/app (installer)\n{dumped}post-update-cmd plugin 0 1 (installer)\n"
         )
     );
 

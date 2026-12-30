@@ -201,8 +201,8 @@ impl Project {
         self.dispatch_in(a, event, true)
     }
 
-    /// Dispatches `event` of `dump-autoload`, which Composer runs outside its `Installer`.
-    pub(crate) fn dispatch_dump(
+    /// Dispatches `event` of `dump-autoload` or `reinstall`, which Composer runs outside its `Installer`.
+    pub(crate) fn dispatch_bare(
         &self,
         a: &InstallArgs,
         event: &str,

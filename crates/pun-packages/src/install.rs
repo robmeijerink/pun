@@ -180,6 +180,7 @@ pub fn install(
     if let (Some(file), Some(inputs)) = (&record, &inputs)
         && let Some(recorded) = fingerprint::fresh(file, inputs)
     {
+        events(crate::plugin_host::PRE_OPERATIONS_EXEC)?;
         if !o.no_autoloader {
             events("pre-autoload-dump")?;
             events("post-autoload-dump")?;

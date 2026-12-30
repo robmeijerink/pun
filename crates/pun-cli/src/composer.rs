@@ -1532,7 +1532,7 @@ fn dump(d: &DumpArgs, globals: &Globals) -> Result<Exit> {
             no_plugins: d.no_plugins,
             ..InstallArgs::default()
         };
-        project.dispatch_dump(&a, event)
+        project.dispatch_bare(&a, event)
     };
     let report = dump_autoload(
         &project.root,

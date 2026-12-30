@@ -224,7 +224,7 @@ pub struct InstallerOptions {
     pub apcu_autoloader_prefix: Option<String>,
 }
 
-/// The name of Composer's event between writing the lock and changing `vendor/`: only plugins listen to it.
+/// The name of Composer's event between writing the lock and changing `vendor/`, which carries the operations.
 pub const PRE_OPERATIONS_EXEC: &str = "pre-operations-exec";
 
 struct Plugins {
@@ -319,9 +319,6 @@ impl Dispatcher {
     }
 
     pub fn dispatch(&mut self, event: &str) -> Result<()> {
-        if event == PRE_OPERATIONS_EXEC {
-            return self.operations();
-        }
         self.dispatch_script(event, &[])
     }
 
@@ -331,19 +328,6 @@ impl Dispatcher {
         if let Some(p) = &mut self.plugins {
             p.options["installer"] = json!(options);
         }
-    }
-
-    /// `pre-operations-exec`, with the operations from vendor/ to the lock.
-    fn operations(&mut self) -> Result<()> {
-        let dev = self.scripts.dev_mode;
-        if let Some(p) = &mut self.plugins
-            && let Some(host) = p.host(&self.scripts.php, self.scripts.quiet)?
-        {
-            (host.request(&json!({"op": "operations", "dev": dev}))).with_context(|| {
-                format!("a Composer plugin failed on the {PRE_OPERATIONS_EXEC} event")
-            })?;
-        }
-        Ok(())
     }
 
     /// Whether the scripts print each command before it runs (the default).
@@ -390,7 +374,15 @@ impl crate::scripts::Plugins for Hosted<'_> {
             return Ok(Heard::default());
         };
         let phase = if before { "before" } else { "after" };
-        let request = json!({"op": "dispatch", "event": event, "args": args, "dev": self.dev, "phase": phase});
+        let request = if event == PRE_OPERATIONS_EXEC {
+            // The host runs every listener of this one at once.
+            if !before {
+                return Ok(Heard::default());
+            }
+            json!({"op": "operations", "dev": self.dev})
+        } else {
+            json!({"op": "dispatch", "event": event, "args": args, "dev": self.dev, "phase": phase})
+        };
         let reply = (host.request(&request))
             .with_context(|| format!("a Composer plugin failed on the {event} event"))?;
         let flag = |k: &str| reply.get(k) == Some(&Value::Bool(true));

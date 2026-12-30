@@ -6255,3 +6255,12 @@ unresolvable type". They are now read by their bounds, as PHPStan reads a raw cl
 `expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
 unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
 `crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.
+
+## A variable assigned from a truth test holds what it narrows
+
+`expression/assignment/mod.rs` `is_boolean_logic()`: only a comparison, `!` of one, and a call with assertions gave the
+assigned variable conditional holders, so `$isNew = !$song` said nothing about `$song` under `!$isNew`. Any `!`, a bool
+cast, and `isset()` and `empty()` of a variable do now, as AssignHandler's truthy and falsey specified types. An offset under `!` holds nothing either. A true
+`empty()` holds nothing (`!isset($x) || !$x`), and offsets and properties under `isset()` and `empty()` are left out,
+where PHPStan keeps only part of the narrowing.
+`crates/pun-analyse/tests/fixtures/coverage/truth-test-holders` covers it against PHPStan 2.3.5 at level 9.

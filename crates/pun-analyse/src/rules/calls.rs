@@ -697,10 +697,27 @@ fn check_named_static_method<'arena>(
         class_expr,
         Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
     );
-    let subject = format!(
-        "{}::{declared}()",
-        declaring_display(c, &method, through_scope)
-    );
+    let mut owner = declaring_display(c, &method, through_scope);
+    // ClassReflection::getDisplayName() of a generic class named directly: its templates' defaults or bounds
+    if let members::Method::User { declaring, .. } = &method
+        && matches!(class_expr, Expression::Identifier(_))
+        && declaring.name == class.name
+        && !declaring.template_types.is_empty()
+        && !owner.ends_with('>')
+    {
+        let args: Vec<String> = super::declared::with_classes(c, || {
+            super::declared::class_templates(c, declaring)
+                .into_iter()
+                .map(|t| {
+                    t.default
+                        .unwrap_or(t.bound)
+                        .describe(pun_phpstan::types::Level::TypeOnly)
+                })
+                .collect()
+        });
+        owner = format!("{owner}<{}>", args.join(","));
+    }
+    let subject = format!("{owner}::{declared}()");
     let display_kind = if is_static { "Static method" } else { "Method" };
     let first_level = c.is_top_level(call.span);
     let counts = call.counts();
@@ -709,10 +726,23 @@ fn check_named_static_method<'arena>(
         with_scope_arguments(c, &method, &mut variants);
     }
     if matches!(class_expr, Expression::Identifier(_))
-        && matches!(method, members::Method::User { .. })
+        && let members::Method::User { declaring, .. } = &method
     {
         let receiver =
             pun_phpstan::types::Type::Object(super::declared::original_name(class), vec![], false);
+        // a static call on the class that declares the method leaves its class templates at their defaults or bounds
+        // (ClassReflection::getActiveTemplateTypeMap())
+        let templates = if declaring.name == class.name {
+            super::declared::class_templates(c, declaring)
+        } else {
+            Vec::new()
+        };
+        let names: Vec<_> = templates.iter().map(|t| t.name.clone()).collect();
+        let args: Vec<_> = templates
+            .into_iter()
+            .map(|t| t.default.unwrap_or(t.bound))
+            .collect();
+        let scope = format!("class {}", method.declaring_name());
         super::declared::with_classes(c, || {
             for v in &mut variants.all {
                 for i in 0..v.names.len() {
@@ -720,6 +750,7 @@ fn check_named_static_method<'arena>(
                         continue;
                     };
                     let called = super::method_reflection::called_on(&declared, &receiver);
+                    let called = super::types::with_args(&called, &scope, &names, &args);
                     if called != declared {
                         v.param_types[i] = params::ParamType::Typed(called);
                     }

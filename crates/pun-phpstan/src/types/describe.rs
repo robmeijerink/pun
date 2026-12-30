@@ -1,6 +1,6 @@
 use super::{
-    Accessory, Level, NeverKind, Signature, Subject, Type, canonical_class, compare_strings, mixed,
-    sort_types, static_object, static_of, to_phpdoc_bytes, union, variance_name,
+    Accessory, Level, NeverKind, Signature, Subject, Tri, Type, canonical_class, compare_strings,
+    mixed, sort_types, static_object, static_of, to_phpdoc_bytes, union, variance_name,
 };
 use crate::symbols;
 
@@ -186,7 +186,7 @@ impl Type {
                             params: vec![],
                             ret: mixed(),
                             templates: vec![],
-                            is_static: false,
+                            is_static: Tri::Maybe,
                         }),
                     )
                 },
@@ -197,7 +197,7 @@ impl Type {
                 || print_callable("Closure", sig),
                 || {
                     print_callable(
-                        if sig.is_static {
+                        if sig.is_static.yes() {
                             "static-Closure"
                         } else {
                             "Closure"

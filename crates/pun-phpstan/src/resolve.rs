@@ -9,8 +9,8 @@ use crate::phpdoc::{self, ConstExpr, Node, ObjectShapeItem, ShapeKey, TemplateTa
 use crate::symbols;
 use crate::types::{
     ARRAY_KEY_SCOPE, Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature,
-    Subject, Template, Type, contains_template, intersect, is_super_type_of, mixed, to_benevolent,
-    union, value_at,
+    Subject, Template, Tri, Type, contains_template, intersect, is_super_type_of, mixed,
+    to_benevolent, union, value_at,
 };
 use scoped_tls_hkt::scoped_thread_local;
 
@@ -448,7 +448,7 @@ pub fn resolve_in(node: &Node, scope: &dyn Scope) -> Type {
                 params,
                 ret,
                 templates,
-                is_static: false,
+                is_static: Tri::Maybe,
             });
             match main {
                 Type::Callable(_) => Type::Callable(Some(sig)),

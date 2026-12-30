@@ -88,13 +88,11 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug12317
 5 Functions/CallToFunctionParametersRuleTest::testBug3506
 5 Methods/CallMethodsRuleTest::testBug14549
-5 Methods/CallMethodsRuleTest::testBug14893
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
 9 Functions/CallToFunctionParametersRuleTest::testBug12317
 9 Functions/CallToFunctionParametersRuleTest::testBug3506
 9 Functions/CallToFunctionParametersRuleTest::testBug3920
 9 Methods/CallMethodsRuleTest::testBug14549
-9 Methods/CallMethodsRuleTest::testBug14893
 9 Methods/CallMethodsRuleTest::testCallMethods
 9 Methods/CallMethodsRuleTest::testCallMethodsOnThisOnly
 9 Methods/CallMethodsRuleTest::testPureCallable

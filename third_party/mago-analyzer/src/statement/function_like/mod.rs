@@ -248,6 +248,19 @@ fn intersect_but_not_never<A: Arena>(context: &Context<'_, '_, A>, native: &TUni
             &mut ComparisonResult::default(),
         )
     };
+    // Pun: two arrays that hold each other keep the declared one: an `array<mixed, mixed>` body of a closure that
+    // returns `array` is `array`
+    let holds_every_array = matches!(
+        inferred.types.as_ref(),
+        [TAtomic::Array(TArray::Keyed(array))]
+            if array.known_items.is_none()
+                && !array.non_empty
+                && array.parameters.as_ref().is_some_and(|(key, value)| key.is_mixed() && value.is_mixed())
+    );
+    let one_array = native.types.iter().filter(|atomic| !matches!(atomic, TAtomic::Null)).collect::<Vec<_>>();
+    if holds_every_array && matches!(one_array.as_slice(), [TAtomic::Array(_)]) {
+        return native.clone();
+    }
     let result = if is_part_of_native(&inferred) {
         inferred
     } else {

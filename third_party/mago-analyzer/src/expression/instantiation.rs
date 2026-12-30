@@ -632,9 +632,10 @@ where
     // Pun: NewHandler outside a site's template arguments (no unresolvedTemplateArguments toggle, or outside a
     // function-like body) gives a template nothing resolved its bound (GenericTypeTemplateTraverser,
     // ClassReflection::typeMapToList()), PHPStan's explicit `mixed` for an unbounded one. A `new` assigned to a
-    // property whose arguments resolve none of them takes the property's type, so they stay placeholders.
+    // property whose arguments resolve none of them takes the property's type, so they stay placeholders. So do those of
+    // `new static` that no argument resolves.
     if let Some(parameters) = &mut type_parameters
-        && classname.is_named()
+        && (classname.is_named() || (classname.is_static() && !none_resolved))
         && !(block_context.scope.get_function_like().is_some() && context.settings.template_arguments.is_on())
         && !(none_resolved && context.new_assigned_to_property == Some(instantiation_span))
     {

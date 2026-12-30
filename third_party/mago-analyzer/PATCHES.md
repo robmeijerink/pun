@@ -6227,3 +6227,11 @@ The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest:
 UnionType::inferTemplateTypes() tries the members that are no naked template first, and they read the argument's bound:
 Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
 `crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.
+
+## A parameter a named argument skips binds its default's templates
+
+`invocation/analyzer.rs` inferred templates from the defaults of omitted parameters only after the last argument, so in
+`rescue($callback, report: false)` the skipped `$rescue = null` bound nothing and the result was `mixed`. With a named
+argument, every unfilled parameter is now read. `crates/pun-analyse/tests/fixtures/coverage/named-argument-skips-default`
+covers it against PHPStan 2.3.5 at level 9 (shipfastlabs/pun#542).
+

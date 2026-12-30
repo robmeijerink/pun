@@ -779,3 +779,41 @@ fn testbench_vendor_without_skeleton_link() {
         ]
     );
 }
+
+/// A facade whose accessor the app's providers bind: `'License'` to an interface bound to a class, `'clock'` to what
+/// a closure makes. The types are PHPStan 2.3.5 + Larastan 3.14.0's for the same bindings in an app (Koel).
+#[test]
+fn larastan_app_provider_bindings() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan-app-bindings");
+    let mut parameters = Array::new();
+    parameters.set(Key::from("level"), Parameter::Str("max".into()));
+    parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+    let mut project = Project::from_config(&root, &parameters);
+    project.analysed = vec![root.join("app/Probe.php")];
+    project.scanned = [
+        "laravel.php",
+        "app/Facades/Clock.php",
+        "app/Facades/License.php",
+        "app/License/Clock.php",
+        "app/License/LicenseService.php",
+        "app/License/LicenseServiceInterface.php",
+        "app/License/LicenseStatus.php",
+        "app/Providers/AppServiceProvider.php",
+        "app/Providers/LicenseServiceProvider.php",
+    ]
+    .map(|file| root.join(file))
+    .to_vec();
+    let dumped: Vec<_> = run(&project)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.identifier == "phpstan.dumpType")
+        .map(|e| (e.line, e.message))
+        .collect();
+    assert_eq!(
+        dumped,
+        [
+            (12, "Dumped type: App\\License\\LicenseStatus".to_string()),
+            (13, "Dumped type: int".to_string()),
+        ]
+    );
+}

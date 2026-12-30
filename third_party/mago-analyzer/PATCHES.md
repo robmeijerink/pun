@@ -6220,3 +6220,10 @@ condition narrows only the nullsafe ones.
 PHPStan's enterArrowFunction() keeps every expression type, so `$this->item` narrowed before `fn () => $this->item`
 stays narrowed inside it; a static arrow function gets no `$this` chain, and a parameter shadows the outer variable.
 The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest::testBug6473` in `levels` the shadowing.
+
+## A template argument is read by its bound beside a naked template
+
+`invocation/template_inference.rs`: `iterable<array-key, W>|W` receiving a template took the template whole for `W`.
+UnionType::inferTemplateTypes() tries the members that are no naked template first, and they read the argument's bound:
+Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
+`crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.

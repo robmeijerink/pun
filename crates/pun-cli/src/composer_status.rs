@@ -7,6 +7,7 @@ use crate::composer::{Globals, color, pun_cache, verbose};
 use crate::install::{InstallArgs, fetcher, project};
 use crate::render::{Look, Role, plural};
 use anyhow::Result;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::status::{Sources, status};
 use std::path::Path;
 
@@ -50,11 +51,13 @@ pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
     let look = Look::stdout(color());
     let err = Look::stderr(color());
     let shown = |path: &Path| {
-        path.strip_prefix(&project.here)
+        let path = path
+            .strip_prefix(&project.here)
             .or_else(|_| path.strip_prefix(&project.root))
             .unwrap_or(path)
             .display()
-            .to_string()
+            .to_string();
+        sanitize(path)
     };
     if found.code() == 0 {
         eprintln!(
@@ -82,7 +85,7 @@ pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
                 for line in lines {
                     println!(
                         "     {}",
-                        line.replace(&format!("{}/", project.root.display()), "")
+                        sanitize(line.replace(&format!("{}/", project.root.display()), ""))
                     );
                 }
             }
@@ -99,7 +102,7 @@ pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
             println!("   {}", shown(path));
             if detail {
                 for line in text.lines() {
-                    println!("     {line}");
+                    println!("     {}", sanitize(line));
                 }
             }
         }
@@ -115,8 +118,12 @@ pub(crate) fn run(a: &StatusArgs, globals: &Globals) -> Result<Exit> {
         for (path, (version, reference), (now, commit)) in &found.versions {
             if detail {
                 println!(
-                    "   {}  {version} ({reference}) {arrow} {now} ({commit})",
-                    shown(path)
+                    "   {}  {} ({}) {arrow} {} ({})",
+                    shown(path),
+                    sanitize(version),
+                    sanitize(reference),
+                    sanitize(now),
+                    sanitize(commit)
                 );
             } else {
                 println!("   {}", shown(path));

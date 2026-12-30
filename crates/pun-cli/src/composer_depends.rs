@@ -10,6 +10,7 @@ use pun_packages::constraint::{self, Constraint};
 use pun_packages::query::{Relation, Repo, dependents, load_remote, root_package};
 use pun_packages::resolver::package::{Origin, Package};
 use pun_packages::resolver::pool::Stabilities;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::resolver::{platform, repos};
 use pun_packages::version::{compare, is_platform};
 use serde_json::Value;
@@ -234,9 +235,9 @@ fn run(
         let top = candidates[0];
         let mut out = format!("{} {}\n", top.pretty_name, top.pretty_version);
         print_tree(&mut out, &results, "");
-        print!("{out}");
+        print!("{}", sanitize(&out));
     } else {
-        print!("{}", table(&results));
+        print!("{}", sanitize(table(&results)));
     }
     if inverted && !is_platform(&needle_lower) {
         let command = if root.requires.iter().any(|l| l.target == needle_lower) {

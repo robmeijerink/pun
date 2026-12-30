@@ -17,6 +17,7 @@ use pun_packages::resolver::filters::{Filters, available_in, duration, merge_con
 use pun_packages::resolver::package::{Origin, Package};
 use pun_packages::resolver::policy::Policy;
 use pun_packages::resolver::pool::Stabilities;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::resolver::version_selector::{
     best_candidate, cooldown_candidates, platform_constraints,
 };
@@ -1169,7 +1170,7 @@ fn latests(
         let best = best_candidate(&arena, &kept, &platform, ignore, &shown);
         for w in cooled.iter().chain(&best.warnings) {
             if w.first || verbose {
-                eprintln!(" ! {}", w.text);
+                eprintln!(" ! {}", sanitize(&w.text));
             }
         }
         let mut latest = best.chosen.map(|b| Pick::Found(base(&arena, b)));
@@ -1535,7 +1536,7 @@ fn print_trees(trees: &[Value], json: bool) {
         );
         branch(&mut out, t, "", &[t["name"].as_str().unwrap_or_default()]);
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
 }
 
 fn branch(out: &mut String, node: &Value, prefix: &str, seen: &[&str]) {
@@ -1761,7 +1762,7 @@ fn print_details(details: &Map<String, Value>) {
             }
         }
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
 }
 
 /// The list in text: name, version, latest version with its status (`=` up to date, `!` semver-compatible update,
@@ -1839,7 +1840,7 @@ fn print_rows(rows: &[Map<String, Value>], latest: bool, outdated: bool, direct:
             line(r, &mut out);
         }
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
 }
 
 #[cfg(test)]

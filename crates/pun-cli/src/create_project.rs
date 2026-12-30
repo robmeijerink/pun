@@ -11,6 +11,7 @@ use pun_packages::fetch::{self, link_path, unpack};
 use pun_packages::lock::LockedPackage;
 use pun_packages::manifest_edit::{Manipulator, Php, json_set, name_version_pairs};
 use pun_packages::resolver::filters::Filters;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::resolver::version_selector::{
     Candidates, Platform, best_candidate, cooldown_candidates, find_packages, platform_constraints,
 };
@@ -321,7 +322,7 @@ fn install_root_package(
     );
     for w in cooled.iter().chain(&best.warnings) {
         if w.first || crate::composer::verbose() {
-            eprintln!(" ! {}", w.text);
+            eprintln!(" ! {}", sanitize(&w.text));
         }
     }
     let Some(chosen) = best.chosen else {

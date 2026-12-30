@@ -6,6 +6,7 @@ use crate::Exit;
 use crate::composer::{Globals, finish, select};
 use crate::render::{ColorChoice, Look};
 use anyhow::{Result, bail};
+use pun_packages::resolver::search::sanitize;
 use pun_packages::scripts::Runner;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
@@ -231,7 +232,7 @@ pub(crate) fn run(a: &ExecArgs, globals: &Globals) -> Result<Exit> {
                 } else {
                     format!("- {name}")
                 };
-                println!("{}", paint("32", &shown, out_color));
+                println!("{}", paint("32", &sanitize(&shown), out_color));
             }
         }
         return Ok(Exit::Success);

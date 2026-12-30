@@ -10,6 +10,7 @@ use pun_packages::constraint::Constraint;
 use pun_packages::query::{Repo, View, root_package};
 use pun_packages::resolver::package::{Link, Origin, Package};
 use pun_packages::resolver::platform;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::version::is_platform;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -245,7 +246,7 @@ pub(crate) fn run(a: &CheckPlatformReqsArgs, globals: &Globals) -> Result<Exit> 
             let _ = writeln!(out, "{}", line.trim_end());
         }
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
     Ok(match exit {
         0 => Exit::Success,
         1 => Exit::Failure,

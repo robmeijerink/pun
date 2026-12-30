@@ -408,7 +408,7 @@ fn response_warnings(url: &str, data: &Map<String, Value>) -> Vec<String> {
     };
     let text = |v: &Value| {
         let text = v.as_str().map_or_else(|| v.to_string(), String::from);
-        search::sanitize(text.as_bytes())
+        search::sanitize(text)
     };
     let mut lines = vec![];
     for (kind, shown_as) in [("warning", "Warning"), ("info", "Info")] {

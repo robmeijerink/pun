@@ -124,7 +124,7 @@ pub(crate) fn run(a: &SearchArgs, globals: &Globals) -> Result<Exit> {
         writeln!(
             out,
             "{}",
-            pun_packages::php::json_pretty(&Value::Array(results))
+            crate::composer::encode_json(&Value::Array(results))
         )?;
     } else {
         for line in lines(&results, crate::console::width().max(80)) {

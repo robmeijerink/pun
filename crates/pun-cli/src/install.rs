@@ -8,6 +8,7 @@ use pun_packages::fetch::{Auth, Fetcher, composer_dirs};
 use pun_packages::install::{Options, install};
 use pun_packages::lock::Lock;
 use pun_packages::plugin_host::Dispatcher;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::store::LinkMode;
 use pun_packages::vcs::Settings;
 use pun_packages::verify::missing_requirements;
@@ -252,7 +253,11 @@ pub(crate) fn fetcher(root: &Path, manifest: &Map<String, Value>) -> Result<Fetc
 pub(crate) fn print_warnings(fetcher: &Fetcher) {
     let look = Look::stderr(crate::composer::color());
     for w in fetcher.warnings() {
-        eprintln!(" {} {w}", look.paint(Role::Warning, look.glyph("⚠", "!")));
+        eprintln!(
+            " {} {}",
+            look.paint(Role::Warning, look.glyph("⚠", "!")),
+            sanitize(w)
+        );
     }
 }
 
@@ -720,7 +725,7 @@ pub(crate) fn apcu(enabled: bool, prefix: Option<&String>) -> Apcu {
 fn meets_requirements(manifest: &Map<String, Value>, lock: &Lock, no_dev: bool) -> Result<bool> {
     let missing = missing_requirements(manifest, lock, !no_dev)?;
     for line in &missing {
-        eprintln!("{line}");
+        eprintln!("{}", sanitize(line));
     }
     let allowed = (manifest
         .get("config")
@@ -787,7 +792,8 @@ pub(crate) fn install_locked(
     if let Some(problems) = &report.incompatible {
         let cross = look.paint(Role::Error, look.glyph("✖", "x"));
         eprintln!(
-            "{cross} Your lock file does not contain a compatible set of packages. Please run pun update.\n{problems}"
+            "{cross} Your lock file does not contain a compatible set of packages. Please run pun update.\n{}",
+            sanitize(problems)
         );
         return Ok(Exit::RunError);
     }
@@ -846,7 +852,7 @@ pub(crate) fn install_locked(
         eprintln!(" {ok} autoloader: {} {noun}", report.classes);
     }
     for w in &report.warnings {
-        eprintln!(" {warn} {w}");
+        eprintln!(" {warn} {}", sanitize(w));
     }
     eprintln!(
         "{}",
@@ -872,7 +878,11 @@ fn psr_violations(warnings: &[String]) -> bool {
     }
     let look = Look::stderr(crate::composer::color());
     for w in warnings {
-        eprintln!(" {} {w}", look.paint(Role::Warning, look.glyph("⚠", "!")));
+        eprintln!(
+            " {} {}",
+            look.paint(Role::Warning, look.glyph("⚠", "!")),
+            sanitize(w)
+        );
     }
     let cross = look.paint(Role::Error, look.glyph("✖", "x"));
     eprintln!(

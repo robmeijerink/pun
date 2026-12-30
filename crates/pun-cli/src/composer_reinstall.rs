@@ -10,6 +10,7 @@ use crate::render::{Look, Role};
 use anyhow::{Result, bail};
 use pun_packages::install::{Options, install};
 use pun_packages::lock::{Lock, LockedPackage, content_hash};
+use pun_packages::resolver::search::sanitize;
 use pun_packages::store::LinkMode;
 use pun_packages::version::{IgnorePlatform, name_matches};
 use serde_json::Value;
@@ -181,7 +182,7 @@ pub(crate) fn run(a: &ReinstallArgs, globals: &Globals) -> Result<Exit> {
         eprintln!(" {ok} autoloader: {} classes", report.classes);
     }
     for w in &report.warnings {
-        eprintln!(" {warn} {w}");
+        eprintln!(" {warn} {}", sanitize(w));
     }
     Ok(Exit::Success)
 }

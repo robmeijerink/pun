@@ -8,6 +8,7 @@ use crate::render::{
 use crate::{github, pint_error};
 use anyhow::{Result, bail};
 use pun_lint::problem::{Level, LineIndex, Problem, Span};
+use pun_packages::resolver::search::sanitize;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -209,7 +210,12 @@ pub(crate) fn fail(e: anyhow::Error, f: &Failure) -> Exit {
             abort.thrown = pint_error::Thrown::of(&e);
             abort
         }
-        Err(e) => Abort::plain(format!("{e:#}"), None),
+        Err(e) => {
+            // It may quote a package's metadata. A tab stays: a line with a `^` under it needs it.
+            let message = format!("{e:#}");
+            let parts: Vec<String> = message.split('\t').map(sanitize).collect();
+            Abort::plain(parts.join("\t"), None)
+        }
     };
     if crate::agent::enabled() {
         print!("{}", crate::agent::error(&abort.to_string()));

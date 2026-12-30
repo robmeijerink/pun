@@ -2,6 +2,7 @@
 
 use crate::Exit;
 use anyhow::Result;
+use pun_packages::resolver::search::sanitize;
 use pun_packages::validate::{Checks, Findings, lock_errors, read_json, root, validate};
 use serde_json::Value;
 use std::path::Path;
@@ -219,7 +220,7 @@ impl Report<'_> {
             section("# Lock file warnings", &lock, &mut shown_warnings);
         }
         for line in shown_errors.iter().chain(&shown_warnings) {
-            eprintln!("{line}");
+            eprintln!("{}", sanitize(line));
         }
 
         if shown_errors.is_empty() {

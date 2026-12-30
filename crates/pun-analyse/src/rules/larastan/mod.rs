@@ -1,4 +1,5 @@
 mod appends;
+mod arr;
 mod calls;
 mod classes;
 mod collections;
@@ -33,7 +34,7 @@ use super::Checker;
 
 pub(super) use crate::laravel::snake;
 pub(crate) use appends::property;
-pub(crate) use calls::{function_call, method_call, static_method_call};
+pub(crate) use calls::{function_call, method_call, null_safe_method_call, static_method_call};
 pub(crate) use classes::{class, method};
 pub(crate) use collectors::finish;
 pub(super) use config::Types as ConfigTypes;
@@ -41,14 +42,14 @@ pub(super) use console::Types as ConsoleTypes;
 pub(super) use extensions::{Functions as AppFunctions, Methods as AppMethods};
 pub(super) use factories::has_magic_method as factory_magic_method;
 pub(super) use forwards::{
-    ModelForwards, ScopeStaticCalls, Tap, builder_name, facade_mixin_method, facade_root_lacks,
+    ModelForwards, ScopeStaticCalls, Tap, builder_name, facade_mixin_method, facade_root_finds,
     with_method_class,
 };
 pub(crate) use forwards::{late_builder, method_type};
 pub(super) use helpers::{
     AbortIf, ContainerOffsets, Functions as HelperFunctions, Methods as HelperMethods,
 };
-pub(super) use macros::{Macros, macro_method};
+pub(super) use macros::{Macros, has_unread_macros, macro_method};
 
 pub(super) fn where_segments(finder: &str) -> Vec<&str> {
     let bytes = finder.as_bytes();
@@ -140,6 +141,8 @@ pub struct Larastan {
     pub(crate) commands: std::sync::Arc<Vec<crate::larastan::console::Command>>,
     /// The Eloquent builder's `$passthru` for the project's Laravel version (BuilderHelper::getPassthru()).
     pub(crate) passthru: std::sync::Arc<Vec<&'static str>>,
+    /// `redisDriver`: `phpredis` or `predis`, or `None` to read the app's `database.redis.client`.
+    pub redis_driver: Option<String>,
 }
 
 impl Larastan {
@@ -165,6 +168,7 @@ impl Larastan {
             app: Default::default(),
             models: Default::default(),
             passthru: Arc::new(forwards::passthru(None)),
+            redis_driver: None,
         }
     }
 
@@ -188,6 +192,8 @@ impl Larastan {
         if !directories.is_empty() {
             larastan.config_directories = directories;
         }
+        larastan.redis_driver =
+            (params.get_str("redisDriver").and_then(Value::as_str)).map(str::to_string);
         larastan.switches.set(
             LarastanSwitches::NO_ENV_CALLS_OUTSIDE_OF_CONFIG,
             flag("noEnvCallsOutsideOfConfig", true),
@@ -312,7 +318,12 @@ impl Larastan {
 
 impl crate::AnalyseExtension for Larastan {
     fn stub_files(&self, root: &Path) -> Vec<PathBuf> {
-        crate::larastan::stubs::files(root)
+        let client =
+            (self.redis_driver.clone()).or_else(|| crate::larastan::app::redis_client(&self.root));
+        crate::larastan::stubs::files(
+            root,
+            crate::larastan::stubs::RedisDriver::from_client(client.as_deref()),
+        )
     }
 
     fn bundled_stub(&self, path: &Path) -> Option<&'static [u8]> {
@@ -382,18 +393,22 @@ impl crate::AnalyseExtension for Larastan {
         names: &mago_names::ResolvedNames<'_>,
     ) {
         registry.register_method_provider(Macros(Arc::clone(&self.app), Arc::clone(&self.macros)));
+        registry.register_method_provider(arr::ArrTypes);
         if self.switches.contains(LarastanSwitches::CHECK_CONFIG_TYPES) {
             registry.register_function_provider(ConfigTypes(Arc::clone(&self.configs)));
             registry.register_method_provider(ConfigTypes(Arc::clone(&self.configs)));
         }
         registry.register_method_provider(HelperMethods(Arc::clone(&self.app)));
-        registry
-            .register_method_provider(ModelForwards(contents.to_vec(), Arc::clone(&self.passthru)));
-        registry.register_method_provider(ConsoleTypes(Arc::clone(&self.commands)));
         let resolved: std::collections::HashMap<u32, Vec<u8>> = names
             .iter()
             .map(|(start, _, name, _)| (start, name.to_vec()))
             .collect();
+        registry.register_method_provider(ModelForwards(
+            contents.to_vec(),
+            Arc::clone(&self.passthru),
+            resolved.clone(),
+        ));
+        registry.register_method_provider(ConsoleTypes(Arc::clone(&self.commands)));
         registry.register_method_provider(AppMethods(
             Arc::clone(&self.app),
             contents.to_vec(),
@@ -675,6 +690,11 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         self.spans.extend(wanted.map(|a| a.value().span()));
     }
     fn walk_in_static_method_call(&mut self, call: &'ast StaticMethodCall<'arena>, (): &mut ()) {
+        self.spans.extend(
+            arr::checked_arguments(call, self.names)
+                .into_iter()
+                .map(HasSpan::span),
+        );
         if self
             .larastan
             .switches
@@ -682,8 +702,13 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.extend(config::typed(self.names, call));
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.push(arg.span());
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
             if !matches!(call.class, Expression::Identifier(_)) {
                 self.spans.push(call.class.span());
             }
@@ -710,6 +735,21 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
             self.spans.push(call.class.span());
         }
     }
+    fn walk_in_null_safe_method_call(
+        &mut self,
+        call: &'ast NullSafeMethodCall<'arena>,
+        (): &mut (),
+    ) {
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
+        }
+    }
     fn walk_in_method_call(&mut self, call: &'ast MethodCall<'arena>, (): &mut ()) {
         if self
             .larastan
@@ -719,8 +759,14 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, '_, 'arena> {
         {
             self.spans.push(call.object.span());
         }
-        if let Some(arg) = relations::relation_call(&call.method, &call.argument_list) {
-            self.spans.extend([arg.span(), call.object.span()]);
+        if relations::checks(&call.method) {
+            (self.spans).extend(
+                call.argument_list
+                    .arguments
+                    .iter()
+                    .map(|a| a.value().span()),
+            );
+            self.spans.push(call.object.span());
         }
         if self
             .larastan
@@ -984,7 +1030,19 @@ fn type_node(
             if super::declared::has_template(t)
                 && RESOLVE_UNRESOLVABLE.with(std::cell::Cell::get) =>
         {
-            type_node(codebase, larastan, name, &[t.resolve_to_bounds()])
+            // CollectionHelper::determineCollectionClass(): the bound's own collection, generic in the template itself
+            match (
+                type_node(codebase, larastan, name, &[t.resolve_to_bounds()])?,
+                t,
+            ) {
+                (Type::Object(collection, mut arguments, nullable), Type::Template(_)) => {
+                    if let Some(model) = arguments.last_mut() {
+                        *model = t.clone();
+                    }
+                    Some(Type::Object(collection, arguments, nullable))
+                }
+                (collection, _) => Some(collection),
+            }
         }
         ("collection-of", [t]) if super::declared::has_template(t) => Some(Type::Object(
             "Illuminate\\Database\\Eloquent\\Collection".into(),

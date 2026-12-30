@@ -1,0 +1,502 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "src/composites.php",
+   "line": 10,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A|B&C $mixed): Unexpected token \"&\", expected variable at offset 17 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 11,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A&B|C $mixed2): Unexpected token \"|\", expected variable at offset 40 on line 3",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 13,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\f() has parameter $mixed with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 13,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\f() has parameter $mixed2 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A|(PhpdocMixedComposites\\B&PhpdocMixedComposites\\C)",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (PhpdocMixedComposites\\A&PhpdocMixedComposites\\B)|PhpdocMixedComposites\\C",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A|null",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A|PhpdocMixedComposites\\B|PhpdocMixedComposites\\C",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A&PhpdocMixedComposites\\B&PhpdocMixedComposites\\C",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 36,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (?A|B $n1): Unexpected token \"|\", expected variable at offset 16 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 37,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A|?B $n2): Unexpected token \"?\", expected type at offset 35 on line 3",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 38,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (?A&B $n3): Unexpected token \"&\", expected variable at offset 54 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 40,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\nullables() has parameter $n1 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 40,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\nullables() has parameter $n2 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 40,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\nullables() has parameter $n3 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 48,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A|B&C $native): Unexpected token \"&\", expected variable at offset 17 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 56,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (A|\n  B&C $multi): Unexpected token \"\\n * \", expected type at offset 16 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 58,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value ((\n  A|\n  B&C\n) $multiParen): Unexpected token \"&\", expected ')' at offset 59 on line 6",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 65,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\multi() has parameter $multi with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 65,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\multi() has parameter $multiParen with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PhpdocMixedComposites\\A&PhpdocMixedComposites\\B",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 75,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (\\Closure(A|B&C): void $c3): Unexpected token \"(\", expected variable at offset 82 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 76,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (\\Closure(): (A|B&C) $c4): Unexpected token \"(\", expected variable at offset 118 on line 5",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 78,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value ((): A|B&C $c6): Unexpected token \"&\", expected variable at offset 188 on line 7",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 80,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\callables() has parameter $c3 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 80,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\callables() has parameter $c4 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 80,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\callables() has parameter $c6 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 80,
+   "identifier": "parameter.unresolvableType",
+   "message": "PHPDoc tag @param for parameter $c1 contains unresolvable type.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (Closure(): PhpdocMixedComposites\\A)|PhpdocMixedComposites\\B",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: callable(): (PhpdocMixedComposites\\A|null)",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 87,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 91,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (array<A|B&C> $g1): Unexpected token \"&\", expected '>' at offset 23 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 92,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (array{a: A|B&C} $s1): Unexpected token \"&\", expected '}' at offset 53 on line 3",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 93,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @param has invalid value (array{a: A&B|C, b: int} $s2): Unexpected token \"|\", expected '}' at offset 83 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 96,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\generics() has parameter $g1 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 96,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\generics() has parameter $s1 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 96,
+   "identifier": "missingType.parameter",
+   "message": "Function PhpdocMixedComposites\\generics() has parameter $s2 with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 98,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 99,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 101,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<(PhpdocMixedComposites\\A&PhpdocMixedComposites\\B)|PhpdocMixedComposites\\C>",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 107,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value ((T is A ? A|B&C : C)): Unexpected token \"&\", expected ':' at offset 58 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 109,
+   "identifier": "missingType.return",
+   "message": "Function PhpdocMixedComposites\\cond1() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 114,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value ((T is A ? B : A|B&C)): Unexpected token \"&\", expected ')' at offset 62 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 116,
+   "identifier": "missingType.return",
+   "message": "Function PhpdocMixedComposites\\cond2() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 121,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value ((T is A|B&C ? B : C)): Unexpected token \"&\", expected '?' at offset 54 on line 4",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 123,
+   "identifier": "missingType.return",
+   "message": "Function PhpdocMixedComposites\\cond3() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 126,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value (A|B&C): Unexpected token \"&\", expected TOKEN_OTHER at offset 18 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 128,
+   "identifier": "missingType.return",
+   "message": "Function PhpdocMixedComposites\\ret1() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 131,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @return has invalid value (A|B &C): Unexpected token \"&\", expected TOKEN_OTHER at offset 19 on line 2",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 133,
+   "identifier": "missingType.return",
+   "message": "Function PhpdocMixedComposites\\ret2() has no return type specified.",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 135,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @var has invalid value (A|B&C $x): Unexpected token \"&\", expected TOKEN_OTHER at offset 12 on line 1",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 137,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 141,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 142,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 143,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 144,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/composites.php",
+   "line": 145,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "src/mocks.php",
+   "line": 11,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: FakeMockery\\MockInterface",
+   "tip": null
+  },
+  {
+   "file": "src/mocks.php",
+   "line": 12,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(int): void",
+   "tip": null
+  }
+ ]
+}

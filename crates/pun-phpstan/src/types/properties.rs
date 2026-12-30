@@ -1,4 +1,4 @@
-use super::{Tri, Type};
+use super::{Signature, Tri, Type};
 use scoped_tls_hkt::scoped_thread_local;
 
 /// What PHPStan's reflection answers for an instance property of an object type, which `ObjectShapeType` compares.
@@ -29,6 +29,25 @@ pub fn with_object_properties<R>(
     f: impl FnOnce() -> R,
 ) -> R {
     ANSWER.set(answer, f)
+}
+
+scoped_thread_local!(static METHOD_SIGNATURES: for<'a> &'a (dyn Fn(&str, &str) -> Option<Vec<Signature>> + 'a));
+
+/// Runs `f` with the signatures of the methods a provider's class declares (which carry no variants) answered by
+/// `answer`, as PHPStan's method reflection gives a callable's parameters acceptors.
+pub fn with_method_signatures<R>(
+    answer: &dyn Fn(&str, &str) -> Option<Vec<Signature>>,
+    f: impl FnOnce() -> R,
+) -> R {
+    METHOD_SIGNATURES.set(answer, f)
+}
+
+/// The signatures of `class`'s method `name`, or `None` when no answer is installed or it has none.
+pub(super) fn method_signatures(class: &str, name: &str) -> Option<Vec<Signature>> {
+    METHOD_SIGNATURES
+        .is_set()
+        .then(|| METHOD_SIGNATURES.with(|answer| answer(class, name)))
+        .flatten()
 }
 
 /// The property `name` of `t`, or `None` when no answer is installed.

@@ -577,7 +577,8 @@ fn checker<'a, 'arena>(
     typed.extend(super::function_checks::typed_expressions(
         names, codebase, program,
     ));
-    typed.extend(super::debug::typed_expressions(names, codebase, program));
+    let (debug_typed, native_dump) = super::debug::typed_expressions(names, codebase, program);
+    typed.extend(debug_typed);
     typed.extend(super::disallowed::typed_expressions(
         project.disallowed.is_some(),
         program,
@@ -676,16 +677,20 @@ fn checker<'a, 'arena>(
             types.remove(&span);
         }
     }
-    let completed_native_types = if project
+    // the comparison rules' treatPhpDocTypesAsCertain tip and the throw-type extensions in `types/throw_points.rs` read
+    // them at level 4 whatever treatPhpDocTypesAsCertain is, and `PHPStan\dumpNativeType()` at every level
+    let (completed_native_types, phpdoc_reached, phpdoc_declared) = if project
         .switches
         .contains(Switches::TREAT_PHP_DOC_TYPES_AS_CERTAIN)
+        && project.level < 4
+        && !native_dump
     {
-        HashMap::new()
+        (HashMap::new(), HashSet::new(), HashMap::new())
     } else {
         super::native::complete(&run, &types, native_types.clone())
     };
     Checker {
-        anonymous: anonymous::names(file, program, names, &project.relative_path),
+        anonymous: anonymous::names(file, program, names, &project.relative_path, codebase),
         property_access: property_access::state(program),
         relative_path: &project.relative_path,
         file,
@@ -693,6 +698,8 @@ fn checker<'a, 'arena>(
         keep_void_types,
         native_types,
         completed_native_types,
+        phpdoc_reached,
+        phpdoc_declared,
         nullsafe_method_receiver_types,
         property_offset_writes,
         variable_writes,
@@ -731,6 +738,7 @@ fn checker<'a, 'arena>(
         frames: Vec::new(),
         namespaces: Vec::new(),
         magic_defaults: HashSet::new(),
+        literal_class_names: super::types::literal_class_names(program),
         walk: super::Walk::FIRST_STATEMENT,
         declares_not_first: Vec::new(),
         decls: Vec::new(),

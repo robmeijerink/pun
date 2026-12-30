@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use super::{Accessory, Level, Type, symbols};
+use super::{Accessory, Level, Tri, Type, symbols};
 
 #[derive(Default)]
 struct Flags {
@@ -68,6 +68,29 @@ fn invariant_template(t: &Type) -> bool {
     let found = Cell::new(false);
     go(t, &found);
     found.get()
+}
+
+/// StrictComparisonOfDifferentTypesRule's verbosity: `value`, or `precise` when a constant scalar that may be a string
+/// meets a non-constant that may be one and their lowercase or uppercase answers differ, as the value level leaves out
+/// the casing accessories that tell them apart (`lowercase-string` against `'AB'`).
+pub fn strict_comparison_level(left: &Type, right: &Type) -> Level {
+    let constant_against_string = |constant: &Type, other: &Type| {
+        constant.is_constant_scalar()
+            && !constant.is_string().no()
+            && !other.is_constant_scalar()
+            && !other.is_string().no()
+    };
+    let casing_differs =
+        Tri::extreme_identity([left.is_lowercase_string(), right.is_lowercase_string()]).maybe()
+            || Tri::extreme_identity([left.is_uppercase_string(), right.is_uppercase_string()])
+                .maybe();
+    if (constant_against_string(left, right) || constant_against_string(right, left))
+        && casing_differs
+    {
+        Level::Precise
+    } else {
+        Level::Value
+    }
 }
 
 pub fn recommended_level(accepting: &Type, accepted: Option<&Type>) -> Level {

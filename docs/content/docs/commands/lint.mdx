@@ -49,7 +49,7 @@ Lint also takes the file options of [`pun format`](/docs/commands/format#options
 - Hides problems listed in the baseline (`[lint] baseline`), after `@pun-ignore` comments. Entries have no line number, so moving code keeps a problem hidden. An entry that matches nothing gets a note.
 - `--fix` still fixes what the baseline hides. Without `--fix`, a file's diff leaves out those changes.
 - Reads standard input (`-` or `--stdin-filename`) only with `--fix`, and prints the fixed code. Without `--fix`, standard input is a run error (exit 2): pass the files to check instead.
-- Skips Blade, `vendor/`, `bootstrap/cache`, `build`, `node_modules` and `storage`.
+- Skips Blade, `vendor/`, `bootstrap/cache`, `build`, `node_modules` and `storage`, and, as Pint does, the files laravel-ide-helper generates (`_ide_helper.php`, `_ide_helper_models.php` and `_ide_helper_actions.php`) unless you name one.
 
 ```toml pun.toml
 [lint]

@@ -127,6 +127,26 @@ COOL_NOT_BLOCKING = {'after_lock': {'composer.json': j(manifest(
     config={'policy': {'cooldown': {'period': '36500 days', 'block': False}}}))}}
 
 # (name, files, argv after the global options, options)
+# Packages that provide or replace a platform name: `getPackage` finds them for that name (`whatProvides` in a pool of
+# every package), the installed one first.
+PROVIDER = {'composer.json': j(manifest(require={'prov/ext': '1.0.0'}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('prov/ext', '1.0.0', description='Provides it', provide={'ext-pun-nope': '1.2.0'}, replace={'lib-pun-gone': '2.0.0'}),
+    pkg('prov/ext', '2.0.0', description='Provides it newer', provide={'ext-pun-nope': '3.0.0'}),
+    pkg('prov/other', '1.5.0', description='Provides it too', provide={'ext-pun-nope': '1.0.0'})]}]))}
+# The default branch installed: its `9999999-dev` alias stands for it among the installed packages too.
+DEFAULT_BRANCH = {'composer.json': j(manifest(require={'acme/lib': 'dev-main'}, require_dev={}, minimum_stability='dev'))}
+# A branch whose alias has the version another release of the package has: `getPackage` takes the alias.
+TIE = {'composer.json': j(manifest(require={}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('acme/tie', '1.0.x-dev', description='The release'),
+    pkg('acme/tie', 'dev-feature', description='The branch', extra={'branch-alias': {'dev-feature': '1.0.x-dev'}})]}]))}
+# Installed for another PHP (locked with --ignore-platform-reqs): the installed version needs a PHP no one runs. With
+# no target, `findLatestPackage` looks at every version and takes an older one that meets the platform; when none
+# does, the installed one stays the latest.
+OFF_PLATFORM = {'composer.json': j(manifest(require={'off/lib': '^1.0', 'off/none': '^1.0'}, require_dev={}, repositories=[{'packagist.org': False}, {'type': 'package', 'package': [
+    pkg('off/lib', '1.0.0', description='Runs here'),
+    pkg('off/lib', '1.1.0', description='Needs a newer PHP', require={'php': '>=99'}),
+    pkg('off/none', '0.9.0', require={'ext-pun-missing': '*'}),
+    pkg('off/none', '1.0.0', require={'ext-pun-missing': '*'})]}]))}
 BROKEN_INSTALLED = {'vendor/composer/installed.json': '{"packages": [\n'}
 
 CASES = [
@@ -147,6 +167,10 @@ CASES = [
     ('platform-json-provided', PLATFORM_OK, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed', PLATFORM, ['check-platform-reqs', '--format=json'], {}),
     ('platform-json-failed-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--no-dev'], {}),
+    # Only a missing extension: nothing in the JSON depends on this machine's PHP, so its layout is compared too.
+    ('platform-json-missing-only', {'composer.json': j(manifest(require={'ext-pun-missing': '*'}, require_dev={}))},
+     ['check-platform-reqs', '--format=json'], {}),
+    ('platform-json-failed-no-dev-env', PLATFORM, ['check-platform-reqs', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
     ('platform-json-lock', PLATFORM, ['check-platform-reqs', '--format=json', '--lock'], {'installed': False}),
     ('platform-json-lock-no-dev', PLATFORM, ['check-platform-reqs', '--format=json', '--lock', '--no-dev'], {}),
     ('platform-json-no-vendor', APP, ['check-platform-reqs', '--format=json', '--no-dev'], {'installed': False}),
@@ -171,6 +195,16 @@ CASES = [
     # show
     ('show-json', PINNED, ['show', '--format=json'], {}),
     ('show-json-no-dev', PINNED, ['show', '--format=json', '--no-dev'], {}),
+    # The environment turns options on as `BaseCommand::initialize` does: `COMPOSER_NO_DEV` --no-dev (PHP's truth, so
+    # not `0`), `COMPOSER_IGNORE_PLATFORM_REQS` --ignore-platform-reqs, `COMPOSER_IGNORE_PLATFORM_REQ` the list.
+    ('show-json-no-dev-env', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-no-dev-env-zero', PINNED, ['show', '--format=json'], {'env': {'COMPOSER_NO_DEV': '0'}}),
+    ('outdated-json-no-dev-env', PINNED, ['outdated', '--format=json'], {'env': {'COMPOSER_NO_DEV': 'yes'}}),
+    ('licenses-json-no-dev-env', APP, ['licenses', '--format=json'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('suggests-no-dev-env', PINNED, ['suggests', '--all'], {'env': {'COMPOSER_NO_DEV': '1'}}),
+    ('show-json-latest-ignore-platform-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQS': '1'}}),
+    ('show-json-latest-ignore-php-env', PINNED, ['show', '--format=json', '--latest', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
+    ('show-json-latest-ignore-php-env-flag', PINNED, ['show', '--format=json', '--latest', '--ignore-platform-req=ext-*', 'acme/extra'], {'env': {'COMPOSER_IGNORE_PLATFORM_REQ': 'php'}}),
     ('show-json-locked', PINNED, ['show', '--format=json', '--locked'], {'installed': False}),
     ('show-json-locked-no-dev-self', PINNED, ['show', '--format=json', '--locked', '--no-dev', '--self'], {}),
     ('show-json-self', PINNED, ['show', '--format=json', '--self'], {}),
@@ -186,6 +220,50 @@ CASES = [
     ('show-json-replaced', PINNED, ['show', '--format=json', 'acme/old-util'], {}),
     ('show-json-package-version', PINNED, ['show', '--format=json', 'acme/lib', '^1.0'], {}),
     ('show-package-path', PINNED, ['show', '--path', 'acme/lib'], {}),
+    # --all and --available with a package: its versions in the repositories (and with --all the installed and locked
+    # ones), the installed version shown when no version is asked for, else the newest that matches.
+    ('show-json-all-package', PINNED, ['show', '--format=json', '--all', 'acme/lib'], {}),
+    ('show-json-available-package', PINNED, ['show', '--format=json', '--available', 'acme/lib'], {}),
+    ('show-json-available-package-short', PINNED, ['show', '--format=json', '-a', 'acme/extra'], {}),
+    ('show-json-all-package-version', PINNED, ['show', '--format=json', '--all', 'acme/lib', '^1.0'], {}),
+    ('show-json-available-package-version', PINNED, ['show', '--format=json', '--available', 'acme/lib', '1.2.0'], {}),
+    ('show-json-available-not-installed', PINNED, ['show', '--format=json', '--available', 'acme/conflicting'], {}),
+    ('show-json-all-branch', PINNED, ['show', '--format=json', '--all', 'acme/branch'], {}),
+    ('show-json-available-branch-alias', PINNED, ['show', '--format=json', '--available', 'acme/branch', '1.x-dev'], {}),
+    ('show-json-all-no-vendor', PINNED, ['show', '--format=json', '--all', 'acme/lib'], {'installed': False}),
+    ('show-json-available-no-vendor', PINNED, ['show', '--format=json', '--available', 'acme/lib'], {'installed': False}),
+    ('show-json-available-no-lock', APP, ['show', '--format=json', '--available', 'acme/dev-tool'], {'lock': False}),
+    ('show-json-all-package-latest', PINNED, ['show', '--format=json', '--all', '--latest', 'acme/lib'], {}),
+    ('show-json-all-uppercase', PINNED, ['show', '--format=json', '--all', 'ACME/Lib'], {}),
+    ('show-all-package-path', PINNED, ['show', '--all', '--path', 'acme/lib'], {}),
+    ('show-all-missing', PINNED, ['show', '--all', 'nope/nope'], {}),
+    ('show-available-platform', PINNED, ['show', '--available', 'ext-json'], {}),
+    ('show-all-version-missing', PINNED, ['show', '--all', 'acme/lib', '^9.0'], {}),
+    ('show-json-available-without-project', {}, ['show', '--format=json', '--available', 'acme/extra'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False}, {'type': 'package', 'package': PACKAGES}]})}}),
+    ('show-json-available-without-project-latest', {}, ['show', '--format=json', '--available', '--latest', 'acme/extra'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False},
+        {'type': 'package', 'url': 'HTTPS://Url.example.org/a', 'package': [pkg('x/a', '1.0.0')]},
+        {'type': 'package', 'package': PACKAGES}, {'name': 'named', 'type': 'package', 'package': [pkg('x/b', '1.0.0')]},
+        {'type': 'package', 'url': 'https://Url.example.org/a', 'package': [pkg('x/c', '1.0.0')]}]})}}),
+    ('show-json-all-without-project', {}, ['show', '--format=json', '--all', 'acme/extra', '2.0.0'],
+     {'home_files': {'config.json': j({'repositories': [{'packagist.org': False}, {'type': 'package', 'package': PACKAGES}]})}}),
+    ('show-json-platform-provider', PROVIDER, ['show', '--format=json', 'ext-pun-nope'], {}),
+    ('show-json-platform-provider-constraint', PROVIDER, ['show', '--format=json', 'ext-pun-nope', '^1.0'], {}),
+    ('show-platform-provider-missed', PROVIDER, ['show', 'ext-pun-nope', '^2.0'], {}),
+    ('show-json-platform-replacer', PROVIDER, ['show', '--format=json', 'lib-pun-gone'], {}),
+    ('show-json-all-platform-provider', PROVIDER, ['show', '--format=json', '--all', 'ext-pun-nope'], {}),
+    ('show-json-available-platform-provider', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {}),
+    ('show-json-available-platform-provider-version', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope', '^3.0'], {}),
+    ('show-json-available-platform-provider-none', PROVIDER, ['show', '--format=json', '--available', 'ext-pun-nope'], {'installed': False}),
+    ('show-json-all-installed-default-branch', DEFAULT_BRANCH, ['show', '--format=json', '--all', 'acme/lib'], {}),
+    ('show-json-available-alias-tie', TIE, ['show', '--format=json', '--available', 'acme/tie'], {}),
+    ('show-json-latest-off-platform', OFF_PLATFORM, ['show', '--format=json', '--latest'], {}),
+    ('show-json-latest-off-platform-verbose', OFF_PLATFORM, ['show', '--format=json', '--latest', '-v'], {}),
+    ('outdated-json-off-platform', OFF_PLATFORM, ['outdated', '--format=json'], {}),
+    ('show-json-latest-off-platform-minor', OFF_PLATFORM, ['show', '--format=json', '--latest', '--minor-only'], {}),
+    ('show-json-latest-off-platform-package', OFF_PLATFORM, ['show', '--format=json', '--latest', 'off/lib'], {}),
+    ('show-json-latest-off-platform-ignored', OFF_PLATFORM, ['show', '--format=json', '--latest', '--ignore-platform-req=php'], {}),
     ('show-json-package-tree', PINNED, ['show', '--format=json', '--tree', 'acme/dev-tool'], {}),
     ('show-json-tree', PINNED, ['show', '--format=json', '--tree'], {}),
     ('show-json-latest', PINNED, ['show', '--format=json', '--latest'], {}),
@@ -274,9 +352,9 @@ CASES = [
 ]
 
 
-def composer(cwd, args, home):
+def composer(cwd, args, home, extra=None):
     env = {'PATH': os.environ['PATH'], 'HOME': home, 'COMPOSER_HOME': os.path.join(home, '.composer'),
-           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500'}
+           'COMPOSER_CACHE_DIR': os.path.join(home, '.cache'), 'COLUMNS': '500', **(extra or {})}
     return subprocess.run([*COMPOSER, '--no-interaction', *args], cwd=cwd, env=env, capture_output=True, text=True)
 
 
@@ -325,10 +403,16 @@ def record(name, files, args, options):
                 del files['composer.lock']
                 os.remove(os.path.join(work, 'composer.lock'))
             write(work, files)
-        r = composer(work, args, home)
+        # Files of Composer's home, which the test writes where it points COMPOSER_HOME: `.composer` in the project.
+        write(os.path.join(home, '.composer'), options.get('home_files', {}))
+        r = composer(work, args, home, options.get('env'))
+        files.update({f'.composer/{path}': content for path, content in options.get('home_files', {}).items()})
         here = lambda text: text.replace(os.path.realpath(work), '{dir}')
-        return {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
+        case = {'name': name, 'files': files, 'args': args, 'exit': r.returncode, 'stdout': here(r.stdout),
                 'stderr': here(r.stderr)}
+        if options.get('env'):
+            case['env'] = options['env']
+        return case
     finally:
         shutil.rmtree(home)
         shutil.rmtree(work)

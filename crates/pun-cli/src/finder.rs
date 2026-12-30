@@ -301,6 +301,11 @@ pub fn files(cfg: &Config, command: Option<Command>, paths: &[PathBuf]) -> Resul
     if command.is_some() {
         f = f.not_name(["*.blade.php"])?;
     }
+    // Pint's finder skips the files laravel-ide-helper generates, so the rules `pun migrate` moves from pint.json to
+    // lint never touched them. Analyse keeps them: PHPStan analyses every file its paths hold.
+    if command == Some(Command::Lint) {
+        f = f.not_name(PINT_NOT_NAME)?;
+    }
     if paths.is_empty() {
         for d in dirs {
             let p = cfg.root.join(d);

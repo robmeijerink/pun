@@ -40,6 +40,13 @@ pub(crate) struct SuggestsArgs {
     no_dev: bool,
 }
 
+impl SuggestsArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
+}
+
 /// A suggestion: the suggesting package's pretty name, the suggested package and why.
 type Suggestion<'r> = (&'r str, &'r str, &'r str);
 

@@ -24,6 +24,10 @@ const QUERY_BUILDER: &[u8] = b"Illuminate\\Database\\Query\\Builder";
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Macros {
     macros: HashMap<String, HashMap<String, Macro>>,
+    /// The classes with a registration Pun could not read, so they may have macros it does not know.
+    unread: HashSet<String>,
+    /// Whether a registration names its class in a variable, so any class may have macros Pun does not know.
+    unread_class: bool,
     accessors: HashMap<String, String>,
 }
 
@@ -48,6 +52,8 @@ pub(crate) enum Definition {
     Mixin(String),
     /// `X::macro('name', $this->method())`: the closure the class's method returns.
     Returned(String, String),
+    /// A registration whose name, closure or mixin Pun cannot read (`X::mixin($mixin)`, `X::macro($name, ...)`).
+    Unread,
 }
 
 pub(crate) fn discovered_providers(root: &Path) -> Vec<PathBuf> {
@@ -214,6 +220,7 @@ impl Macros {
         }
         let mut macros = Macros {
             accessors: std::mem::take(&mut read_files.accessors),
+            unread_class: read_files.unread_class,
             ..Macros::default()
         };
         let populated = |ty: Option<TUnion>| populated(codebase, ty);
@@ -245,6 +252,7 @@ impl Macros {
                 Definition::Returned(class, method) => {
                     let key = (class.to_ascii_lowercase(), method.to_ascii_lowercase());
                     let Some(ty) = read_files.returned.get(&key) else {
+                        macros.unread.insert(home);
                         continue;
                     };
                     Macro {
@@ -254,9 +262,13 @@ impl Macros {
                     }
                 }
                 Definition::Mixin(mixin) => {
-                    let methods = read_files.mixin_methods.get(&mixin.to_ascii_lowercase());
+                    let Some(methods) = read_files.mixin_methods.get(&mixin.to_ascii_lowercase())
+                    else {
+                        macros.unread.insert(home);
+                        continue;
+                    };
                     let defined = macros.macros.entry(home).or_default();
-                    for (method, returned) in methods.into_iter().flatten() {
+                    for (method, returned) in methods {
                         let found = Macro {
                             ty: populated(returned.clone()),
                             instance: None,
@@ -270,6 +282,7 @@ impl Macros {
                     let Some(f) =
                         codebase.get_function(function.trim_start_matches('\\').as_bytes())
                     else {
+                        macros.unread.insert(home);
                         continue;
                     };
                     Macro {
@@ -317,8 +330,15 @@ impl Macros {
                             instance: local.instance.clone(),
                             native: true,
                         },
-                        (None, None) => continue,
+                        (None, None) => {
+                            macros.unread.insert(home);
+                            continue;
+                        }
                     }
+                }
+                Definition::Unread => {
+                    macros.unread.insert(home);
+                    continue;
                 }
             };
             macros
@@ -388,6 +408,10 @@ impl Macros {
     pub(crate) fn get(&self, homes: &[String], name: &str) -> Option<&Macro> {
         let name = name.to_ascii_lowercase();
         homes.iter().find_map(|h| self.macros.get(h)?.get(&name))
+    }
+
+    pub(crate) fn has_unread(&self, homes: &[String]) -> bool {
+        self.unread_class || homes.iter().any(|h| self.unread.contains(h))
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -478,6 +502,8 @@ struct Local {
 #[derive(Default)]
 struct Reader {
     registrations: Vec<(String, String, Definition)>,
+    /// Whether a `$class::macro()` or `$class::mixin()` call was read.
+    unread_class: bool,
     methods: HashMap<(String, String), Local>,
     accessors: HashMap<String, String>,
     /// The classes read, lowercased.
@@ -922,6 +948,9 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Walker<'_, '_, 'arena> {
             return;
         };
         let Expression::Identifier(class) = call.class else {
+            self.reader.unread_class |= matches!(call.class, Expression::Variable(_))
+                && (method.value.eq_ignore_ascii_case(b"macro")
+                    || method.value.eq_ignore_ascii_case(b"mixin"));
             return;
         };
         let arguments = &call.argument_list.arguments;
@@ -930,13 +959,11 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Walker<'_, '_, 'arena> {
                 Some(Expression::Instantiation(Instantiation {
                     class: Expression::Identifier(id),
                     ..
-                })) => Some(self.name(id)),
-                _ => None,
+                })) => Definition::Mixin(self.name(id)),
+                _ => Definition::Unread,
             };
-            if let Some(mixin) = mixin {
-                let class = self.name(class);
-                (self.reader.registrations).push((class, String::new(), Definition::Mixin(mixin)));
-            }
+            let class = self.name(class);
+            (self.reader.registrations).push((class, String::new(), mixin));
             return;
         }
         if !method.value.eq_ignore_ascii_case(b"macro") {
@@ -948,20 +975,18 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Walker<'_, '_, 'arena> {
         let names = match name.value() {
             Expression::Literal(Literal::String(LiteralString {
                 value: Some(name), ..
-            })) => vec![String::from_utf8_lossy(name).into_owned()],
+            })) => Some(vec![String::from_utf8_lossy(name).into_owned()]),
             // `foreach (['a', 'b'] as $name) { X::macro($name, ...) }`: one macro per literal
-            Expression::Variable(Variable::Direct(v)) => {
-                match (self.loops.iter().rev().flatten()).find(|(name, _)| name == v.name) {
-                    Some((_, names)) => names.clone(),
-                    None => return,
-                }
-            }
-            _ => return,
-        };
-        let Some(definition) = self.definition(definition.value()) else {
-            return;
+            Expression::Variable(Variable::Direct(v)) => (self.loops.iter().rev().flatten())
+                .find(|(name, _)| name == v.name)
+                .map(|(_, names)| names.clone()),
+            _ => None,
         };
         let class = self.name(class);
+        let (Some(names), Some(definition)) = (names, self.definition(definition.value())) else {
+            (self.reader.registrations).push((class, String::new(), Definition::Unread));
+            return;
+        };
         for name in names {
             (self.reader.registrations).push((class.clone(), name, definition.clone()));
         }

@@ -71,7 +71,9 @@ use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::expression::assignment::report_string_offset_write;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
-use crate::expression::binary::concat::php_float_string;
+use crate::expression::binary::arithmetic::simplexml_number;
+use crate::expression::binary::concat::float_strings;
+use crate::expression::binary::concat::string_to_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
 use crate::expression::operator_overloading::report_overloaded_operator_on_operand;
 use crate::resolver::method::retain_narrowest_returns;
@@ -183,6 +185,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 } else {
                     artifacts.set_expression_type(self, get_mixed());
                 }
+            }
+            UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::Negation(_)
+                if let Some(number) =
+                    operand_type.as_ref().and_then(|operand| simplexml_number(context.codebase, operand)) =>
+            {
+                artifacts.set_expression_type(self, number);
             }
             UnaryPrefixOperator::Plus(_) => {
                 if let Some(operand_type) = operand_type {
@@ -2101,21 +2109,19 @@ where
                     possibilities.extend(integer.to_string_type().types.into_owned());
                 }
                 TScalar::Float(float) => {
-                    if let Some(value) = float.get_literal_value() {
-                        possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
-                    } else if float.is_finite() {
-                        possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
-                    } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::non_empty_string()));
-                    }
+                    possibilities.extend(
+                        float_strings(*float).into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))),
+                    );
                 }
                 TScalar::Numeric => possibilities.push(TAtomic::Scalar(TScalar::numeric_string())),
-                TScalar::String(string) => possibilities.push(TAtomic::Scalar(TScalar::String(*string))),
+                TScalar::String(string) => {
+                    possibilities.push(TAtomic::Scalar(TScalar::String(string_to_string(*string))));
+                }
                 TScalar::ClassLikeString(class_string) => {
                     if let Some(value) = class_string.literal_value() {
                         possibilities.push(TAtomic::Scalar(TScalar::literal_string(value)));
                     } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::non_empty_string()));
+                        possibilities.push(t.clone());
                     }
                 }
                 _ => possibilities.push(TAtomic::Scalar(TScalar::string())),

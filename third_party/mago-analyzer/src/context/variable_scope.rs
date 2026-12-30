@@ -467,6 +467,11 @@ impl BlockContext<'_> {
                             // all remaining shared values are proved Yes/Maybe in both directions.
                             // mergeWith retains the superset's slot and unions its values first.
                             let pair = combine(vec![types[primary].clone(), types[secondary].clone()], codebase, CombinerOptions::default());
+                            // A pair the combiner keeps apart, such as a shape and the same shape narrowed to callable,
+                            // stays as it is: splicing both back would visit it again forever.
+                            if pair.len() != 1 {
+                                continue;
+                            }
                             types.remove(secondary);
                             let primary = primary - usize::from(secondary < primary);
                             types.splice(primary..=primary, pair);

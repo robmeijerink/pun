@@ -30,7 +30,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Gives the same result as Composer 2.11.2: the same packages, versions and licenses. The text output is Pun's own. The JSON keeps Composer's field names.
+- Gives the same result as Composer 2.11.2: the same packages, versions and licenses. The text output is Pun's own. The JSON is Composer's, laid out as Composer lays it out.
 - Reads the installed packages from `vendor/composer/installed.json`, or `composer.lock` under `--locked`.
 - Skips packages whose folder is gone. See [how packages are read](/docs/commands/composer#how-packages-are-read).
 - A lock without `packages-dev` stops the command when it reads the dev packages from it, with Composer's error.

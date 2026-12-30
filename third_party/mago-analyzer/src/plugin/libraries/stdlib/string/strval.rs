@@ -1,10 +1,9 @@
 //! `strval()` return type provider.
 
 use mago_codex::ttype::atomic::TAtomic;
-use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::union::TUnion;
 
-use crate::expression::binary::concat::get_operand_strings;
+use crate::expression::binary::concat::to_string_type;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
@@ -35,18 +34,15 @@ impl FunctionReturnTypeProvider for StrvalProvider {
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
         let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
-        if !value_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Scalar(_) | TAtomic::Null)) {
-            return None;
-        }
 
-        let mut types: Vec<TAtomic> = Vec::new();
-        for string in get_operand_strings(value_type) {
-            let atomic = TAtomic::Scalar(TScalar::String(string));
-            if !types.contains(&atomic) {
-                types.push(atomic);
-            }
-        }
-
-        (!types.is_empty()).then(|| TUnion::from_vec(types))
+        is_scalar(value_type).then(|| to_string_type(value_type, context.codebase(), context.settings()))
     }
+}
+
+fn is_scalar(value_type: &TUnion) -> bool {
+    value_type.types.iter().all(|atomic| match atomic {
+        TAtomic::Scalar(_) | TAtomic::Null => true,
+        TAtomic::GenericParameter(parameter) => is_scalar(&parameter.constraint),
+        _ => false,
+    })
 }

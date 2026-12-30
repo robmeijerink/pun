@@ -56,6 +56,19 @@ fn run_in(case: &Value, args: &[&str], setup: impl FnOnce(&mut Command, &Path)) 
         .env("HOME", &dir)
         .env("COMPOSER_HOME", dir.join(".composer"))
         .env("COMPOSER_CACHE_DIR", dir.join(".cache"));
+    // The case's environment, which turns options on as in Composer.
+    for (name, value) in case
+        .get("env")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        // A null leaves the variable out.
+        match value.as_str() {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     setup(&mut command, &dir);
     let out = command.output().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
@@ -66,7 +79,9 @@ fn run_in(case: &Value, args: &[&str], setup: impl FnOnce(&mut Command, &Path)) 
         stdout: String::from_utf8(out.stdout)
             .unwrap()
             .replace(&here, "{dir}"),
-        stderr: String::from_utf8(out.stderr).unwrap(),
+        stderr: String::from_utf8(out.stderr)
+            .unwrap()
+            .replace(&here, "{dir}"),
     }
 }
 
@@ -294,6 +309,23 @@ fn check(case: &Value, pun: &Outcome) {
     let stdout = case["stdout"].as_str().unwrap();
     if composer_failed(case) {
         assert_eq!(pun.exit, 2, "{name}: a run error\n{}", pun.stderr);
+        // The exception's message: the line after `In <file> line <n>:` (and its class, with -v).
+        let class = Regex::new(r"^\[[\w\\]+\]$").unwrap();
+        let lines: Vec<&str> = (case["stderr"].as_str().unwrap().lines())
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !class.is_match(l.as_bytes()).unwrap())
+            .collect();
+        if let Some(at) = lines
+            .iter()
+            .position(|l| l.starts_with("In ") && l.ends_with(':'))
+        {
+            assert!(
+                pun.stderr.contains(lines[at + 1]),
+                "{name}: the message {:?}\n{}",
+                lines[at + 1],
+                pun.stderr
+            );
+        }
         return;
     }
     assert_eq!(
@@ -309,6 +341,18 @@ fn check(case: &Value, pun: &Outcome) {
             passed_over(case["stderr"].as_str().unwrap()),
             "{name}: warnings"
         );
+        // What Composer says it does without a composer.json: which repositories it reads, or that it drops --latest.
+        let notes = |text: &str| -> Vec<String> {
+            (text.lines())
+                .filter(|l| l.starts_with("No composer.json found"))
+                .map(String::from)
+                .collect()
+        };
+        assert_eq!(
+            notes(&pun.stderr),
+            notes(case["stderr"].as_str().unwrap()),
+            "{name}: notes"
+        );
     }
     let json = args.contains(&"--format=json");
     let quiet = args.iter().any(|a| matches!(*a, "-q" | "--quiet"));
@@ -319,11 +363,12 @@ fn check(case: &Value, pun: &Outcome) {
             let expected: Value = serde_json::from_str(stdout).unwrap();
             let got: Value = serde_json::from_str(&pun.stdout)
                 .unwrap_or_else(|e| panic!("{name}: {e}\n{}", pun.stdout));
-            assert_eq!(
-                normalize(args[0], got),
-                normalize(args[0], expected),
-                "{name}"
-            );
+            let shown = normalize(args[0], expected.clone());
+            assert_eq!(normalize(args[0], got), shown, "{name}");
+            // Composer's layout too (`JsonFile::encode`), where nothing in it differs by machine or by time.
+            if shown == expected {
+                assert_eq!(pun.stdout, stdout, "{name}: the layout");
+            }
         }
         ("licenses", false) if args.contains(&"--format=summary") => {
             // The header, then each license and its number of dependencies.

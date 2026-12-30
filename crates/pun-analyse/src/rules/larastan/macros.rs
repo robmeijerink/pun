@@ -87,6 +87,17 @@ impl MethodReturnTypeProvider for Macros {
     }
 }
 
+/// Whether a macro Pun could not read is registered on the class, so a method it does not know may be one.
+pub(crate) fn has_unread_macros(
+    c: &super::super::Checker,
+    class: &mago_codex::metadata::class_like::ClassLikeMetadata,
+) -> bool {
+    c.larastan.is_some_and(|larastan| {
+        let homes = (larastan.macros).homes(c.codebase, &larastan.app, class.name.as_bytes());
+        larastan.macros.has_unread(&homes)
+    })
+}
+
 pub(crate) fn macro_method(
     c: &super::super::Checker,
     class: &mago_codex::metadata::class_like::ClassLikeMetadata,

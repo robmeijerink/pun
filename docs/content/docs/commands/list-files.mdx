@@ -32,6 +32,7 @@ pun list-files -0 app | xargs -0 wc -l
 - For analyse, uses `[analyse] paths` first.
 - Removes `[files] exclude` and the command's own excludes.
 - Lint and analyse also skip Blade, `bootstrap/cache`, `build`, `node_modules` and `storage`.
+- Lint also skips the files laravel-ide-helper generates (`_ide_helper.php`, `_ide_helper_models.php` and `_ide_helper_actions.php`), as Pint does.
 - Never lists `vendor/`.
 - Prints one path per line, sorted, relative to the project root.
 

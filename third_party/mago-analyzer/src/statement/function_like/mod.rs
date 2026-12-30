@@ -25,6 +25,8 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -56,7 +58,6 @@ use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::feature::Feature;
-use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::TagValue;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -227,12 +228,20 @@ where
 /// PHPStan 2.3.1's `MutatingScope::intersectButNotNever()`: the declared type when the inferred one cannot be
 /// part of it, otherwise their intersection, keeping the declared type's `null`.
 fn intersect_but_not_never<A: Arena>(context: &Context<'_, '_, A>, native: &TUnion, inferred: TUnion) -> TUnion {
+    // A native `array` is PHPStan's `ArrayType(mixed, mixed)`: it holds every array, also one whose keys are `mixed`
+    // (an `is_array()` of a mixed value)
+    let mut any_array = native.clone();
+    for atomic in any_array.types.to_mut() {
+        if let TAtomic::Array(array) = atomic {
+            *array = TArray::Keyed(TKeyedArray::new_with_parameters(Arc::new(get_mixed()), Arc::new(get_mixed())));
+        }
+    }
     // `isSuperTypeOf()`: an int is no float, which only acceptance allows
     let is_part_of_native = |ty: &TUnion| {
         union_comparator::is_contained_by(
             context.codebase,
             ty,
-            native,
+            &any_array,
             false,
             false,
             true,
@@ -2370,7 +2379,7 @@ pub fn check_function_like_types<A>(
     {
         let mut declared = [false; 3];
         for trivia in PrecedingDocblocks::new(comments, metadata.span.start.offset).important_only(&[b"assert"]) {
-            let document = PHPDocParser::parse_without_trivia(context.arena, trivia.value, trivia.span);
+            let document = mago_codex::scanner::parse_phpdoc(context.arena, trivia.value, trivia.span);
             for tag in document.tags() {
                 match tag.value {
                     TagValue::Assert(_) => declared[0] = true,

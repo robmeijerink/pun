@@ -1,0 +1,47 @@
+---
+title: pun composer policy
+description: Add a source to a custom dependency policy.
+sidebar:
+  label: policy
+---
+
+Add a source to a custom dependency policy in `composer.json`, or in the global `config.json`, as `composer policy` does. A source is a list of packages at an `https://` URL that the policy applies to.
+
+## Usage
+
+```bash
+pun composer policy add-source <policy> url <https-url> [options]
+pun composer policy add-source <policy> '<json>' [options]
+```
+
+```bash
+pun composer policy add-source my-policy url https://example.org/my-pkgs.json
+pun composer policy add-source my-policy '{"type":"url","url":"https://example.org/my-pkgs.json"}'
+pun composer policy -g add-source my-policy url https://example.org/my-pkgs.json
+```
+
+`add-source` is the only action, as in Composer. Use [`config`](/docs/commands/composer/config) for a policy's other settings (`policy.<policy>.block`, `audit`, …).
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-g`, `--global` | Write to the global `config.json` in `COMPOSER_HOME`, made when missing. |
+| `-f`, `--file=<file>` | Write to another `composer.json` or `config.json`. Not with `--global`. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Adds the source under `config.policy.<policy>.sources`, after the sources there, and makes the policy when it has none. The rest of the file keeps its layout, as Composer's edits do.
+- Leaves the file as it is when a source of that type and URL is there already, and says so (`Source <url> already present in policy <policy>`).
+- Takes the source as a type and a URL, or as one JSON object, which wins over a URL after it. The type must be `url` and the URL must start with `https://`.
+- Refuses the built-in policies (`advisories`, `abandoned`, `malware`, `cooldown`), the names Composer reserves (`ignore…`, `package`, `license`, `security`, `minimum-release-age`, …), and an empty or dotted name, with Composer's errors.
+- Puts the file back with Composer's error when the result doesn't match Composer's schema, as Composer does.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The source was added, or was there already. |
+| 2 | Pun couldn't run: an error Composer stops with, such as a missing `composer.json`, a refused name or source, or an unknown action. |

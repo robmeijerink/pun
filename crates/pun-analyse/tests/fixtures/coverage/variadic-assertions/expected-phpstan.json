@@ -1,0 +1,180 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "variadic.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{string, string, string}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{null, int, mixed~string}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{int, int}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{string, string}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{null, null}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 78,
+   "identifier": "function.impossibleType",
+   "message": "Call to function allStrings() with string and int will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 85,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function allStrings() with string and string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 86,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 88,
+   "identifier": "function.impossibleType",
+   "message": "Call to function allStrings() with int and int will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 89,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 91,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function ints() with int and int will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 97,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{string, int|string}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 102,
+   "identifier": "function.impossibleType",
+   "message": "Call to function isKey() with float will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 105,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function isKey() with int|string will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 113,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{string|null, string|null}",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 131,
+   "identifier": "function.impossibleType",
+   "message": "Call to function isFloat() with int will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 132,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 138,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function isNotFloat() with int will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "variadic.php",
+   "line": 139,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  }
+ ]
+}

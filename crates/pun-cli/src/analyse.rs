@@ -2,7 +2,7 @@ use crate::cache::{self, Cache};
 use crate::finder::{Command, Exclusions};
 use crate::render::{Look, Renderer, Summary};
 use crate::report::Abort;
-use crate::{Exit, agent, analyse_report, baseline, github, render, root};
+use crate::{Exit, agent, analyse_report, baseline, console, github, render, root};
 use anyhow::Result;
 use clap::Args;
 use pun_config::rule_of_identifier;
@@ -101,6 +101,11 @@ impl Finding {
     /// PHPStan's `canBeIgnored()`, preserved from the rule that reported the error.
     pub(crate) fn ignorable(&self) -> bool {
         self.can_be_ignored
+    }
+
+    /// The tip as PHPStan's `json` prints it: its console tags (`<fg=cyan>`) are formatted away.
+    pub(crate) fn plain_tip(&self) -> Option<String> {
+        self.tip.as_deref().map(|tip| console::format(tip, false))
     }
 
     pub(crate) fn source(&self) -> &Path {
@@ -661,7 +666,7 @@ pub(crate) fn problem(f: &Finding, source: &str, index: &LineIndex) -> Problem {
         path: f.source_rel().into(),
         span: Span::new(at, at),
         message: f.message.clone(),
-        help: f.tip.clone(),
+        help: f.plain_tip(),
         level: Level::Error,
         fix: None,
     }

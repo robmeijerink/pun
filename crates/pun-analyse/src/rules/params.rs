@@ -22,6 +22,9 @@ pub(super) struct Acceptor {
     pub builtin: bool,
     pub accepts_named_arguments: Tri,
     pub param_types: Vec<ParamType>,
+    /// A built-in's parameter defaults, as `symbols.json` describes them: GenericParametersAcceptorResolver
+    /// passes them for the arguments a call leaves out. A user function's come from its metadata instead.
+    pub builtin_defaults: Vec<Option<String>>,
     pub by_ref: Vec<ByRef>,
     pub closure_this: BitSet,
     pub class: Option<String>,
@@ -139,6 +142,7 @@ impl Acceptor {
             builtin: false,
             accepts_named_arguments: Tri::Yes,
             param_types: vec![ParamType::User; f.parameters.len()],
+            builtin_defaults: Vec::new(),
             by_ref: f
                 .parameters
                 .iter()
@@ -179,6 +183,7 @@ impl Acceptor {
                 .iter()
                 .map(|p| ParamType::Builtin(p.ty.clone(), p.allowed_constants.clone()))
                 .collect(),
+            builtin_defaults: v.params.iter().map(|p| p.default.clone()).collect(),
             by_ref: v.params.iter().map(|p| p.by_ref).collect(),
             closure_this: BitSet::new(v.params.len()),
             class: None,
@@ -423,6 +428,7 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
             .iter()
             .fold(Tri::No, |accepts, v| accepts.or(v.accepts_named_arguments)),
         param_types: Vec::new(),
+        builtin_defaults: Vec::new(),
         by_ref: Vec::new(),
         closure_this: BitSet::default(),
         class: variants.first().and_then(|v| v.class.clone()),
@@ -437,6 +443,9 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
                 combined.variadics.push(v.variadics.get(i));
                 combined.optional.push(i + 1 > min);
                 combined.param_types.push(v.param_types[i].clone());
+                combined
+                    .builtin_defaults
+                    .push(v.builtin_defaults.get(i).cloned().flatten());
                 combined.by_ref.push(v.by_ref[i]);
                 combined.closure_this.push(v.closure_this.get(i));
                 continue;
@@ -461,6 +470,13 @@ pub(super) fn combine(variants: &[&Acceptor]) -> Acceptor {
                 (ParamType::Builtin(a, _), _) => ParamType::Builtin(a.clone(), None),
                 (a, _) => a.clone(),
             };
+            // ParametersAcceptorSelector::combineAcceptors(): the union of both defaults, none when either lacks one
+            combined.builtin_defaults[i] =
+                match (&combined.builtin_defaults[i], v.builtin_defaults.get(i)) {
+                    (Some(a), Some(Some(b))) if a == b => Some(a.clone()),
+                    (Some(a), Some(Some(b))) => Some(format!("{a}|{b}")),
+                    _ => None,
+                };
             let bound = combined.closure_this.get(i) && v.closure_this.get(i);
             combined.closure_this.set(i, bound);
             let rank = |b: ByRef| {
@@ -534,6 +550,7 @@ pub(super) struct Arg {
 #[derive(Clone, Debug)]
 pub(super) enum ArgKind {
     Writable,
+    Property(PropertyArg),
     Nullsafe,
     Function(Span),
     MethodCall(Span, Option<Vec<u8>>),
@@ -542,6 +559,27 @@ pub(super) enum ArgKind {
     Constants(Vec<ConstantFetch>),
     StaticClosure,
     Other,
+}
+
+/// A property fetch with a named property, by the spans `types::properties` reads it from.
+#[derive(Clone, Debug)]
+pub(super) struct PropertyArg {
+    /// The holder of `$holder->name`, and whether it is `$this`.
+    pub holder: Option<(Span, bool)>,
+    /// The class of `Class::$name`.
+    pub class: Option<PropertyClass>,
+    /// The name with its `$`.
+    pub name: Vec<u8>,
+    pub at: Span,
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum PropertyClass {
+    Named(Span),
+    Self_,
+    Static,
+    Parent,
+    Expression(Span),
 }
 
 #[derive(Clone, Debug)]
@@ -610,6 +648,31 @@ fn kind(e: &Expression) -> ArgKind {
         Expression::Parenthesized(p) => kind(p.expression),
         Expression::Closure(f) if f.r#static.is_some() => ArgKind::StaticClosure,
         Expression::ArrowFunction(f) if f.r#static.is_some() => ArgKind::StaticClosure,
+        Expression::Access(Access::Property(p))
+            if let ClassLikeMemberSelector::Identifier(id) = &p.property =>
+        {
+            ArgKind::Property(PropertyArg {
+                holder: Some((p.object.span(), Checker::is_this_expression(p.object))),
+                class: None,
+                name: [b"$", id.value].concat(),
+                at: id.span(),
+            })
+        }
+        Expression::Access(Access::StaticProperty(p)) if let Variable::Direct(v) = &p.property => {
+            let class = match p.class {
+                Expression::Identifier(id) => PropertyClass::Named(id.span()),
+                Expression::Self_(_) => PropertyClass::Self_,
+                Expression::Static(_) => PropertyClass::Static,
+                Expression::Parent(_) => PropertyClass::Parent,
+                e => PropertyClass::Expression(e.span()),
+            };
+            ArgKind::Property(PropertyArg {
+                holder: None,
+                class: Some(class),
+                name: v.name.to_vec(),
+                at: v.span(),
+            })
+        }
         Expression::Variable(_)
         | Expression::ArrayAccess(_)
         | Expression::ArrayAppend(_)
@@ -640,6 +703,46 @@ pub(super) struct Counts {
     pub unpack: bool,
     pub any: bool,
     pub args: Vec<Arg>,
+}
+
+/// A call as the method checks see it: its span and its argument list, or the one value a pipe passes to a first-class
+/// callable (`$x |> $this->doFoo(...)`, which PHPStan's PipeTransformerVisitor makes the call `$this->doFoo($x)`).
+#[derive(Clone, Copy)]
+pub(super) struct Site<'a, 'arena> {
+    pub span: Span,
+    list: Option<&'a ArgumentList<'arena>>,
+    piped: Option<&'a Expression<'arena>>,
+}
+
+impl<'a, 'arena> Site<'a, 'arena> {
+    pub(super) fn of(span: Span, list: &'a ArgumentList<'arena>) -> Self {
+        Site {
+            span,
+            list: Some(list),
+            piped: None,
+        }
+    }
+
+    pub(super) fn piped(pipe: &'a Pipe<'arena>) -> Self {
+        Site {
+            span: pipe.span(),
+            list: None,
+            piped: Some(pipe.input),
+        }
+    }
+
+    pub(super) fn counts(&self) -> Counts {
+        match (self.list, self.piped) {
+            (Some(list), _) => count(list),
+            (None, Some(value)) => Counts::of_value(value),
+            (None, None) => Counts::default(),
+        }
+    }
+
+    /// The written arguments, which a pipe has none of.
+    pub(super) fn list(&self) -> Option<&'a ArgumentList<'arena>> {
+        self.list
+    }
 }
 
 pub(super) fn count(args: &ArgumentList) -> Counts {
@@ -898,6 +1001,30 @@ pub(super) fn check(
     check_in(c, acceptor, counts, at, call, first_level, scope.as_ref());
 }
 
+/// FunctionCallParametersCheck reads the call's keep-void type, which on a variable method name is the union of each
+/// name's call. A name the receiver lacks makes it `*ERROR*`, so no name's void result is reported then.
+pub(super) fn names_all_found(c: &Checker, call: Span, has: impl Fn(&[u8]) -> bool) -> bool {
+    c.named_call_scopes
+        .get(&call)
+        .is_none_or(|scopes| scopes.iter().all(|scope| has(scope.name.as_bytes())))
+}
+
+/// [`check`], or with `scope` when the call has one for this method's name.
+pub(super) fn check_scoped(
+    c: &mut Checker,
+    acceptor: &Acceptor,
+    counts: &Counts,
+    at: impl HasSpan + Copy,
+    call: Call,
+    first_level: bool,
+    scope: Option<&super::infer::NamedCallScope>,
+) {
+    match scope {
+        Some(scope) => check_in(c, acceptor, counts, at, call, first_level, Some(scope)),
+        None => check(c, acceptor, counts, at, call, first_level),
+    }
+}
+
 pub(super) fn check_in(
     c: &mut Checker,
     acceptor: &Acceptor,
@@ -1071,6 +1198,8 @@ pub(super) fn check_bound_in(
                 }
             }
         }
+    } else if semantic && c.level >= 3 {
+        super::types::by_ref_properties(c, acceptor, &arguments, &parameters);
     }
 }
 

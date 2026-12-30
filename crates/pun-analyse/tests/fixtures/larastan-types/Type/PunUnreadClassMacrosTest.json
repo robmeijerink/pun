@@ -1,0 +1,17 @@
+{
+    "test": "Type/PunUnreadClassMacrosTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-unread-class-macros.php",
+            "declares": [
+                "pununreadclassmacros\\first",
+                "pununreadclassmacros\\second"
+            ],
+            "asserts": [],
+            "errors": []
+        }
+    ]
+}

@@ -829,7 +829,7 @@ fn walk(node: &mut Node, parent_template: bool, f: &mut dyn FnMut(&mut String, b
                 }
             }
         }
-        Node::ObjectShape(items) => items.iter_mut().for_each(|(_, _, t)| walk(t, false, f)),
+        Node::ObjectShape(items) => items.iter_mut().for_each(|i| walk(&mut i.value, false, f)),
         Node::Conditional {
             subject,
             target,

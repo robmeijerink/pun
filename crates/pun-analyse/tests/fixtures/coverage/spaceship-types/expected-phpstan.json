@@ -1,0 +1,215 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "spaceship.php",
+   "line": 12,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1|0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(int, int): int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1|0|1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1|0|1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<5, 10>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: -1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|1",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<-1, 1>",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 91,
+   "identifier": "return.type",
+   "message": "Function SpaceshipTypes\\noZero() should return -1|1 but returns int<-1, 1>.",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 97,
+   "identifier": "return.type",
+   "message": "Function SpaceshipTypes\\nonNegative() should return 0|1 but returns int<-1, 1>.",
+   "tip": null
+  },
+  {
+   "file": "spaceship.php",
+   "line": 114,
+   "identifier": "return.type",
+   "message": "Function SpaceshipTypes\\less() should return 1 but returns -1.",
+   "tip": null
+  }
+ ]
+}

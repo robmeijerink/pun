@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "casing.php",
+   "line": 15,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between lowercase-string and 'AB' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "casing.php",
+   "line": 18,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between 'AB' and lowercase-string will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "casing.php",
+   "line": 21,
+   "identifier": "notIdentical.alwaysTrue",
+   "message": "Strict comparison using !== between lowercase-string and 'AB' will always evaluate to true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "casing.php",
+   "line": 24,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between uppercase-string and 'ab' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "casing.php",
+   "line": 27,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between non-empty-string and '' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "casing.php",
+   "line": 30,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between lowercase-string and 'AB'|'CD' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  }
+ ]
+}

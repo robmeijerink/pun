@@ -11,6 +11,7 @@ use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -18,6 +19,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_error;
+use mago_codex::ttype::get_explicit_mixed;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
@@ -488,7 +490,12 @@ where
                     )
                 })
                 .unwrap_or_else(|| {
-                    if template.default.is_some() { wrap_atomic(TAtomic::Placeholder) } else { get_mixed() }
+                    // Pun: outside a site's arguments, the default or bound below fills it in
+                    if template.default.is_some() || !(in_body && context.settings.template_arguments.is_on()) {
+                        wrap_atomic(TAtomic::Placeholder)
+                    } else {
+                        get_mixed()
+                    }
                 })
             } else {
                 wrap_atomic(TAtomic::Placeholder)
@@ -538,6 +545,32 @@ where
                     template_type = literal;
                 }
             }
+            // Pun: TemplateTypeTrait::inferTemplateTypes() infers only the members of a type the bound surely accepts
+            // (`int|string` of `int|string|object` for `TKey of array-key`), and nothing from one without such
+            // members (`new Box($mixed)`), so the bound below fills it in
+            let accepted = |t: &TUnion| {
+                union_comparator::is_contained_by(
+                    context.codebase,
+                    t,
+                    &template.constraint,
+                    false,
+                    false,
+                    false,
+                    &mut ComparisonResult::default(),
+                )
+            };
+            if classname.is_named()
+                && !template.constraint.is_mixed()
+                && !template_type.is_placeholder()
+                && !accepted(&template_type)
+            {
+                let members: Vec<_> = (template_type.types.iter())
+                    .filter(|t| accepted(&TUnion::from_atomic((*t).clone())))
+                    .cloned()
+                    .collect();
+                template_type =
+                    if members.is_empty() { wrap_atomic(TAtomic::Placeholder) } else { TUnion::from_vec(members) };
+            }
 
             resolved_template_types.push(template_type);
         }
@@ -568,6 +601,8 @@ where
         type_parameters = Some(metadata.template_types.iter().map(|_| wrap_atomic(TAtomic::Placeholder)).collect());
     }
 
+    let none_resolved =
+        type_parameters.as_ref().is_some_and(|parameters| parameters.iter().all(TUnion::is_placeholder));
     if let Some(parameters) = &mut type_parameters
         && metadata.template_types.values().any(|template| template.default.is_some())
         && parameters.iter().any(TUnion::is_placeholder)
@@ -588,6 +623,36 @@ where
                         ..Default::default()
                     },
                 );
+            }
+
+            resolved_templates.add_lower_bound(*template_name, template.defining_entity, parameter.clone());
+        }
+    }
+
+    // Pun: NewHandler outside a site's template arguments (no unresolvedTemplateArguments toggle, or outside a
+    // function-like body) gives a template nothing resolved its bound (GenericTypeTemplateTraverser,
+    // ClassReflection::typeMapToList()), PHPStan's explicit `mixed` for an unbounded one. A `new` assigned to a
+    // property whose arguments resolve none of them takes the property's type, so they stay placeholders.
+    if let Some(parameters) = &mut type_parameters
+        && classname.is_named()
+        && !(block_context.scope.get_function_like().is_some() && context.settings.template_arguments.is_on())
+        && !(none_resolved && context.new_assigned_to_property == Some(instantiation_span))
+    {
+        // A bound that names the class's other templates reads their arguments (`Iterator<TKey, TValue>`). One of a type
+        // TemplateTypeFactory::create() has no template for, a callable or a class-string, makes the template `mixed`.
+        let mut resolved_templates = TemplateResult::default();
+        for ((template_name, template), parameter) in metadata.template_types.iter().zip(parameters) {
+            if parameter.is_placeholder() {
+                let unsupported = matches!(
+                    template.constraint.types.as_ref(),
+                    [TAtomic::Callable(_) | TAtomic::Scalar(TScalar::ClassLikeString(_))]
+                );
+                *parameter = if unsupported || template.constraint.is_vanilla_mixed() {
+                    get_explicit_mixed()
+                } else {
+                    let bound = inferred_type_replacer::replace(&template.constraint, &resolved_templates, context.codebase);
+                    crate::template_arguments::resolve_to_bounds(&bound, context.codebase)
+                };
             }
 
             resolved_templates.add_lower_bound(*template_name, template.defining_entity, parameter.clone());

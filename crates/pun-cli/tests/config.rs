@@ -4,7 +4,7 @@
 //! must print the same bytes, exit the same way and leave the same files, byte for byte, except where Composer stops
 //! with an error of its own (exit 1 with an exception): that is a run error, which Pun prints in its own form with
 //! Composer's lines, in order, and exits 2. The `.htaccess` Composer writes in `COMPOSER_HOME` on every command isn't
-//! `config`'s, and isn't compared.
+//! `config`'s, and isn't compared, nor are Composer's warnings about `COMPOSER_AUTH`, which Pun doesn't print.
 
 mod common;
 
@@ -150,12 +150,32 @@ fn run_error_difference(lines: &[&str], got: &Outcome) -> Option<String> {
     })
 }
 
+/// Composer's stderr without its warnings about `COMPOSER_AUTH`: a setting it ignores there, and a value that doesn't
+/// match the schema, with the errors listed under it.
+fn without_auth_warnings(stderr: &str) -> String {
+    let mut kept = String::new();
+    let mut listing = false;
+    for line in stderr.split_inclusive('\n') {
+        listing = (listing && line.starts_with(" - "))
+            || line.starts_with("\"COMPOSER_AUTH\" does not match the expected JSON schema");
+        let ignored = line.starts_with("Ignoring the \"")
+            && line.contains(
+                "\" config set in COMPOSER_AUTH, only authentication settings can be set there.",
+            );
+        if !listing && !ignored {
+            kept.push_str(line);
+        }
+    }
+    kept
+}
+
 /// How a run differs from Composer's result: the same exit code, stdout and stderr.
 fn result_difference(case: &Value, got: &Outcome) -> Option<String> {
+    let stderr = without_auth_warnings(case["stderr"].as_str().unwrap());
     let want = (
         case["exit"].as_i64().and_then(|c| i32::try_from(c).ok()),
         case["stdout"].as_str().unwrap(),
-        case["stderr"].as_str().unwrap(),
+        stderr.as_str(),
     );
     (want != (got.exit, got.stdout.as_str(), got.stderr.as_str())).then(|| {
         format!(

@@ -11,6 +11,18 @@ use std::path::{Path, PathBuf};
 /// The settings `addConfigSetting` keeps per host (and `platform`, per package).
 const PER_HOST: &str = r"^(bitbucket-oauth|github-oauth|gitlab-oauth|gitlab-token|bearer|http-basic|custom-headers|forgejo-token|platform)\.";
 
+/// `new JsonManipulator($contents)`, which `manipulateJson` makes of the file: Composer refuses one that isn't `{...}`
+/// once trimmed (an empty one is `{}`).
+fn manipulator(text: &str) -> Result<Manipulator> {
+    let trimmed = text.trim();
+    if trimmed.is_empty()
+        || (trimmed.len() >= 2 && trimmed.starts_with('{') && trimmed.ends_with('}'))
+    {
+        return Ok(Manipulator::new(text));
+    }
+    bail!("The json file must be an object ({{}})")
+}
+
 /// A JSON file settings are written to: composer.json or config.json, or an auth file (`auth`).
 pub(super) struct Source {
     pub(super) path: PathBuf,
@@ -181,7 +193,7 @@ impl Source {
         fallback: impl FnOnce(&mut Php) -> Result<()>,
     ) -> Result<()> {
         let (text, new) = self.contents()?;
-        let mut manipulator = Manipulator::new(&text);
+        let mut manipulator = manipulator(&text)?;
         if edit(&mut manipulator) {
             return self.write(&manipulator.text(), new);
         }
@@ -244,7 +256,7 @@ impl Source {
     /// (or an auth setting) that isn't an object, which Composer stops on before it gets here.
     pub(super) fn remove_config_setting(&self, name: &str) -> Result<()> {
         let (text, new) = self.contents()?;
-        let mut manipulator = Manipulator::new(&text);
+        let mut manipulator = manipulator(&text)?;
         match name.split_once('.').filter(|_| self.auth) {
             Some((main, rest)) => manipulator.remove_sub_node(main, rest),
             None => manipulator.remove_config_setting(name),
@@ -321,7 +333,7 @@ impl Source {
     /// for any other Composer falls back to rewriting the file, which PHP stops with its error.
     pub(super) fn add_repository(&self, name: &str, repository: &Php, append: bool) -> Result<()> {
         let (text, new) = self.contents()?;
-        let mut manipulator = Manipulator::new(&text);
+        let mut manipulator = manipulator(&text)?;
         if !manipulator.add_repository(name, repository, append) {
             let found = (serde_json::from_str::<Value>(&text).ok())
                 .and_then(|v| v.get("repositories").cloned())
@@ -346,7 +358,7 @@ impl Source {
     /// `removeRepository`. The manipulator manages any file (a `repositories` it can't read has nothing to remove).
     pub(super) fn remove_repository(&self, name: &str) -> Result<()> {
         let (text, new) = self.contents()?;
-        let mut manipulator = Manipulator::new(&text);
+        let mut manipulator = manipulator(&text)?;
         manipulator.remove_repository(name);
         self.write(&manipulator.text(), new)
     }

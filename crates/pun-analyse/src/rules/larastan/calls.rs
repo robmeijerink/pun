@@ -215,6 +215,7 @@ pub(crate) fn static_method_call<'arena>(
     };
     super::dispatch::check(c, call);
     super::config::check(c, call);
+    super::arr::key_existence(c, call);
     super::relations::static_method_call(c, call);
     super::collectors::static_method_call(c, call);
     let ClassLikeMemberSelector::Identifier(method) = &call.method else {
@@ -293,6 +294,17 @@ fn request_scope(c: &mut Checker, at: &impl HasSpan, message: &str, identifier: 
         return;
     };
     c.report(at, identifier, message.replacen("{}", variable, 1), None);
+}
+
+/// PHPStan runs its method call rules on a `?->` call too, with the receiver not null. Only the relation rule is
+/// ported for it.
+pub(crate) fn null_safe_method_call<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    call: &NullSafeMethodCall<'arena>,
+) {
+    if c.larastan.is_some() {
+        super::relations::null_safe_method_call(c, call);
+    }
 }
 
 pub(crate) fn method_call<'arena>(c: &mut Checker<'_, 'arena>, call: &MethodCall<'arena>) {

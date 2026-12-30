@@ -1865,3 +1865,83 @@ union of arrays that declare the same one, as `unionEntryTypes()` does.
 `is_array()` narrows to, can be identical to a list. Without it `@phpstan-assert-if-true list<mixed> $value` was
 impossible for such an array. `crates/pun-analyse/tests/fixtures/coverage/receivers-and-callbacks` covers it against
 PHPStan 2.3.5.
+
+## A constant string that is no decimal integer is never a `decimal-int-string`
+
+`ttype/comparator/atomic_comparator.rs`, `strings_can_be_identical()`: a constant string equals a `decimal-int-string`
+only when it is one, so `$int . '' === '05'` and `$int . '' === '1E5'` are always false, as in PHPStan 2.3.5.
+`crates/pun-analyse/tests/fixtures/coverage/concat-accessories` covers it.
+
+## A template replaced inside an intersection
+
+`ttype/template/inferred_type_replacer.rs` `replace_atomic()`: the members of a named object's intersection are replaced
+one by one, as PHPStan's `IntersectionType::traverse()` intersects the replaced members with
+`TypeCombinator::intersect()`. Upstream replaced them as one union, which merged a member into another that contains it:
+in `Legacy&Mock&T` with `T` at its bound `object`, `Mock|object` is `object`, so the type was `Legacy&object`, read
+as `Legacy`, where PHPStan has `Mock`. A member replaced by `mixed` is dropped. A member a template replaces with a
+union still distributes the intersection (`distribute_intersections()`). This is Mockery's
+`LegacyMockInterface&MockInterface&TMock` when `TMock` is not inferred.
+`crates/pun-analyse/tests/fixtures/coverage/template-intersection-members` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#426).
+
+## PHPDoc tags phpdoc-parser rejects
+
+`scanner/docblock.rs` `parse_phpdoc()`, which `parse_docblock_trivia()` and mago-analyzer's inline docblocks use: a tag
+phpdoc-parser cannot parse is left out of the document, as PHPStan reads an `InvalidTagValueNode` for it, so a
+parameter, return or variable keeps its native type. Mago's parser reads types by precedence and accepts some that
+phpdoc-parser rejects: a union or an intersection there holds only atomic types, so `A|B&C`, `A&B|C`, `?A|B` and `A|?B`
+are parse errors, in a tag, a generic argument, an array shape item, a conditional type or a callable's parameter alike.
+`pun_phpstan::phpdoc::tags()`, the port of phpdoc-parser that the `phpDoc.parseError` rule reads, decides which tags are
+invalid; they are matched by line and name. The parser crate is unchanged, so pun-lint's own PHPDoc reads see the same
+documents as before; its type-aware rules read this metadata, as Rector reads PHPStan's. Mockery's `mock()` declares
+`@param array<class-string<TMock>|TMock|Closure(LegacyMockInterface&MockInterface&TMock):LegacyMockInterface&MockInterface&TMock|array<TMock>> $args`,
+which phpdoc-parser rejects (`Unexpected token "&", expected '>'`): PHPStan infers no `TMock` from it, and
+`Mockery::mock(Song::class)` is `Mockery\MockInterface`, where Pun read the tag and gave `Song&MockInterface`. The float
+shape keys of "Decoded quoted PHPDoc array keys" are such tags, so `duplicate_array_keys.rs` now checks that the
+parameter keeps its native `array`. `Cargo.toml` depends on `punphp-phpstan` for the port.
+`crates/pun-analyse/tests/fixtures/coverage/phpdoc-mixed-composites` covers it against PHPStan 2.3.5, in vendor code too
+(shipfastlabs/pun#427).
+
+## Static closures
+
+`scanner/function_like.rs` `scan_closure()` and `scan_arrow_function()`: a `static function` or `static fn` gets
+`MetadataFlags::STATIC`, as a static method does. Pun reads it to describe the closure as `static-Closure(…)` at the
+precise level (`ClosureType::$isStatic`). The analyser keeps taking a closure's scope from its `static` keyword.
+`crates/pun-analyse/tests/fixtures/coverage/static-closure-description` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#434).
+
+## A patch that spells out a variadic built-in
+
+`metadata/function_like.rs` `apply_patch()`: when the original ends in a variadic parameter and the patch has no
+variadic and at least as many parameters, the patch's parameters replace the original's before the count and name
+checks. PHPStan maps a stub's parameters by position onto `functionMap.php`, which spells out such a built-in:
+`arrayFunctions.stub`'s `array_udiff(array $one, array $two, callable $three)` for the prelude's
+`array_udiff(array $array, ...$rest)`. The closure passed to it then gets the callable's parameter types.
+`crates/pun-analyse/tests/fixtures/coverage/array-callback-parameters` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#423).
+
+## A docblock type the declared type can't contain
+
+`scanner/ttype.rs` `merge_documented_type_with_native()`: PHPStan's `TypehintHelper::decideType()` keeps a `@param` or
+`@return` type only when the declared type is its supertype. A documented member that overlaps no declared member can't
+be a subtype, so the declared type stands: `@param array|Arrayable` on `array|string` is `array|string`, and
+`@param int` on `float` is `float`. Upstream merged them (`array|Arrayable|string`). Class hierarchies aren't known
+while scanning, so a documented class always overlaps a declared one and keeps the docblock.
+`crates/pun-analyse/tests/fixtures/coverage/phpdoc-not-subtype-of-native` covers it against PHPStan 2.3.5
+(shipfastlabs/pun#465).
+`void` is a kind of its own, so `@return void` on a declared `bool` is `bool` too: upstream's kind check let an
+unknown kind overlap everything (shipfastlabs/pun#489).
+
+## A `decimal-int-string` array key is an `int`
+
+`ttype/mod.rs` `widen_numeric_string_key()`, which an offset write and an array literal use for their key, and
+pun-analyse's `array_flip()` provider (`rules/flip_intersect.rs`) for the flipped values: a non-literal
+`decimal-int-string` key is replaced by `int`, as `AccessoryDecimalIntegerStringType::toArrayKey()`
+returns `IntegerType`, so `$a[(string) $int] = true` is `non-empty-array<int, true>` where it was
+`non-empty-array<int|decimal-int-string, true>`. A `numeric-string` key still widens to `int|numeric-string`.
+`ttype/template/inferred_type_replacer.rs` `to_array_key()`: a key a template replaces goes through the same widening,
+as TypeNodeResolver's `toArrayKey()`, so `array_combine()` and `array_fill_keys()` with `decimal-int-string` keys give
+`array<int, ...>` and with `numeric-string` keys `array<int|numeric-string, ...>`.
+`ttype/builder.rs` `normalize_numeric_string_keys()`: a PHPDoc `array<K, V>` key goes through it too, as
+TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array<int, int>`.
+`crates/pun-analyse/tests/fixtures/coverage/decimal-int-string-keys` covers it against PHPStan 2.3.5.

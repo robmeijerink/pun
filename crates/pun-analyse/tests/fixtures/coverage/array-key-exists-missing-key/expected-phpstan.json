@@ -1,0 +1,117 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 19,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array<mixed, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 25,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array<mixed, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<mixed~'url', mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 42,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array<mixed, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<mixed~5, mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 47,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 5 does not exist on array<mixed, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<mixed~'url', int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 51,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array<mixed, int>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 54,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array<mixed, int>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<string, mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 61,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'url' does not exist on array{id: int}.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 78,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<mixed~'y', mixed>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 80,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'y' does not exist on array<mixed, mixed>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<mixed~('x'|'y'), int>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 84,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'x' does not exist on array<mixed, int>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 85,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'y' does not exist on array<mixed, int>.",
+   "tip": null
+  }
+ ]
+}

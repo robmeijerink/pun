@@ -1662,6 +1662,81 @@ fn negate_each_clause(clauses: &[Clause], algebra_thresholds: &AlgebraThresholds
         .map(|negated| negated.into_iter().flatten().collect())
 }
 
+/// Pun: the clauses that hold where `conditional` is true, or where it is false. Where it is too large as a whole they
+/// are those of its sides: both sides of a true `&&` are true and both sides of a false `||` are false, as PHPStan
+/// specifies them, and nothing is known otherwise. A side that assigns what the other one tests is not split.
+pub fn clauses_by_side<A>(
+    conditional: &Expression,
+    truthy: bool,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    algebra_thresholds: &AlgebraThresholds,
+    formula_size_threshold: u16,
+) -> Vec<Clause>
+where
+    A: Arena,
+{
+    let whole = get_formula(
+        conditional.span(),
+        conditional.span(),
+        conditional,
+        assertion_context,
+        artifacts,
+        algebra_thresholds,
+        formula_size_threshold,
+    )
+    .map(|clauses| {
+        if truthy {
+            return clauses;
+        }
+
+        negate_or_synthesize(
+            &clauses,
+            conditional,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )
+    })
+    .filter(|clauses| !clauses.iter().any(|clause| clause.wedge));
+
+    if let Some(clauses) = whole {
+        return clauses;
+    }
+
+    let sides = |expression: &Expression, truthy: bool| {
+        clauses_by_side(
+            expression,
+            truthy,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )
+    };
+
+    match unwrap_expression(conditional) {
+        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
+            sides(operand, !truthy)
+        }
+        Expression::Binary(binary)
+            if matches!(
+                (&binary.operator, truthy),
+                (BinaryOperator::And(_) | BinaryOperator::LowAnd(_), true)
+                    | (BinaryOperator::Or(_) | BinaryOperator::LowOr(_), false)
+            ) && !artifacts
+                .short_circuit_assignment_types
+                .contains_key(&(binary.lhs.start_offset(), binary.rhs.end_offset())) =>
+        {
+            let mut clauses = sides(binary.lhs, truthy);
+            clauses.extend(sides(binary.rhs, truthy));
+            clauses
+        }
+        _ => vec![],
+    }
+}
+
 pub fn negate_or_synthesize<A>(
     clauses: &[Clause],
     conditional: &Expression,

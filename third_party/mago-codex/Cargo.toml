@@ -95,6 +95,10 @@ version = "2.7.4"
 version = "5.0"
 default-features = false
 
+[dependencies.pun-phpstan]
+package = "punphp-phpstan"
+path = "../../crates/pun-phpstan"
+
 [dependencies.pun-tokens]
 package = "punphp-tokens"
 path = "../../crates/pun-tokens"

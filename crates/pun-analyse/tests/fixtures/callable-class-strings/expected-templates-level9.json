@@ -1,0 +1,56 @@
+{
+    "totals": {
+        "errors": 0,
+        "file_errors": 7
+    },
+    "files": {
+        "Templates.php": {
+            "errors": 7,
+            "messages": [
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<X of T>, 'inst'} given.",
+                    "line": 26,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<X of T>, 'missing'} given.",
+                    "line": 27,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{X of T, 'missing'} given.",
+                    "line": 38,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<X>, 'ok'} given.",
+                    "line": 47,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{X, 'ok'} given.",
+                    "line": 56,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<X of F>, 'missing'} given.",
+                    "line": 84,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #1 $callback of function call_user_func expects callable(): mixed, array{class-string<X of object>, 'ok'} given.",
+                    "line": 93,
+                    "ignorable": true,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    },
+    "errors": []
+}

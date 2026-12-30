@@ -39,10 +39,7 @@ pun composer exec --list
 - A binary of composer.json's own `bin` runs through the interpreter its shebang names, else `php`.
 - Without a binary, in a terminal, asks which binary to run; otherwise, and with `--list`, lists the files of the bin dir (without a `.bat` beside its binary) and composer.json's `bin`, marked `(local)`.
 - Exits with the binary's exit code, after Composer's line about it when it isn't 0.
-
-## Limitations
-
-- `exec` doesn't take Composer's `--help` or `--profile` after the binary: put them before `exec`, or after `--` for the binary.
+- A `--help` or `-h` before `--`, also after the binary, shows this command's help instead of running the binary, as Composer does. `--profile` there changes nothing.
 
 ## Exit codes
 

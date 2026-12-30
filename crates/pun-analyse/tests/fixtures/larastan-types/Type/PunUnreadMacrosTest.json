@@ -1,0 +1,28 @@
+{
+    "test": "Type/PunUnreadMacrosTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-unread-macros.php",
+            "declares": [
+                "pununreadmacros\\mixin",
+                "pununreadmacros\\bymixin",
+                "pununreadmacros\\byname",
+                "pununreadmacros\\byclosure",
+                "pununreadmacros\\readable",
+                "pununreadmacros\\calls"
+            ],
+            "asserts": [],
+            "errors": [
+                {
+                    "line": 57,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunUnreadMacros\\Readable::punFromMixin().",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

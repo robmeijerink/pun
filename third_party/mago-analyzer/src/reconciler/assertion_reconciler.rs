@@ -1430,7 +1430,7 @@ fn get_iteration_type<'meta>(
 
 /// Gives a generic descendant named without type arguments the arguments its
 /// ancestor carries, through the descendant's `@extends`/`@implements` mapping.
-fn specialize_from_ancestor(
+pub fn specialize_from_ancestor(
     codebase: &CodebaseMetadata,
     descendant: &TNamedObject,
     ancestor: &TNamedObject,

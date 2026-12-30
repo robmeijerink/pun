@@ -1,0 +1,96 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 20,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method ObjectStaticDynamicCall\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 21,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method ObjectStaticDynamicCall\\Foo::doFoo() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 21,
+   "identifier": "method.staticCall",
+   "message": "Static call to instance method ObjectStaticDynamicCall\\Foo::doFoo().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 22,
+   "identifier": "staticMethod.notFound",
+   "message": "Call to an undefined static method ObjectStaticDynamicCall\\Foo::nope().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 24,
+   "identifier": "staticMethod.notFound",
+   "message": "Call to an undefined static method ObjectStaticDynamicCall\\Foo::nope().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 24,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method ObjectStaticDynamicCall\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 25,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method ObjectStaticDynamicCall\\Foo::doFoo() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 25,
+   "identifier": "method.staticCall",
+   "message": "Static call to instance method ObjectStaticDynamicCall\\Foo::doFoo().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 26,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method ObjectStaticDynamicCall\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 27,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of static method ObjectStaticDynamicCall\\Foo::doQux() expects string, int given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 28,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method ObjectStaticDynamicCall\\Foo::doFoo() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 28,
+   "identifier": "method.staticCall",
+   "message": "Static call to instance method ObjectStaticDynamicCall\\Foo::doFoo().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 29,
+   "identifier": "staticMethod.notFound",
+   "message": "Call to an undefined static method ObjectStaticDynamicCall\\Foo::nope().",
+   "tip": null
+  }
+ ]
+}

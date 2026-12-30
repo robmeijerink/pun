@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 
 use mago_codex::misc::GenericParent;
@@ -18,7 +18,11 @@ use mago_codex::ttype::flags::UnionFlags;
 use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_span::{HasSpan, Span};
-use mago_syntax::cst::{Access, ArrayElement, Expression, TokenSeparatedSequence};
+use mago_syntax::cst::{
+    Access, ArrayElement, ClassConstantAccess, ClassLikeConstantSelector, Expression, Program,
+    TokenSeparatedSequence,
+};
+use mago_syntax::walker::MutWalker;
 use pun_phpstan::types::{
     ARRAY_COUNT_LIMIT, Accessory, ConstArray, NeverKind, Param, ShapeBuilder, Signature, Template,
     Tri, Type, intersect, mixed, oversized_array, union,
@@ -71,7 +75,10 @@ impl Checker<'_, '_> {
         Some(keeping_filled(self.closure_parameter(at), || {
             declared::with_classes(self, || {
                 let source = self.source_type(at, &self.origins, types);
-                self.restore_inferred(at, self.to_phpstan(actual), source.as_ref())
+                self.literal_class_name(
+                    at,
+                    self.restore_inferred(at, self.to_phpstan(actual), source.as_ref()),
+                )
             })
         }))
     }
@@ -180,9 +187,22 @@ impl Checker<'_, '_> {
                     ConversionScope::Current => self.refine_method_guards(e, ty),
                     ConversionScope::Selected => self.refine_method_guards_in(e, ty, types),
                 };
-                self.restore_inferred(e.span(), ty, source.as_ref())
+                self.literal_class_name(
+                    e.span(),
+                    self.restore_inferred(e.span(), ty, source.as_ref()),
+                )
             })
         })
+    }
+
+    /// MutatingScope types `$o::class` as the class-string of `$o`'s object type with AccessoryLiteralStringType: the
+    /// name a `::class` fetch gives is literal, which Mago's class-string of a type or template doesn't record.
+    fn literal_class_name(&self, at: Span, ty: Type) -> Type {
+        if matches!(ty, Type::ClassString(_)) && self.literal_class_names.contains(&at) {
+            intersect(vec![ty, Type::Accessory(Accessory::LiteralString)])
+        } else {
+            ty
+        }
     }
 
     fn restore_inferred(&self, at: Span, actual: Type, source: Option<&Type>) -> Type {
@@ -835,14 +855,6 @@ impl Checker<'_, '_> {
                     Some(receiver) => super::super::method_reflection::called_on(t, receiver),
                     None => t.clone(),
                 };
-                let infer::Origin::Callback(_, argument, parameter) = origin else {
-                    return declared::codex_return(self, f, declaring).map(|t| {
-                        inferred_argument(&pun_phpstan::types::resolve_template_types(
-                            &called_on(&t),
-                            &receiver_map,
-                        ))
-                    });
-                };
                 let params: Vec<_> = declared::codex_params(self, f, declaring)
                     .iter()
                     .map(|t| {
@@ -860,6 +872,60 @@ impl Checker<'_, '_> {
                         None => Some(i),
                     })
                     .collect();
+                let infer::Origin::Callback(_, argument, parameter) = origin else {
+                    // GenericParametersAcceptorResolver::resolve(): a call's template that its arguments infer
+                    // as `mixed` is that `mixed`, implicit or explicit; only one left unresolved is its bound
+                    let mut map = pun_phpstan::types::TemplateMap::default();
+                    for (i, (_, span)) in args.iter().enumerate() {
+                        let (Some(p), Some(actual)) =
+                            (positions[i].and_then(|i| params.get(i)), types.get(span))
+                        else {
+                            continue;
+                        };
+                        // A closure written as the argument is typed with the callable's parameters while the
+                        // templates are inferred, so what it returns from its own parameters is the bound
+                        if self.returns_own_parameter(*span, origins) {
+                            continue;
+                        }
+                        let actual = self.to_phpstan(actual);
+                        let actual = self
+                            .source_type(*span, origins, types)
+                            .map_or(actual.clone(), |source| restore(actual, &source));
+                        map = map.union(declared::with_classes(self, || {
+                            pun_phpstan::types::infer_template_types(p, &actual)
+                        }));
+                    }
+                    let inferred = map.types();
+                    fn mixed(t: &Type, inferred: &[(&str, &str, &Type)]) -> Type {
+                        match t {
+                            Type::Template(tt)
+                                if !tt.argument && super::arguments::is_callees(tt) =>
+                            {
+                                inferred
+                                    .iter()
+                                    .find(|(n, s, _)| *n == tt.name && *s == tt.scope)
+                                    .map(|(_, _, t)| *t)
+                                    .filter(|t| {
+                                        matches!(
+                                            t,
+                                            Type::Mixed { .. } | Type::SubtractedMixed { .. }
+                                        )
+                                    })
+                                    .map_or_else(|| t.clone(), Clone::clone)
+                            }
+                            t => t.traverse(&|i| mixed(i, inferred)),
+                        }
+                    }
+                    return declared::codex_return(self, f, declaring).map(|t| {
+                        inferred_argument(&mixed(
+                            &pun_phpstan::types::resolve_template_types(
+                                &called_on(&t),
+                                &receiver_map,
+                            ),
+                            &inferred,
+                        ))
+                    });
+                };
                 let callable = params.get(positions[*argument]?)?;
                 let mut map = pun_phpstan::types::TemplateMap::default();
                 for (i, (_, span)) in args.iter().enumerate().filter(|(i, _)| i != argument) {
@@ -917,6 +983,98 @@ impl Checker<'_, '_> {
                 (!types.is_empty()).then(|| union(types))
             }
         }
+    }
+
+    /// Whether the argument at `span` is a closure that returns a value of one of its own parameters with a native
+    /// type, which PHPStan intersects with the callable's unresolved parameter type while it infers the templates.
+    /// A `function`'s returns aren't followed: one with such a parameter counts.
+    fn returns_own_parameter(&self, span: Span, origins: &infer::Origins) -> bool {
+        fn derived(span: Span, origins: &infer::Origins, closure: Span) -> Option<usize> {
+            match origins.get(&span)? {
+                infer::Origin::Callback(call, argument, parameter) => {
+                    (call.args.get(*argument)?.1 == closure).then_some(*parameter)
+                }
+                infer::Origin::Copy(from)
+                | infer::Origin::Offset(from, _)
+                | infer::Origin::Unset(from, _) => derived(*from, origins, closure),
+                infer::Origin::Array(items) => items
+                    .iter()
+                    .find_map(|(_, value)| derived(*value, origins, closure)),
+                _ => None,
+            }
+        }
+        let text = self.written(span);
+        let mut code = text.as_str();
+        loop {
+            code = code.trim_start();
+            if let Some(rest) = code.strip_prefix('(') {
+                code = rest;
+            } else if let Some((_, rest)) = code.strip_prefix("/*").and_then(|c| c.split_once("*/"))
+            {
+                code = rest;
+            } else {
+                break;
+            }
+        }
+        let code = code.strip_prefix("static").map_or(code, str::trim_start);
+        let keyword = |word: &str| {
+            code.strip_prefix(word)
+                .is_some_and(|rest| rest.starts_with(|c: char| c == '(' || c.is_whitespace()))
+        };
+        let arrow = keyword("fn");
+        if !arrow && !keyword("function") {
+            return false;
+        }
+        let Some(open) = code.find('(') else {
+            return false;
+        };
+        // the parameter list, split at its own commas
+        let mut depth = 0usize;
+        let mut typed = Vec::new();
+        let mut from = open + 1;
+        let mut close = None;
+        for (i, c) in code[open..].char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let at = open + i;
+            if (c == ',' && depth == 1) || depth == 0 {
+                let parameter = code[from..at].trim();
+                let parameter = parameter
+                    .strip_prefix('&')
+                    .unwrap_or(parameter)
+                    .trim_start();
+                let parameter = parameter.strip_prefix("...").unwrap_or(parameter);
+                if !parameter.is_empty() {
+                    typed.push(!parameter.starts_with('$'));
+                }
+                from = at + 1;
+            }
+            if depth == 0 {
+                close = Some(at);
+                break;
+            }
+        }
+        let Some(close) = close else {
+            return false;
+        };
+        if !arrow {
+            return typed.contains(&true);
+        }
+        // the arrow function's body starts after the `=>` that follows its parameter list
+        let Some(at) = code[close..].find("=>") else {
+            return false;
+        };
+        let after = code[close + at + 2..].trim_start();
+        let start = span.start.offset + u32::try_from(text.len() - after.len()).unwrap_or(u32::MAX);
+        origins
+            .keys()
+            .filter(|s| s.start.offset == start && s.end.offset <= span.end.offset)
+            .max_by_key(|s| s.end.offset)
+            .and_then(|body| derived(*body, origins, span))
+            .is_some_and(|parameter| typed.get(parameter).copied().unwrap_or(false))
     }
 
     fn literal_array(
@@ -1035,10 +1193,18 @@ impl Checker<'_, '_> {
                 .as_deref()
                 .map_or_else(mixed, |t| self.to_phpstan(t)),
             templates: vec![],
+            is_static: false,
         };
         if let Some(id) = s.get_source()
             && let Some(f) = self.codebase.get_function_like(&id)
         {
+            // a `static function` or `static fn`; a first-class callable of a static method is not one
+            signature.is_static = s.is_closure
+                && matches!(
+                    id,
+                    mago_codex::identifier::function_like::FunctionLikeIdentifier::Closure(..)
+                )
+                && f.flags.is_static();
             let class = match id {
                 mago_codex::identifier::function_like::FunctionLikeIdentifier::Method(class, _) => {
                     self.codebase.get_class_like(class.as_bytes())
@@ -1940,12 +2106,26 @@ fn restore_metadata(actual: Type, source: &Type, restore_list: bool) -> Type {
         (Type::Iterable(k, v), Type::Array(sk, sv) | Type::Iterable(sk, sv)) => {
             Type::Iterable(Box::new(restore(*k, sk)), Box::new(restore(*v, sv)))
         }
-        (Type::Intersection(parts), source) => intersect(
-            parts
-                .into_iter()
-                .map(|t| restore_metadata(t, source, restore_list))
-                .collect(),
-        ),
+        (Type::Intersection(parts), source) => {
+            // an array narrowed to hold an offset keeps its own key and value types: `array_key_exists()` leaves an
+            // implicit mixed where the declared `array<mixed>` says explicit
+            let holds_offset = parts
+                .iter()
+                .any(|p| matches!(p, Type::Accessory(Accessory::HasOffsetValue(..))));
+            intersect(
+                parts
+                    .into_iter()
+                    .map(|t| match t {
+                        Type::Array(k, v)
+                            if holds_offset && matches!(*v, Type::Mixed { explicit: false }) =>
+                        {
+                            Type::Array(k, v)
+                        }
+                        t => restore_metadata(t, source, restore_list),
+                    })
+                    .collect(),
+            )
+        }
         (Type::Mixed { .. }, source @ (Type::Intersection(_) | Type::ConstArray(_)))
             if source.is_array().yes() && source.is_callable().yes() =>
         {
@@ -2083,6 +2263,35 @@ fn finish_shape(shape: ConstArray) -> Type {
     builder.get()
 }
 
+/// The spans of the `$value::class` fetches in `program`: a class name the fetch reads from an expression, not from a
+/// name, `self`, `static` or `parent`.
+pub(in super::super) fn literal_class_names(program: &Program) -> HashSet<Span> {
+    struct Fetches(HashSet<Span>);
+    impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Fetches {
+        fn walk_in_class_constant_access(
+            &mut self,
+            fetch: &'ast ClassConstantAccess<'arena>,
+            (): &mut (),
+        ) {
+            let dynamic = !matches!(
+                fetch.class.unparenthesized(),
+                Expression::Identifier(_)
+                    | Expression::Self_(_)
+                    | Expression::Static(_)
+                    | Expression::Parent(_)
+            );
+            if dynamic
+                && matches!(&fetch.constant, ClassLikeConstantSelector::Identifier(name) if name.value.eq_ignore_ascii_case(b"class"))
+            {
+                self.0.insert(fetch.span());
+            }
+        }
+    }
+    let mut fetches = Fetches(HashSet::new());
+    fetches.walk_program(program, &mut ());
+    fetches.0
+}
+
 #[cfg(test)]
 mod never_identity_tests {
     use std::collections::HashMap;
@@ -2155,6 +2364,7 @@ mod callable_metadata_tests {
             }],
             ret: Type::String,
             templates: vec![],
+            is_static: false,
         })));
         let source = Type::Union(vec![concrete.clone(), Type::Null]);
         let erased = Type::Callable(Some(Box::new(Signature {
@@ -2167,6 +2377,7 @@ mod callable_metadata_tests {
             }],
             ret: mixed(),
             templates: vec![],
+            is_static: false,
         })));
         assert_eq!(restore(erased, &source), concrete);
         assert_eq!(restore(Type::Callable(None), &source), concrete);

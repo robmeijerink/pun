@@ -1133,6 +1133,37 @@ fn migrates_php_cs_fixer_config() {
     );
 }
 
+/// `pun migrate` moves pint.json's laravel preset rules such as `phpdoc/no-package` to lint, and `pun check --fix`
+/// then leaves the files laravel-ide-helper generates as Pint 1.32.1 does: it changes only app/A.php.
+#[test]
+fn check_leaves_the_ide_helper_files_as_pint_does() {
+    let source = "<?php\n\n/**\n * @package App\n */\nclass A\n{\n}\n";
+    let dir = common::project(
+        "cli",
+        "ide-helper",
+        &[
+            ("pint.json", "{\n    \"preset\": \"laravel\"\n}\n"),
+            ("app/A.php", source),
+            ("_ide_helper.php", source),
+            ("app/_ide_helper_models.php", source),
+            ("app/Sub/_ide_helper_actions.php", source),
+        ],
+    );
+    let (_, err, code) = pun(&dir, &["migrate"]);
+    assert_eq!(code, Some(0), "{err}");
+    let (_, err, code) = pun(&dir, &["check", "--fix"]);
+    assert_eq!(code, Some(0), "{err}");
+    let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+    assert_eq!(read("app/A.php"), "<?php\n\nclass A {}\n");
+    for f in [
+        "_ide_helper.php",
+        "app/_ide_helper_models.php",
+        "app/Sub/_ide_helper_actions.php",
+    ] {
+        assert_eq!(read(f), source, "{f}");
+    }
+}
+
 #[test]
 fn extension_list_says_why_each_is_on() {
     let dir = scratch("cli", "extensions");

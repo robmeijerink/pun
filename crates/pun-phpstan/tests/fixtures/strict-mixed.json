@@ -1977,6 +1977,88 @@
         },
         {
             "input": {
+                "kind": "generator",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    },
+                    "mixed",
+                    "explicit"
+                ]
+            },
+            "tree": [
+                "generic",
+                "Generator",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ],
+                    [
+                        "mixed",
+                        false
+                    ],
+                    [
+                        "mixed",
+                        true
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "projected",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    }
+                ]
+            },
+            "tree": [
+                "generic",
+                "ArrayObject",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
                 "kind": "union",
                 "parts": [
                     "object",
@@ -2322,6 +2404,92 @@
         },
         {
             "input": {
+                "kind": "generator",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    },
+                    "mixed",
+                    "explicit"
+                ]
+            },
+            "explicit": false,
+            "implicit": false,
+            "tree": [
+                "generic",
+                "Generator",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ],
+                    [
+                        "mixed",
+                        false
+                    ],
+                    [
+                        "mixed",
+                        true
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "projected",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    }
+                ]
+            },
+            "explicit": false,
+            "implicit": false,
+            "tree": [
+                "generic",
+                "ArrayObject",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
                 "kind": "union",
                 "parts": [
                     "object",
@@ -2669,6 +2837,89 @@
         },
         {
             "input": {
+                "kind": "generator",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    },
+                    "mixed",
+                    "explicit"
+                ]
+            },
+            "explicit": false,
+            "implicit": true,
+            "tree": [
+                "generic",
+                "Generator",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "strict"
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ],
+                    [
+                        "strict"
+                    ],
+                    [
+                        "mixed",
+                        true
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "projected",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    }
+                ]
+            },
+            "explicit": false,
+            "implicit": true,
+            "tree": [
+                "generic",
+                "ArrayObject",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "strict"
+                        ],
+                        [
+                            "mixed",
+                            true
+                        ]
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
                 "kind": "union",
                 "parts": [
                     "object",
@@ -2999,6 +3250,90 @@
         },
         {
             "input": {
+                "kind": "generator",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    },
+                    "mixed",
+                    "explicit"
+                ]
+            },
+            "explicit": true,
+            "implicit": false,
+            "tree": [
+                "generic",
+                "Generator",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "strict"
+                        ]
+                    ],
+                    [
+                        "mixed",
+                        false
+                    ],
+                    [
+                        "mixed",
+                        true
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "projected",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    }
+                ]
+            },
+            "explicit": true,
+            "implicit": false,
+            "tree": [
+                "generic",
+                "ArrayObject",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "mixed",
+                            false
+                        ],
+                        [
+                            "strict"
+                        ]
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
                 "kind": "union",
                 "parts": [
                     "object",
@@ -3321,6 +3656,87 @@
                         [
                             "mixed",
                             true
+                        ]
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "generator",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    },
+                    "mixed",
+                    "explicit"
+                ]
+            },
+            "explicit": true,
+            "implicit": true,
+            "tree": [
+                "generic",
+                "Generator",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "strict"
+                        ],
+                        [
+                            "strict"
+                        ]
+                    ],
+                    [
+                        "strict"
+                    ],
+                    [
+                        "mixed",
+                        true
+                    ]
+                ]
+            ]
+        },
+        {
+            "input": {
+                "kind": "projected",
+                "parts": [
+                    "explicit",
+                    {
+                        "kind": "iterable",
+                        "parts": [
+                            "mixed",
+                            "explicit"
+                        ]
+                    }
+                ]
+            },
+            "explicit": true,
+            "implicit": true,
+            "tree": [
+                "generic",
+                "ArrayObject",
+                [
+                    [
+                        "mixed",
+                        true
+                    ],
+                    [
+                        "iterable",
+                        [
+                            "strict"
+                        ],
+                        [
+                            "strict"
                         ]
                     ]
                 ]

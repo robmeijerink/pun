@@ -377,6 +377,17 @@ where
     let key_type = key_type.map(normalize_key_type);
     let key_type = key_type.as_ref();
 
+    // Pun: writing a key to null gives `array{key: value}`, which a general array alternative with that key written
+    // already covers, as in PHPStan; combining the two would drop the written key
+    if !key_values.is_empty()
+        && new_type
+            .types
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_some()))
+    {
+        new_type.types.to_mut().retain(|atomic| !atomic.is_null() && !atomic.is_void());
+    }
+
     new_type.types = new_type
         .types
         .into_owned()

@@ -41,7 +41,7 @@ It also takes the [options of every `pun composer` command](/docs/commands/compo
 
 ## What happens
 
-- Reads a setting as Composer does: from composer.json, the global `config.json` and `auth.json`, `COMPOSER_AUTH` and the `COMPOSER_*` variables, then Composer's defaults; `--list` shows them all.
+- Reads a setting as Composer does: from composer.json, the global `config.json` and `auth.json`, `COMPOSER_AUTH` (only its authentication settings, `github-domains`, `gitlab-domains` and `forgejo-domains`, as in Composer) and the `COMPOSER_*` variables, then Composer's defaults; `--list` shows them all.
 - Writes config settings, checking each value as Composer does.
 - Writes root properties such as `name` and `license`, `extra.*`, `suggest.*`, `scripts.*`, repositories and policies.
 - Writes credentials such as `github-oauth` and `http-basic` to `auth.json`, which only its owner can read.

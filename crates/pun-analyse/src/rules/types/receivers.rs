@@ -279,10 +279,21 @@ impl<'a> Checker<'a, '_> {
                             .unwrap_or_default()
                     }
                 });
-                let names: Vec<_> = declared::class_templates(self, declaring)
-                    .into_iter()
-                    .map(|t| t.name)
-                    .collect();
+                let templates = declared::class_templates(self, declaring);
+                // an object without type arguments reads its class's templates as their defaults or bounds
+                // (ClassReflection::getActiveTemplateTypeMap())
+                let args: Vec<_> = if matches!(t, Type::Object(..)) && !declaring.kind.is_trait() {
+                    (templates.iter().enumerate())
+                        .map(|(i, tt)| {
+                            args.get(i).cloned().unwrap_or_else(|| {
+                                tt.default.clone().unwrap_or_else(|| tt.bound.clone())
+                            })
+                        })
+                        .collect()
+                } else {
+                    args
+                };
+                let names: Vec<_> = templates.into_iter().map(|t| t.name).collect();
                 let scope = format!("class {class}");
                 declared::with_classes(self, || {
                     for variant in &mut method.variants.all {
@@ -604,14 +615,20 @@ pub(in super::super) fn method_call<'arena>(
     args: &ArgumentList<'arena>,
     nullsafe: bool,
 ) {
-    check_method(c, object, selector, Some((span, args)), nullsafe);
+    check_method(
+        c,
+        object,
+        selector,
+        Some(params::Site::of(span, args)),
+        nullsafe,
+    );
 }
 
 pub(in super::super) fn check_method<'arena>(
     c: &mut Checker<'_, 'arena>,
     object: &Expression<'arena>,
     selector: &ClassLikeMemberSelector<'arena>,
-    arguments: Option<(Span, &ArgumentList<'arena>)>,
+    arguments: Option<params::Site<'_, 'arena>>,
     nullsafe: bool,
 ) {
     if !c.checks_expression(object) {
@@ -629,9 +646,10 @@ pub(in super::super) fn check_method<'arena>(
         ClassLikeMemberSelector::Expression(expression) => expression.expression,
         ClassLikeMemberSelector::Missing(_) => return,
     };
-    let Some((span, _)) = arguments else {
+    let Some(site) = arguments else {
         return;
     };
+    let span = site.span;
     if is_this(object) && !c.this_defined() {
         return;
     }
@@ -659,7 +677,7 @@ fn check_single_method<'arena>(
     c: &mut Checker<'_, 'arena>,
     object: &Expression<'arena>,
     name: &LocalIdentifier,
-    arguments: Option<(Span, &ArgumentList<'arena>)>,
+    arguments: Option<params::Site<'_, 'arena>>,
     nullsafe: bool,
     scope: Option<&super::super::infer::NamedCallScope>,
     method_exists: bool,
@@ -798,18 +816,19 @@ fn check_single_method<'arena>(
         let message = format!("Call to {v} method {}() of class {declaring}.", method.name);
         c.report(name, identifier, message, None);
     }
-    let Some((span, args)) = arguments else {
+    let Some(site) = arguments else {
         if !method.compound {
             calls::method_name_case(c, name, &method.declaring, declaring, false);
         }
         return;
     };
+    let span = site.span;
     if scope.is_some() && !method.compound {
         calls::method_name_case(c, name, &method.declaring, declaring, false);
     }
     let subject = format!("{declaring}::{}()", method.name);
     let first_level = c.is_top_level(span);
-    let counts = params::count(args);
+    let counts = site.counts();
     let selected_scope = scope.cloned().or_else(|| {
         c.named_call_scopes
             .get(&span)
@@ -817,7 +836,7 @@ fn check_single_method<'arena>(
             .cloned()
     });
     if method.name.eq_ignore_ascii_case("bindTo")
-        && !args.arguments.is_empty()
+        && site.list().is_some_and(|args| !args.arguments.is_empty())
         && let Expression::Variable(Variable::Direct(v)) = object
         && declared::with_classes(c, || {
             is_super_type_of(&Type::Object("Closure".into(), vec![], false), &t).yes()
@@ -827,8 +846,22 @@ fn check_single_method<'arena>(
         method.variants =
             super::super::selector::closure_bind(c, &var, span.start.offset, 0, method.variants);
     }
+    if method.name.eq_ignore_ascii_case("call")
+        && let Type::Closure(signature) = &t
+        && let Some(call) = method.variants.all.first()
+    {
+        let acceptor = super::callables::closure_call(c, signature, object.span(), call);
+        method.variants = params::Variants {
+            all: vec![acceptor],
+            named: None,
+        };
+    }
     let acceptor = method.select(c, &counts, selected_scope.as_ref());
-    let void_message = Some(format!("Result of method {subject} (void) is used."));
+    let void_message = (scope.is_none()
+        || params::names_all_found(c, span, |n| {
+            declared::with_classes(c, || c.has_method(&t, n).yes())
+        }))
+    .then(|| format!("Result of method {subject} (void) is used."));
     let subject = format!("Method {subject}");
     let call = params::Call {
         kind: params::CallKind::Method,
@@ -864,14 +897,19 @@ pub(in super::super) fn static_call<'arena>(
     c: &mut Checker<'_, 'arena>,
     call: &StaticMethodCall<'arena>,
 ) {
-    check_static(c, call.class, &call.method, Some(call));
+    check_static(
+        c,
+        call.class.unparenthesized(),
+        &call.method,
+        Some(params::Site::of(call.span(), &call.argument_list)),
+    );
 }
 
 pub(in super::super) fn check_static<'arena>(
     c: &mut Checker<'_, 'arena>,
     class: &Expression<'arena>,
     selector: &ClassLikeMemberSelector<'arena>,
-    call: Option<&StaticMethodCall<'arena>>,
+    call: Option<params::Site<'_, 'arena>>,
 ) {
     if !c.checks_expression(class)
         || matches!(
@@ -884,9 +922,39 @@ pub(in super::super) fn check_static<'arena>(
     {
         return;
     }
-    let ClassLikeMemberSelector::Identifier(name) = selector else {
-        return;
-    };
+    match selector {
+        ClassLikeMemberSelector::Identifier(name) => check_static_named(c, class, name, call, None),
+        // CallStaticMethodsRule checks a variable method name against each of its constant strings
+        ClassLikeMemberSelector::Variable(_) | ClassLikeMemberSelector::Expression(_) => {
+            let Some(call) = call else {
+                return;
+            };
+            let at = super::dynamic_names::member(selector).unwrap_or(selector.span());
+            let scopes = c
+                .named_call_scopes
+                .get(&call.span)
+                .cloned()
+                .unwrap_or_default();
+            for scope in &scopes {
+                let name = LocalIdentifier {
+                    span: at,
+                    value: scope.name.as_bytes(),
+                };
+                check_static_named(c, class, &name, Some(call), Some(scope));
+            }
+        }
+        ClassLikeMemberSelector::Missing(_) => {}
+    }
+}
+
+/// `scope` is the call's scope for this name when the call names its method with a variable.
+fn check_static_named<'arena>(
+    c: &mut Checker<'_, 'arena>,
+    class: &Expression<'arena>,
+    name: &LocalIdentifier,
+    call: Option<params::Site<'_, 'arena>>,
+    scope: Option<&super::super::infer::NamedCallScope>,
+) {
     let ty = c.phpstan_type(class).map(|t| {
         if super::super::assign::contains_nullsafe(class) {
             t.remove_null()
@@ -970,9 +1038,10 @@ pub(in super::super) fn check_static<'arena>(
         && let [model] = forwarding.as_slice()
         && let Some(k) = c.class_like(model).found()
     {
-        forwarded_static_call(c, k, name, call);
+        forwarded_static_call(c, k, name, &call);
         return;
     }
+    let mut static_call = false;
     if !method.is_static() && !forwarded {
         let in_instance_method = c.functions.last().is_some_and(|f| {
             f.kind == super::super::FunctionScopeKind::Method { is_static: false }
@@ -989,7 +1058,9 @@ pub(in super::super) fn check_static<'arena>(
             }
             let message = format!("Static call to instance method {declaring}::{declared}().");
             c.report(name, "method.staticCall", message, None);
-            return;
+            // StaticMethodCallCheck returns the method with this error: CallStaticMethodsRule still checks the
+            // arguments, but not the visibility or the name's case
+            static_call = true;
         }
     }
     let kind = if method.is_static() {
@@ -998,7 +1069,7 @@ pub(in super::super) fn check_static<'arena>(
         "method"
     };
     let visibility = method.visibility();
-    if !calls::can_call(c, c.class_scope(), &method.declaring_name(), visibility) {
+    if !static_call && !calls::can_call(c, c.class_scope(), &method.declaring_name(), visibility) {
         let v = super::super::restricted(visibility);
         let identifier = if visibility.is_private() {
             "staticMethod.private"
@@ -1009,7 +1080,9 @@ pub(in super::super) fn check_static<'arena>(
         c.report(name, identifier, message, None);
     }
     let Some(call) = call else {
-        calls::method_name_case(c, name, &method, &declaring, true);
+        if !static_call {
+            calls::method_name_case(c, name, &method, &declaring, true);
+        }
         return;
     };
     if c.classes_with(&t, name.value) != 1 {
@@ -1021,9 +1094,9 @@ pub(in super::super) fn check_static<'arena>(
     } else {
         "Method"
     };
-    let first_level = c.is_top_level(call.span());
-    let counts = params::count(&call.argument_list);
-    params::check(
+    let first_level = c.is_top_level(call.span);
+    let counts = call.counts();
+    params::check_scoped(
         c,
         &params::select(c, method.variants(), &counts),
         &counts,
@@ -1032,9 +1105,14 @@ pub(in super::super) fn check_static<'arena>(
             kind: params::CallKind::StaticMethod,
             subject: &format!("{display_kind} {subject}"),
             scope: None,
-            void_message: Some(format!("Result of {kind} {subject} (void) is used.")),
+            void_message: (scope.is_none()
+                || params::names_all_found(c, call.span, |n| {
+                    declared::with_classes(c, || c.has_method(&t, n).yes())
+                }))
+            .then(|| format!("Result of {kind} {subject} (void) is used.")),
         },
         first_level,
+        scope,
     );
 }
 
@@ -1042,7 +1120,7 @@ pub(in super::super) fn forwarded_static_call<'arena>(
     c: &mut Checker<'_, 'arena>,
     model: &mago_codex::metadata::class_like::ClassLikeMetadata,
     name: &LocalIdentifier,
-    call: &StaticMethodCall<'arena>,
+    call: &params::Site<'_, 'arena>,
 ) -> bool {
     let own = Type::Object(declared::original_name(model), vec![], false);
     let Ok(Some(declared)) = c.method_of_type(&own, name.value) else {
@@ -1058,11 +1136,11 @@ pub(in super::super) fn forwarded_static_call<'arena>(
         return false;
     };
     let subject = format!("{}::{}()", describe(c, &t), method.name);
-    let first_level = c.is_top_level(call.span());
-    let counts = params::count(&call.argument_list);
+    let first_level = c.is_top_level(call.span);
+    let counts = call.counts();
     let selected_scope = c
         .named_call_scopes
-        .get(&call.span())
+        .get(&call.span)
         .and_then(|scopes| scopes.iter().find(|scope| !scope.filtered))
         .cloned();
     let acceptor = method.select(c, &counts, selected_scope.as_ref());
@@ -1071,7 +1149,7 @@ pub(in super::super) fn forwarded_static_call<'arena>(
     let check = params::Call {
         kind: params::CallKind::StaticMethod,
         subject: &subject,
-        scope: Some(call.span()),
+        scope: Some(call.span),
         void_message,
     };
     params::check_bound_in(

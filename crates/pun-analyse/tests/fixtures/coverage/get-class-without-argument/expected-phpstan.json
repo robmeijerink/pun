@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "get-class.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'GetClassWithoutArgument\\\\Base'",
+   "tip": null
+  },
+  {
+   "file": "get-class.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<$this(GetClassWithoutArgument\\Base)>",
+   "tip": null
+  },
+  {
+   "file": "get-class.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'GetClassWithoutArgument\\\\Base'",
+   "tip": null
+  },
+  {
+   "file": "get-class.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'GetClassWithoutArgument\\\\Sealed'",
+   "tip": null
+  },
+  {
+   "file": "get-class.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'GetClassWithoutArgument\\\\Child'",
+   "tip": null
+  },
+  {
+   "file": "get-class.php (in context of class GetClassWithoutArgument\\Base)",
+   "line": 13,
+   "identifier": "return.type",
+   "message": "Method GetClassWithoutArgument\\Base::inTrait() should return int but returns class-string.",
+   "tip": null
+  }
+ ]
+}

@@ -94,157 +94,723 @@
     "url": {
         "https://example.com": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "http://example.com/path?q=1#f": {
             "scheme": "http",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "HTTPS://EXAMPLE.COM": {
             "scheme": "HTTPS",
-            "host": "EXAMPLE.COM"
+            "host": "EXAMPLE.COM",
+            "user": null,
+            "pass": null
         },
         "ftp://example.com": {
             "scheme": "ftp",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "example.com": {
             "scheme": null,
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "//example.com": {
             "scheme": null,
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "http://": false,
         "http:///path": false,
         "http:/example.com": {
             "scheme": "http",
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "http:example.com": {
             "scheme": "http",
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "https://user:pass@example.com:8080/x": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": "user",
+            "pass": "pass"
         },
         "https://example.com:99999": false,
         "https://example.com:0": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com:abc": false,
         "https://[::1]:8080/": {
             "scheme": "https",
-            "host": "[::1]"
+            "host": "[::1]",
+            "user": null,
+            "pass": null
         },
         "https://[::1": {
             "scheme": "https",
-            "host": "[:"
+            "host": "[:",
+            "user": null,
+            "pass": null
         },
         "irc://irc.libera.chat/composer": {
             "scheme": "irc",
-            "host": "irc.libera.chat"
+            "host": "irc.libera.chat",
+            "user": null,
+            "pass": null
         },
         "ircs://irc.libera.chat:6697/x": {
             "scheme": "ircs",
-            "host": "irc.libera.chat"
+            "host": "irc.libera.chat",
+            "user": null,
+            "pass": null
         },
         "mailto:a@example.com": {
             "scheme": "mailto",
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "https://ex ample.com": {
             "scheme": "https",
-            "host": "ex ample.com"
+            "host": "ex ample.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com:": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "https://@example.com": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": "",
+            "pass": null
         },
         "h-t.tp+s://example.com": {
             "scheme": "h-t.tp+s",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "1http://example.com": {
             "scheme": "1http",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "http//example.com": {
             "scheme": null,
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "localhost:8080": {
             "scheme": null,
-            "host": "localhost"
+            "host": "localhost",
+            "user": null,
+            "pass": null
         },
         "https://exa mple.com/path": {
             "scheme": "https",
-            "host": "exa mple.com"
+            "host": "exa mple.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com\n": {
             "scheme": "https",
-            "host": "example.com_"
+            "host": "example.com_",
+            "user": null,
+            "pass": null
         },
         "https://example.com/a b": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "https://ünicode.com": {
             "scheme": "https",
-            "host": "ünicode.com"
+            "host": "ünicode.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com?x": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com#x": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "https:// example.com": {
             "scheme": "https",
-            "host": " example.com"
+            "host": " example.com",
+            "user": null,
+            "pass": null
         },
         "https://example.com:80:80": {
             "scheme": "https",
-            "host": "example.com:80"
+            "host": "example.com:80",
+            "user": null,
+            "pass": null
         },
         "javascript:alert(1)": {
             "scheme": "javascript",
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "https:": {
             "scheme": "https",
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         ":https://example.com": {
             "scheme": null,
-            "host": null
+            "host": null,
+            "user": null,
+            "pass": null
         },
         "https://a@b@c.com": {
             "scheme": "https",
-            "host": "c.com"
+            "host": "c.com",
+            "user": "a@b",
+            "pass": null
         },
         "https://example.com/../x": {
             "scheme": "https",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "http://example.com:65535": {
             "scheme": "http",
-            "host": "example.com"
+            "host": "example.com",
+            "user": null,
+            "pass": null
         },
         "http://example.com:65536": false,
         "https://exam%20ple.com": {
             "scheme": "https",
-            "host": "exam%20ple.com"
+            "host": "exam%20ple.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com.": {
+            "scheme": "https",
+            "host": "example.com.",
+            "user": null,
+            "pass": null
+        },
+        "https://a.b.c.d.example": {
+            "scheme": "https",
+            "host": "a.b.c.d.example",
+            "user": null,
+            "pass": null
+        },
+        "https://ex-ample.com": {
+            "scheme": "https",
+            "host": "ex-ample.com",
+            "user": null,
+            "pass": null
+        },
+        "https://-example.com": {
+            "scheme": "https",
+            "host": "-example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example-.com": {
+            "scheme": "https",
+            "host": "example-.com",
+            "user": null,
+            "pass": null
+        },
+        "https://exa_mple.com": {
+            "scheme": "https",
+            "host": "exa_mple.com",
+            "user": null,
+            "pass": null
+        },
+        "https://1example.com": {
+            "scheme": "https",
+            "host": "1example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://123": {
+            "scheme": "https",
+            "host": "123",
+            "user": null,
+            "pass": null
+        },
+        "https://example..com": {
+            "scheme": "https",
+            "host": "example..com",
+            "user": null,
+            "pass": null
+        },
+        "https://.example.com": {
+            "scheme": "https",
+            "host": ".example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://a-": {
+            "scheme": "https",
+            "host": "a-",
+            "user": null,
+            "pass": null
+        },
+        "https://a.-b": {
+            "scheme": "https",
+            "host": "a.-b",
+            "user": null,
+            "pass": null
+        },
+        "https://a.b-": {
+            "scheme": "https",
+            "host": "a.b-",
+            "user": null,
+            "pass": null
+        },
+        "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com": {
+            "scheme": "https",
+            "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+            "user": null,
+            "pass": null
+        },
+        "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com": {
+            "scheme": "https",
+            "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+            "user": null,
+            "pass": null
+        },
+        "https://abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.com": {
+            "scheme": "https",
+            "host": "abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.com",
+            "user": null,
+            "pass": null
+        },
+        "https://abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc": {
+            "scheme": "https",
+            "host": "abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc",
+            "user": null,
+            "pass": null
+        },
+        "https://[::1]/": {
+            "scheme": "https",
+            "host": "[::1]",
+            "user": null,
+            "pass": null
+        },
+        "https://[2001:db8::1]:443/x": {
+            "scheme": "https",
+            "host": "[2001:db8::1]",
+            "user": null,
+            "pass": null
+        },
+        "https://[::ffff:1.2.3.4]/": {
+            "scheme": "https",
+            "host": "[::ffff:1.2.3.4]",
+            "user": null,
+            "pass": null
+        },
+        "https://[1:2:3:4:5:6:7:8]/": {
+            "scheme": "https",
+            "host": "[1:2:3:4:5:6:7:8]",
+            "user": null,
+            "pass": null
+        },
+        "https://[1:2:3:4:5:6:7:8:9]/": {
+            "scheme": "https",
+            "host": "[1:2:3:4:5:6:7:8:9]",
+            "user": null,
+            "pass": null
+        },
+        "https://[::g]/": {
+            "scheme": "https",
+            "host": "[::g]",
+            "user": null,
+            "pass": null
+        },
+        "https://[]/": {
+            "scheme": "https",
+            "host": "[]",
+            "user": null,
+            "pass": null
+        },
+        "https://[fe80::1%25eth0]/": {
+            "scheme": "https",
+            "host": "[fe80::1%25eth0]",
+            "user": null,
+            "pass": null
+        },
+        "https://127.0.0.1/": {
+            "scheme": "https",
+            "host": "127.0.0.1",
+            "user": null,
+            "pass": null
+        },
+        "https://256.0.0.1/": {
+            "scheme": "https",
+            "host": "256.0.0.1",
+            "user": null,
+            "pass": null
+        },
+        "ftp://ex_ample.com": {
+            "scheme": "ftp",
+            "host": "ex_ample.com",
+            "user": null,
+            "pass": null
+        },
+        "ftp://-x": {
+            "scheme": "ftp",
+            "host": "-x",
+            "user": null,
+            "pass": null
+        },
+        "git://github.com/acme/x.git": {
+            "scheme": "git",
+            "host": "github.com",
+            "user": null,
+            "pass": null
+        },
+        "ssh://git@github.com/acme/x": {
+            "scheme": "ssh",
+            "host": "github.com",
+            "user": "git",
+            "pass": null
+        },
+        "mailto:": {
+            "scheme": "mailto",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "news:comp.lang.php": {
+            "scheme": "news",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "file:///etc/passwd": {
+            "scheme": "file",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "file:/etc/passwd": {
+            "scheme": "file",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "urn:isbn:0451450523": {
+            "scheme": "urn",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "MAILTO:a@example.com": {
+            "scheme": "MAILTO",
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "https://user@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "user",
+            "pass": null
+        },
+        "https://us%41er@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us%41er",
+            "pass": null
+        },
+        "https://us%a1er@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us%a1er",
+            "pass": null
+        },
+        "https://us%4ger@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us%4ger",
+            "pass": null
+        },
+        "https://us%4@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us%4",
+            "pass": null
+        },
+        "https://us\"er@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us\"er",
+            "pass": null
+        },
+        "https://us{er@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "us{er",
+            "pass": null
+        },
+        "https://:pass@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "",
+            "pass": "pass"
+        },
+        "https://user:p:ss@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "user",
+            "pass": "p:ss"
+        },
+        "https://user:pa%20ss@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "user",
+            "pass": "pa%20ss"
+        },
+        "https://user:pa ss@example.com": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": "user",
+            "pass": "pa ss"
+        },
+        "https://example.com/a{b}": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/a|b": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/a\\b": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/a^b~c": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/a`b": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/\u0001": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://example.com/<x>": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "https://github.com/composer/composer": {
+            "scheme": "https",
+            "host": "github.com",
+            "user": null,
+            "pass": null
+        },
+        "https://github.com/composer/composer/issues": {
+            "scheme": "https",
+            "host": "github.com",
+            "user": null,
+            "pass": null
+        },
+        "http://getcomposer.org/": {
+            "scheme": "http",
+            "host": "getcomposer.org",
+            "user": null,
+            "pass": null
+        },
+        "https://gitlab.com/acme/x.git": {
+            "scheme": "https",
+            "host": "gitlab.com",
+            "user": null,
+            "pass": null
+        },
+        "git@github.com:acme/x.git": {
+            "scheme": null,
+            "host": null,
+            "user": null,
+            "pass": null
+        },
+        "https://example.com:8080": {
+            "scheme": "https",
+            "host": "example.com",
+            "user": null,
+            "pass": null
+        },
+        "HTTP://Example.COM/": {
+            "scheme": "HTTP",
+            "host": "Example.COM",
+            "user": null,
+            "pass": null
         }
+    },
+    "validate_url": {
+        "https://example.com": true,
+        "http://example.com/path?q=1#f": true,
+        "HTTPS://EXAMPLE.COM": true,
+        "ftp://example.com": true,
+        "example.com": false,
+        "//example.com": false,
+        "http://": false,
+        "http:///path": false,
+        "http:/example.com": false,
+        "http:example.com": false,
+        "https://user:pass@example.com:8080/x": true,
+        "https://example.com:99999": false,
+        "https://example.com:0": true,
+        "https://example.com:abc": false,
+        "https://[::1]:8080/": true,
+        "https://[::1": false,
+        "irc://irc.libera.chat/composer": true,
+        "ircs://irc.libera.chat:6697/x": true,
+        "mailto:a@example.com": true,
+        "https://ex ample.com": false,
+        "https://example.com:": true,
+        "https://@example.com": true,
+        "h-t.tp+s://example.com": true,
+        "1http://example.com": true,
+        "http//example.com": false,
+        "localhost:8080": false,
+        "https://exa mple.com/path": false,
+        "https://example.com\n": false,
+        "https://example.com/a b": false,
+        "https://ünicode.com": false,
+        "https://example.com?x": true,
+        "https://example.com#x": true,
+        "https:// example.com": false,
+        "https://example.com:80:80": false,
+        "javascript:alert(1)": false,
+        "https:": false,
+        ":https://example.com": false,
+        "https://a@b@c.com": false,
+        "https://example.com/../x": true,
+        "http://example.com:65535": true,
+        "http://example.com:65536": false,
+        "https://exam%20ple.com": false,
+        "https://example.com/": true,
+        "https://example.com.": true,
+        "https://a.b.c.d.example": true,
+        "https://ex-ample.com": true,
+        "https://-example.com": false,
+        "https://example-.com": false,
+        "https://exa_mple.com": false,
+        "https://1example.com": true,
+        "https://123": true,
+        "https://example..com": false,
+        "https://.example.com": false,
+        "https://a-": false,
+        "https://a.-b": false,
+        "https://a.b-": false,
+        "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com": true,
+        "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com": false,
+        "https://abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.com": false,
+        "https://abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc.abc": false,
+        "https://[::1]/": true,
+        "https://[2001:db8::1]:443/x": true,
+        "https://[::ffff:1.2.3.4]/": true,
+        "https://[1:2:3:4:5:6:7:8]/": true,
+        "https://[1:2:3:4:5:6:7:8:9]/": false,
+        "https://[::g]/": false,
+        "https://[]/": false,
+        "https://[fe80::1%25eth0]/": false,
+        "https://127.0.0.1/": true,
+        "https://256.0.0.1/": true,
+        "ftp://ex_ample.com": true,
+        "ftp://-x": true,
+        "git://github.com/acme/x.git": true,
+        "ssh://git@github.com/acme/x": true,
+        "mailto:": true,
+        "news:comp.lang.php": true,
+        "file:///etc/passwd": true,
+        "file:/etc/passwd": true,
+        "urn:isbn:0451450523": false,
+        "MAILTO:a@example.com": false,
+        "https://user@example.com": true,
+        "https://us%41er@example.com": true,
+        "https://us%a1er@example.com": false,
+        "https://us%4ger@example.com": false,
+        "https://us%4@example.com": false,
+        "https://us\"er@example.com": false,
+        "https://us{er@example.com": false,
+        "https://:pass@example.com": true,
+        "https://user:p:ss@example.com": true,
+        "https://user:pa%20ss@example.com": true,
+        "https://user:pa ss@example.com": false,
+        "https://example.com/a{b}": true,
+        "https://example.com/a|b": true,
+        "https://example.com/a\\b": true,
+        "https://example.com/a^b~c": true,
+        "https://example.com/a`b": true,
+        "https://example.com/": false,
+        "https://example.com/\u0001": false,
+        "https://example.com/<x>": true,
+        "https://github.com/composer/composer": true,
+        "https://github.com/composer/composer/issues": true,
+        "http://getcomposer.org/": true,
+        "https://gitlab.com/acme/x.git": true,
+        "git@github.com:acme/x.git": false,
+        "https://example.com:8080": true,
+        "HTTP://Example.COM/": true
     },
     "uri": {
         "https://example.com": true,

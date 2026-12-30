@@ -170,12 +170,12 @@ fn from_parsed(
             "object{{{}}}",
             items
                 .iter()
-                .map(|(key, optional, value)| {
-                    let key = all?(key.as_bytes()).unwrap_or_else(|| key.clone());
+                .map(|item| {
+                    let key = all?(item.name.as_bytes()).unwrap_or_else(|| item.name.clone());
                     Some(format!(
                         "{key}{}: {}",
-                        if *optional { "?" } else { "" },
-                        from_parsed(value, false, all)?
+                        if item.optional { "?" } else { "" },
+                        from_parsed(&item.value, false, all)?
                     ))
                 })
                 .collect::<Option<Vec<_>>>()?

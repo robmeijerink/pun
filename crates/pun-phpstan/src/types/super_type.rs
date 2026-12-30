@@ -479,6 +479,7 @@ pub(super) fn specialize_signature(ours: &Signature, theirs: &Signature) -> Sign
             .collect(),
         ret: resolve_template_types(&theirs.ret, &map),
         templates: theirs.templates.clone(),
+        is_static: theirs.is_static,
     }
 }
 
@@ -500,6 +501,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
                     .collect(),
                 ret: crate::resolve::resolve_str(&v.ret, None),
                 templates: vec![],
+                is_static: false,
             })
             .collect()
     };
@@ -509,10 +511,16 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
                 std::iter::once(c.name.clone())
                     .chain(c.ancestors.iter().cloned())
                     .find_map(|n| {
-                        symbols::lookup(&n)?
+                        let found = symbols::lookup(&n)?
                             .methods
                             .get(&method.to_ascii_lowercase())
-                            .map(of)
+                            .map(of)?;
+                        // a provider's class lists its methods without variants
+                        Some(if found.is_empty() {
+                            super::properties::method_signatures(&n, method).unwrap_or_default()
+                        } else {
+                            found
+                        })
                     })
             })
             .unwrap_or_default()
@@ -528,8 +536,11 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
             .ok()
             .and_then(|name| name.split_once("::"))
             .map_or_default(|(c, m)| method(c, m)),
-        Type::ConstArray(a) => a.callable_parts().map_or_default(|(class, _, names)| {
-            names.into_iter().flat_map(|m| method(class, m)).collect()
+        Type::ConstArray(a) => a.callable_parts().map_or_default(|(classes, _, names)| {
+            classes
+                .into_iter()
+                .flat_map(|c| names.iter().flat_map(move |m| method(c, m)))
+                .collect()
         }),
         _ => Vec::new(),
     };
@@ -538,6 +549,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
             params: vec![],
             ret: mixed(),
             templates: vec![],
+            is_static: false,
         });
     }
     variants

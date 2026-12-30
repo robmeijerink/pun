@@ -1,0 +1,48 @@
+---
+title: pun composer browse
+description: Open a package's repository or homepage in your browser.
+sidebar:
+  label: browse
+---
+
+Open a package's repository URL, or its homepage, in your browser, or print it, as `composer browse` does.
+
+## Usage
+
+```bash
+pun composer browse [packages...] [options]
+```
+
+```bash
+pun composer browse laravel/framework
+pun composer browse -H laravel/framework
+pun composer home -s monolog/monolog symfony/console
+pun composer browse
+```
+
+`home` is an alias, as in Composer. Without a package it opens the root package's own repository or homepage.
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `-H`, `--homepage` | Open the homepage instead of the repository URL. |
+| `-s`, `--show` | Print the URL instead of opening it. |
+
+It also takes the [options of every `pun composer` command](/docs/commands/composer#options).
+
+## What happens
+
+- Looks each package up where Composer does, in this order: the root package, the installed packages (`vendor/composer/installed.json`), then the project's repositories and Packagist. Without a project, it looks only in the global config's repositories and Packagist. It stops at the first version with a usable URL.
+- Takes the package's `support.source`, else its source's URL, else its homepage. With `--homepage`, it takes the homepage.
+- Accepts only a URL that PHP's `filter_var(…, FILTER_VALIDATE_URL)` accepts. A package from a `package` repository loses a `support.source` or homepage that isn't an http or https URL, as Composer's loader drops them.
+- Opens the URL with `xdg-open`, else `open`. Without either, it prints the URL to open yourself (`No suitable browser opening command found, open yourself: …`).
+- Opens a repository only once the lookup gets to it, as Composer does. A repository Pun can't use stops the command only when the lookup reaches it.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Every package's URL was opened or printed. |
+| 1 | A package wasn't found, or has no usable URL (`Package … not found`, `Invalid or missing repository URL for …`). |
+| 2 | Pun couldn't run: no `composer.json` to take the root package from, a `composer.json` that isn't valid JSON, or a repository it couldn't read. |

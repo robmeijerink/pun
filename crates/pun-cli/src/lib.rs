@@ -11,6 +11,7 @@ mod baseline;
 mod cache;
 mod composer;
 mod composer_audit;
+mod composer_browse;
 mod composer_bump;
 mod composer_check_platform_reqs;
 mod composer_clear_cache;
@@ -18,6 +19,7 @@ mod composer_config;
 mod composer_depends;
 mod composer_fund;
 mod composer_licenses;
+mod composer_policy;
 mod composer_reinstall;
 mod composer_search;
 mod composer_show;
@@ -497,7 +499,13 @@ fn run() -> ExitCode {
     if let Err(e) = composer_verb(&mut args) {
         return report::fail(e, &other).into();
     }
-    let matches = command().get_matches_from(args);
+    let matches = match command().try_get_matches_from(&args) {
+        Ok(matches) => matches,
+        Err(e) => match composer::input_error(&args, &e) {
+            Some(message) => return report::fail(anyhow::anyhow!(message), &other).into(),
+            None => e.exit(),
+        },
+    };
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Some((_, sub)) = matches.subcommand() {
         match &mut cli.cmd {

@@ -15,6 +15,7 @@ use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::resource::TResource;
+use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
@@ -1765,6 +1766,37 @@ where
                         false,
                     )
                 {
+                    did_remove_type = true;
+                }
+
+                // Pun: ArrayKeyExistsFunctionTypeSpecifyingExtension intersects the array with
+                // `ArrayType(mixed, mixed)->unsetOffset($key)`, so a mixed key type (also `array-key`, which
+                // PHPStan's ArrayType takes as mixed) becomes `mixed~$key`, and reading that key is reported.
+                // With mixed values the intersection is that second array: an earlier exclusion is gone and the
+                // values are implicit mixed. Other values add the key to the earlier exclusion.
+                if let TAtomic::Array(TArray::Keyed(TKeyedArray { parameters: Some((key_parameter, value_parameter)), .. })) =
+                    &mut atomic
+                    && let [key_atomic] = key_parameter.types.as_ref()
+                    && matches!(key_atomic, TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::ArrayKey))
+                {
+                    let mixed_values = value_parameter.is_vanilla_mixed();
+                    let excluded = match key_atomic {
+                        TAtomic::Mixed(mixed) if !mixed_values => mixed.get_subtracted_type(),
+                        _ => None,
+                    };
+                    let excluded = match excluded {
+                        Some(excluded) => mago_codex::ttype::combine_union_types(
+                            excluded,
+                            &key_name.to_union(),
+                            context.codebase,
+                            mago_codex::ttype::combiner::CombinerOptions::default(),
+                        ),
+                        None => key_name.to_union(),
+                    };
+                    *key_parameter = Arc::new(TUnion::from_atomic(TAtomic::Mixed(TMixed::with_subtracted_type(excluded))));
+                    if mixed_values {
+                        *value_parameter = Arc::new(TUnion::from_atomic(TAtomic::Mixed(TMixed::new())));
+                    }
                     did_remove_type = true;
                 }
 

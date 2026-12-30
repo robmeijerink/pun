@@ -1,0 +1,68 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "closures.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: static-Closure(int): int",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: static-Closure(string): string",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(int): int",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 22,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $c of function StaticClosures\\takesTyped expects Closure(string): int, Closure(int): int given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 23,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function StaticClosures\\takesInt expects int, Closure given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 24,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $l of function StaticClosures\\takesList expects list<int>, array{Closure(int): int} given.",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: static-Closure(): 1",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(): int",
+   "tip": null
+  },
+  {
+   "file": "closures.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Closure(): int",
+   "tip": null
+  }
+ ]
+}

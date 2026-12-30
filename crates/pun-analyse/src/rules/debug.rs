@@ -10,6 +10,7 @@ use super::{Checker, declared, function_checks, unset};
 enum Dump {
     Type,
     PhpDoc,
+    Native,
 }
 
 fn dump<'arena>(
@@ -23,6 +24,7 @@ fn dump<'arena>(
     match function_checks::function_name(names, codebase, id).as_str() {
         "phpstan\\dumptype" => Some(Dump::Type),
         "phpstan\\dumpphpdoctype" => Some(Dump::PhpDoc),
+        "phpstan\\dumpnativetype" => Some(Dump::Native),
         _ => None,
     }
 }
@@ -63,20 +65,25 @@ pub(super) fn is_variable_certainty(call: &FunctionCall, names: &ResolvedNames) 
         .eq_ignore_ascii_case(b"PHPStan\\Testing\\assertVariableCertainty")
 }
 
+/// The arguments the dump and assertion calls read, and whether one of them dumps a native type, which reads the
+/// completed native types.
 pub(super) fn typed_expressions<'arena>(
     names: &ResolvedNames<'arena>,
     codebase: &CodebaseMetadata,
     program: &Program<'arena>,
-) -> Vec<Span> {
+) -> (Vec<Span>, bool) {
     struct Wanted<'n, 'arena> {
         names: &'n ResolvedNames<'arena>,
         codebase: &'n CodebaseMetadata,
         spans: Vec<Span>,
+        native: bool,
     }
     impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Wanted<'_, 'arena> {
         fn walk_in_function_call(&mut self, call: &'ast FunctionCall<'arena>, (): &mut ()) {
             let assert = assertion(self.names, self.codebase, call).is_some();
-            if assert || dump(self.names, self.codebase, call.function).is_some() {
+            let dumped = dump(self.names, self.codebase, call.function);
+            self.native |= matches!(dumped, Some(Dump::Native));
+            if assert || dumped.is_some() {
                 self.spans.extend(
                     call.argument_list
                         .arguments
@@ -96,9 +103,10 @@ pub(super) fn typed_expressions<'arena>(
         names,
         codebase,
         spans: Vec::new(),
+        native: false,
     };
     wanted.walk_program(program, &mut ());
-    wanted.spans
+    (wanted.spans, wanted.native)
 }
 
 pub(super) fn function_call<'arena>(c: &mut Checker<'_, 'arena>, call: &FunctionCall<'arena>) {
@@ -110,10 +118,17 @@ pub(super) fn function_call<'arena>(c: &mut Checker<'_, 'arena>, call: &Function
     };
     let args = &call.argument_list.arguments;
     for (i, arg) in args.iter().enumerate() {
-        if let Some(ty) = c.phpstan_type(arg.value()) {
+        let value = arg.value();
+        // DumpNativeTypeRule: `$scope->getNativeType()`, the type PHPDoc leaves out
+        let ty = match dump {
+            Dump::Native => c.phpstan_type_in(value, &c.completed_native_types),
+            Dump::Type | Dump::PhpDoc => c.phpstan_type(value),
+        };
+        if let Some(ty) = ty {
             let (identifier, ty) = declared::with_classes(c, || match dump {
                 Dump::Type => ("phpstan.dumpType", ty.describe(Level::Precise)),
                 Dump::PhpDoc => ("phpstan.dumpPhpDocType", to_phpdoc_fully_qualified(&ty)),
+                Dump::Native => ("phpstan.dumpNativeType", ty.describe(Level::Precise)),
             });
             let message = if args.len() > 1 {
                 format!("Dumped type #{}: {ty}", i + 1)

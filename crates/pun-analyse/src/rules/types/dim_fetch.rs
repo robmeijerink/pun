@@ -107,13 +107,12 @@ fn shortcircuited(c: &Checker, holder: &Expression) -> Option<Type> {
 fn check(c: &Checker, holder: Option<Type>, exempt: bool, dim: &Type) -> Option<String> {
     let has = |t: &Type| unset::has_offset(c, t, dim);
     let t = c.find_type_to_check_of(holder, &|t| has(t).yes())?;
+    // a `mixed~'key'` key type is what `array_key_exists()` leaves when it rules a key out: the check decides on it
+    let key = t.iterable_key_type();
     if exempt
         || (t.is_array().yes()
-            && !is_super_type_of(
-                &union(vec![Type::Int, Type::String]),
-                &t.iterable_key_type(),
-            )
-            .yes())
+            && !matches!(key, Type::SubtractedMixed { .. })
+            && !is_super_type_of(&union(vec![Type::Int, Type::String]), &key).yes())
     {
         return None;
     }
@@ -165,6 +164,15 @@ fn check(c: &Checker, holder: Option<Type>, exempt: bool, dim: &Type) -> Option<
             t.describe(Level::Value)
         )
     })
+}
+
+/// NonexistentOffsetInArrayDimFetchRule on an access Pun builds, as Larastan's ArrKeyExistenceRule invokes it on
+/// `Arr::get()`'s missing access: the message for `dim` on `holder`, from level 3.
+pub(in super::super) fn missing_offset(c: &Checker, holder: Type, dim: &Type) -> Option<String> {
+    if c.level < 3 {
+        return None;
+    }
+    check(c, Some(holder), false, dim)
 }
 
 fn all_keys() -> Type {

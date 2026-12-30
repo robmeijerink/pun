@@ -1,0 +1,55 @@
+{
+    "test": "Type/PunMagicStaticMethodsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-magic-static-methods.php",
+            "declares": [
+                "punmagicstaticmethods\\ownmacroable",
+                "punmagicstaticmethods\\owncallstatic",
+                "punmagicstaticmethods\\calls"
+            ],
+            "asserts": [],
+            "errors": [
+                {
+                    "line": 32,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method Illuminate\\Support\\Str::slugg().",
+                    "tip": null
+                },
+                {
+                    "line": 33,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method Illuminate\\Support\\Arr::gett().",
+                    "tip": null
+                },
+                {
+                    "line": 34,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method Illuminate\\Validation\\Rule::enumm().",
+                    "tip": null
+                },
+                {
+                    "line": 35,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunMagicStaticMethods\\OwnMacroable::nothing().",
+                    "tip": null
+                },
+                {
+                    "line": 36,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method PunMagicStaticMethods\\OwnCallStatic::anything().",
+                    "tip": null
+                },
+                {
+                    "line": 37,
+                    "identifier": "staticMethod.notFound",
+                    "message": "Call to an undefined static method Carbon\\Carbon::nowww().",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

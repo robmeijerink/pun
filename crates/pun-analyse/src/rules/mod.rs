@@ -95,6 +95,7 @@ mod signatures;
 mod statements;
 mod str_containing;
 mod strict;
+mod string_trim;
 mod syntax;
 mod through_static;
 mod type_aliases;
@@ -238,8 +239,12 @@ pub(crate) struct Checker<'a, 'arena> {
     types: HashMap<Span, TUnion>,
     keep_void_types: HashMap<Span, TUnion>,
     native_types: HashMap<Span, TUnion>,
-    /// `native_types` with what [`native::complete`] adds; empty when treatPhpDocTypesAsCertain is on.
+    /// `native_types` with what [`native::complete`] adds; empty below level 4 when treatPhpDocTypesAsCertain is on.
     completed_native_types: HashMap<Span, TUnion>,
+    /// The expressions a PHPDoc type surely reaches, from [`native::complete`].
+    phpdoc_reached: HashSet<Span>,
+    /// The PHPDoc type of each parameter and property read, from [`native::complete`].
+    phpdoc_declared: HashMap<Span, TUnion>,
     nullsafe_method_receiver_types: HashMap<Span, TUnion>,
     property_offset_writes: HashMap<Span, TUnion>,
     variable_writes: HashMap<Span, mago_analyzer::variable_flow::VariableWritesNode>,
@@ -283,6 +288,8 @@ pub(crate) struct Checker<'a, 'arena> {
     frames: Vec<Frame>,
     namespaces: Vec<Option<String>>,
     magic_defaults: HashSet<Span>,
+    /// `$value::class` fetches, which PHPStan types as a literal string (`types::literal_class_names`)
+    literal_class_names: HashSet<Span>,
     declares_not_first: Vec<Span>,
     decls: Vec<declarations::Decl>,
     immutable: HashMap<String, bool>,

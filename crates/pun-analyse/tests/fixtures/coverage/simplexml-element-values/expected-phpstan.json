@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "values.php",
+   "line": 14,
+   "identifier": "method.nonObject",
+   "message": "Cannot call method addChild() on SimpleXMLElement|null.",
+   "tip": null
+  },
+  {
+   "file": "values.php",
+   "line": 20,
+   "identifier": "equal.invalid",
+   "message": "Comparison operation \"==\" between (SimpleXMLElement|null) and array{} results in an error.",
+   "tip": null
+  },
+  {
+   "file": "values.php",
+   "line": 20,
+   "identifier": "greater.invalid",
+   "message": "Comparison operation \">\" between stdClass|null and 3 results in an error.",
+   "tip": null
+  },
+  {
+   "file": "values.php",
+   "line": 30,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \"**\" between SimpleXMLElement and 2 results in an error.",
+   "tip": null
+  }
+ ]
+}

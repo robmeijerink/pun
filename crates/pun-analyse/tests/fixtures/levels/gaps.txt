@@ -1,9 +1,4 @@
 # Cases of tests/levels.rs that still differ from PHPStan: "<level> <test>::<method>".
-# FooObjectStorage's `@extends FooObjectStorage<object>` names the class being declared: PHPStan resolves it while
-# building that class's reflection and gets a plain object type, Pun the intersection with iterable<object>.
-2 Generics/ClassAncestorsRuleTest::testRuleExtends
-# callable.nonCallable of a 'Class::method' string naming a non-static method
-2 Functions/HelperFunctionDiscard::testRule
 # PHPStan synthetic multi-level break has line -1; the public Error line is u32 (PLAN.md).
 # echo.nonString of compact(), func_get_args() and get_defined_vars(): PHPStan's dynamic return type extensions
 # give the array shapes (array{used: 1}, list<mixed>), Mago infers array<string, mixed> / array<array-key, mixed>
@@ -25,10 +20,8 @@
 # Mago's inference differs from PHPStan's: `static`/`$this` lost on fluent and `new $class` returns, array shapes
 # and lists, SimpleXMLElement and DateTime::format() return types, intersections and narrowing, a trait method
 # analysed in its class, or the file's types dropped when Mago's analyzer panics (TUnion::from_vec)
-2 Operators/InvalidComparisonOperationRuleTest::testRule
 2 Operators/InvalidComparisonOperationRuleTest::testBug11119
 3 Functions/ClosureReturnTypeRuleTest::testClosureReturnTypeRule
-3 Functions/ReturnTypeRuleTest::testReturnTypeRule
 3 Functions/ReturnTypeRuleTest::testBug11301
 3 Methods/ReturnTypeRuleTest::testReturnTypeRule
 3 Methods/ReturnTypeRuleTest::testBug3523
@@ -92,38 +85,15 @@
 9 Methods/CallStaticMethodsRuleTest::testBug6249
 9 Methods/CallStaticMethodsRuleTest::testBug7489
 # an-types2: callbacks: a closure's parameter types are not narrowed by the callable it is passed to (ClosureTypeResolver),
-# Mago's closure return types differ (`<=>` is -1|0|1)
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
+# Mago's closure return types differ
 5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-5 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-5 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 5 Functions/CallToFunctionParametersRuleTest::testBug12317
 5 Functions/CallToFunctionParametersRuleTest::testBug3506
 5 Methods/CallMethodsRuleTest::testBug14549
 5 Methods/CallMethodsRuleTest::testBug14893
-5 Methods/CallStaticMethodsRuleTest::testBug1971Php8
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayDiffUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUassoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayIntersectUkey
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceArrowFunctionCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayReduceCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffAssoc
 9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffCallback
-9 Functions/CallToFunctionParametersRuleTest::testArrayUdiffUasssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersect
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectAssoc
-9 Functions/CallToFunctionParametersRuleTest::testArrayUintersectUassoc
 9 Functions/CallToFunctionParametersRuleTest::testBug12317
-9 Functions/CallToFunctionParametersRuleTest::testBug2846
 9 Functions/CallToFunctionParametersRuleTest::testBug3506
-9 Functions/CallToFunctionParametersRuleTest::testBug3608
 9 Functions/CallToFunctionParametersRuleTest::testBug3920
 9 Methods/CallMethodsRuleTest::testBug14549
 9 Methods/CallMethodsRuleTest::testBug14893
@@ -132,15 +102,11 @@
 9 Methods/CallMethodsRuleTest::testPureCallable
 # an-types2: anonymous-class display names (`Stringable@anonymous`, the exporter's absolute paths)
 5 Classes/InstantiationRuleTest::testInstantiation
-5 Functions/CallToFunctionParametersRuleTest::testBug6560#0
-5 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 5 Methods/CallMethodsRuleTest::testBug11559c
 5 Methods/CallMethodsRuleTest::testBug4608
 5 Properties/AccessPropertiesRuleTest::testAccessProperties
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesOnThisOnly
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesWithoutUnionTypes
-9 Functions/CallToFunctionParametersRuleTest::testBug6560#0
-9 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 9 Methods/CallMethodsRuleTest::testBug11559c
 9 Methods/CallMethodsRuleTest::testBug4608
 # an-types2: `Foo::class` of an unknown class is no class-string (Pun's constant strings carry no isClassString), Closure::bind()
@@ -165,93 +131,63 @@
 5 Functions/ArrayFilterRuleTest::testBug2065WithoutPhpDocTypesAsCertain
 5 Functions/ArrayFilterRuleTest::testFile
 5 Functions/ArrayValuesRuleTest::testFile
-5 Functions/CallToFunctionParametersRuleTest::testBug12676
-5 Functions/CallToFunctionParametersRuleTest::testBug4371
-5 Functions/CallToFunctionParametersRuleTest::testBug7823
 5 Functions/CallToFunctionParametersRuleTest::testBug9559
 5 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
 5 Functions/ParameterCastableToStringRuleTest::testEnum
 5 Functions/ParameterCastableToStringRuleTest::testRule
-5 Methods/CallMethodsRuleTest::testAcceptThrowable
-5 Methods/CallMethodsRuleTest::testBug13171
 5 Methods/CallMethodsRuleTest::testBug13993
 5 Methods/CallMethodsRuleTest::testBug1661
 5 Methods/CallMethodsRuleTest::testBug5372
-5 Methods/CallMethodsRuleTest::testBug6371
 5 Methods/CallMethodsRuleTest::testBug9487
 5 Methods/CallMethodsRuleTest::testBugTemplateMixedUnionIntersect
-5 Methods/CallMethodsRuleTest::testCallMethodWithPhpDocsImplicitInheritance
 5 Methods/CallMethodsRuleTest::testCallMethods
 5 Methods/CallMethodsRuleTest::testCallMethodsOnThisOnly
 5 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
-5 Methods/CallMethodsRuleTest::testClosureCallInvocations
-5 Methods/CallMethodsRuleTest::testDynamicCall
 5 Methods/CallMethodsRuleTest::testEnums
 5 Methods/CallMethodsRuleTest::testGenericVariance
 5 Methods/CallMethodsRuleTest::testNegatedInstanceof
 5 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 5 Methods/CallMethodsRuleTest::testObjectShapes
-5 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 5 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
 5 Methods/CallStaticMethodsRuleTest::testBug3641
 5 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-5 Methods/CallStaticMethodsRuleTest::testDynamicCall
 5 Properties/AccessPropertiesRuleTest::testBug12645
 5 Properties/AccessPropertiesRuleTest::testBug13537
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#0
 5 Properties/AccessPropertiesRuleTest::testDynamicProperties#1
 5 Properties/AccessPropertiesRuleTest::testMixin
 5 Properties/AccessPropertiesRuleTest::testNewIsAlwaysFinalClass
-9 Functions/CallToFunctionParametersRuleTest::testBug10974
 9 Functions/CallToFunctionParametersRuleTest::testBug11533
-9 Functions/CallToFunctionParametersRuleTest::testBug12676
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
-9 Functions/CallToFunctionParametersRuleTest::testBug2911
-9 Functions/CallToFunctionParametersRuleTest::testBug4371
 9 Functions/CallToFunctionParametersRuleTest::testBug6987
-9 Functions/CallToFunctionParametersRuleTest::testBug7156
-9 Functions/CallToFunctionParametersRuleTest::testBug7823
-9 Functions/CallToFunctionParametersRuleTest::testBug8389
 9 Functions/CallToFunctionParametersRuleTest::testBug8659
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift
 9 Functions/CallToFunctionParametersRuleTest::testIsSubclassAllowString
-9 Methods/CallMethodsRuleTest::testAcceptThrowable
 9 Methods/CallMethodsRuleTest::testBug10719
-9 Methods/CallMethodsRuleTest::testBug13171
 9 Methods/CallMethodsRuleTest::testBug13272
 9 Methods/CallMethodsRuleTest::testBug13708
 9 Methods/CallMethodsRuleTest::testBug13805
 9 Methods/CallMethodsRuleTest::testBug13993
 9 Methods/CallMethodsRuleTest::testBug1661
-9 Methods/CallMethodsRuleTest::testBug3589
 9 Methods/CallMethodsRuleTest::testBug5372
 9 Methods/CallMethodsRuleTest::testBug5623
-9 Methods/CallMethodsRuleTest::testBug6371
 9 Methods/CallMethodsRuleTest::testBug9141
 9 Methods/CallMethodsRuleTest::testBug9487
 9 Methods/CallMethodsRuleTest::testBug9724
 9 Methods/CallMethodsRuleTest::testBugTemplateMixedUnionIntersect
-9 Methods/CallMethodsRuleTest::testCallMethodWithPhpDocsImplicitInheritance
 9 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 9 Methods/CallMethodsRuleTest::testCannotCallOnGenericClassString
-9 Methods/CallMethodsRuleTest::testClosureCallInvocations
-9 Methods/CallMethodsRuleTest::testDynamicCall
 9 Methods/CallMethodsRuleTest::testEnums
 9 Methods/CallMethodsRuleTest::testGenericVariance
-9 Methods/CallMethodsRuleTest::testGenericsInferCollection
-9 Methods/CallMethodsRuleTest::testGenericsInferCollectionLevel8
 9 Methods/CallMethodsRuleTest::testNegatedInstanceof
 9 Methods/CallMethodsRuleTest::testNewInstanceArgsIssue8679
 9 Methods/CallMethodsRuleTest::testObjectShapes
-9 Methods/CallMethodsRuleTest::testReadOnlyPropertyPassedByReference
 9 Methods/CallMethodsRuleTest::testRecursiveIteratorIterator
-9 Methods/CallStaticMethodsRuleTest::testBug12558
 9 Methods/CallStaticMethodsRuleTest::testBug2164
 9 Methods/CallStaticMethodsRuleTest::testBug3641
 9 Methods/CallStaticMethodsRuleTest::testBugWrongMethodNameWithTemplateMixed
-9 Methods/CallStaticMethodsRuleTest::testDynamicCall
 # offsetAccess.invalidOffset: array_rand() is list<int|string> by Mago, array<int, int|string> by PHPStan's dynamic
 # return type extension
 3 Arrays/InvalidKeyInArrayDimFetchRuleTest::testBug12981
@@ -357,14 +293,7 @@
 # expr.resultUnused: `null?->foo` printed `(null)?->foo`
 # class.notFound: Mago reads `callable-array` as a class name
 # an-dead: Strict/Loose/Number comparison and ImpossibleInstanceOf rules: the treatPhpDocTypesAsCertain tip needs native types; Mago's types differ (int ranges for constants, Traversable<mixed, mixed> generics, lowercase-string, enums compared with ==, object shapes, traits)
-4 Comparison/BooleanAndConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#0
-4 Comparison/BooleanAndConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#1
-4 Comparison/BooleanOrConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#0
-4 Comparison/BooleanOrConstantConditionRuleTest::testReportAlwaysTrueInLastCondition#1
-4 Comparison/ConstantLooseComparisonRuleTest::testRule
 4 Comparison/ConstantLooseComparisonRuleTest::testBug8485
-4 Comparison/ConstantLooseComparisonRuleTest::testTreatPhpDocTypesAsCertain#0
-4 Comparison/ConstantLooseComparisonRuleTest::testTreatPhpDocTypesAsCertain#1
 4 Comparison/ConstantLooseComparisonRuleTest::testBug11694
 4 Comparison/ConstantLooseComparisonRuleTest::testBug8800
 4 Comparison/ConstantLooseComparisonRuleTest::testInTrait
@@ -374,9 +303,6 @@
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7052
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7044
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug3277
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testTreatPhpDocTypesAsCertain#0
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testTreatPhpDocTypesAsCertain#1
-4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testBug7075
 4 Comparison/NumberComparisonOperatorsConstantConditionRuleTest::testInTrait
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug5362
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug7555
@@ -384,7 +310,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug2851b
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug8485
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug3633
-4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug7578
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug9142
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testLowercaseString
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testUppercaseString
@@ -393,7 +318,6 @@
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug10884
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11609
 4 Comparison/StrictComparisonOfDifferentTypesRuleTest::testBug11054
-4 DeadCode/UnreachableStatementRuleTest::testMultipleUnreachable
 # PHPStan 2.3's ClassConstantAccessType: a deferred `T::CONFIG_*` or `static::FOO_*` PHPDoc type is no unresolvable type
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testClassConstantWildcardUnresolvable
 2 PhpDoc/IncompatiblePhpDocTypeRuleTest::testBug4548
@@ -438,7 +362,6 @@
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testObjectShapes
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testLooseComparisonAgainstEnums
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug10502
-4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBugPR3404
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug12755
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug14873
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug2730
@@ -463,7 +386,6 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug5474
 5 Functions/ParameterCastableToStringRuleTest::testBug11111
 5 Methods/CallMethodsRuleTest::testBug2298
-5 Methods/CallMethodsRuleTest::testBug3534
 5 Methods/CallMethodsRuleTest::testCallMethodsNullIssue
 5 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesAfterIsNullInBooleanOr
@@ -473,18 +395,12 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug3107
 9 Functions/CallToFunctionParametersRuleTest::testBug5474
 9 Methods/CallMethodsRuleTest::testBug2298
-9 Methods/CallMethodsRuleTest::testBug3534
 9 Methods/CallStaticMethodsRuleTest::testHasMethodStaticCall
-# an-types2: CallCallablesRule: `new Foo()` is an exact (final) object type in PHPStan, a union of constant-array
-# callables is not split into its arrays, pipe calls by expression are not checked, and Pun reports bug-3616's constant PHPDoc
-2 Functions/CallCallablesRuleTest::testBug3616
-2 Functions/CallCallablesRuleTest::testRule
 # an-types2: PHPDoc classes (FunctionDefinitionCheck, level 2): imported type aliases that import each other, and an anonymous
 # class's use of its enclosing method's template are not resolved; Closure::bind() returns ?Closure (no dynamic return type extension)
 # class's use of its enclosing method's template are not resolved
-# an-types: binary operations where Mago's types differ (str_replace(), DateInterval::format() and unknown functions' return types, comparisons that narrow a float, a benevolent union plus an array, an array offset's value)
+# an-types: binary operations where Mago's types differ (str_replace() and unknown functions' return types, comparisons that narrow a float, a benevolent union plus an array, an array offset's value)
 2 Operators/InvalidBinaryOperationRuleTest::testBenevolentUnion
-2 Operators/InvalidBinaryOperationRuleTest::testBug1452
 2 PhpDoc/WrongVariableNameInVarTagRuleTest::testAssignOperator
 # an-types: a property's type is not checked against a write through its offset (`$this->items[$k] = ...`)
 3 Arrays/OffsetAccessAssignmentRuleTest::testBug14054Hook
@@ -529,35 +445,24 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug13114#2
 9 Functions/CallToFunctionParametersRuleTest::testBug13334
 9 Functions/CallToFunctionParametersRuleTest::testBug15168
-9 Functions/CallToFunctionParametersRuleTest::testBug9377
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsages
 9 Functions/CallToFunctionParametersRuleTest::testClosureSignatureFromUsagesOfGenericObject
 9 Functions/CallToFunctionParametersRuleTest::testOversizedArrayUnionWithEmptyArray
-9 Methods/CallMethodsRuleTest::testBug15251
-9 Methods/CallMethodsRuleTest::testBug8441
 9 Methods/CallMethodsRuleTest::testClassConstantWildcardArguments
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#0
 9 Methods/CallMethodsRuleTest::testGenericArgumentNullability#1
 9 Methods/CallMethodsRuleTest::testNullSafeOnTemplateTypeNarrowedAgainstNull
 9 Methods/CallMethodsRuleTest::testUnconstrainedCollectionTemplateArguments
-9 Methods/CallStaticMethodsRuleTest::testBug15251
 # an-types: class constant values: `self::C` of a constant with a @var reads the @var type, not the value; generics.notGeneric and IncompatibleClassConstantPhpDocTypeRule are not ported
 # an-types: property writes: trait context, `already assigned`, WeakMap's template default, array offset and list values, generic declaring-class display, set-hook parameter types, accepts tips, @param-out values, clone with, constant/range types where Mago's differ
 # an-types: generic objects without their template arguments: parameter defaults and template bounds (generics.notSupportedBound) where Mago's types differ
 # an-types: a namespaced @param class that does not exist replaces the native \SplObjectStorage, so foreach reports it
-# an-dead: MatchExpressionRule: Mago's types differ (rand() and <=> are int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
+# an-dead: MatchExpressionRule: Mago's types differ (rand() is int, in_array() and gettype() narrowing), the subject `$this` of a trait, TypeCombinator::remove() for class strings and templates, an unnarrowed enum subject described after removing a case
 4 Comparison/MatchExpressionRuleTest::testEnums
 4 Comparison/MatchExpressionRuleTest::testBug8614
 4 Comparison/MatchExpressionRuleTest::testBug9436
 4 Comparison/MatchExpressionRuleTest::testBug12998
 4 Comparison/MatchExpressionRuleTest::testBug12790
-# pipe calls (`|>`) are not checked as calls (restored after the pipe binaryOp fix dropped them)
-5 Functions/CallToFunctionParametersRuleTest::testPipeOperator
-5 Methods/CallMethodsRuleTest::testPipeOperator
-5 Methods/CallStaticMethodsRuleTest::testPipeOperator
-9 Functions/CallToFunctionParametersRuleTest::testPipeOperator
-9 Methods/CallMethodsRuleTest::testPipeOperator
-9 Methods/CallStaticMethodsRuleTest::testPipeOperator
 # an-dead: ImpossibleInstanceOfRule: the treatPhpDocTypesAsCertain and possibly impure tips need native types; Mago's types differ (`instanceof self` narrows to `$this`, narrowing in loops and after early returns, a `new` object's exact class, the trait's `$this`)
 4 Classes/ImpossibleInstanceOfRuleTest::testInstanceof
 4 Classes/ImpossibleInstanceOfRuleTest::testReportTypesFromPhpDocs
@@ -566,12 +471,11 @@
 4 Classes/ImpossibleInstanceOfRuleTest::testBug3632
 4 Classes/ImpossibleInstanceOfRuleTest::testBug10353
 4 Classes/ImpossibleInstanceOfRuleTest::testNewIsAlwaysFinalClass
-4 Classes/ImpossibleInstanceOfRuleTest::testInTrait
 # an-types: too-wide returns where Mago's types differ (is_subclass_of() narrowing a class-string, a $_GET element)
 4 Comparison/ImpossibleCheckTypeFunctionCallRuleTest::testBug8954
 # an-dead: NullCoalesceRule: Mago keeps no assigned offset as its own expression, narrows offsets differently (after `?? null` comparisons, `non-empty-array` after a write), and loses a property's type on the right side of `??=`
 4 Variables/NullCoalesceRuleTest::testBug13488Loose
-# array_combine()'s dynamic throw type extension (ValueError on PHP 8) is not read.
+# ThrowsVoid*WithExplicitThrowPointRule walks its own throw points, without the ones built-in functions declare.
 3 Exceptions/ThrowsVoidMethodWithExplicitThrowPointRuleTest::testBug13642
 # Other rules' identifiers (resultUnused, property.notFound, assign.propertyType, deadCode.unreachable and more).
 4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRule
@@ -586,19 +490,6 @@
 # Mago's explicit mixed and benevolent unions describe differently.
 # cross-branch after the nullsafe + NullCoalesce + templateType merges (owners notified)
 9 Functions/CallToFunctionParametersRuleTest::testBug10297
-# catch.neverThrown: the call's throw point comes from a dynamic throw type extension Pun does not port (trigger_error,
-# min/max, array_chunk, printf, get_class, round, str_split, unserialize, Ds\Map; only json_* and assert are ported),
-# so Pun keeps an unknown throw point there and reports none of those dead catches
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testBug9066
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testTriggerErrorThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testMinMaxThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testArrayChunkThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testPrintfThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testGetClassThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testRoundThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testStrSplitThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testDsMapVoidThrowType
-4 Exceptions/CatchWithUnthrownExceptionRuleTest::testUnserializeThrowType
 # throws.void of a call to a conditional `@throws ($x is 0 ? Exception : void)`: ConditionalTypeResolver::resolveForCall()
 # against the arguments is not ported in ThrowsVoid*WithExplicitThrowPointRule
 4 Exceptions/MissingCheckedExceptionInFunctionThrowsRuleTest::testConditionalThrows
@@ -606,9 +497,6 @@
 # paramOut.type after `unset($p[1])` on a list<int>: PHPStan's unset narrows the key type to 0|int<2, max> (and
 # int<0, max> one level down), Mago's keeps array<int, int>
 3 Variables/ParameterOutAssignedTypeRuleTest::testRule
-# a caught class extending an unknown class: PHPStan types the catch variable Bug10684\HookBreaker, Mago Throwable,
-# so Pun reports parameterByRef.type for `$brokenBy = $e` and method.notFound for `$e->getReturnValue()`
-4 TooWideTypehints/TooWideMethodParameterOutTypeRuleTest::testBug10684
 # batch-offsets: the cases of the newly exported ArrayDestructuringRule and NonexistentOffsetInArrayDimFetchRule
 # tests that differ by inference or another rule: explode() of a constant string is not folded to a
 # constant array (bug-15013, PHPStan's ExplodeFunctionDynamicReturnTypeExtension); `$mixed - $mixed` is mixed, not
@@ -627,12 +515,6 @@
 4 Comparison/BooleanAndConstantConditionRuleTest::testBug5743
 # offsetAccess.notFound: `count($a) === 2` does not narrow Mago's union of array shapes to the two-key one
 # an-isset: IssetRule and EmptyRule over IssetCheck; the differences come from Mago's scope, not from the rules:
-# array_push() of a spread empty array (`...[]`) yields a possibly empty array, where
-# FuncCallScopeEffectsHelper's getArrayFunctionAppendingType() keeps it exactly `array{}`
-1 Variables/EmptyRuleTest::testBug6974
-1 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
-4 Variables/EmptyRuleTest::testBug6974
-4 Variables/EmptyRuleTest::testBug6974TreatPhpDocTypesAsCertain
 # switch case conditions are not evaluated in order (an assignment in an earlier case condition, an always-true case
 # condition that makes the later cases unreachable), and `while (true)` keeps $a undefined after a `continue` branch
 1 Variables/IssetRuleTest::testVariableCertaintyInIsset
@@ -650,10 +532,6 @@
 # left side's narrowing
 # offsetAssign.valueType of `new ArrayObject()` (another rule), as in OffsetAccessValueAssignmentRuleTest::testBug10783
 4 Variables/EmptyRuleTest::testBug10783
-# variable.undefined is EXACT, so a differing case cannot be listed here: DefinedVariableRuleTest::testBug10228 is left
-# out of levels/1/Variables/DefinedVariableRuleTest.json. In `$bool = ... && in_array(1, $var = [...])`, PHPStan's
-# TypeSpecifier specifies the assigned haystack, so `$bool` implies $var; Mago's in_array() assertion does not, and Pun
-# reports "Variable $var might not be defined." at Variables/data/bug-10228.php:18
 # return.type of a generic built from a callback's array_map()/array_combine() (new in the 2.3.5 fixtures): PHPStan keeps
 # `non-empty-array<string>` through the callable template and adds the invariance tip, Pun infers non-empty-array
 3 Functions/ReturnTypeRuleTest::testBug11507

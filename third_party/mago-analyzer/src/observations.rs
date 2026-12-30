@@ -22,7 +22,7 @@ use mago_codex::ttype::{
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::{
     Access, Call, ClassLikeMemberSelector, Closure, Expression, Literal, LiteralString, LiteralStringKind, MethodCall,
-    NullSafeMethodCall, Variable,
+    NullSafeMethodCall, StaticMethodCall, Variable,
 };
 use mago_syntax::walker::MutWalker;
 use mago_word::{Word, WordMap, WordSet, word};
@@ -426,11 +426,20 @@ pub(crate) fn after<'ctx, 'arena, A: Arena>(
     }
     // A variable member selector bypasses Expression::analyze. Its position is
     // immediately after the receiver, not call entry or the final argument.
+    store_selectors(expression.span(), context, scope);
+}
+
+/// Stores the variable member selectors of the active calls on `receiver`, at the current position.
+fn store_selectors<'ctx, 'arena, A: Arena>(
+    receiver: Span,
+    context: &mut Context<'ctx, 'arena, A>,
+    scope: &BlockContext<'ctx>,
+) {
     let selectors: Vec<_> = context
         .observations
         .active
         .values()
-        .filter(|c| c.receiver == expression.span())
+        .filter(|c| c.receiver == receiver)
         .filter_map(|c| c.selector)
         .filter(|e| matches!(e, Expression::Variable(_)))
         .collect();
@@ -684,6 +693,22 @@ pub(crate) fn begin_nullsafe_call<'ctx, 'arena, A: Arena>(
     scope: &BlockContext<'ctx>,
 ) -> Option<Span> {
     begin(&Expression::Call(Call::NullSafeMethod(call.clone())), call.object, &call.method, context, scope)
+}
+
+pub(crate) fn begin_static_call<'ctx, 'arena, A: Arena>(
+    call: &StaticMethodCall<'arena>,
+    context: &mut Context<'ctx, 'arena, A>,
+    scope: &BlockContext<'ctx>,
+) -> Option<Span> {
+    // The class resolver evaluates the receiver without its parentheses
+    let class = call.class.unparenthesized();
+    let observation = begin(&Expression::Call(Call::StaticMethod(call.clone())), class, &call.method, context, scope)?;
+    // `self::`, `static::`, `parent::` and a class name are no evaluated receiver: the selector's position is the
+    // call's entry
+    if matches!(class, Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) | Expression::Identifier(_)) {
+        store_selectors(class.span(), context, scope);
+    }
+    Some(observation)
 }
 
 fn begin<'ctx, 'arena, A: Arena>(

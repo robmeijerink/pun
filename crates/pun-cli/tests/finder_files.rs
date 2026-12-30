@@ -73,7 +73,7 @@ exclude = ["tests/**"]
     assert_eq!(list(&root, toml, Some(Command::Analyse), &[]).unwrap(), app);
     assert_eq!(
         list(&root, toml, Some(Command::Lint), &[]).unwrap(),
-        [&app[..], &tests].concat()
+        [&app[..2], &["app/storage/Kept.php"], &tests].concat()
     );
     assert_eq!(
         list(&root, toml, Some(Command::Format), &[]).unwrap(),
@@ -125,6 +125,38 @@ exclude = ["app/Models"]
     assert_eq!(
         list(&root, toml, Some(Command::Format), &[]).unwrap(),
         ["Root.php", "app/A.php", "src/Other.php"]
+    );
+}
+
+/// Pint 1.32.1 skips the files laravel-ide-helper generates by their exact name, at any depth, and formats one given
+/// by path; lint follows it, so the rules `pun migrate` moves there from pint.json leave them alone too. Analyse
+/// keeps them, as PHPStan analyses every file in its paths.
+#[test]
+fn lint_skips_the_ide_helper_files_as_pint_does() {
+    let root = tree(&[
+        "_ide_helper.php",
+        "app/A.php",
+        "app/Sub/_ide_helper_actions.php",
+        "app/_ide_helper_models.php",
+        "app/my_ide_helper.php",
+    ]);
+    assert_eq!(
+        list(&root, "", Some(Command::Lint), &[]).unwrap(),
+        ["app/A.php", "app/my_ide_helper.php"]
+    );
+    assert_eq!(
+        list(&root, "", Some(Command::Analyse), &[]).unwrap(),
+        [
+            "_ide_helper.php",
+            "app/A.php",
+            "app/Sub/_ide_helper_actions.php",
+            "app/_ide_helper_models.php",
+            "app/my_ide_helper.php"
+        ]
+    );
+    assert_eq!(
+        list(&root, "", Some(Command::Lint), &["_ide_helper.php"]).unwrap(),
+        ["_ide_helper.php"]
     );
 }
 

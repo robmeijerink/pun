@@ -28,7 +28,7 @@ pub(crate) struct AuditArgs {
     #[arg(long)]
     no_dev: bool,
     /// `table`, `plain`, `json` or `summary`.
-    #[arg(short = 'f', long, value_name = "FORMAT", default_value = "table", value_parser = FORMATS)]
+    #[arg(short = 'f', long, value_name = "FORMAT", default_value = "table")]
     format: String,
     /// Audit the packages of composer.lock instead of the installed ones.
     #[arg(long)]
@@ -51,6 +51,13 @@ pub(crate) struct AuditArgs {
     /// Accepted as Composer takes it: the audit runs no scripts.
     #[arg(long)]
     no_scripts: bool,
+}
+
+impl AuditArgs {
+    /// The options Composer's environment variables turn on (`BaseCommand::initialize`).
+    pub(crate) fn apply_env(&mut self) {
+        self.no_dev |= crate::composer::env_on("COMPOSER_NO_DEV");
+    }
 }
 
 /// The project's merged config (defaults, the global config.json, composer.json): its `audit` and `policy`.
@@ -208,6 +215,10 @@ pub(crate) fn run(a: &AuditArgs, globals: &Globals) -> Result<Exit> {
     if a.ignore_unreachable {
         policy.ignore_unreachable = true;
     }
+    // `getAuditFormat`, as the audit starts.
+    if !FORMATS.contains(&a.format.as_str()) {
+        bail!("--format must be one of {}.", FORMATS.join(", "));
+    }
     let failed = run_audit(&project, &policy, &packages, &a.format, false)?;
     Ok(if failed { Exit::Failure } else { Exit::Success })
 }
@@ -254,11 +265,7 @@ fn requires(project: &Project, dev: bool) -> Vec<String> {
 pub(crate) fn print(report: &Report, format: &str, warning_only: bool) {
     if format == "json" {
         let report = serde_json::to_value(report).expect("a report serializes");
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&crate::composer::php_json(&report))
-                .expect("a value serializes")
-        );
+        println!("{}", crate::composer::encode_json(&report));
         return;
     }
     let look = if format == "plain" {

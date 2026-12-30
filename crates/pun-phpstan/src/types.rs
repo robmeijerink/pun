@@ -40,7 +40,9 @@ pub use key_template::ARRAY_KEY_SCOPE;
 pub(crate) use key_template::value_at;
 pub use larastan::{StringQuery, with_larastan_late_types, with_larastan_strings};
 pub use late_shape::LateArrayShape;
-pub use properties::{FoundProperty, ObjectProperty, with_object_properties};
+pub use properties::{
+    FoundProperty, ObjectProperty, with_method_signatures, with_object_properties,
+};
 pub use reasons::accepts_reasons;
 pub use super_type::{is_super_type_of, to_benevolent};
 pub use templates::{
@@ -49,7 +51,7 @@ pub use templates::{
 pub use to_phpdoc::{to_phpdoc, to_phpdoc_fully_qualified};
 pub use union::{remove_object, sort_types, union};
 pub use unresolvable::{PropertyReflection, with_property_reflections};
-pub use verbosity::recommended_level;
+pub use verbosity::{recommended_level, strict_comparison_level};
 
 use classes::{
     canonical_class, has_method, is_instance_of, iterable_arg, static_object, static_of,
@@ -209,6 +211,8 @@ pub struct Signature {
     pub params: Vec<Param>,
     pub ret: Type,
     pub templates: Vec<Template>,
+    /// `ClosureType::$isStatic`: a `static function` or `static fn`, described as `static-Closure`.
+    pub is_static: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

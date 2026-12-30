@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "names.php",
+   "line": 25,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, Stringable@anonymous/names.php:25 given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 31,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, Countable@anonymous/names.php:31 given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 42,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, AnonymousStringableName\\Base@anonymous/names.php:42 given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 48,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, Stringable@anonymous/names.php:48 given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 51,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, class@anonymous/names.php:51 given.",
+   "tip": null
+  },
+  {
+   "file": "names.php",
+   "line": 62,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function AnonymousStringableName\\takesInt expects int, class@anonymous/names.php:62 given.",
+   "tip": null
+  }
+ ]
+}

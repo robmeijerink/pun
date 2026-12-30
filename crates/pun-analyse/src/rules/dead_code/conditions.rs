@@ -6,6 +6,7 @@ use mago_database::file::File;
 
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -587,6 +588,14 @@ impl Checker<'_, '_> {
         })
     }
 
+    /// Whether the parameter or property read at `span` still has its PHPDoc type.
+    fn unnarrowed(&self, span: Span) -> bool {
+        self.phpdoc_declared
+            .get(&span)
+            .zip(self.types.get(&span))
+            .is_some_and(|(declared, full)| declared.get_id() == full.get_id())
+    }
+
     fn truthiness(&self, e: &Expression) -> Option<bool> {
         let t = CheckTypes::completed(self)
             .map(self)
@@ -634,47 +643,75 @@ impl Checker<'_, '_> {
         let mut all = Some(true);
         for (name, assertions) in assertions {
             let i = f.parameters.iter().position(|p| p.get_name().0 == *name)?;
-            let arg = args
+            let unpacks =
+                |a: &Argument| matches!(a, Argument::Positional(a) if a.ellipsis.is_some());
+            if args.arguments.iter().any(unpacks) {
+                return None;
+            }
+            let variadic = f.parameters[i].flags.is_variadic();
+            let taken: Vec<_> = args
                 .arguments
                 .iter()
                 .enumerate()
-                .find_map(|(j, a)| match a {
-                    Argument::Positional(a) if j == i => Some(a.value),
+                .filter_map(|(j, a)| match a {
+                    Argument::Positional(a) if j == i || variadic && j > i => Some(a.value),
                     Argument::Named(a) if name.as_bytes()[1..] == *a.name.value => Some(a.value),
                     _ => None,
-                })?;
-            if self.is_specified(arg) {
-                all = all.filter(|all| !all);
-                continue;
+                })
+                .collect();
+            if taken.is_empty() {
+                return None;
             }
-            let given = types.map(self).get(&arg.span())?;
-            for assertion in assertions {
-                let (Assertion::IsType(a) | Assertion::IsNotType(a)) = assertion else {
-                    return None;
-                };
-                let wanted = TUnion::from_atomic(a.clone());
-                let is = if union_comparator::is_contained_by(
-                    self.codebase,
-                    given,
-                    &wanted,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                ) {
-                    Some(true)
-                } else if union_comparator::can_expression_types_be_identical(
-                    self.codebase,
-                    given,
-                    &wanted,
-                    false,
-                    false,
-                ) {
-                    None
+            // the members of an asserted union come as one assertion each
+            let positive = matches!(assertions.first(), Some(Assertion::IsType(_)));
+            let members: Vec<_> = assertions
+                .iter()
+                .map(|assertion| match assertion {
+                    Assertion::IsType(a) if positive => Some(a.clone()),
+                    Assertion::IsNotType(a) if !positive => Some(a.clone()),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?;
+            for arg in taken {
+                if self.is_specified(arg) {
+                    all = all.filter(|all| !all);
+                    continue;
+                }
+                let given = types.map(self).get(&arg.span())?;
+                // the comparator takes an int for a float; to PHPStan they have no value in common
+                let wanted: Vec<_> = members
+                    .iter()
+                    .filter(|member| {
+                        !(member.is_int() && given.is_float()
+                            || member.is_float() && given.is_int())
+                    })
+                    .cloned()
+                    .collect();
+                let is = if wanted.is_empty() {
+                    Some(!positive)
                 } else {
-                    Some(false)
+                    let wanted = TUnion::from_vec(wanted);
+                    if union_comparator::is_contained_by(
+                        self.codebase,
+                        given,
+                        &wanted,
+                        false,
+                        false,
+                        false,
+                        &mut ComparisonResult::new(),
+                    ) {
+                        Some(positive)
+                    } else {
+                        (!union_comparator::can_expression_types_be_identical(
+                            self.codebase,
+                            given,
+                            &wanted,
+                            false,
+                            false,
+                        ))
+                        .then_some(!positive)
+                    }
                 };
-                let is = is.map(|b| b == matches!(assertion, Assertion::IsType(_)));
                 all = match (all, is) {
                     (Some(false), _) | (_, Some(false)) => Some(false),
                     (Some(true), Some(true)) => Some(true),
@@ -929,6 +966,128 @@ fn compare(c: &mut Checker, b: &Binary) {
     // ImpossibleInstanceOfRule, StrictComparisonOfDifferentTypesRule, ConstantLooseComparisonRule and
     // NumberComparisonOperatorsConstantConditionRule read the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
+    let (value, left, right) = decide(c, b, kind, types);
+    let (Some(value), Some(left), Some(right)) = (value, left, right) else {
+        c.no_condition(b.span(), &format!("{identifier}.alwaysTrue"));
+        return;
+    };
+    let last = c.last_condition(b.span());
+    let (text, suffix) = if value {
+        ("true", "True")
+    } else {
+        ("false", "False")
+    };
+    let (l, r) = super::super::declared::with_classes(c, || {
+        if kind == "Instanceof" {
+            (
+                left.describe(Level::TypeOnly),
+                right.describe(recommended_level(&right, None)),
+            )
+        } else if kind == "Strict" {
+            let level = pun_phpstan::types::strict_comparison_level(&left, &right);
+            (left.describe(level), right.describe(level))
+        } else {
+            (left.describe(Level::Value), right.describe(Level::Value))
+        }
+    });
+    let message = if kind == "Instanceof" {
+        if value && last == Some(true) {
+            return;
+        }
+        // Mago expands an interface that requires a class (`@phpstan-require-extends Tag`) to `TagContract&Tag`, which
+        // is always a `Tag`; PHPStan's `Tag` is only maybe a supertype of `TagContract`
+        let requires = |t: &Type| {
+            matches!(t, Type::Object(name, ..) if c.codebase.get_class_like(name.as_bytes()).is_some_and(|k| {
+                !k.require_extends.is_empty() || !k.require_implements.is_empty()
+            }))
+        };
+        if value
+            && requires(&left)
+            && !super::super::declared::with_classes(c, || is_super_type_of(&right, &left)).yes()
+        {
+            return;
+        }
+        format!("Instanceof between {l} and {r} will always evaluate to {text}.")
+    } else if kind.is_empty() {
+        format!("Comparison operation \"{sigil}\" between {l} and {r} is always {text}.")
+    } else {
+        if value && last == Some(true) {
+            return;
+        }
+        format!(
+            "{kind} comparison using {sigil} between {l} and {r} will always evaluate to {text}."
+        )
+    };
+    let mut tips = Vec::new();
+    // $addTip: the comparison is decided by a PHPDoc type when its native type is no constant boolean. The native types
+    // also leave open what they lose track of, so one operand has to be one a PHPDoc type reaches. Where they lost a
+    // narrowing, it is the PHPDoc type that decides if it does without the narrowing, or if the narrowing left one of
+    // its members (`$x instanceof A || $x instanceof B` on an `A|B`)
+    let documented = |e: &Expression, other: &Type| {
+        let span = e.span();
+        c.phpdoc_reached.contains(&span)
+            && (c.native_types.contains_key(&span)
+                || c.unnarrowed(span)
+                || c.phpdoc_declared.get(&span).is_none_or(|declared| {
+                    super::super::declared::with_classes(c, || match kind {
+                        "Strict" => {
+                            let equal =
+                                value != matches!(b.operator, BinaryOperator::NotIdentical(_));
+                            equal || identical(&c.to_phpstan(declared), other).is_some()
+                        }
+                        "Instanceof" => {
+                            value || !is_super_type_of(other, &c.to_phpstan(declared)).maybe()
+                        }
+                        _ => false,
+                    })
+                }))
+    };
+    if matches!(types, CheckTypes::Full)
+        && (documented(b.lhs, &right) || documented(b.rhs, &left))
+        && decide(c, b, kind, CheckTypes::Completed).0.is_none()
+    {
+        tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");
+    }
+    if value && last == Some(false) && !kind.is_empty() {
+        tips.push(REMOVE_TIP);
+    }
+    if value
+        && kind == "Strict"
+        && !c.conditions.match_arms.contains(&b.span())
+        && [&left, &right]
+            .iter()
+            .all(|t| matches!(t, Type::EnumCase(..)))
+    {
+        tips.push("Use match expression instead. PHPStan will report unhandled enum cases.");
+    }
+    let tip = match tips.as_slice() {
+        [] => None,
+        [tip] => Some(tip.to_string()),
+        tips => Some(
+            tips.iter()
+                .map(|t| format!("• {t}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    };
+    let line = c.line_of(b.span());
+    c.condition_error(
+        b.span(),
+        line,
+        &format!("{identifier}.always{suffix}"),
+        value,
+        message,
+        tip.as_deref(),
+    );
+}
+
+/// The comparison's result in `types`, with the operand types it is described by.
+fn decide(
+    c: &Checker,
+    b: &Binary,
+    kind: &str,
+    types: CheckTypes,
+) -> (Option<bool>, Option<Type>, Option<Type>) {
     let right = match (kind, b.rhs) {
         ("Instanceof", Expression::Identifier(id)) => {
             Some(Type::Object(c.resolved(id), vec![], false))
@@ -976,96 +1135,7 @@ fn compare(c: &mut Checker, b: &Binary) {
             }
         }),
     };
-    let (Some(value), Some(left), Some(right)) = (value, left, right) else {
-        c.no_condition(b.span(), &format!("{identifier}.alwaysTrue"));
-        return;
-    };
-    let last = c.last_condition(b.span());
-    let (text, suffix) = if value {
-        ("true", "True")
-    } else {
-        ("false", "False")
-    };
-    let (l, r) = super::super::declared::with_classes(c, || {
-        if kind == "Instanceof" {
-            (
-                left.describe(Level::TypeOnly),
-                right.describe(recommended_level(&right, None)),
-            )
-        } else {
-            (left.describe(Level::Value), right.describe(Level::Value))
-        }
-    });
-    let message = if kind == "Instanceof" {
-        if value && last == Some(true) {
-            return;
-        }
-        // Mago expands an interface that requires a class (`@phpstan-require-extends Tag`) to `TagContract&Tag`, which
-        // is always a `Tag`; PHPStan's `Tag` is only maybe a supertype of `TagContract`
-        let requires = |t: &Type| {
-            matches!(t, Type::Object(name, ..) if c.codebase.get_class_like(name.as_bytes()).is_some_and(|k| {
-                !k.require_extends.is_empty() || !k.require_implements.is_empty()
-            }))
-        };
-        if value
-            && requires(&left)
-            && !super::super::declared::with_classes(c, || is_super_type_of(&right, &left)).yes()
-        {
-            return;
-        }
-        format!("Instanceof between {l} and {r} will always evaluate to {text}.")
-    } else if kind.is_empty() {
-        format!("Comparison operation \"{sigil}\" between {l} and {r} is always {text}.")
-    } else {
-        if value && last == Some(true) {
-            return;
-        }
-        format!(
-            "{kind} comparison using {sigil} between {l} and {r} will always evaluate to {text}."
-        )
-    };
-    let mut tips = Vec::new();
-    if kind == "Strict"
-        && [(b.lhs, &right), (b.rhs, &left)].iter().any(|(expression, other)| {
-            let Expression::Call(Call::Function(call)) = unparen(expression) else { return false };
-            !other.is_integer().no()
-                && matches!(function_of(c, call.function), Some(noop::Function::Builtin(function))
-            if function.name.eq_ignore_ascii_case("count") || function.name.eq_ignore_ascii_case("sizeof"))
-        })
-    {
-        tips.push("Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%.");
-    }
-    if value && last == Some(false) && !kind.is_empty() {
-        tips.push(REMOVE_TIP);
-    }
-    if value
-        && kind == "Strict"
-        && !c.conditions.match_arms.contains(&b.span())
-        && [&left, &right]
-            .iter()
-            .all(|t| matches!(t, Type::EnumCase(..)))
-    {
-        tips.push("Use match expression instead. PHPStan will report unhandled enum cases.");
-    }
-    let tip = match tips.as_slice() {
-        [] => None,
-        [tip] => Some(tip.to_string()),
-        tips => Some(
-            tips.iter()
-                .map(|t| format!("• {t}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        ),
-    };
-    let line = c.line_of(b.span());
-    c.condition_error(
-        b.span(),
-        line,
-        &format!("{identifier}.always{suffix}"),
-        value,
-        message,
-        tip.as_deref(),
-    );
+    (value, left, right)
 }
 
 pub(in super::super) fn binary(c: &mut Checker, b: &Binary) {
@@ -1146,9 +1216,22 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
     let value = c.function_decision(call, types).and_then(Verdict::always);
+    // the completed native types fill an argument the native lane lost with its declared type, which drops the
+    // narrowing before it; one the lane has, a parameter read before any narrowing, or an unhinted parameter's mixed
+    // still holds it
     let phpdoc = matches!(types, CheckTypes::Full)
         && value.is_some()
-        && c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided);
+        && c.function_decision(call, CheckTypes::Completed) == Some(Verdict::Undecided)
+        && (c.function_decision(call, CheckTypes::Native) == Some(Verdict::Undecided)
+            || call.argument_list.arguments.iter().any(|a| {
+                let span = a.value().span();
+                c.phpdoc_reached.contains(&span)
+                    && (c.native_types.contains_key(&span)
+                        || c.unnarrowed(span)
+                        || c.completed_native_types
+                            .get(&span)
+                            .is_some_and(TUnion::is_mixed))
+            }));
     impossible_check(
         c,
         call.span(),
@@ -1464,6 +1547,29 @@ impl From<Option<bool>> for Verdict {
     }
 }
 
+/// IsAFunctionTypeSpecifyingExtension (PHPStan 2.3.5): what `is_a()` is true for, from constant class names:
+/// `ConstantStringType::toObjectTypeForIsACheck()` gives each class's object, and its class-string unless
+/// `$allow_string` is false, as it is when left out. Any other class type leaves the call's own type to decide.
+fn is_a_type(class: &Type, allow_string: Option<Option<Type>>) -> Option<Type> {
+    let classes = constant_strings(class);
+    if classes.is_empty() {
+        return None;
+    }
+    let allow_string = match allow_string {
+        None => false,
+        Some(t) => t? != Type::ConstBool(false),
+    };
+    let mut sure = Vec::new();
+    for name in classes {
+        let object = Type::Object(name, Vec::new(), false);
+        if allow_string {
+            sure.push(Type::ClassString(Some(Box::new(object.clone()))));
+        }
+        sure.push(object);
+    }
+    Some(union(sure))
+}
+
 fn decided(t: Tri) -> Option<bool> {
     (!t.maybe()).then(|| t.yes())
 }
@@ -1562,6 +1668,58 @@ impl Checker<'_, '_> {
                 (!strings.is_empty() && strings.iter().all(wrong_kind)).then_some(false)
             }
             _ if specified => None,
+            "is_a"
+                if let Some(sure) = is_a_type(&arg(1)?, args.arguments.get(2).map(|_| arg(2))) =>
+            {
+                let argument = arg(0)?;
+                super::super::declared::with_classes(self, || {
+                    decided(is_super_type_of(&sure, &argument))
+                })
+            }
+            "is_callable" => {
+                let value = unparen(args.arguments.first()?.value());
+                let first = match value {
+                    Expression::Array(a)
+                        if a.elements.len() == 2
+                            && a.elements
+                                .iter()
+                                .all(|e| matches!(e, ArrayElement::Value(_))) =>
+                    {
+                        match a.elements.first() {
+                            Some(ArrayElement::Value(v)) => Some(v.value),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let callable = |t: &Type| {
+                    super::super::declared::with_classes(self, || {
+                        is_super_type_of(&Type::Callable(None), t)
+                    })
+                };
+                let Some(first) = first else {
+                    return Some(decided(callable(&arg(0)?)).into());
+                };
+                // IsCallableFunctionTypeSpecifyingExtension narrows a written `[$object, 'method']` through
+                // method_exists() on its first item and a synthetic is_callable() call, which only the PHPDoc types
+                // decide
+                let callable = callable(&self.phpstan_type(value)?);
+                let object = self.phpstan_type(first)?;
+                let native = types.argument(self, first).or_else(|| {
+                    matches!(unparen(first), Expression::Literal(_)).then(|| object.clone())
+                });
+                if !matches!(types, CheckTypes::Full) && native.as_ref() != Some(&object) {
+                    return Some(Verdict::Undecided);
+                }
+                if callable.no() || (object.is_object().no() && object.is_string().no()) {
+                    Some(false)
+                } else {
+                    (matches!(types, CheckTypes::Full)
+                        && callable.yes()
+                        && object.is_object().yes())
+                    .then_some(true)
+                }
+            }
             _ => {
                 let mixed = || Box::new(pun_phpstan::types::mixed());
                 let sure = match name {
@@ -1573,6 +1731,14 @@ impl Checker<'_, '_> {
                     "is_array" => Type::Array(mixed(), mixed()),
                     "is_object" => Type::ObjectWithoutClass,
                     "is_iterable" => Type::Iterable(mixed(), mixed()),
+                    "is_numeric" => union(vec![
+                        Type::Int,
+                        Type::Float,
+                        intersect(vec![
+                            Type::String,
+                            Type::Accessory(Accessory::NumericString),
+                        ]),
+                    ]),
                     _ => {
                         return match types {
                             CheckTypes::Full => Some(self.exact(call).into()),

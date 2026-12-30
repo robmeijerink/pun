@@ -79,6 +79,22 @@ fn dirname(path: &str) -> String {
     }
 }
 
+/// `Factory::AUTH_CONFIG_KEYS`: the settings `COMPOSER_AUTH` may set.
+const AUTH_CONFIG_KEYS: [&str; 12] = [
+    "bitbucket-oauth",
+    "github-oauth",
+    "gitlab-oauth",
+    "gitlab-token",
+    "http-basic",
+    "bearer",
+    "custom-headers",
+    "client-certificate",
+    "forgejo-token",
+    "github-domains",
+    "gitlab-domains",
+    "forgejo-domains",
+];
+
 /// `Factory::createConfig`: the defaults, the dirs, then the global config.json and auth.json, then `COMPOSER_AUTH`.
 fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
     let mut config = Config::new(Some(cwd.to_string_lossy().into_owned()), Rc::clone(env));
@@ -111,8 +127,14 @@ fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
         else {
             bail!("COMPOSER_AUTH environment variable is malformed, should be a valid JSON object");
         };
+        // `filterAuthConfig`: only the authentication settings count (Composer warns about each other one; Pun
+        // doesn't). Composer crashes on a value that isn't an array or object, which sets nothing here.
+        let kept = (entries(&Php::assoc(&value)).iter())
+            .filter(|(key, _)| AUTH_CONFIG_KEYS.contains(&key.as_str()))
+            .cloned()
+            .collect();
         config.merge(
-            &Php::Array(vec![("config".into(), Php::assoc(&value))]),
+            &Php::Array(vec![("config".into(), Php::Array(kept))]),
             "COMPOSER_AUTH",
         );
     }
@@ -120,7 +142,7 @@ fn create_config(cwd: &Path, dirs: &Dirs, env: &Env) -> Result<Config> {
 }
 
 /// The JSON a value is given as with `--json` (`JsonFile::parseJson`), with jsonlint's description of an error.
-fn parse_json(text: &str) -> Result<Php> {
+pub(super) fn parse_json(text: &str) -> Result<Php> {
     Ok(Php::assoc(&crate::validate::parse_json(
         text.as_bytes(),
         None,
@@ -368,6 +390,63 @@ impl Multi {
     }
 }
 
+/// What `BaseConfigCommand::initialize` sets up for `config` and `policy`: the merged config, and the file the
+/// command edits (composer.json, `--file`'s, or config.json with `--global`) as Composer names it, and on disk.
+pub(super) struct Base {
+    pub(super) config: Config,
+    pub(super) file: String,
+    pub(super) file_path: PathBuf,
+}
+
+/// Composer 2.11.2's `BaseConfigCommand::initialize`: the config (based in Composer's home with `--global`), and the
+/// file, made where Composer makes it: composer.json when it runs in Composer's home (as `global config` does), and
+/// config.json with `--global`. Elsewhere a missing file is its error.
+pub(super) fn initialize(
+    cwd: &Path,
+    dirs: &Dirs,
+    env: &Env,
+    global: bool,
+    file: Option<&str>,
+) -> Result<Base> {
+    if global && file.is_some() {
+        bail!("--file and --global can not be combined");
+    }
+    let mut config = create_config(cwd, dirs, env)?;
+    if global {
+        config.set_base_dir(Some(dirs.home.clone()));
+    }
+    let composer_file = env("COMPOSER")
+        .map(|f| f.trim().to_string())
+        .filter(|f| !f.is_empty())
+        .unwrap_or_else(|| "./composer.json".into());
+    let file = if global {
+        format!("{}/config.json", dirs.home)
+    } else {
+        file.map_or(composer_file, str::to_string)
+    };
+    let file_path = on_disk(cwd, &file);
+    let home = std::fs::canonicalize(&dirs.home).ok();
+    if (file == "composer.json" || file == "./composer.json")
+        && !file_path.exists()
+        && std::fs::canonicalize(cwd).is_ok_and(|here| Some(here) == home)
+    {
+        std::fs::write(&file_path, "{\n}\n")?;
+    }
+    if global && !file_path.exists() {
+        std::fs::create_dir_all(file_path.parent().expect("a directory"))?;
+        let skeleton = Php::Array(vec![("config".into(), Php::Object(vec![]))]);
+        write_new(&file_path, &super::encode_pretty(&skeleton, "    "))?;
+    }
+    if !file_path.exists() {
+        bail!("File \"{file}\" cannot be found in the current directory");
+    }
+    Ok(Base {
+        config,
+        file,
+        file_path,
+    })
+}
+
 /// `config`: run with `key` and `values` from the directory `cwd`, Composer's files in `dirs`, the composer file
 /// `COMPOSER` names (else composer.json), and the environment `env`.
 pub fn run(
@@ -378,39 +457,11 @@ pub fn run(
     key: Option<&str>,
     values: &[String],
 ) -> Result<Outcome> {
-    if options.global && options.file.is_some() {
-        bail!("--file and --global can not be combined");
-    }
-    let mut config = create_config(cwd, dirs, env)?;
-    if options.global {
-        config.set_base_dir(Some(dirs.home.clone()));
-    }
-    let composer_file = env("COMPOSER")
-        .map(|f| f.trim().to_string())
-        .filter(|f| !f.is_empty())
-        .unwrap_or_else(|| "./composer.json".into());
-    let file = if options.global {
-        format!("{}/config.json", dirs.home)
-    } else {
-        options.file.clone().unwrap_or(composer_file)
-    };
-    let file_path = on_disk(cwd, &file);
-    // `BaseConfigCommand::initialize`: run in Composer's home (as `global config` is), a missing composer.json is made.
-    let home = std::fs::canonicalize(&dirs.home).ok();
-    if (file == "composer.json" || file == "./composer.json")
-        && !file_path.exists()
-        && std::fs::canonicalize(cwd).is_ok_and(|here| Some(here) == home)
-    {
-        std::fs::write(&file_path, "{\n}\n")?;
-    }
-    if options.global && !file_path.exists() {
-        std::fs::create_dir_all(file_path.parent().expect("a directory"))?;
-        let skeleton = Php::Array(vec![("config".into(), Php::Object(vec![]))]);
-        write_new(&file_path, &super::encode_pretty(&skeleton, "    "))?;
-    }
-    if !file_path.exists() {
-        bail!("File \"{file}\" cannot be found in the current directory");
-    }
+    let Base {
+        mut config,
+        file,
+        file_path,
+    } = initialize(cwd, dirs, env, options.global, options.file.as_deref())?;
     let auth_file = if options.global {
         format!("{}/auth.json", dirs.home)
     } else {

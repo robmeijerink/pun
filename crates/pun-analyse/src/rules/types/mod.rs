@@ -12,6 +12,7 @@ pub(super) mod dynamic_names;
 pub(super) mod flow;
 mod inc_dec;
 mod level;
+mod literal_throws;
 mod missing_return;
 mod nullsafe;
 mod offsets;
@@ -38,7 +39,9 @@ use mago_syntax::cst::*;
 use mago_syntax::walker::MutWalker;
 
 pub(super) use access::{property_fetch, static_property_fetch};
-pub(super) use arguments::{arguments, declared_type, declared_types, is_late, tip, unresolvable};
+pub(super) use arguments::{
+    arguments, by_ref_properties, declared_type, declared_types, is_late, tip, unresolvable,
+};
 pub(super) use binary_op::{
     assignment as assign_operation, binary as binary_operation, pipe as pipe_operation,
 };
@@ -49,8 +52,9 @@ pub(super) use castable::function_call as castable_call;
 pub(super) use casts::{echo, interpolated, print, unary};
 pub(super) use comparison::binary;
 pub(super) use constant_value::{class_constant, define_value, global_constant};
+pub(super) use convert::literal_class_names;
 pub(super) use dim_fetch::watched as dim_fetches;
-pub(super) use dim_fetch::{array_item, destructuring, dim_fetch};
+pub(super) use dim_fetch::{array_item, destructuring, dim_fetch, missing_offset};
 pub(super) use inc_dec::{postfix, prefix};
 pub(super) use missing_return::{closure, function, get_hooks, method};
 pub(super) use nullsafe::{method as nullsafe_method, property as nullsafe_property};

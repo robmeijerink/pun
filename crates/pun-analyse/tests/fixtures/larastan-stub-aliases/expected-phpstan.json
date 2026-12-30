@@ -1,0 +1,163 @@
+{
+    "files": {
+        "app/Probe.php": {
+            "messages": [
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereHasMorph() expects array<int, class-string<App\\Post>>|class-string<App\\Post>, array<string, class-string<App\\Post>> given.",
+                    "line": 59,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 72,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string",
+                    "line": 73,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>|Illuminate\\Database\\Eloquent\\Builder<App\\Video>",
+                    "line": 75,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 77,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>|Illuminate\\Database\\Eloquent\\Builder<App\\Video>",
+                    "line": 78,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 80,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: string",
+                    "line": 81,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Call to an undefined method Illuminate\\Database\\Eloquent\\Builder<App\\Post>::missing().",
+                    "line": 82,
+                    "identifier": "method.notFound"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 84,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 85,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 86,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #2 $types of static method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereHasMorph() expects array<int, class-string<App\\Post>>|class-string<App\\Post>, array<string, class-string<App\\Post>> given.",
+                    "line": 86,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>",
+                    "line": 87,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>",
+                    "line": 88,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 89,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>",
+                    "line": 90,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<App\\Post>|Illuminate\\Database\\Eloquent\\Builder<App\\Video>",
+                    "line": 91,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>",
+                    "line": 92,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Dumped type: Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>",
+                    "line": 93,
+                    "identifier": "phpstan.dumpType"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::hasMorph() expects array<int, string>|string, int given.",
+                    "line": 102,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::doesntHaveMorph() expects array<int, string>|string, int given.",
+                    "line": 103,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereHasMorph() expects array<int, string>|string, int given.",
+                    "line": 104,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::orWhereHasMorph() expects array<int, string>|string, int given.",
+                    "line": 105,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereDoesntHaveMorph() expects array<int, string>|string, int given.",
+                    "line": 106,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::orWhereDoesntHaveMorph() expects array<int, string>|string, int given.",
+                    "line": 107,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereMorphRelation() expects array<int, string>|string, int given.",
+                    "line": 108,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::orWhereMorphRelation() expects array<int, string>|string, int given.",
+                    "line": 109,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereMorphDoesntHaveRelation() expects array<int, string>|string, int given.",
+                    "line": 110,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::orWhereMorphDoesntHaveRelation() expects array<int, string>|string, int given.",
+                    "line": 111,
+                    "identifier": "argument.type"
+                },
+                {
+                    "message": "Parameter #2 $types of method Illuminate\\Database\\Eloquent\\Builder<App\\Comment>::whereHasMorph() expects array<int, string>|string, list<int> given.",
+                    "line": 112,
+                    "identifier": "argument.type"
+                }
+            ]
+        }
+    }
+}

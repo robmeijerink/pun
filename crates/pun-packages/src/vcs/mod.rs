@@ -742,6 +742,10 @@ impl Repository for VcsRepository<'_> {
         self.packages()?.default_branches(names)
     }
 
+    fn all_packages(&mut self, index: usize, arena: &mut Vec<Package>) -> Result<Vec<usize>> {
+        self.packages()?.all_packages(index, arena)
+    }
+
     /// `VcsRepository` searches as an `ArrayRepository` of every version it reads.
     fn search(
         &mut self,

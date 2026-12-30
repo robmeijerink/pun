@@ -364,6 +364,7 @@ fn replace_template_parameter(
 /// template is replaced, a scalar, bool, float or null key is the array key PHP casts it to.
 fn to_array_key(key: &TUnion) -> TUnion {
     use crate::ttype::atomic::scalar::TScalar;
+    use crate::ttype::widen_numeric_string_key;
     // Pun: ArrayType::__construct() turns a benevolent `(int|string)` key into the array-key alias it stands for
     if key.ignore_nullable_issues()
         && key.ignore_falsable_issues()
@@ -373,8 +374,9 @@ fn to_array_key(key: &TUnion) -> TUnion {
     {
         return key.clone_with_types(vec![TAtomic::Scalar(TScalar::ArrayKey)]);
     }
+    // Pun: a `decimal-int-string` key is `int`, a `numeric-string` one `int|numeric-string` (their `toArrayKey()`)
     if !key.types.iter().any(|t| matches!(t, TAtomic::Null | TAtomic::Scalar(TScalar::Generic | TScalar::Bool(_) | TScalar::Float(_)))) {
-        return key.clone();
+        return widen_numeric_string_key(key).unwrap_or_else(|| key.clone());
     }
     let types: Vec<TAtomic> = key
         .types
@@ -391,7 +393,8 @@ fn to_array_key(key: &TUnion) -> TUnion {
             t => vec![t.clone()],
         })
         .collect();
-    key.clone_with_types(types)
+    let key = key.clone_with_types(types);
+    widen_numeric_string_key(&key).unwrap_or(key)
 }
 
 /// The most intersections a union in an intersection distributes into: `Foo&T` with `T` as `A|B` is `Foo&A|Foo&B`.
@@ -568,12 +571,21 @@ fn replace_atomic(
             }
 
             if let Some(intersection_types) = named_object.get_intersection_types_mut() {
-                let old_intersection_types = TUnion::from_vec(intersection_types.clone());
-
-                *intersection_types =
-                    replace_with_polarity(&old_intersection_types, template_result, codebase, polarity)
-                        .types
-                        .into_owned();
+                // Pun: each member is replaced on its own, as PHPStan intersects the replaced members. One union of
+                // them merged a member into another that contains it: `Mock|object` is `object`. A member replaced
+                // by `mixed` adds nothing.
+                *intersection_types = intersection_types
+                    .iter()
+                    .flat_map(|member| {
+                        replace_with_polarity(&TUnion::from_atomic(member.clone()), template_result, codebase, polarity)
+                            .types
+                            .into_owned()
+                    })
+                    .filter(|member| !matches!(member, TAtomic::Mixed(_)))
+                    .collect();
+                if intersection_types.is_empty() {
+                    named_object.intersection_types = None;
+                }
             }
         }
         TAtomic::Object(TObject::WithProperties(shape)) => {

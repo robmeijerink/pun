@@ -342,17 +342,18 @@ fn open_project(working_dir: Option<&PathBuf>, create: bool, read_lock: bool) ->
         )));
     };
     let use_lock = lock_enabled(&manifest)?;
-    let lock = if !read_lock {
-        None
-    } else if use_lock {
+    // `Factory::createComposer` says so whether or not the command reads the lock, naming it after the composer
+    // file as `getComposerFile` gives it (`./composer.json`, else `COMPOSER`'s value).
+    if !use_lock && lock_path.exists() {
+        let shown = match env("COMPOSER").map(|v| v.trim().to_string()) {
+            Some(f) if !f.is_empty() => pun_packages::paths::lock_file(&f),
+            _ => "./composer.lock".to_string(),
+        };
+        eprintln!(" ! {shown} is present but ignored as the \"lock\" config option is disabled");
+    }
+    let lock = if read_lock && use_lock {
         Lock::read_file(&lock_path)?
     } else {
-        if lock_path.exists() {
-            eprintln!(
-                " ! {} is present but ignored as the \"lock\" config option is disabled",
-                lock_path.display()
-            );
-        }
         None
     };
     let manifest = match &workspace {
@@ -386,6 +387,24 @@ fn load_manifest(path: &Path, env: pun_packages::Env) -> Result<Map<String, Valu
         .map_err(|e| Unloaded::Json.error(e.into()))?;
     pun_packages::validate::root(&data, &display, env)
         .map_err(|e| Unloaded::Refused.error(e.into()))
+}
+
+/// `BaseCommand::initialize`'s `tryComposer`, which every Composer command runs before it reads its arguments: the
+/// project when it loads, none when there is no composer.json or Composer refuses it (the schema, `RootPackageLoader`).
+/// JSON it can't read, or an environment it refuses, stops the command.
+pub(crate) fn try_composer(working_dir: Option<&PathBuf>) -> Result<Option<Project>> {
+    match project_without_lock(working_dir) {
+        Ok(project) => Ok(Some(project)),
+        Err(e)
+            if matches!(
+                Unloaded::of(&e),
+                Some(Unloaded::Missing | Unloaded::Refused)
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Why the project's composer.json didn't load, as `Application::getComposer` tells the cases apart.

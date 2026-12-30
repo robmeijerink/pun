@@ -429,13 +429,6 @@ where
         .stable_method_calls
         .extend(resolved_if_true_assertions.keys().filter(|variable| variable.as_bytes().ends_with(b"()")).copied());
 
-    for (variable, assertions) in resolved_if_true_assertions {
-        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
-    }
-    for (variable, assertions) in coalesce_argument_assertions(context, block_context, artifacts, invoication, if_true_assertions) {
-        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_insert(assertions);
-    }
-
     let resolved_if_false_assertions = resolve_invocation_assertion(
         context,
         block_context,
@@ -447,6 +440,39 @@ where
         parameters,
         false,
     );
+
+    // Pun: TypeSpecifier negates a conditional assertion expression by expression, so each argument a variadic
+    // parameter takes has the negation in the other context. Negating the formula of all of them would narrow none.
+    let variadic_variables = if_true_assertions
+        .keys()
+        .chain(if_false_assertions.keys())
+        .filter_map(|parameter| variadic_arguments(context, block_context, invoication, *parameter))
+        .flatten()
+        .filter_map(|(_, variable)| variable)
+        .collect::<Vec<_>>();
+    let negate = |set: &AssertionSet| {
+        set.iter()
+            .all(|clause| clause.len() == 1)
+            .then(|| vec![set.iter().map(|clause| clause[0].get_negation()).collect::<Vec<_>>()])
+    };
+    for variable in &variadic_variables {
+        for (from, to, into_true) in [
+            (&resolved_if_false_assertions, &resolved_if_true_assertions, true),
+            (&resolved_if_true_assertions, &resolved_if_false_assertions, false),
+        ] {
+            if let Some(negated) = from.get(variable).filter(|_| !to.contains_key(variable)).and_then(negate) {
+                let target = if into_true { &mut artifacts.if_true_assertions } else { &mut artifacts.if_false_assertions };
+                target.entry(range).or_default().entry(*variable).or_default().extend(negated);
+            }
+        }
+    }
+
+    for (variable, assertions) in resolved_if_true_assertions {
+        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
+    }
+    for (variable, assertions) in coalesce_argument_assertions(context, block_context, artifacts, invoication, if_true_assertions) {
+        artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_insert(assertions);
+    }
 
     block_context
         .stable_method_calls
@@ -1059,13 +1085,7 @@ fn appends_only_possibly_empty_values(
     artifacts: &AnalysisArtifacts,
     array_type: &TUnion,
 ) -> bool {
-    let is_appending = matches!(
-        invocation.target.get_function_like_identifier(),
-        Some(FunctionLikeIdentifier::Function(name))
-            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
-    );
-
-    if !is_appending || array_type.types.iter().all(TAtomic::is_non_empty_array) {
+    if !is_array_appending(invocation) || array_type.types.iter().all(TAtomic::is_non_empty_array) {
         return false;
     }
 
@@ -1079,6 +1099,43 @@ fn appends_only_possibly_empty_values(
                     .and_then(|value| artifacts.get_expression_type(value))
                     .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
         })
+}
+
+/// Pun: FuncCallScopeEffectsHelper::getArrayFunctionAppendingType() appends the values of an unpacked constant
+/// array, so `array_push($a, ...[])` adds nothing and `$a` keeps its type. `array_unshift()` still renumbers its
+/// integer keys.
+fn appends_only_empty_arrays(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array_type: &TUnion,
+) -> bool {
+    let arguments = invocation.arguments_source.get_arguments();
+    let keeps_keys = matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name)) if name.as_bytes().eq_ignore_ascii_case(b"array_push")
+    ) || !array_type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Array(TArray::Keyed(keyed))
+            if keyed.known_items.iter().flat_map(|items| items.keys()).any(|key| matches!(key, ArrayKey::Integer(_))))
+    });
+
+    is_array_appending(invocation)
+        && keeps_keys
+        && arguments.len() > 1
+        && arguments.iter().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(TUnion::is_empty_array)
+        })
+}
+
+fn is_array_appending(invocation: &Invocation<'_, '_, '_>) -> bool {
+    matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+    )
 }
 
 pub(crate) fn update_by_reference_argument_types<'ctx, 'arena, A>(
@@ -1217,7 +1274,11 @@ where
                 new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
             }
 
-            if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
+            if parameter_offset == 0 && appends_only_empty_arrays(invocation, artifacts, &argument_type) {
+                new_type = argument_type.clone();
+            } else if parameter_offset == 0
+                && appends_only_possibly_empty_values(invocation, artifacts, &argument_type)
+            {
                 new_type =
                     add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
             }
@@ -1960,9 +2021,26 @@ where
     let mut pending_redundant_issues = Vec::new();
     let mut has_non_redundant_assertion = false;
 
-    for (parameter_id, variable_assertions) in assertions {
-        let (assertion_expression, mut assertion_variable) =
-            resolve_argument_or_special_target(context, block_context, invocation, *parameter_id, this_variable);
+    // Pun: TypeSpecifier::specifyTypesFromAsserts() asserts a variadic parameter's type of each argument it takes
+    // (`@phpstan-assert-if-false null $values` on `check(...$values)` narrows every argument).
+    let targets = assertions
+        .iter()
+        .flat_map(|(parameter_id, variable_assertions)| {
+            variadic_arguments(context, block_context, invocation, *parameter_id)
+                .unwrap_or_else(|| {
+                    vec![resolve_argument_or_special_target(
+                        context,
+                        block_context,
+                        invocation,
+                        *parameter_id,
+                        this_variable,
+                    )]
+                })
+                .into_iter()
+                .map(move |(expression, variable)| (parameter_id, variable_assertions, expression, variable))
+        })
+        .collect::<Vec<_>>();
+    for (parameter_id, variable_assertions, assertion_expression, mut assertion_variable) in targets {
 
         // TypeSpecifier::createForExpr(): an argument `$a ?? $b` asserted to be a type that `$b` can never be
         // narrows `$a`, so `str_starts_with($a ?? '', 'x')` makes `$a` a non-falsy string.
@@ -2290,22 +2368,11 @@ where
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);
 
-                    if let Some(assertion_expression) = assertion_expression {
-                        add_access_base_assertions(
-                            context,
-                            block_context,
-                            artifacts,
-                            assertion_expression,
-                            &resolved_or_clause,
-                            &mut type_assertions,
-                        );
-                    }
-
                     if resolved_clause_is_conjunction {
                         let has_multiple_exclusions = resolved_or_clause.len() > 1;
-                        for assertion in resolved_or_clause {
+                        for assertion in &resolved_or_clause {
                             if has_multiple_exclusions
-                                && let Assertion::IsNotType(atomic) = &assertion
+                                && let Assertion::IsNotType(atomic) = assertion
                                 && let Some(asserted_type) = asserted_type
                             {
                                 let excluded_type = TUnion::from_atomic(atomic.clone());
@@ -2321,10 +2388,26 @@ where
                                 }
                             }
 
-                            add_and_assertion(&mut new_variable_possibilities, assertion);
+                            add_and_assertion(&mut new_variable_possibilities, assertion.clone());
                         }
                     } else {
                         add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
+                    }
+
+                    if let Some(assertion_expression) = assertion_expression {
+                        let negatable = is_unconditional_assert
+                            || new_variable_possibilities
+                                .iter()
+                                .any(|clause| !clause.iter().any(Assertion::has_equality));
+                        add_access_base_assertions(
+                            context,
+                            block_context,
+                            artifacts,
+                            assertion_expression,
+                            &resolved_or_clause,
+                            &mut type_assertions,
+                            negatable,
+                        );
                     }
                 }
 
@@ -2367,6 +2450,7 @@ where
                             assertion_expression,
                             &resolved_assertions,
                             &mut type_assertions,
+                            is_unconditional_assert,
                         );
                     }
 
@@ -2494,6 +2578,7 @@ fn add_access_base_assertions<'arena, A>(
     expression: &Expression<'arena>,
     assertions: &[Assertion],
     type_assertions: &mut AssertionMap<Word, AssertionSet>,
+    negatable: bool,
 ) -> bool
 where
     A: Arena,
@@ -2508,6 +2593,14 @@ where
         return false;
     }
 
+    // Pun: the call's other outcome negates the bases only together with the expression's own assertion ("`$a` is null
+    // or `$a->b` is not a string"). Without one a formula can negate, `!filled($a->b)` would read as "`$a` is null", so
+    // the base is an identity assertion, which a formula does not negate.
+    let not_null = if negatable {
+        Assertion::IsNotType(TAtomic::Null)
+    } else {
+        Assertion::IsNotIdentical(TAtomic::Null)
+    };
     let mut added_assertion = false;
     for base in get_access_base_expressions(expression, artifacts) {
         let Some(base_id) = get_block_expression_id(base, context, block_context) else {
@@ -2515,7 +2608,7 @@ where
         };
 
         let base_id = get_non_nullsafe_expression_id(base_id).unwrap_or(base_id);
-        add_and_assertion(type_assertions.entry(base_id).or_default(), Assertion::IsNotType(TAtomic::Null));
+        add_and_assertion(type_assertions.entry(base_id).or_default(), not_null.clone());
         added_assertion = true;
     }
 
@@ -2718,6 +2811,32 @@ where
 
     // If not a special target, treat it as a regular parameter and find its argument.
     get_argument_for_parameter(context, block_context, invocation, None, Some(parameter_name))
+}
+
+/// Pun: the arguments a variadic `parameter` takes when it takes more than one, or `None` for any other parameter.
+fn variadic_arguments<'ctx, 'ast, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, 'ast, 'arena>,
+    parameter: Word,
+) -> Option<Vec<(Option<&'ast Expression<'arena>>, Option<Word>)>>
+where
+    A: Arena,
+{
+    let offset = invocation
+        .target
+        .iter_parameters()
+        .position(|candidate| candidate.is_variadic() && candidate.get_name().is_some_and(|name| name.0 == parameter))?;
+    let arguments = invocation.arguments_source.iter_arguments().collect::<Vec<_>>();
+    if arguments.len() <= offset + 1 || arguments.iter().any(|argument| !argument.is_positional() || argument.is_unpacked()) {
+        return None;
+    }
+
+    Some(
+        (offset..arguments.len())
+            .map(|position| get_argument_for_parameter(context, block_context, invocation, Some(position), None))
+            .collect(),
+    )
 }
 
 /// Resolves special assertion targets like `$this->...` or `self::...`.

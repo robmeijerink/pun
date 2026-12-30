@@ -67,11 +67,17 @@ pub(super) fn registry(
     registry.register_function_provider(
         mago_analyzer::plugin::libraries::stdlib::json::JsonEncodeProvider,
     );
+    // StrvalFamilyFunctionReturnTypeExtension: `strval()` gives the type of a `(string)` cast
+    registry.register_function_provider(
+        mago_analyzer::plugin::libraries::stdlib::string::StrvalProvider,
+    );
     registry.register_function_provider(super::array_column::ArrayColumn);
     registry.register_function_provider(ParseUrl);
     registry.register_function_provider(MinMax);
     registry.register_function_provider(Pow);
     registry.register_function_provider(super::implode::Implode);
+    registry.register_function_provider(super::string_trim::NumberFormat);
+    registry.register_function_provider(super::string_trim::Trim);
     registry.register_function_provider(MbConvertEncoding);
     registry.register_function_provider(super::curl_getinfo::CurlGetinfo);
     registry.register_function_provider(
@@ -96,6 +102,10 @@ pub(super) fn registry(
     registry.register_function_provider(super::date_format::DateFormat);
     registry.register_function_provider(super::date_format::Date);
     registry.register_method_provider(super::date_format::DateFormat);
+    registry.register_method_provider(super::date_format::DateIntervalFormat);
+    registry.register_method_provider(super::date_format::DateDiff);
+    registry.register_function_provider(super::date_format::DateDiff);
+    registry.register_function_provider(super::date_format::DateIntervalFormat);
     registry.register_method_provider(super::randomizer::Randomizer);
     registry.register_method_provider(super::enum_methods::EnumMethods);
     registry.register_method_provider(super::exception_codes::ExceptionCodes);
@@ -1802,18 +1812,31 @@ impl FunctionReturnTypeProvider for GetClass {
     ) -> Option<TUnion> {
         use mago_codex::reference::ReferenceOrigin;
         use mago_codex::ttype::atomic::object::TObject;
-        let argument = context.get_expression_type(invocation.get_argument(0, &[b"object"])?)?;
+        use mago_codex::ttype::atomic::scalar::class_like_string::{
+            TClassLikeString, TClassLikeStringKind,
+        };
+        // `$scope->isInTrait()`: a trait's method is analysed in its using class, whose name the scope holds.
         let in_trait = matches!(context.scope().get_reference_origin(), ReferenceOrigin::Symbol((class, _))
             if context.codebase().get_class_like(class.as_bytes()).is_some_and(|k| k.kind.is_trait()));
+        // GetClassDynamicReturnTypeExtension: without an argument, a trait's call is any class-string and a class's
+        // is that class's name (the class the method is declared in, as `self::class`).
+        let Some(argument) = invocation.get_argument(0, &[b"object"]) else {
+            let string = if in_trait {
+                TClassLikeString::any(TClassLikeStringKind::Class)
+            } else {
+                TClassLikeString::literal(context.scope().get_class_like()?.original_name)
+            };
+            return Some(TUnion::from_atomic(TAtomic::Scalar(
+                TScalar::ClassLikeString(string),
+            )));
+        };
+        let argument = context.get_expression_type(argument)?;
         if in_trait
             && argument
                 .types
                 .iter()
                 .any(|a| matches!(a, TAtomic::Object(TObject::Named(n)) if n.is_this))
         {
-            use mago_codex::ttype::atomic::scalar::class_like_string::{
-                TClassLikeString, TClassLikeStringKind,
-            };
             return Some(TUnion::from_atomic(TAtomic::Scalar(
                 TScalar::ClassLikeString(TClassLikeString::any(TClassLikeStringKind::Class)),
             )));
@@ -1821,9 +1844,6 @@ impl FunctionReturnTypeProvider for GetClass {
         if let [TAtomic::GenericParameter(t)] = argument.types.as_ref()
             && let [bound @ TAtomic::Object(_)] = t.constraint.types.as_ref()
         {
-            use mago_codex::ttype::atomic::scalar::class_like_string::{
-                TClassLikeString, TClassLikeStringKind,
-            };
             let generic = TClassLikeString::generic(
                 TClassLikeStringKind::Class,
                 t.parameter_name,

@@ -55,6 +55,8 @@ $input = function (string|array $spec) use (&$input): Type {
         'array' => new PHPStan\Type\ArrayType(...$parts),
         'iterable' => new PHPStan\Type\IterableType(...$parts),
         'generic' => new PHPStan\Type\Generic\GenericObjectType('ArrayObject', $parts),
+        'generator' => new PHPStan\Type\Generic\GenericObjectType('Generator', $parts),
+        'projected' => new PHPStan\Type\Generic\GenericObjectType('ArrayObject', $parts, null, null, array_map(static fn () => TemplateTypeVariance::createCovariant(), $parts)),
         'union' => new UnionType($parts),
         'benevolent' => new PHPStan\Type\BenevolentUnionType($parts),
         'intersection' => new IntersectionType($parts),
@@ -127,6 +129,8 @@ $transformSpecs = ['mixed', 'explicit', 'strict', 'error', ['excluded' => 'int']
     ['template' => ['kind' => 'array', 'parts' => ['int', 'explicit']], 'name' => 'Items', 'default' => 'mixed'],
     ['kind' => 'array', 'parts' => ['mixed', ['kind' => 'iterable', 'parts' => ['explicit', $strict]]]],
     ['kind' => 'generic', 'parts' => ['mixed', ['template' => 'mixed', 'name' => 'T', 'default' => 'explicit']]],
+    ['kind' => 'generator', 'parts' => ['explicit', ['kind' => 'iterable', 'parts' => ['mixed', 'explicit']], 'mixed', 'explicit']],
+    ['kind' => 'projected', 'parts' => ['explicit', ['kind' => 'iterable', 'parts' => ['mixed', 'explicit']]]],
     ['kind' => 'union', 'parts' => ['object', $strict]],
     ['kind' => 'intersection', 'parts' => [$strict, ['template' => 'mixed', 'name' => 'U']]],
 ];

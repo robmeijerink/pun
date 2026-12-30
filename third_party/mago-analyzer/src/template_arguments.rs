@@ -28,6 +28,8 @@ use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
+
+pub use crate::reconciler::assertion_reconciler::specialize_from_ancestor;
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::word;
@@ -1128,7 +1130,7 @@ fn has_templates(t: &TUnion) -> bool {
 }
 
 /// `TemplateTypeHelper::resolveToDefaults()` of a call parameter: its templates as their bounds.
-fn resolve_to_bounds(t: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
+pub(crate) fn resolve_to_bounds(t: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
     let mut types = Vec::with_capacity(t.types.len());
     for atomic in t.types.iter() {
         match atomic {

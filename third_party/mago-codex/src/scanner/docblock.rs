@@ -2,6 +2,7 @@ use mago_allocator::Arena;
 use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::AssertSubject;
 use mago_phpdoc_syntax::cst::Document;
+use mago_phpdoc_syntax::cst::Element;
 use mago_phpdoc_syntax::cst::ParamTagValue;
 use mago_phpdoc_syntax::cst::Tag;
 use mago_phpdoc_syntax::cst::TagValue;
@@ -11,6 +12,7 @@ use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Trivia;
+use mago_syntax_core::cst::Sequence;
 use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
@@ -63,7 +65,45 @@ pub fn parse_docblock_trivia<'arena, A>(
 where
     A: Arena,
 {
-    PHPDocParser::parse_without_trivia(context.arena, docblock.value, docblock.span)
+    parse_phpdoc(context.arena, docblock.value, docblock.span)
+}
+
+/// Parses a docblock without the tags phpdoc-parser rejects.
+///
+/// Pun: PHPStan reads an `InvalidTagValueNode` for a tag phpdoc-parser cannot parse, so a parameter, return or
+/// variable keeps its native type. Mago's parser reads some of those, such as `A|B&C`, which phpdoc-parser rejects
+/// because a union or an intersection holds only atomic types. The tags `pun_phpstan::phpdoc::tags()` (the port
+/// the `phpDoc.parseError` rule reads) finds invalid are left out, matched by line and name.
+pub fn parse_phpdoc<'arena, A>(arena: &'arena A, content: &'arena [u8], span: Span) -> Document<'arena>
+where
+    A: Arena,
+{
+    let document = PHPDocParser::parse_without_trivia(arena, content, span);
+    if document.tags().next().is_none() {
+        return document;
+    }
+
+    let Some(tags) = pun_phpstan::phpdoc::tags(content) else {
+        return document;
+    };
+    let invalid: Vec<(usize, &[u8])> = tags
+        .iter()
+        .filter(|tag| matches!(tag.value, pun_phpstan::phpdoc::TagValue::Invalid(..)))
+        .map(|tag| (tag.line, tag.name.as_bytes().strip_prefix(b"@").unwrap_or(tag.name.as_bytes())))
+        .collect();
+    if invalid.is_empty() {
+        return document;
+    }
+
+    let is_invalid = |tag: &Tag<'_>| {
+        let offset = (tag.at.start.offset.saturating_sub(span.start.offset) as usize).min(content.len());
+        let line = memchr::memchr_iter(b'\n', &content[..offset]).count() + 1;
+
+        invalid.contains(&(line, tag.name.value))
+    };
+    let elements = document.elements.iter().filter(|element| !matches!(element, Element::Tag(tag) if is_invalid(tag)));
+
+    Document { elements: Sequence::from_slice(arena.alloc_slice_fill_iter(elements.copied())), ..document }
 }
 
 pub fn find_most_trusted_tag<'arena, T>(

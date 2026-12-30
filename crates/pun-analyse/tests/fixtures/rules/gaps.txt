@@ -2,14 +2,6 @@
 # tests/rules.rs fails when a listed case passes or an unlisted one fails.
 # method.staticCall on PHPStan\Node\InClassNode::__construct(): PHPStan's own classes, the parent::__construct() special case
 Api/ApiStaticCallRuleTest::testRuleOutOfPhpStan
-# exported after the first port (Methods, Properties, Namespaces, Variables...): triage in progress
-Methods/CallMethodsRuleTest::testClosureBind
-Methods/CallMethodsRuleTest::testBug3534
-Methods/CallMethodsRuleTest::testDynamicCall
-Methods/CallMethodsRuleTest::testPipeOperator
-Methods/CallStaticMethodsRuleTest::testClosureBind
-Methods/CallStaticMethodsRuleTest::testDynamicCall
-Methods/CallStaticMethodsRuleTest::testPipeOperator
 # PHPStan 2.3.1 at level 0 aborts this file with an internal error (MissingReturnRule, ShouldNotHappenException on a
 # declare inside a method body), so it reports none of the file's errors; Pun reports the two declares as the
 # RuleTestCase expects
@@ -23,19 +15,7 @@ Classes/ExistingClassInClassExtendsRuleTest::testEnums
 # version-gated rules read; Pun checks against the one configured version
 # PHPStan 2.3 replaced PrintfHelper with PrintfFormatParser (`%5%`, `%ls`, `%*2$d` and positional width/precision
 # arguments, sscanf() counted by PHP itself); not ported
-Methods/OverridingMethodRuleTest::testBug9615
 # phpstan.type (FileAssertRule, which runs at every level): the fixture's assertType() calls, where Pun's inferred type
 # still differs from PHPStan's (subtracted types, array accessories, mixin and template resolution, closures)
 Classes/AllowedSubTypesRuleTest::testSealedOnConcreteClass
-Functions/CallToFunctionParametersRuleTest::testVaryingAcceptor
-Functions/CallToFunctionParametersRuleTest::testBug7156
-Functions/CallToFunctionParametersRuleTest::testBug7823
-Functions/CallToFunctionParametersRuleTest::testBug8389
-Properties/AccessPropertiesRuleTest::testTraitMixin
-Variables/UnsetRuleTest::testBug3391
 Variables/UnsetRuleTest::testBug8113
-# PHPStan 2.3.2 (#6731): InitializerExprTypeResolver stops at an enum case value that reads itself (directly or through
-# other cases) and gives mixed, which EnumSanityRule reports; Pun's case value resolution is not ported
-Classes/EnumSanityRuleTest::testBug15458
-# PHPStan 2.3.5: template types as object shape keys (`object{TKey: int}` with `TKey` resolved, 9aaeccb14); not ported
-Methods/CallMethodsRuleTest::testObjectShapeTemplateKey

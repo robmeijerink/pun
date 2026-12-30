@@ -322,7 +322,7 @@ fn scanned_quoted_shape_keys_and_overwrites_match_phpstan_hex_values() {
 }
 
 #[test]
-fn bare_shape_spellings_and_object_properties_keep_their_existing_values() {
+fn float_shape_keys_drop_the_tag_and_object_properties_keep_their_values() {
     use std::borrow::Cow;
 
     use mago_allocator::LocalArena;
@@ -352,17 +352,12 @@ function objectShape(object $shape): void {}
         .as_ref()
         .unwrap()
         .type_union;
+    // phpdoc-parser rejects a float key (`Unexpected token ":", expected '}'`), so PHPStan drops the tag and the
+    // parameter keeps its native `array`
     let [TAtomic::Array(TArray::Keyed(shape))] = bare.types.as_ref() else {
-        panic!("expected keyed shape: {bare:?}");
+        panic!("expected keyed array: {bare:?}");
     };
-    let keys: Vec<_> = shape
-        .known_items
-        .as_ref()
-        .unwrap()
-        .keys()
-        .map(|key| key.get_string().unwrap())
-        .collect();
-    assert_eq!(keys, [b"1.5".as_slice(), b"+1.5", b"-1.5", b"name"]);
+    assert!(shape.known_items.is_none(), "{bare:?}");
 
     let object = codebase.get_function(b"objectshape").unwrap();
     let object = &object.parameters[0]

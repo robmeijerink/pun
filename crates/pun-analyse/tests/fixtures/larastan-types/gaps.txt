@@ -67,49 +67,19 @@ tests/Type/data/relationship-query-callbacks.php:200
 tests/Type/data/relationship-query-callbacks.php:204
 tests/Type/data/relationship-query-callbacks.php:223
 tests/Type/data/relationship-query-callbacks.php:231
-tests/Type/data/relationship-query-callbacks.php:242
 tests/Type/data/relationship-query-callbacks.php:250
 tests/Type/data/relationship-query-callbacks.php:254
 tests/Type/data/relationship-query-callbacks.php:274
-# new in Larastan 3.11+: ArrGetDynamicStaticMethodReturnTypeExtension (`Arr::get()`/`Arr::pull()` shapes) and the `Arr::map()` stub are not ported
-tests/Type/data/arr-get-pull.php
-tests/Type/data/arr-get-pull.php:52
-tests/Type/data/arr-get-pull.php:53
-tests/Type/data/arr-get-pull.php:54
-tests/Type/data/arr-get-pull.php:55
-tests/Type/data/arr-get-pull.php:56
-tests/Type/data/arr-get-pull.php:57
-tests/Type/data/arr-get-pull.php:58
-tests/Type/data/arr-get-pull.php:59
-tests/Type/data/arr-get-pull.php:62
-tests/Type/data/arr-get-pull.php:63
-tests/Type/data/arr-get-pull.php:64
-tests/Type/data/arr-get-pull.php:65
-tests/Type/data/arr-get-pull.php:66
-tests/Type/data/arr-get-pull.php:74
-tests/Type/data/arr-get-pull.php:75
-tests/Type/data/arr-get-pull.php:77
-tests/Type/data/arr-get-pull.php:78
-tests/Type/data/arr-get-pull.php:79
-tests/Type/data/arr-get-pull.php:93
-tests/Type/data/arr-get-pull.php:94
-tests/Type/data/arr-get-pull.php:96
-tests/Type/data/arr-get-pull.php:97
-tests/Type/data/arr-get-pull.php:98
-tests/Type/data/arr-get-pull.php:110
+# new in Larastan 3.11+: ArrPullParameterOutTypeExtension (the array `Arr::pull()` leaves) needs a method parameter-out
+# hook in Mago, and the `Arr::map()` stub is not ported
 tests/Type/data/arr-get-pull.php:111
-tests/Type/data/arr-get-pull.php:114
 tests/Type/data/arr-get-pull.php:115
-tests/Type/data/arr-get-pull.php:118
 tests/Type/data/arr-get-pull.php:119
 tests/Type/data/arr-get-pull.php:123
-tests/Type/data/arr-get-pull.php:127
-tests/Type/data/arr-get-pull.php:130
 tests/Type/data/arr-get-pull.php:131
 tests/Type/data/arr-get-pull.php:145
 tests/Type/data/arr-get-pull.php:149
 tests/Type/data/arr-get-pull.php:153
-tests/Type/data/arr-get-pull.php:159
 tests/Type/data/arr-get-pull.php:160
 tests/Type/data/arr-map.php:25
 # new in Larastan 3.12+: ModelSerializationDynamicMethodReturnTypeExtension (`toArray()`/`attributesToArray()` shapes) is not ported
@@ -153,7 +123,6 @@ tests/Type/data/bug-2057.php:105
 tests/Type/data/bug-2057.php:106
 tests/Type/data/bug-2057.php:108
 tests/Type/data/bug-2057.php:109
-tests/Type/data/eloquent-builder-l13-31.php
 tests/Type/data/eloquent-builder-l13-31.php:12
 tests/Type/data/eloquent-builder-l13-31.php:13
 tests/Type/data/eloquent-builder-l13-31.php:14
@@ -205,7 +174,6 @@ tests/Type/data/collection-generic-static-methods.php:90
 tests/Type/data/collection-generic-static-methods.php:91
 tests/Type/data/collection-generic-static-methods.php:92
 tests/Type/data/collection-key-types.php:97
-tests/Type/data/collection-of-type.php
 tests/Type/data/eloquent-collection-map.php:49
 tests/Type/data/eloquent-collection-map.php:50
 tests/Type/data/eloquent-collection-map.php:51
@@ -220,8 +188,6 @@ tests/Type/data/eloquent-collection-map.php:87
 tests/Type/data/eloquent-collection-map.php:172
 tests/Type/data/eloquent-collection-map.php:186
 tests/Type/data/eloquent-collection-map.php:217
-tests/Type/data/higher-order-collection-proxy-methods.php:41
-tests/Type/data/higher-order-collection-proxy-methods.php:68
 tests/Type/data/paginator-extension.php
 tests/Type/data/paginator-extension.php:57
 tests/Type/data/paginator-extension.php:58
@@ -232,56 +198,28 @@ tests/Type/data/paginator-extension.php:76
 tests/Type/data/paginator-extension.php:77
 tests/Type/data/paginator-extension.php:80
 tests/Type/data/paginator-extension.php:116
-# other Larastan 3.11–3.14 extension changes not ported in this pass: the Redis facade's driver stubs, `Auth::guard()` driver
+# other Larastan 3.11–3.14 extension changes not ported in this pass: `Auth::guard()` driver
 # classes, the passthru list from Laravel 12.15, template `class-string<TModel>` lookups, date-column casts, increment-each
 # and model property types, form requests, event dispatchers, view strings, framework docblock types
 tests/Integration/data/framework-docblock-types.php
 tests/Integration/data/view-string-content.php
 tests/Type/data/auth.php:22
 tests/Type/data/form-request.php:15
-tests/Type/data/model-date-column-casts.php:11
-tests/Type/data/model-date-column-casts.php:12
-tests/Type/data/model-date-column-casts.php:13
 tests/Type/data/model-increment-each-l13-20.php
 tests/Type/data/model-increment-each-l13-3.php
 tests/Type/data/model-properties-l13-2.php:11
 tests/Type/data/model-properties.php
-tests/Type/data/model-properties.php:40
 tests/Type/data/model-properties.php:92
 tests/Type/data/model-properties.php:93
 tests/Type/data/model-properties.php:94
-tests/Type/data/model-template-class-string.php:21
-tests/Type/data/model-template-class-string.php:22
-tests/Type/data/model-template-class-string.php:23
-tests/Type/data/model-template-class-string.php:24
-tests/Type/data/model-template-class-string.php:25
-tests/Type/data/model-template-class-string.php:26
-tests/Type/data/model-template-class-string.php:28
-tests/Type/data/model-template-class-string.php:29
-tests/Type/data/model-template-class-string.php:30
-tests/Type/data/model-template-class-string.php:40
-tests/Type/data/passthru-l12-15.php:11
-tests/Type/data/passthru-l12-15.php:12
-tests/Type/data/passthru-l12-15.php:13
-tests/Type/data/passthru-l12-15.php:14
-tests/Type/data/passthru-l12-15.php:15
-tests/Type/data/passthru-l12-15.php:16
-tests/Type/data/passthru-l12-15.php:17
-tests/Type/data/passthru-l12-15.php:18
-tests/Type/data/passthru-l12-15.php:19
-tests/Type/data/redis-driver-null.php
+# the phpredis extension's `Redis` methods that the PhpRedis facade mixes in come from Mago's prelude, whose returns are
+# wider than PHPStan's: `pipeline()` adds `bool`, `set()` adds `Redis|string` and `hmget()` adds `Redis|false`
 tests/Type/data/redis-driver-null.php:12
-tests/Type/data/redis-driver-phpredis.php
 tests/Type/data/redis-driver-phpredis.php:12
-tests/Type/data/redis-driver-phpredis.php:15
 tests/Type/data/redis-driver-phpredis.php:16
-tests/Type/data/redis-driver-phpredis.php:17
 tests/Type/data/redis-driver-phpredis.php:20
 tests/Type/data/redis-driver-phpredis.php:21
 tests/Type/data/redis-driver-phpredis.php:33
-tests/Type/data/redis-driver-predis.php:12
-tests/Type/data/redis-driver-predis.php:13
-tests/Type/data/redis-driver-predis.php:16
 # a `@var` above a statement that is not an assignment (VarTagChangedExpressionTypeRule's varTag.nativeType) is not ported
 tests/Type/data/abort.php
 tests/Type/data/throw.php

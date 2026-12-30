@@ -1,0 +1,128 @@
+{
+    "test": "Type/PunHigherOrderItemsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-higher-order-items.php",
+            "declares": [
+                "punhigherorderitems\\category",
+                "punhigherorderitems\\document",
+                "punhigherorderitems\\folder",
+                "punhigherorderitems\\mixeditems",
+                "punhigherorderitems\\modelitems",
+                "punhigherorderitems\\named",
+                "punhigherorderitems\\otheritems",
+                "punhigherorderitems\\suit",
+                "punhigherorderitems\\templateitems"
+            ],
+            "asserts": [
+                79,
+                80,
+                81,
+                82,
+                83,
+                84,
+                85,
+                86,
+                87,
+                88,
+                90,
+                91,
+                92,
+                93,
+                94,
+                95,
+                96,
+                97,
+                98,
+                100,
+                101,
+                102,
+                104,
+                106,
+                113,
+                114,
+                115,
+                116,
+                117,
+                118,
+                119,
+                120,
+                121,
+                122,
+                138,
+                139,
+                140,
+                144,
+                145,
+                158,
+                159,
+                160
+            ],
+            "errors": [
+                {
+                    "line": 123,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Document, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Document>>::missing()."
+                },
+                {
+                    "line": 124,
+                    "identifier": "property.notFound",
+                    "message": "Access to an undefined property Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Document, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Document>>::$missing."
+                },
+                {
+                    "line": 124,
+                    "identifier": "expr.resultUnused",
+                    "message": "Expression \"$documents->map->missing\" on a separate line does not do anything."
+                },
+                {
+                    "line": 136,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, array<string, mixed>, Illuminate\\Support\\Collection<int, array<string, mixed>>>::foo()."
+                },
+                {
+                    "line": 137,
+                    "identifier": "property.notFound",
+                    "message": "Access to an undefined property Illuminate\\Support\\HigherOrderCollectionProxy<string, array<string, mixed>, Illuminate\\Support\\Collection<int, array<string, mixed>>>::$foo."
+                },
+                {
+                    "line": 137,
+                    "identifier": "expr.resultUnused",
+                    "message": "Expression \"$arrays->map->foo\" on a separate line does not do anything."
+                },
+                {
+                    "line": 141,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Document|PunHigherOrderItems\\Folder, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Document|PunHigherOrderItems\\Folder>>::size()."
+                },
+                {
+                    "line": 142,
+                    "identifier": "property.notFound",
+                    "message": "Access to an undefined property Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Document|PunHigherOrderItems\\Folder, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Document|PunHigherOrderItems\\Folder>>::$depth."
+                },
+                {
+                    "line": 142,
+                    "identifier": "expr.resultUnused",
+                    "message": "Expression \"$either->map->depth\" on a separate line does not do anything."
+                },
+                {
+                    "line": 143,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Document|null, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Document|null>>::label()."
+                },
+                {
+                    "line": 146,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, PunHigherOrderItems\\Suit, Illuminate\\Support\\Collection<int, PunHigherOrderItems\\Suit>>::missing()."
+                },
+                {
+                    "line": 161,
+                    "identifier": "method.notFound",
+                    "message": "Call to an undefined method Illuminate\\Support\\HigherOrderCollectionProxy<string, M of Illuminate\\Database\\Eloquent\\Model, Illuminate\\Support\\Collection<int, M of Illuminate\\Database\\Eloquent\\Model>>::missing()."
+                }
+            ]
+        }
+    ]
+}

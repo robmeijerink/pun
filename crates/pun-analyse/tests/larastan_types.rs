@@ -37,7 +37,16 @@
 //! method that neither a facade's `@method` tags nor its root declare) has errors from PHPStan 2.3.7 with Larastan
 //! 3.15.0 at level 8 in a Laravel 13 app. Type/PunModelStaticMethodsTest.json (`staticMethod.notFound` on a model's
 //! static call that its builder, custom builder and scopes don't declare, though Model has `__callStatic`) has errors
-//! from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.45.0 app. Type/PunGenericScopeClosuresTest.json (closures sent to `where()` and
+//! from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.45.0 app. Type/PunMagicStaticMethodsTest.json
+//! (`staticMethod.notFound` on a static call that `__callStatic` alone backs: `Str`, `Arr` and `Rule`, a class of its
+//! own that uses `Macroable` or declares `__callStatic`, and Carbon) has errors from PHPStan 2.3.5 with Larastan 3.14.0
+//! at level 8 in Larastan's checkout, the case file loaded as a bootstrap file so Larastan reads its classes' macros.
+//! Type/PunUnreadMacrosTest.json (macros Larastan sees at runtime and Pun can't read: a mixin or a closure in a
+//! variable, a computed name; the class stays unchecked, beside one whose macros Pun reads) has its error from PHPStan
+//! 2.4.1 with Larastan 3.16.0 at level 8 in a Laravel 13.49 app, the case file loaded as a bootstrap file.
+//! Type/PunUnreadClassMacrosTest.json (`$class::macro()` in a loop over classes, which leaves every class unchecked) has
+//! its errors, none, from the same setup.
+//! Type/PunGenericScopeClosuresTest.json (closures sent to `where()` and
 //! `whereHas()` in scopes generic in their model, where `builder-of<TModel, 'rel'>` holds a template) has errors from
 //! PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13 app. Type/PunObjectShapesTest.json (classes passed
 //! to an `object{...}` shape and a template bound to one: `@property` tags only with `__get`, Larastan's model
@@ -174,12 +183,18 @@
 //! Type/PunHigherOrderEnumsTest.json (an enum's `value` and `name` read through the higher-order `map`, `sum` and
 //! `filter` on `collect(Enum::cases())`) has its assertions from PHPStan 2.4.0 with Larastan 3.16.0 at level max in a
 //! Laravel 13.47.0 app.
+//! Type/PunHigherOrderItemsTest.json (the higher-order proxies of a collection of `mixed`, models, arrays, unions,
+//! intersections, enums and templates, with a member only some items have, #506) has its assertions and errors from
+//! PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in a Laravel 13.49 app.
 //! Type/PunInvariantMixedArraysTest.json (`Collection<K, array>` returned as `Collection<K, array<mixed>>`, an
 //! invariant template) has its errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.44.1 app.
 //! Type/PunCollectionFilterOffsetsTest.json (`filter()` callbacks that check an offset of an array shape) has its
 //! assertions from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a Laravel 13.44.1 app.
 //! Type/PunCollectionFilterAssertsTest.json (`filter()` and `reject()` callbacks that call `filled()` or `blank()` or
 //! check `instanceof`) has its assertions from PHPStan 2.4.0 with Larastan 3.16.0 at level max in a Laravel 13.47.0 app.
+//! Type/PunCollectionFilterInstanceofTest.json (`filter()` and `reject()` callbacks that check `instanceof` an
+//! interface, a subclass and a generic subclass) has its assertions and error from PHPStan 2.4.1 with Larastan 3.16.0
+//! at level 8 in a Laravel 13.49 app.
 //! Type/PunRequireExtendsClassStringsTest.json (a class string narrowed by `is_a(..., true)` on a model and on an
 //! interface with `@phpstan-require-extends Model`) has its assertions from PHPStan 2.3.7 with Larastan 3.15.0 at level
 //! 8 in a Laravel 13.44.1 app.
@@ -201,6 +216,10 @@
 //! Model's protected properties, read from outside the model, beside a protected property of a plain class and one
 //! with no magic counterpart) has its assertions and errors from PHPStan 2.3.7 with Larastan 3.15.0 at level 8 in a
 //! Laravel 13.44.1 app, with the column's model autoloadable there (root/tests/application's `pun_modules` migration).
+//! Type/PunConjunctionColumnGuardsTest.json (a migration column and an accessor first read on the right of `$step !==
+//! null &&`, compared with `!==`, `===`, `isset()` and by truthiness, before a later check of either side, beside a declared
+//! property, #507) has its assertions from PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in a Laravel 13.49.0 app, with the
+//! column's model autoloaded and `database/migrations`' `pun_reviews` migration.
 //! Type/PunCollectImplicitMixedTest.json (`collect()` typed by CollectExtension rather than the helper's templates, a
 //! raw generic receiver's templates resolved to their bounds, and a raw `Collection` absorbing a parameterized one in
 //! `??` and ternaries: `array` against `array<mixed>`, and `collect([...])` keeping the helper's templates) has its

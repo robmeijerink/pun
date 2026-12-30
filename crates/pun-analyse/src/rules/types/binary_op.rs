@@ -109,8 +109,9 @@ fn number(t: &Type) -> f64 {
 
 fn pow_fails(base: &Type, exponent: &Type) -> bool {
     match base {
-        Type::Union(ts) | Type::Benevolent(ts) => ts.iter().any(|t| pow_fails(t, exponent)),
-        Type::Intersection(ts) => ts.iter().all(|t| pow_fails(t, exponent)),
+        Type::Union(ts) => ts.iter().any(|t| pow_fails(t, exponent)),
+        // BenevolentUnionType::unionTypes() leaves out the parts that fail
+        Type::Benevolent(ts) | Type::Intersection(ts) => ts.iter().all(|t| pow_fails(t, exponent)),
         Type::Template(t) => pow_fails(&t.bound, exponent),
         Type::Null => false,
         Type::Resource | Type::Closure(_) | Type::Callable(_) | Type::Iterable(..) => true,

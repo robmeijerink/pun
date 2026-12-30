@@ -129,9 +129,20 @@ fn inherits_built_in_native(
 }
 
 /// Pun: TypehintHelper::decideType(): a member of a native union that the PHPDoc type cannot be stays, so `@return
-/// string` inherited onto `false|string` is `string|false`.
+/// string` inherited onto `false|string` is `string|false`. A type that resolves later, such as a conditional return,
+/// rules no member out yet.
 fn with_uncovered_native_members(native: &TUnion, ty: TUnion, codebase: &CodebaseMetadata) -> TUnion {
-    if native.types.len() < 2 {
+    let resolves_later = |atomic: &TAtomic| {
+        matches!(
+            atomic,
+            TAtomic::Conditional(_)
+                | TAtomic::Derived(_)
+                | TAtomic::Alias(_)
+                | TAtomic::Reference(_)
+                | TAtomic::Variable(_)
+        )
+    };
+    if native.types.len() < 2 || ty.types.iter().any(resolves_later) {
         return ty;
     }
 

@@ -1959,4 +1959,6 @@ PhpDocInheritanceResolver inherits PHPDoc types only.
 `populator/docblock.rs`: a parent's `@return string` inherited onto a method declared `false|string` replaced the whole
 type. TypehintHelper::decideType() adds every member of a native union that the PHPDoc type cannot be, so it is
 `string|false`; `?string` likewise keeps its null.
+A type that resolves later, such as a conditional return, rules no member out yet and stays as it is
+(`crates/pun-analyse/tests/fixtures/trait-inherited-phpdoc`).
 `crates/pun-analyse/tests/fixtures/coverage/inherited-native-union` covers it against PHPStan 2.3.5 at level 9.

@@ -50,6 +50,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
@@ -2347,7 +2348,8 @@ where
                 }
 
                 let asserts_set_value = !is_unconditional_assert
-                    && assertion_expression.is_some_and(is_coalesced_with_null)
+                    // Pun: of a property only its own type says it is set, as PHPStan leaves its object nullable
+                    && assertion_expression.is_some_and(|e| is_coalesced_with_null(e) && !coalesces_a_property(e))
                     && !resolved_or_clause.is_empty()
                     && resolved_or_clause.iter().all(|assertion| {
                         matches!(assertion, Assertion::IsNotType(TAtomic::Null))
@@ -2991,6 +2993,17 @@ fn is_coalesced_with_null(expression: &Expression<'_>) -> bool {
         Expression::Binary(binary)
             if matches!(binary.operator, BinaryOperator::NullCoalesce(_))
                 && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
+    )
+}
+
+fn coalesces_a_property(expression: &Expression<'_>) -> bool {
+    matches!(
+        unwrap_expression(expression),
+        Expression::Binary(binary)
+            if matches!(
+                unwrap_expression(binary.lhs),
+                Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
+            )
     )
 }
 

@@ -501,7 +501,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
                     .collect(),
                 ret: crate::resolve::resolve_str(&v.ret, None),
                 templates: vec![],
-                is_static: false,
+                is_static: Tri::Maybe,
             })
             .collect()
     };
@@ -528,9 +528,22 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
     let mut variants = match b {
         Type::Callable(Some(s)) | Type::Closure(s) => vec![(**s).clone()],
         Type::ConstString(name)
-            if let Some(f) = std::str::from_utf8(name).ok().and_then(symbols::function) =>
+            if let Some(name) = std::str::from_utf8(name).ok()
+                && let Some(f) = symbols::function(name) =>
         {
-            of(f)
+            let mut variants = of(f);
+            // PHPStan does not find `\strval` in its own signature table and reflects the function natively, which
+            // takes a mixed value
+            if name.strip_prefix('\\').is_some_and(|name| {
+                ["strval", "intval", "floatval", "doubleval"]
+                    .iter()
+                    .any(|conversion| name.eq_ignore_ascii_case(conversion))
+            }) {
+                for value in variants.iter_mut().filter_map(|v| v.params.first_mut()) {
+                    value.ty = mixed();
+                }
+            }
+            variants
         }
         Type::ConstString(name) => std::str::from_utf8(name)
             .ok()
@@ -549,7 +562,7 @@ pub(super) fn callable_signatures(b: &Type) -> Vec<Signature> {
             params: vec![],
             ret: mixed(),
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         });
     }
     variants

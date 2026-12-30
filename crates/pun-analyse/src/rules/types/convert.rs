@@ -1193,18 +1193,20 @@ impl Checker<'_, '_> {
                 .as_deref()
                 .map_or_else(mixed, |t| self.to_phpstan(t)),
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         };
         if let Some(id) = s.get_source()
             && let Some(f) = self.codebase.get_function_like(&id)
         {
-            // a `static function` or `static fn`; a first-class callable of a static method is not one
-            signature.is_static = s.is_closure
+            // only a closure expression says whether it is static; a first-class callable does not
+            if s.is_closure
                 && matches!(
                     id,
                     mago_codex::identifier::function_like::FunctionLikeIdentifier::Closure(..)
                 )
-                && f.flags.is_static();
+            {
+                signature.is_static = Tri::from(f.flags.is_static());
+            }
             let class = match id {
                 mago_codex::identifier::function_like::FunctionLikeIdentifier::Method(class, _) => {
                     self.codebase.get_class_like(class.as_bytes())
@@ -2364,7 +2366,7 @@ mod callable_metadata_tests {
             }],
             ret: Type::String,
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         })));
         let source = Type::Union(vec![concrete.clone(), Type::Null]);
         let erased = Type::Callable(Some(Box::new(Signature {
@@ -2377,7 +2379,7 @@ mod callable_metadata_tests {
             }],
             ret: mixed(),
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         })));
         assert_eq!(restore(erased, &source), concrete);
         assert_eq!(restore(Type::Callable(None), &source), concrete);

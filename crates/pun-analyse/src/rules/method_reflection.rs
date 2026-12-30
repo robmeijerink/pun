@@ -195,8 +195,9 @@ impl<'a> Method<'a> {
             Reflected::Declared => {}
             Reflected::EloquentBuilder(display) => {
                 self.is_static = true;
-                if display.is_some() {
-                    self.static_display.clone_from(display);
+                if let Some(display) = display {
+                    self.display.clone_from(display);
+                    self.static_display = Some(display.clone());
                 }
                 self.throws = false;
             }

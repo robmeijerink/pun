@@ -269,6 +269,9 @@ impl MethodReturnTypeProvider for ModelForwards {
         if let Some(ty) = storage_method(context, class, method, invocation) {
             return Some(ty);
         }
+        if let Some(ty) = dynamic_where(codebase, class, method, invocation) {
+            return Some(ty);
+        }
         if !codebase.method_exists(class, method)
             && let Some(ty) = forward_builder_or_relation(context, &self.1, method, invocation)
                 .or_else(|| facade_mixin(context, class, method, invocation, 0))
@@ -1353,6 +1356,40 @@ pub(crate) fn facade_root(
     let mut own = facade.mixins.iter().filter(|m| m.span == facade.span);
     match own.next()?.type_union.types.as_ref() {
         [TAtomic::Object(TObject::Named(root))] => Some(root.name),
+        _ => None,
+    }
+}
+
+/// Larastan's dynamic `where`: on an Eloquent builder, a `where…` name that only an `@method` tag declares keeps the
+/// builder it is called on, as an undeclared one does.
+fn dynamic_where(
+    codebase: &CodebaseMetadata,
+    class: &[u8],
+    method: &[u8],
+    invocation: &InvocationInfo<'_, '_, '_>,
+) -> Option<TUnion> {
+    if !method
+        .get(..5)
+        .is_some_and(|start| start.eq_ignore_ascii_case(b"where"))
+        || !codebase.is_instance_of(class, BUILDER)
+        || codebase.method_exists(BUILDER, method)
+        || codebase.method_exists(QUERY_BUILDER, method)
+    {
+        return None;
+    }
+    let lower = mago_word::word(method.to_ascii_lowercase());
+    let declaring = codebase.get_declaring_method_class(class, method)?;
+    if !codebase
+        .get_class_like(declaring.as_bytes())?
+        .pseudo_methods
+        .contains(&lower)
+    {
+        return None;
+    }
+    match &invocation.inner().target.get_method_context()?.class_type {
+        StaticClassType::Object(TObject::Named(receiver)) => {
+            Some(builder_result(codebase, receiver))
+        }
         _ => None,
     }
 }

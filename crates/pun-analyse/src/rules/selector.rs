@@ -1,5 +1,5 @@
 use pun_phpstan::symbols::ByRef;
-use pun_phpstan::types::{Level, Param, ShapeBuilder, Signature, Type, mixed, union};
+use pun_phpstan::types::{Level, Param, ShapeBuilder, Signature, Tri, Type, mixed, union};
 
 use super::params::{Acceptor, Arg, Counts, ParamType, Variants};
 use super::{Checker, declared};
@@ -27,7 +27,7 @@ pub(super) fn select_from_args(
             params,
             ret,
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         })))
     };
     let overridden = match name {

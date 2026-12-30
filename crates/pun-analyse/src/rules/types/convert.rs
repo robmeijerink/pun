@@ -2366,7 +2366,7 @@ mod callable_metadata_tests {
             }],
             ret: Type::String,
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         })));
         let source = Type::Union(vec![concrete.clone(), Type::Null]);
         let erased = Type::Callable(Some(Box::new(Signature {
@@ -2379,7 +2379,7 @@ mod callable_metadata_tests {
             }],
             ret: mixed(),
             templates: vec![],
-            is_static: false,
+            is_static: Tri::Maybe,
         })));
         assert_eq!(restore(erased, &source), concrete);
         assert_eq!(restore(Type::Callable(None), &source), concrete);

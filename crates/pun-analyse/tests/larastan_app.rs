@@ -817,3 +817,30 @@ fn larastan_app_provider_bindings() {
         ]
     );
 }
+
+/// Larastan's `abort_unless()` and `throw_unless()` narrowing proves the object of a nullsafe property, as PHPStan
+/// 2.3.5 with Larastan 3.14.0 does.
+#[test]
+fn larastan_app_helpers_prove_nullsafe_objects() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan-app-helpers");
+    let mut parameters = Array::new();
+    parameters.set(Key::from("level"), Parameter::Str("max".into()));
+    parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+    let mut project = Project::from_config(&root, &parameters);
+    project.analysed = vec![root.join("app/Probe.php")];
+    project.scanned = vec![root.join("laravel.php")];
+    let dumped: Vec<_> = run(&project)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.identifier == "phpstan.dumpType")
+        .map(|e| (e.line, e.message))
+        .collect();
+    assert_eq!(
+        dumped,
+        [
+            (17, "Dumped type: App\\User".to_string()),
+            (23, "Dumped type: App\\User".to_string()),
+            (24, "Dumped type: App\\User".to_string()),
+        ]
+    );
+}

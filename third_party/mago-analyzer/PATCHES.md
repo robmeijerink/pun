@@ -6255,3 +6255,13 @@ unresolvable type". They are now read by their bounds, as PHPStan reads a raw cl
 `expression/instantiation.rs`: `new static((array) $mixed)` infers no key, since `mixed` is no `array-key`, and left it
 unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
 `crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.
+
+## Narrowing gaps found on Koel
+
+- `formula.rs` `in_literal_array_clause()`: a strict `in_array(false, [$a, $b])` or `in_array(null, ...)` is
+  `$a === false || $b === false`, so where it is false neither is (InArrayFunctionTypeSpecifyingExtension).
+- `expression/match.rs`: a method call subject is narrowed in the arms, as PHPStan remembers its value.
+- `invocation/post_process.rs`: a truthy assertion on `$a?->b` proves `$a`, as a condition on it does.
+
+`crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
+them against PHPStan 2.3.5.

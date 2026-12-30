@@ -6204,6 +6204,30 @@ against PHPStan 2.3.5 (shipfastlabs/pun#528).
 beside one. `Variables/UnsetRuleTest::testBug3391` in `crates/pun-analyse/tests/fixtures/rules` covers it against
 PHPStan 2.3.5 (shipfastlabs/pun#528).
 
+## A condition on a property leaves its object nullable
+
+Mago, as Psalm, took any condition on `$a->b` (a truthy test, `!== null`, `===`, `instanceof`, a type check, a method
+result) to prove `$a` not null, so the errors on a nullable `$a` after it went unreported. PHPStan does that only for
+`isset()`, `!empty()` and `??`, and for a `?->` chain. `utils/expression/mod.rs` `get_access_base_expressions()` now
+takes the plain `->` bases only for `isset()` and `!empty()` (`formula.rs` `add_isset_base_clauses()`); every other
+condition narrows only the nullsafe ones.
+`crates/pun-analyse/tests/fixtures/coverage/property-condition-narrowing` covers it against PHPStan 2.3.5 at level 9
+(shipfastlabs/pun#540).
+
+## An arrow function keeps narrowed properties
+
+`expression/arrow_function.rs` carried only readonly property chains into an arrow function, as for a closure.
+PHPStan's enterArrowFunction() keeps every expression type, so `$this->item` narrowed before `fn () => $this->item`
+stays narrowed inside it; a static arrow function gets no `$this` chain, and a parameter shadows the outer variable.
+The same fixture covers it, and `Comparison/BooleanNotConstantConditionRuleTest::testBug6473` in `levels` the shadowing.
+
+## A template argument is read by its bound beside a naked template
+
+`invocation/template_inference.rs`: `iterable<array-key, W>|W` receiving a template took the template whole for `W`.
+UnionType::inferTemplateTypes() tries the members that are no naked template first, and they read the argument's bound:
+Laravel's `Collection::wrap($signals)` with `TSignals of iterable<array-key, int>|int` is a collection of `int`.
+`crates/pun-analyse/tests/fixtures/coverage/template-argument-members` covers it against PHPStan 2.3.5 at level 9.
+
 ## A method provider can unset offsets from a by-reference argument
 
 Plugins could type a by-reference parameter after a call only for functions (`get_parameter_out_type()`). Larastan's

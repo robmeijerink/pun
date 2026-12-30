@@ -7,6 +7,7 @@ use crate::composer::Globals;
 use crate::install::project;
 use anyhow::{Result, bail};
 use pun_packages::query::{Repo, View, root_package};
+use pun_packages::resolver::search::sanitize;
 use serde_json::{Map, json};
 use std::fmt::Write as _;
 
@@ -131,6 +132,6 @@ pub(crate) fn run(a: &LicensesArgs, globals: &Globals) -> Result<Exit> {
         }
         format => bail!("Unsupported format \"{format}\".  See help for supported formats."),
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
     Ok(Exit::Success)
 }

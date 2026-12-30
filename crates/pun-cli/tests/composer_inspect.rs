@@ -734,3 +734,96 @@ fn show_latest_needs_a_published_time() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A word with what a terminal acts on inside it: a clear screen, a window title, a carriage return, a backspace, a
+/// bell and the C1 control U+009B.
+fn hostile(word: &str) -> String {
+    let (start, end) = word.split_at(1);
+    format!("{start}\x1b[2J\x1b]0;title\x07\r\x08\x07\u{9b}{end}")
+}
+
+/// A package's metadata can't drive the terminal of whoever reads it, from vendor/, the lock or a repository. Composer
+/// 2.11.2 prints the same words for these files (`ConsoleIO::sanitize`), and keeps only the C1 control.
+#[test]
+fn metadata_cant_drive_the_terminal() {
+    let package = json!({
+        "name": "evil/pkg", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "library",
+        "description": hostile("described"), "keywords": [hostile("keyword")], "license": [hostile("licensed")],
+        "homepage": hostile("homepage"), "abandoned": hostile("replacement"), "suggest": {hostile("suggested"): "why"},
+        "funding": [{"type": "other", "url": format!("https://example.com/{}", hostile("funded"))}],
+        "bin": [hostile("binary")], "install-path": "../evil/pkg",
+    });
+    let mut broken = package.clone();
+    broken["version"] = hostile("version").into();
+    broken["version_normalized"] = Value::Null;
+    let project = |locked: &Value| {
+        json!({"name": "terminal", "files": {
+            "composer.json": json!({
+                "name": "acme/app", "version": "1.0.0", "require": {"evil/pkg": "*"},
+                "repositories": [{"packagist.org": false}, {"type": "composer", "url": "repo"}],
+            }).to_string(),
+            "repo/p2/evil/pkg~dev.json": r#"{"packages": {"evil/pkg": []}}"#,
+            "repo/p2/evil/pkg.json": json!({"packages": {"evil/pkg": [package]}}).to_string(),
+            "composer.lock": json!({"content-hash": "x", "packages": [locked], "packages-dev": []}).to_string(),
+            "vendor/composer/installed.json":
+                json!({"packages": [package], "dev": true, "dev-package-names": []}).to_string(),
+            "vendor/evil/pkg/composer.json": "{}",
+            format!("vendor/bin/{}", hostile("binary")): "",
+        }})
+    };
+    let good = project(&package);
+    let bad = project(&broken);
+    for (case, args, words) in [
+        (&good, "show", &["described"][..]),
+        (&good, "show --tree", &["described"]),
+        (&good, "show --locked", &["described"]),
+        (&good, "show --latest", &["described", "replacement"]),
+        (
+            &good,
+            "show evil/pkg",
+            &["described", "keyword", "licensed", "homepage"],
+        ),
+        (
+            &good,
+            "show --all evil/pkg",
+            &["described", "keyword", "licensed", "homepage"],
+        ),
+        (&good, "search --only-name evil", &["evil/pkg"]),
+        (&good, "fund", &["https://example.com/funded"]),
+        (&good, "licenses", &["licensed"]),
+        (&good, "licenses --format=summary", &["licensed"]),
+        (&good, "suggests --list", &["suggested"]),
+        (&good, "suggests --by-suggestion", &["suggested"]),
+        (&good, "audit --locked", &["replacement"]),
+        (&good, "exec --list", &["binary"]),
+        // An error that quotes the metadata.
+        (&bad, "show --locked", &["\"version\""]),
+        // JSON keeps the text, escaped.
+        (
+            &good,
+            "show --format=json",
+            &["d\\u001b[2J", "\\u009bescribed"],
+        ),
+        (
+            &good,
+            "fund --format=json",
+            &["f\\u001b[2J", "\\u009bunded"],
+        ),
+    ] {
+        let args: Vec<&str> = args.split(' ').collect();
+        let out = run_in(case, &args, |_, dir| {
+            let url = format!("file://{}/repo/p2/%package%.json", dir.display());
+            let repository =
+                json!({"packages": [], "metadata-url": url, "available-packages": ["evil/pkg"]});
+            std::fs::write(dir.join("repo/packages.json"), repository.to_string()).unwrap();
+        });
+        let text = out.stdout + &out.stderr;
+        assert!(
+            !text.contains(|c: char| c.is_control() && c != '\n'),
+            "{args:?}: {text:?}"
+        );
+        for word in words {
+            assert!(text.contains(word), "{args:?} lacks {word}: {text}");
+        }
+    }
+}

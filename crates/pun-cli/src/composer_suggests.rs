@@ -9,6 +9,7 @@ use anyhow::Result;
 use pun_packages::query::{Repo, View, root_package};
 use pun_packages::resolver::package::Origin;
 use pun_packages::resolver::platform;
+use pun_packages::resolver::search::sanitize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -70,7 +71,7 @@ pub(crate) fn run(a: &SuggestsArgs, globals: &Globals) -> Result<Exit> {
     };
     let platform = Repo::of(
         platform::detect(
-            &php_binary(),
+            &php_binary(&project.root)?,
             overrides.and_then(Value::as_object),
             crate::composer::pun_cache().as_deref(),
         )?,
@@ -201,7 +202,7 @@ pub(crate) fn run(a: &SuggestsArgs, globals: &Globals) -> Result<Exit> {
             }
         }
     }
-    print!("{out}");
+    print!("{}", sanitize(&out));
     Ok(Exit::Success)
 }
 

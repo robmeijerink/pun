@@ -584,7 +584,7 @@ fn add_access_assignment_clauses<'ctx, 'arena, A>(
 ) where
     A: Arena,
 {
-    for base in get_access_base_expressions(source_expression, artifacts) {
+    for base in get_access_base_expressions(source_expression, artifacts, false) {
         let Some(base_id) = get_block_expression_id(base, context, block_context) else {
             continue;
         };

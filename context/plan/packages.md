@@ -64,7 +64,8 @@ These are the gaps, cheapest and most used first:
    `--minimal-changes`). The resolver doesn't yet take `--ignore-platform-req=name+`, which leaves out only the upper
    bound (`filterConstraint`), or stop at a Composer repository's version without a `published-time` under the
    cooldown (`assertPublishedTimeProvided`); `show`, `outdated` and `create-project` do both.
-2. Plugins. The plugin host does not yet pass the package, installer, pool and download events. Also missing are
+2. Plugins. The plugin host does not yet pass the package, pool and download events (it passes
+   `pre-operations-exec`, and runs the events inside Composer's `Installer`). Also missing are
    custom install paths (composer/installers), plugin commands (`pest:dump-plugins`), the interactive allow-plugins
    prompt, and native ports of `phpstan/extension-installer` and `dealerdirect/phpcodesniffer-composer-installer`.
 3. Repositories. Pun lacks `artifact` repositories, Composer repositories in the v1 format (packages inline, no

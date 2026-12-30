@@ -496,20 +496,21 @@ fn errors_name_the_file() {
             Some(2)
         )
     );
-    // Reading a PHP config needs PHP; without it on PATH the error names the config.
+    // Reading a PHP config needs PHP; without one, and with no download of Pun's own, the error names the config.
     let empty = d.join("no-php");
     std::fs::create_dir(&empty).unwrap();
     let (_, err, code) = pun_with(
         &d,
         &["migrate", "--yes"],
-        &[("PATH", empty.to_str().unwrap())],
+        &[
+            ("PATH", empty.to_str().unwrap()),
+            ("PUN_GITHUB_URL", "http://127.0.0.1:9"),
+        ],
     );
-    assert_eq!(
-        (err.as_str(), code),
-        (
-            "x can't read .php-cs-fixer.php with PHP-CS-Fixer: it needs `php` on PATH: No such file or directory (os error 2)\n",
-            Some(2)
-        )
+    assert_eq!(code, Some(2));
+    assert!(
+        err.starts_with("x can't read .php-cs-fixer.php with PHP-CS-Fixer: "),
+        "{err}"
     );
 }
 

@@ -507,7 +507,9 @@ fn build_prelude(php_version: u32) -> (CodebaseMetadata, SymbolReferences) {
         .function_likes
         .get_mut(&(mago_word::empty_word(), mago_word::word("openssl_csr_new")))
     {
-        function.return_type_metadata = function.return_type_declaration_metadata.clone();
+        function
+            .return_type_metadata
+            .clone_from(&function.return_type_declaration_metadata);
     }
     // Mago's stubs narrow the filename of `is_file()`, `is_dir()`, `is_link()`, `file_exists()` and `is_writeable()`
     // to `non-empty-string|Stringable` when true; PHPStan's stubs/file.stub asserts nothing on them.

@@ -128,6 +128,29 @@ fn inherits_built_in_native(
         && child_type.is_none_or(|m| !m.from_docblock || m.inferred)
 }
 
+/// Pun: TypehintHelper::decideType(): a member of a native union that the PHPDoc type cannot be stays, so `@return
+/// string` inherited onto `false|string` is `string|false`.
+fn with_uncovered_native_members(native: &TUnion, ty: TUnion, codebase: &CodebaseMetadata) -> TUnion {
+    if native.types.len() < 2 {
+        return ty;
+    }
+
+    let mut types = ty.types.to_vec();
+    types.extend(
+        native
+            .types
+            .iter()
+            .filter(|atomic| {
+                let member = TUnion::from_atomic((*atomic).clone());
+
+                !union_comparator::can_expression_types_be_identical(codebase, &member, &ty, false, false)
+            })
+            .cloned(),
+    );
+
+    ty.clone_with_types(types)
+}
+
 fn should_inherit_docblock_type(
     parent_native: Option<&TUnion>,
     parent_docblock: Option<&TypeMetadata>,
@@ -1134,9 +1157,14 @@ fn resolve_method_inheritance(
                         type_union
                     };
 
-                    narrow_inherited_iterable_to_array(&child_native_return.type_union, &type_union, codebase)
-                        .or_else(|| keep_members_fitting_native(&child_native_return.type_union, &type_union, codebase))
-                        .unwrap_or(type_union)
+                    let narrowed =
+                        narrow_inherited_iterable_to_array(&child_native_return.type_union, &type_union, codebase)
+                            .or_else(|| {
+                                keep_members_fitting_native(&child_native_return.type_union, &type_union, codebase)
+                            })
+                            .unwrap_or(type_union);
+
+                    with_uncovered_native_members(&child_native_return.type_union, narrowed, codebase)
                 }
             } else {
                 type_union

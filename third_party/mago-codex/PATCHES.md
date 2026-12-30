@@ -1945,3 +1945,10 @@ as TypeNodeResolver's `toArrayKey()`, so `array_combine()` and `array_fill_keys(
 `ttype/builder.rs` `normalize_numeric_string_keys()`: a PHPDoc `array<K, V>` key goes through it too, as
 TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array<int, int>`.
 `crates/pun-analyse/tests/fixtures/coverage/decimal-int-string-keys` covers it against PHPStan 2.3.5.
+
+## An inherited `@return` keeps the native union members it leaves out
+
+`populator/docblock.rs`: a parent's `@return string` inherited onto a method declared `false|string` replaced the whole
+type. TypehintHelper::decideType() adds every member of a native union that the PHPDoc type cannot be, so it is
+`string|false`; `?string` likewise keeps its null.
+`crates/pun-analyse/tests/fixtures/coverage/inherited-native-union` covers it against PHPStan 2.3.5 at level 9.

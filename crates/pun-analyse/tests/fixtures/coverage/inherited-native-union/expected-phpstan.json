@@ -3,42 +3,56 @@
  "errors": [
   {
    "file": "union.php",
-   "line": 40,
+   "line": 43,
    "identifier": "return.unusedType",
    "message": "Method InheritedNativeUnion\\Item::key() never returns non-empty-string so it can be removed from the return type.",
    "tip": null
   },
   {
    "file": "union.php",
-   "line": 53,
+   "line": 61,
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: string|false",
    "tip": null
   },
   {
    "file": "union.php",
-   "line": 54,
+   "line": 62,
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: string|null",
    "tip": null
   },
   {
    "file": "union.php",
-   "line": 55,
+   "line": 63,
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: int|non-empty-string",
    "tip": null
   },
   {
    "file": "union.php",
-   "line": 56,
+   "line": 64,
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: string",
    "tip": null
   },
   {
    "file": "union.php",
-   "line": 58,
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|false",
+   "tip": null
+  },
+  {
+   "file": "union.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string|false",
+   "tip": null
+  },
+  {
+   "file": "union.php",
+   "line": 68,
    "identifier": "return.type",
    "message": "Function InheritedNativeUnion\\read() should return string but returns string|false.",
    "tip": null

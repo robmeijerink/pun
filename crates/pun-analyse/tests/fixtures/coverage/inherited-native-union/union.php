@@ -20,6 +20,9 @@ interface Named
 
 	/** @return string */
 	public function id();
+
+	/** @return ($raw is true ? int : non-empty-string) */
+	public function size(bool $raw);
 }
 
 abstract class Base implements Jsonable
@@ -46,6 +49,11 @@ final class Item extends Base implements Named
 	{
 		return 'x';
 	}
+
+	public function size(bool $raw): false|int|string
+	{
+		return false;
+	}
 }
 
 function read(Item $item): string
@@ -54,6 +62,8 @@ function read(Item $item): string
 	dumpType($item->name());
 	dumpType($item->key());
 	dumpType($item->id());
+	dumpType($item->size(true));
+	dumpType($item->size(false));
 
 	return $item->toJson();
 }

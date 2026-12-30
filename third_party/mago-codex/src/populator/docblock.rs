@@ -129,37 +129,33 @@ fn inherits_built_in_native(
 }
 
 /// Pun: TypehintHelper::decideType(): a member of a native union that the PHPDoc type cannot be stays, so `@return
-/// string` inherited onto `false|string` is `string|false`. A type that resolves later, such as a conditional return,
-/// rules no member out yet.
+/// string` inherited onto `false|string` is `string|false`.
 fn with_uncovered_native_members(native: &TUnion, ty: TUnion, codebase: &CodebaseMetadata) -> TUnion {
-    let resolves_later = |atomic: &TAtomic| {
-        matches!(
-            atomic,
-            TAtomic::Conditional(_)
-                | TAtomic::Derived(_)
-                | TAtomic::Alias(_)
-                | TAtomic::Reference(_)
-                | TAtomic::Variable(_)
-        )
-    };
-    if native.types.len() < 2 || ty.types.iter().any(resolves_later) {
+    if native.types.len() < 2 {
         return ty;
     }
 
     let mut types = ty.types.to_vec();
     types.extend(
-        native
-            .types
-            .iter()
-            .filter(|atomic| {
-                let member = TUnion::from_atomic((*atomic).clone());
-
-                !union_comparator::can_expression_types_be_identical(codebase, &member, &ty, false, false)
-            })
-            .cloned(),
+        native.types.iter().filter(|atomic| !can_be(&ty, &TUnion::from_atomic((*atomic).clone()), codebase)).cloned(),
     );
 
     ty.clone_with_types(types)
+}
+
+/// Whether `ty` can be `member`: a conditional type through either branch, and a type that is not resolved yet always.
+fn can_be(ty: &TUnion, member: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    ty.types.iter().any(|atomic| match atomic {
+        TAtomic::Conditional(conditional) => {
+            can_be(&conditional.then, member, codebase) || can_be(&conditional.otherwise, member, codebase)
+        }
+        TAtomic::Derived(_) | TAtomic::Alias(_) | TAtomic::Reference(_) | TAtomic::Variable(_) => true,
+        _ => {
+            let ty = TUnion::from_atomic(atomic.clone());
+
+            union_comparator::can_expression_types_be_identical(codebase, member, &ty, false, false)
+        }
+    })
 }
 
 fn should_inherit_docblock_type(

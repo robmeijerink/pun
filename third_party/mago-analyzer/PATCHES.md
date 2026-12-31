@@ -6373,3 +6373,13 @@ or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receiver
 
 - `lib.rs` exports `expression/binary/concat.rs` `to_string_type()`, so Pun's `sprintf()` return type can read what each
   value becomes as a string (SprintfFunctionDynamicReturnTypeExtension).
+
+## Remembered calls with offset and call arguments
+
+- `utils/expression/mod.rs` `remembered_arguments()` takes array offsets and calls, so such a checked call keeps its
+  narrowed type; `remembered_arguments_are_pure()` drops one holding a call that is not remembered itself
+  (TypeSpecifier::expressionContainsNonPureCall()).
+- `expression/assignment/mod.rs`: a write to an offset of a variable forgets the calls reading the variable.
+- `invocation/post_process.rs`: a method with side effects on a variable forgets the calls reading it.
+
+`crates/pun-analyse/tests/fixtures/coverage/remembered-arguments` covers it against PHPStan 2.3.5.

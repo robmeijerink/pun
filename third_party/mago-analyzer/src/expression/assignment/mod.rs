@@ -858,12 +858,22 @@ pub(crate) fn report_string_offset_write<A>(
     );
 }
 
+/// Whether writing the target changes a plain variable's value: the variable, or an offset of it.
+fn writes_variable(target: &Expression<'_>) -> bool {
+    match target {
+        Expression::Variable(Variable::Direct(_)) => true,
+        Expression::ArrayAccess(access) => writes_variable(access.array),
+        Expression::ArrayAppend(append) => writes_variable(append.array),
+        _ => false,
+    }
+}
+
 /// Forgets the remembered results of mutation-free method calls that a write to `target_expression` may change.
 pub(crate) fn forget_stable_method_results(block_context: &mut BlockContext<'_>, target_expression: &Expression<'_>) {
     if let Some(root) = get_root_expression_id(target_expression) {
         // a write to a plain variable also forgets the calls that read it, or a variable bound to it by reference,
         // as an argument or call it
-        let written: Vec<Word> = if matches!(target_expression, Expression::Variable(Variable::Direct(_))) {
+        let written: Vec<Word> = if writes_variable(target_expression) {
             let referenced = block_context.references_in_scope.get(&root).copied().unwrap_or(root);
             let mut written = vec![root, referenced];
             written.extend(

@@ -97,6 +97,7 @@ use crate::utils::exception::is_structural_throw_type;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_block_expression_id;
+use crate::utils::expression::remembered_call_reads;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::expression::uses_property_as_offset;
@@ -1475,6 +1476,22 @@ fn refresh_array_root_type<A>(
     }
 }
 
+/// Whether the only side effect `method_has_side_effects()` may see is a `$this` return, on a receiver other than
+/// `$this`. PHPStan remembers a call that has such a call among its arguments, so Pun does too. Pun analyses the
+/// arguments before it reads the call, so the method must not forget that call there; PHPStan does forget after it as a
+/// statement of its own.
+pub(crate) fn returns_this_of_another(target: &InvocationTarget<'_>, receiver: Option<Word>) -> bool {
+    receiver.is_some_and(|receiver| receiver.as_bytes() != b"$this")
+        && target.get_function_like_metadata().is_some_and(|metadata| {
+            metadata.method_metadata.is_some()
+                && metadata.reflected_side_effects.is_none()
+                && metadata.declared_purity().is_none()
+                && metadata.return_type_metadata.as_ref().is_some_and(|ty| {
+                    matches!(ty.type_union.types.as_ref(), [atomic] if atomic.is_this())
+                })
+        })
+}
+
 /// PHPStan's MethodCallHandler distinguishes known side effects from possible impurity.
 /// The same distinction owns receiver invalidation and whether a call can be specified.
 pub(crate) fn method_has_side_effects<A>(
@@ -1576,9 +1593,14 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
             && !suspends_fiber
     }) && invalidated_receiver.is_none();
 
+    let fluent = returns_this_of_another(&invocation.target, receiver_variable.map(Word::new));
     let invalidates_method_call = |key: Word| {
         references_method_call_key(key)
-            && (suspends_fiber || invalidated_method_receiver.is_some_and(|receiver| is_descendant_of_any(key, &[receiver])))
+            && (suspends_fiber
+                || invalidated_method_receiver.is_some_and(|receiver| {
+                    is_descendant_of_any(key, &[receiver])
+                        || (!fluent && remembered_call_reads(key.as_bytes(), receiver.as_bytes()))
+                }))
     };
     block_context.stable_method_call_assertions.retain(|key, _| !invalidates_method_call(*key));
     block_context.stable_method_calls.retain(|key| !invalidates_method_call(*key));

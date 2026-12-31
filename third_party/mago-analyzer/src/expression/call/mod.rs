@@ -27,6 +27,7 @@ use mago_word::concat_word;
 
 use crate::utils::expression::remembered_arguments;
 use crate::utils::expression::remembered_method_name;
+use crate::utils::expression::remembered_arguments_are_pure;
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::artifacts::ResolvedMethodCall;
@@ -45,6 +46,7 @@ use crate::invocation::analyzer::analyze_invocation_with_arguments;
 use crate::invocation::analyzer::apply_callable_signature;
 use crate::invocation::post_process::method_has_side_effects;
 use crate::invocation::post_process::post_invocation_metadata;
+use crate::invocation::post_process::returns_this_of_another;
 use crate::invocation::return_type_fetcher::fetch_invocation_return_type;
 use crate::reconciler::assertion_reconciler;
 use crate::utils::names::display_function_like_identifier;
@@ -225,7 +227,8 @@ where
                 return false;
             };
 
-            !method_has_side_effects(context, target) && !metadata.flags.suspends_fiber()
+            (!method_has_side_effects(context, target) || returns_this_of_another(target, this_variable))
+                && !metadata.flags.suspends_fiber()
         });
 
     let class_related_argument_variables = this_variable
@@ -464,6 +467,18 @@ where
             return Ok(());
         }
     };
+
+    // an argument's own calls were analysed above, and only then known to be stable
+    let method_call_is_stable = method_call_is_stable
+        && match &invocation_arguments {
+            InvocationArgumentsSource::ArgumentList(arguments) => remembered_arguments_are_pure(
+                arguments,
+                context.resolved_names,
+                context.codebase,
+                &block_context.stable_method_calls,
+            ),
+            _ => true,
+        };
 
     let method_call_id = this_variable
         .zip(method_name_for_assertions)

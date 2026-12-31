@@ -6416,3 +6416,10 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `atomic_objects_can_intersect()`: an enum and a missing class intersect.
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers it against PHPStan 2.3.5 at level 9.
+
+## An accumulator callback
+
+- `invocation/analyzer.rs`: a callback taking `TInitial|TReturn` and returning `TReturn` is walked once for its return
+  before its parameters are typed (`accumulates_unbound_return()`).
+
+`crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.

@@ -2028,3 +2028,10 @@ for a constant string. `$known::class === Missing::class` was reported as always
 ## A `mixed` that stands for unbound templates
 
 `ttype/flags.rs` adds `UnionFlags::UNBOUND_TEMPLATE_UNION`. mago-analyzer's "An accumulator callback" sets and reads it.
+
+## A patch's assertions replace all of them
+
+- `metadata/function_like.rs`: a patch that asserts anything replaces every assertion, as a stub's PHPDoc does in
+  PHPStan. Without it Larastan's `filled()` kept Laravel's `if-false` assertion.
+
+`crates/pun-analyse/tests/larastan_helper_stubs.rs` in pun-analyse covers it.

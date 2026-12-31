@@ -6429,6 +6429,16 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 
 `crates/pun-analyse/tests/fixtures/coverage/remembered-results` covers it against PHPStan 2.3.5 at level 9.
 
+## Subtracting from a sealed class
+
+- `reconciler/negated_assertion_reconciler.rs`: `subtract_subclass()` ports `ObjectType::subtract()` with
+  `matchAllowedSubTypes()`. A removed subclass stays as the subtracted type (`S~A`). A `@phpstan-sealed` class (and
+  the class itself when it can be instantiated) becomes the one allowed subtype left, or nothing, once every removed
+  class is one of them. A removal whose subclass is subtracted already changes nothing.
+- `reconciler/simple_negated_assertion_reconciler.rs`: a sealed class without type arguments subtracts through it.
+
+`coverage/sealed-subtraction` and PHPStan's `AllowedSubTypesRuleTest::testSealedOnConcreteClass` cover it.
+
 ## A conditional return type that never returns
 
 - `invocation/post_process.rs`: `conditional_never_assertions()` turns a `never` branch of a conditional return type on

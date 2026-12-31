@@ -6439,7 +6439,9 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 ## An accumulator callback
 
 - `invocation/analyzer.rs`: a callback taking `TInitial|TReturn` and returning `TReturn` is walked once for its return
-  before its parameters are typed (`accumulates_unbound_return()`). What it returns there
-  is not benevolent (`without_leniency()`): PHPStan keeps `float|int` a plain union.
+  before its parameters are typed (`accumulator_bounds()`).
+- `expression/binary/arithmetic.rs`: in that walk the carry is a union of unbound templates, marked with mago-codex's
+  `UnionFlags::UNBOUND_TEMPLATE_UNION`. PHPStan takes it for no MixedType, so `carry + int` is a plain `float|int` and
+  `carry + mixed` the benevolent `(float|int)`, without an array.
 
 `crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.

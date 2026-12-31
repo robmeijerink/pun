@@ -56,6 +56,55 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $i of function ReduceAccumulator\\takesInt expects int, float|int given.",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 99,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \"+\" between (float|int) and mixed results in an error.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 99,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int)",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 100,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \"-\" between mixed and (float|int) results in an error.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (float|int)",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 101,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|int",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|int",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 104,
+   "identifier": "method.nonObject",
+   "message": "Cannot call method delete() on mixed.",
+   "tip": null
   }
  ]
 }

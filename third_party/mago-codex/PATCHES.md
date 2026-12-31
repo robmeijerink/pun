@@ -2024,3 +2024,7 @@ class overlap unless a class that exists rules the literal out, which is Generic
 for a constant string. `$known::class === Missing::class` was reported as always false.
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers both against PHPStan 2.3.5 at level 9.
+
+## A `mixed` that stands for unbound templates
+
+`ttype/flags.rs` adds `UnionFlags::UNBOUND_TEMPLATE_UNION`. mago-analyzer's "An accumulator callback" sets and reads it.

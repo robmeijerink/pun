@@ -79,7 +79,7 @@ function takesInt(int $i): void
 {
 }
 
-// what the closure returns for a `mixed` carry is a plain `float|int`, which no `int` parameter takes
+// an unresolved carry plus an `int` is a plain `float|int`, which no `int` parameter takes
 /** @param Bag<int> $bag */
 function passed(Bag $bag): void
 {
@@ -90,4 +90,16 @@ function passed(Bag $bag): void
 	}, 0);
 	$total = $bag->reduce(fn ($carry, $item) => $carry + $item, 0);
 	takesInt($total);
+}
+
+// an unresolved carry plus a `mixed` is the benevolent `(float|int)`, which `int` takes, and never an array
+/** @param Bag<mixed> $bag */
+function lenient(Bag $bag): int
+{
+	\PHPStan\dumpType($bag->reduce(fn ($carry, $item) => $carry + $item, 0));
+	\PHPStan\dumpType($bag->reduce(fn ($carry, $item) => $item - $carry, 0));
+	\PHPStan\dumpType($bag->reduce(fn ($carry, $item) => $carry + 1, 0));
+	\PHPStan\dumpType($bag->reduce(fn ($carry, $item) => $carry + $carry, 0));
+
+	return $bag->reduce(fn ($carry, $item) => $carry + $item->delete(), 0);
 }

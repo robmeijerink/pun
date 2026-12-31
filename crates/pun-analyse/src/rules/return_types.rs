@@ -73,7 +73,6 @@ pub(super) fn registry(
     );
     registry.register_function_provider(super::array_column::ArrayColumn);
     registry.register_function_provider(ParseUrl);
-    registry.register_function_provider(FilterVar);
     registry.register_function_provider(MinMax);
     registry.register_function_provider(Pow);
     registry.register_function_provider(super::implode::Implode);
@@ -483,7 +482,8 @@ impl FunctionReturnTypeProvider for BuiltinFunctions {
             if !self.0.lock().unwrap().contains(&invocation.span()) {
                 return None;
             }
-            return FilterFunctions::return_type(context, invocation);
+            return FilterFunctions::return_type(context, invocation)
+                .or_else(|| FilterVar::return_type(context, invocation));
         }
         if invocation.function_name().eq_ignore_ascii_case("strlen") {
             if !self.0.lock().unwrap().contains(&invocation.span()) {
@@ -2026,19 +2026,8 @@ impl FunctionReturnTypeProvider for Benevolent {
 /// keep the stub's `mixed`.
 struct FilterVar;
 
-impl Provider for FilterVar {
-    fn meta() -> &'static ProviderMeta {
-        &META
-    }
-}
-
-impl FunctionReturnTypeProvider for FilterVar {
-    fn targets() -> FunctionTarget {
-        FunctionTarget::Exact(b"filter_var")
-    }
-
-    fn get_return_type(
-        &self,
+impl FilterVar {
+    fn return_type(
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {

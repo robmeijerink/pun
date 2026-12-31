@@ -47,6 +47,7 @@ use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::invocation::return_type_fetcher::is_constant_value;
 use crate::artifacts::VariableThrowKind;
 use crate::code::IssueCode;
 use crate::context::Context;
@@ -535,10 +536,14 @@ where
                 ));
                 continue;
             }
-            // generalizeInferredTemplateType() takes a value that is constant as a whole: an object beside literals
-            // keeps them
+            // generalizeInferredTemplateType() takes a value that is constant as a whole, or any scalar for an
+            // `array-key`: `'a'|int` and `'a'|User` keep their literals
+            let array_key = template.constraint.types.iter().all(|a| {
+                matches!(a, TAtomic::Scalar(TScalar::ArrayKey | TScalar::Integer(_) | TScalar::String(_)))
+            }) && template.constraint.types.len() <= 2;
+            let scalar = template_type.types.iter().all(|a| matches!(a, TAtomic::Scalar(_)));
             if matches!(variance, Variance::Invariant)
-                && !template_type.types.iter().any(|t| matches!(t, TAtomic::Object(TObject::Named(_))))
+                && (is_constant_value(&template_type) || (array_key && scalar))
             {
                 let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();

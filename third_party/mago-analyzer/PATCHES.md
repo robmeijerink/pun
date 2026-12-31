@@ -6432,7 +6432,7 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 ## Rarer generics and conditional types
 
 - `invocation/resolver.rs`: a branch that asks about the same parameter again is given what led to it.
-- `expression/instantiation.rs`: literals beside an object are not generalized on `new`.
+- `expression/instantiation.rs`: `new` generalizes only a value constant as a whole (`is_constant_value()`).
 - `invocation/analyzer.rs`: a closure argument is typed from the callables of the parameter's type alone.
 - `invocation/template_inference.rs`: an invokable object binds nothing from a `Closure(…)`.
 - `invocation/post_process.rs`: `!=T` takes every `T` out of its branch.

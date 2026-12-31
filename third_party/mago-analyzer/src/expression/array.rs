@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use foldhash::HashSet;
 
-use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -19,6 +18,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::benevolent_members;
 use mago_codex::ttype::combine_union_types;
@@ -50,6 +50,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::LegacyArray;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax::cst::Variable;
 use mago_syntax::cst::VariadicArrayElement;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
@@ -139,6 +140,7 @@ struct ArrayCreationInfo {
     has_general_unpack: bool,
     unkeyed_minimum_count: usize,
     unknown_key_values: Vec<(TUnion, TUnion)>,
+    from_docblock: bool,
 }
 
 impl ArrayCreationInfo {
@@ -347,13 +349,30 @@ where
         has_general_unpack: false,
         unkeyed_minimum_count: 0,
         unknown_key_values: Vec::new(),
+        from_docblock: false,
     };
 
     for element in elements {
+        let mut value_analyzed = false;
         let (item_key_value, key_type, item_is_list_item, value) = match element {
             ArrayElement::KeyValue(key_value_array_element) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
                 block_context.flags.set_inside_general_use(true);
+                // Pun: a closure, array or reference value needs the key's type or a mark first, and none of them
+                // rewrites the key variable
+                if let Expression::Variable(Variable::Direct(_)) = key_value_array_element.key
+                    && !matches!(
+                        unwrap_expression(key_value_array_element.value),
+                        Expression::Closure(_)
+                            | Expression::ArrowFunction(_)
+                            | Expression::Array(_)
+                            | Expression::LegacyArray(_)
+                            | Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), .. })
+                    )
+                {
+                    key_value_array_element.value.analyze(context, block_context, artifacts)?;
+                    value_analyzed = true;
+                }
                 key_value_array_element.key.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
 
@@ -575,10 +594,12 @@ where
             }
         }
 
-        let was_inside_general_use = block_context.flags.inside_general_use();
-        block_context.flags.set_inside_general_use(true);
-        value.analyze(context, block_context, artifacts)?;
-        block_context.flags.set_inside_general_use(was_inside_general_use);
+        if !value_analyzed {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            value.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
         artifacts.array_passed_to_type = None;
 
         // `[&$object->property]` binds a reference to the property, which PHP treats as a write, as for
@@ -701,13 +722,7 @@ where
 
             if !item_is_list_item && key_is_finite {
                 let key_may_be = |property_key_type: TUnion| {
-                    union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        &property_key_type,
-                        &key_type,
-                        false,
-                        false,
-                    )
+                    union_comparator::can_be_identical(context.codebase, &property_key_type, &key_type)
                 };
                 let string_key =
                     |value| TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(value))));
@@ -884,7 +899,8 @@ where
         elements
     };
 
-    let array_type = if !array_creation_info.property_types.is_empty() {
+    let from_docblock = array_creation_info.from_docblock;
+    let mut array_type = if !array_creation_info.property_types.is_empty() {
         if array_creation_info.is_list {
             let element_type = item_value_type.unwrap_or_else(get_never);
             let known_elements = array_creation_info
@@ -953,6 +969,7 @@ where
         }))])
     };
 
+    array_type.set_from_docblock(from_docblock);
     artifacts.set_expression_type(&expression_span, array_type);
     if block_context.native_locals.is_some()
         && let Some(native) = native_literal(elements, artifacts)
@@ -1190,6 +1207,7 @@ fn handle_variadic_array_element<'arena, A>(
         }
     }
     let mut all_non_empty = true;
+    array_creation_info.from_docblock |= variadic_array_element_type.from_docblock();
 
     if let [TAtomic::Array(spread)] = variadic_array_element_type.types.as_ref()
         && spread.is_non_empty()
@@ -1214,6 +1232,8 @@ fn handle_variadic_array_element<'arena, A>(
         collect_spread_atomics(atomic, context.codebase, &mut spread_atomics);
     }
 
+    // The members of a union are alternatives: an item one member has may be missing from what another gives.
+    let is_alternative = spread_atomics.len() > 1;
     for atomic_type in spread_atomics {
         if atomic_type.is_null()
             && variadic_array_element_type.ignore_nullable_issues()
@@ -1222,13 +1242,12 @@ fn handle_variadic_array_element<'arena, A>(
             continue;
         }
 
-        let bound_form = match atomic_type {
-            TAtomic::Array(array_type) => Some(array_type.bound_form(context.codebase)),
-            _ => None,
-        };
+        let specialized;
         let (key_type, value_type) = match atomic_type {
-            TAtomic::Array(array_type) => match bound_form.as_deref().unwrap_or(array_type) {
+            TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
+                    specialized = keyed_data.specialize(None, context.codebase);
+                    let keyed_data = specialized.as_ref();
                     if let Some(known_items) = &keyed_data.known_items {
                         let mut int_values =
                             known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);
@@ -1257,6 +1276,7 @@ fn handle_variadic_array_element<'arena, A>(
                         });
 
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
                             let value_type = match &unordered_int_value {
                                 Some(int_value) if key.is_integer() => int_value,
                                 _ => value_type,
@@ -1318,13 +1338,7 @@ fn handle_variadic_array_element<'arena, A>(
                                         )));
 
                                         for (key_bound, earlier_value) in &array_creation_info.unknown_key_values {
-                                            if union_comparator::can_expression_types_be_identical(
-                                                context.codebase,
-                                                &key,
-                                                key_bound,
-                                                false,
-                                                false,
-                                            ) {
+                                            if union_comparator::can_be_identical(context.codebase, &key, key_bound) {
                                                 value_type = combine_union_types(
                                                     &value_type,
                                                     earlier_value,
@@ -1407,6 +1421,7 @@ fn handle_variadic_array_element<'arena, A>(
                 TArray::List(list_data) => {
                     if let Some(known_elements) = &list_data.known_elements {
                         for (possibly_undefined, value_type) in known_elements.values() {
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
                             if *possibly_undefined || !array_creation_info.known_int_offset {
                                 array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
 
@@ -1493,38 +1508,15 @@ fn handle_variadic_array_element<'arena, A>(
             // literal to `array<V>`, whose keys are `(int|string)`
             let mut key_type = if key_type.is_mixed() { Cow::Owned(get_arraykey()) } else { key_type };
 
-            let is_string_key = union_comparator::is_contained_by(
-                context.codebase,
-                &key_type,
-                &get_string(),
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let is_string_key = union_comparator::is_contained(context.codebase, &key_type, &get_string());
+            let is_int_key = union_comparator::is_contained(context.codebase, &key_type, &get_int());
 
-            let is_array_key_key = is_string_key
-                || union_comparator::is_contained_by(
-                    context.codebase,
-                    &key_type,
-                    &get_arraykey(),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                );
+            let is_array_key_key =
+                is_string_key || union_comparator::is_contained(context.codebase, &key_type, &get_arraykey());
 
             // InitializerExprTypeResolver::getArrayType: an unpacked key that may be a string keeps its key, so
             // the literal is a list only when the keys are never strings
-            if !union_comparator::is_contained_by(
-                context.codebase,
-                &key_type,
-                &get_int(),
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if !is_int_key {
                 array_creation_info.is_list = false;
             }
 
@@ -1548,18 +1540,15 @@ fn handle_variadic_array_element<'arena, A>(
                 let accepted_keys: Vec<TAtomic> = key_type
                     .types
                     .iter()
-                    .filter(|atomic| {
-                        matches!(
-                            atomic,
-                            TAtomic::Scalar(
-                                TScalar::ArrayKey
-                                    | TScalar::Integer(_)
-                                    | TScalar::String(_)
-                                    | TScalar::ClassLikeString(_)
-                            )
-                        )
+                    .filter_map(|atomic| match atomic {
+                        TAtomic::Scalar(
+                            TScalar::ArrayKey | TScalar::Integer(_) | TScalar::String(_) | TScalar::ClassLikeString(_),
+                        ) => Some(atomic.clone()),
+                        TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::Generic) => {
+                            Some(TAtomic::Scalar(TScalar::ArrayKey))
+                        }
+                        _ => None,
                     })
-                    .cloned()
                     .collect();
 
                 if accepted_keys.is_empty() {
@@ -1574,6 +1563,10 @@ fn handle_variadic_array_element<'arena, A>(
             }
 
             for (k, v) in &mut array_creation_info.property_types {
+                if k.is_integer() {
+                    continue;
+                }
+
                 let prop_key = k.to_union();
 
                 if is_contained_by(
@@ -1592,7 +1585,13 @@ fn handle_variadic_array_element<'arena, A>(
                 }
             }
 
-            array_creation_info.item_key_atomic_types.extend(key_type.into_owned().types.into_owned());
+            // InitializerExprTypeResolver::getArrayType: integer keys are renumbered to a plain `int`, and keys that may
+            // be strings stay as they are
+            if is_int_key {
+                array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::int()));
+            } else {
+                array_creation_info.item_key_atomic_types.extend(key_type.into_owned().types.into_owned());
+            }
         }
 
         array_creation_info.push_value(&value_type);

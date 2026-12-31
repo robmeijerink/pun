@@ -1,15 +1,49 @@
-# Mago codex 1.68.0: maintained patch
+# Mago codex 1.74.1: maintained patch
 
 ## Source
 
-The library source and normalized manifest come from the published `mago-codex` 1.68.0 package
-(checksum `f10f314f9b8cc0154828dd6ff864fdf1e51c27b4178c28128180092757c306d0`). Its
+The library source and normalized manifest come from the published `mago-codex` 1.74.1 package
+(checksum `74130962ac2a91e1f73ffe6db3a517061900b1e38285d2af5a4f610ab03ea15f`). Its
 `.cargo_vcs_info.json` identifies upstream revision
-[`5b3c41f0`](https://github.com/carthage-software/mago/tree/5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c/crates/codex).
+[`61b38474`](https://github.com/carthage-software/mago/tree/61b38474881918a984c0a162b1426990e0a790e2/crates/codex).
 Both license files come from that revision. Registry bookkeeping, the package lockfile, external
 tests, and benchmarks are omitted, along with their manifest targets and development dependencies.
-Sibling Mago dependencies remain pinned to `=1.68.0`. The root manifest patches this crate and
+Sibling Mago dependencies remain pinned to `=1.74.1`. The root manifest patches this crate and
 excludes its directory from Pun's workspace members.
+
+## Superseded by upstream 1.69.0–1.74.1
+
+These patches, or the named parts of them, were removed in the 1.74.1 merge because upstream now ships the behaviour.
+
+- "Generic type aliases": upstream reads an alias's templates, keeps the arguments of `Name<int>` in `TAlias::parameters`
+  and puts them into the body with `TAlias::instantiate()`. Pun keeps two rules of PHPStan's
+  `TypeAlias::resolveWithArguments()`: the lookup of a used trait's aliases, and `mixed` for a wrong number of arguments
+  or one outside its bound. `crates/pun-analyse/tests/generic_type_aliases.rs` still covers it.
+- "Templates declared by array keys": upstream's `GenericParent::ArrayKey` and `TKeyedArray::specialize()` replace Pun's
+  `array_key()`, `at_key()` and `bound_form()`. `crates/pun-analyse/tests/array_key_templates.rs` still covers it.
+- "Decimal-integer string accessories", the storage: upstream's `TString::is_decimal_int` replaces Pun's
+  `decimal_integer` field. `TInteger::to_string_type()` stays.
+- The vendored `mago-phpdoc-syntax`: the published crate reads alias templates, array-key templates and
+  `decimal-int-string`, so Pun no longer patches it.
+
+## Mago 1.69.0–1.74.1 changes rejected for PHPStan parity
+
+- `ttype/combiner.rs`: `split_int_keyed_arrays()` and `covers_literal()` stay out; see the 1.66.x list below. Sealed
+  shapes and lists keep Pun's union rules ("A union of array shapes keeps its members").
+- `ttype/mod.rs`: upstream's `intersection_member_ids()` and sealed-shape intersection. Pun's intersection construction
+  stays ("Object intersection construction", "Definite constant-array intersections").
+- `scanner/function_like.rs`: type aliases on a function's docblock. PHPStan reads `@phpstan-type` on class-likes only
+  and reports the alias's name there as an unknown class.
+- `scanner/inference/mod.rs`: `??` with a constant reference on the left picks no branch ("Initializer ternaries and null
+  coalescing").
+- `ttype/atomic/scalar/int.rs`: the range from `PHP_INT_MIN` to `PHP_INT_MAX` as `int`. PHPStan keeps
+  `int<-9223372036854775808, 9223372036854775807>` for `rand(PHP_INT_MIN, PHP_INT_MAX)`.
+- `ttype/builder.rs`: an array-key template bounded by no array key (`array<K of stdClass, K>`) stays an unsupported
+  type, so PHPStan's plain `array` ("Templates declared by array keys").
+- `metadata/class_like.rs` `patch_methods()`: skipping a stub's `@method` tag over a method the class has or inherits.
+  Larastan's `SoftDeletes` stub tags `restore()` as static, and strict-rules reports a dynamic call to it.
+- `scanner/function_like.rs`: an entry for an assertion tag that asserts nothing, which made the check of a
+  `view-string` always hold.
 
 ## Mago 1.67.0 and 1.68.0 changes rejected for PHPStan parity
 
@@ -1733,7 +1767,7 @@ TypeNodeResolver does not know them, so it reports `parameter.unresolvableType` 
 `callable-string&non-empty-string` and `callable-string&non-falsy-string`; `intersect()`, `as_callable()` and
 `get_id()` keep the explicit accessory, as PHPStan's description does. `TString::new()` derives truthiness from
 `is_callable`, so `callable_with_casing()` passes no explicit accessory. The external protocol encodes the new flag as
-bit 5. `ttype/mod.rs` `get_string_with_props()` returns the shared callable atomics only without an explicit
+bit 7. `ttype/mod.rs` `get_string_with_props()` returns the shared callable atomics only without an explicit
 accessory, so a narrowed `callable-string&non-empty-string` keeps it.
 
 `ttype/combiner.rs` `combine_string_scalars()`: PHPStan's `CallableType` answers maybe to `isNonEmptyString()` and
@@ -1851,11 +1885,11 @@ or one outside its bound gives `mixed`, where PHPStan has an `ErrorType`. It ret
 ## Templates declared by array keys
 
 PHPStan 2.4's `array<K of string, Box<K>>` (phpstan-src 90b17f01, shipfastlabs/pun#298). `ttype/builder.rs` makes the key
-a `TGenericParameter` whose defining entity is `GenericParent::array_key()`, which no function's or class's template
+a `TGenericParameter` whose defining entity is `GenericParent::ArrayKey`, which no function's or class's template
 map holds, so only the array itself resolves it. A declaration anywhere else, or one whose bound is no array key, is an
-unsupported type. `TKeyedArray::at_key()` puts a key, or the bound, in the template's place as
+unsupported type. `TKeyedArray::specialize()` puts a key, or the bound, in the template's place as
 `ArrayKeyTemplateHelper::getValueType()` does, and `get_array_parameters()` and `get_array_value_parameter()` read the
-array at its bound. `TArray::bound_form()` is `ArrayType::getBoundForm()`. `ttype/combiner.rs` keeps the template only in a
+array at its bound. Without a key, `specialize()` is `ArrayType::getBoundForm()`. `ttype/combiner.rs` keeps the template only in a
 union of arrays that declare the same one, as `unionEntryTypes()` does.
 `crates/pun-analyse/tests/array_key_templates.rs` covers it against PHPStan 2.4.1.
 
@@ -1968,6 +2002,13 @@ A conditional return can be what either branch can be, so `($x is int ? int : st
 `ttype/mod.rs` `value_only_argument()`: `Collection<Song>` of a class with `TKey` and `TModel` bound `Song` to `TKey`,
 so `foreach` gave `TModel`'s bound. TypeNodeResolver reads it as `Collection&iterable<Song>`.
 `crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.
+
+## Class strings overlap where the objects they name do
+
+`ttype/comparator/atomic_comparator.rs` `can_be_identical()`: two `class-string<...>` types only overlapped when one held
+the other, so `class-string<TD of M>` and `class-string<TR of M>`, or `class-string<I>` and `class-string<J>` of two
+interfaces, could never be identical. GenericClassStringType::isSuperTypeOf() compares the objects they name.
+`crates/pun-analyse/tests/fixtures/coverage/class-string-overlap` covers it against PHPStan 2.3.5 at level 9.
 
 ## A patch keeps its `@phpstan-this-out`
 

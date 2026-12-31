@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_word::Word;
+use mago_word::concat_word;
 
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
@@ -407,7 +408,9 @@ where
     }
 
     // Check for a defined constant
-    if let Some(constant_metadata) = metadata.constants.get(&const_name) {
+    if let Some(constant_metadata) =
+        metadata.constants.get(&const_name).filter(|_| !metadata.enum_cases.contains_key(&const_name))
+    {
         if !block_context.is_enclosing_scope_deprecated() {
             report_deprecated_class_constant(context, metadata, constant_metadata, const_span);
         }
@@ -434,7 +437,14 @@ where
             late_bound,
             &TypeExpansionOptions {
                 self_class: Some(metadata.name),
-                static_class_type: StaticClassType::Name(metadata.name),
+                static_class_type: if matches!(
+                    resolution_origin,
+                    ResolutionOrigin::Static { .. } | ResolutionOrigin::Object { is_this: true, .. }
+                ) {
+                    StaticClassType::Name(metadata.name)
+                } else {
+                    StaticClassType::Exact(metadata.name)
+                },
                 function_is_final: metadata.flags.is_final(),
                 ..Default::default()
             },
@@ -530,7 +540,9 @@ where
         }
     }
 
-    if metadata.has_incomplete_hierarchy() {
+    if metadata.has_incomplete_hierarchy()
+        || block_context.known_constants.contains(&concat_word!(b"::", const_name.as_bytes()))
+    {
         return Some(ResolvedConstant { const_type: get_mixed(), declaration: None });
     }
 

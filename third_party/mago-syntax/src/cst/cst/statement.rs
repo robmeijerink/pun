@@ -42,6 +42,7 @@ use super::ForBody;
 use super::ForeachBody;
 use super::IfBody;
 use super::NamespaceBody;
+use super::SwitchBody;
 use super::WhileBody;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -129,6 +130,9 @@ impl Statement<'_> {
                     .map_or(stmt.statement.terminates_scripting(), |clause| clause.statement.terminates_scripting()),
             },
             Statement::If(If { body: IfBody::ColonDelimited(body), .. }) => body.terminator.is_closing_tag(),
+            Statement::Switch(Switch { body: SwitchBody::ColonDelimited(body), .. }) => {
+                body.terminator.is_closing_tag()
+            }
             Statement::Return(ret) => ret.terminator.is_closing_tag(),
             Statement::Expression(expression_statement) => expression_statement.terminator.is_closing_tag(),
             Statement::Echo(echo) => echo.terminator.is_closing_tag(),
@@ -184,11 +188,7 @@ impl Statement<'_> {
     }
 }
 
-impl HasSpan for ExpressionStatement<'_> {
-    fn span(&self) -> Span {
-        self.expression.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(ExpressionStatement<'_>, expression, terminator);
 
 impl HasSpan for Statement<'_> {
     fn span(&self) -> Span {

@@ -39,11 +39,11 @@ use crate::context::block::BlockContext;
 use crate::reconciler::Context;
 use crate::reconciler::map_generic_constraint;
 use crate::reconciler::negated_assertion_reconciler;
+use crate::reconciler::report_impossible;
 use crate::reconciler::simple_assertion_reconciler::get_acceptable_type;
 use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_assertion_reconciler::intersect_null;
 use crate::reconciler::simple_assertion_reconciler::reconcile_non_empty_countable;
-use crate::reconciler::trigger_issue_for_impossible;
 
 pub(crate) fn reconcile<A>(
     context: &mut Context<'_, '_, A>,
@@ -317,6 +317,9 @@ where
         }
         Assertion::DoesNotHaveExactCount(count) => {
             Some(reconcile_not_exactly_countable(context, assertion, existing_var_type, key, negated, span, *count))
+        }
+        Assertion::DoesNotHasAtLeastCount(count) => {
+            Some(reconcile_countable_below(context, assertion, existing_var_type, key, negated, span, *count))
         }
         Assertion::NotCountable(_) => {
             let mut atomics = vec![];
@@ -1125,12 +1128,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1191,12 +1190,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1399,12 +1394,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1643,8 +1634,26 @@ where
     let mut did_remove_type = existing_var_type.possibly_undefined_from_try();
     let mut new_var_type = existing_var_type.clone();
     let mut acceptable_types = vec![];
+    // Pun: PHPStan drops a shape whose size is ruled out only from a union, and otherwise keeps it.
+    let is_union = existing_var_type.types.len() > 1;
 
     for mut atomic in new_var_type.types.to_mut().drain(..) {
+        if let TAtomic::Array(array) = &mut atomic
+            && let Some(maximum_size) = get_sealed_size(array)
+            && maximum_size == count
+        {
+            did_remove_type = true;
+            if array.get_minimum_size() == count {
+                if is_union {
+                    continue;
+                }
+            } else if let TArray::List(list) = array
+                && let Some(known_elements) = list.known_elements.as_mut()
+            {
+                Arc::make_mut(known_elements).remove(&(count - 1));
+            }
+        }
+
         if let TAtomic::Array(TArray::List(TList { known_count, .. })) = atomic {
             if let Some(known_count) = &known_count {
                 if *known_count == count {
@@ -1692,6 +1701,72 @@ where
     )
 }
 
+fn reconcile_countable_below<A>(
+    context: &mut Context<'_, '_, A>,
+    assertion: &Assertion,
+    existing_var_type: &TUnion,
+    key: Option<&[u8]>,
+    negated: bool,
+    span: Option<&Span>,
+    count: usize,
+) -> TUnion
+where
+    A: Arena,
+{
+    let mut new_var_type = existing_var_type.clone();
+    let mut acceptable_types = vec![];
+    // Pun: see reconcile_not_exactly_countable().
+    let is_union = existing_var_type.types.len() > 1;
+
+    for mut atomic in new_var_type.types.to_mut().drain(..) {
+        if let TAtomic::Array(array) = &mut atomic {
+            if array.get_minimum_size() >= count {
+                if !is_union {
+                    acceptable_types.push(atomic);
+                }
+
+                continue;
+            }
+
+            if let TArray::List(list) = array
+                && let Some(known_elements) = list.known_elements.as_mut()
+                && known_elements.keys().any(|index| index + 1 >= count)
+            {
+                Arc::make_mut(known_elements).retain(|index, _| index + 1 < count);
+                if known_elements.is_empty() {
+                    list.known_elements = None;
+                }
+            }
+        }
+
+        acceptable_types.push(atomic);
+    }
+
+    get_acceptable_type(
+        context,
+        acceptable_types,
+        true,
+        key,
+        span,
+        existing_var_type,
+        assertion,
+        negated,
+        false,
+        new_var_type,
+    )
+}
+
+fn get_sealed_size(array: &TArray) -> Option<usize> {
+    if !array.is_sealed() {
+        return None;
+    }
+
+    Some(match array {
+        TArray::Keyed(keyed) => keyed.known_items.as_ref().map_or(0, |items| items.len()),
+        TArray::List(list) => list.known_elements.as_ref().map_or(0, |elements| elements.len()),
+    })
+}
+
 fn reconcile_not_in_array<A>(
     context: &mut Context<'_, '_, A>,
     assertion: &Assertion,
@@ -1710,11 +1785,7 @@ where
         return existing_var_type.clone();
     }
 
-    if let Some(key) = key
-        && let Some(pos) = span
-    {
-        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, true, negated, pos);
-    }
+    report_impossible(context, existing_var_type, key, span, assertion, true, negated);
 
     existing_var_type.clone()
 }
@@ -1747,24 +1818,16 @@ where
                         }
                         Arc::make_mut(known_items).shift_remove(key_name);
                     } else if let Some((key_parameter, _)) = parameters
-                        && union_comparator::can_expression_types_be_identical(
+                        && union_comparator::can_be_identical(
                             context.codebase,
                             &key_name.to_general_union(),
                             key_parameter,
-                            false,
-                            false,
                         )
                     {
                         did_remove_type = true;
                     }
                 } else if let Some((key_parameter, _)) = parameters
-                    && union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        &key_name.to_general_union(),
-                        key_parameter,
-                        false,
-                        false,
-                    )
+                    && union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), key_parameter)
                 {
                     did_remove_type = true;
                 }

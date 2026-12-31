@@ -42,12 +42,8 @@ impl FunctionReturnTypeProvider for SprintfProvider {
         FunctionTarget::Exact(b"sprintf")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        resolve_sprintf(context, invocation)
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        resolve_sprintf(ctx, call)
     }
 }
 
@@ -137,6 +133,8 @@ fn argument_string_min_length(
     for atomic in arg_type.types.as_ref() {
         let atomic_min = match atomic {
             TAtomic::Scalar(TScalar::String(string)) if string.is_non_empty || string.is_numeric => 1,
+            TAtomic::Scalar(TScalar::ClassLikeString(_) | TScalar::Integer(_) | TScalar::Float(_)) => 1,
+            TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_true() => 1,
             _ => 0,
         };
 
@@ -210,6 +208,19 @@ fn parse_number(bytes: &[u8], i: &mut usize) -> usize {
     }
 
     n
+}
+
+/// Skips an argument position such as the `2$` of `*2$`, telling whether there was one.
+fn skip_argument_position(bytes: &[u8], i: &mut usize) -> bool {
+    let start = *i;
+    parse_number(bytes, i);
+    if *i > start && *i < bytes.len() && bytes[*i] == b'$' {
+        *i += 1;
+        return true;
+    }
+
+    *i = start;
+    false
 }
 
 /// Parse optional precision (`.N`). Advances `i` past the precision if present.
@@ -535,7 +546,10 @@ fn analyze_min_length(
 
         let width = if i < len && bytes[i] == b'*' {
             i += 1;
-            arg_index += 1;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
             0
         } else {
             parse_number(bytes, &mut i)
@@ -543,7 +557,10 @@ fn analyze_min_length(
 
         let precision = if i + 1 < len && bytes[i] == b'.' && bytes[i + 1] == b'*' {
             i += 2;
-            arg_index += 1;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
             Some(0)
         } else {
             parse_precision(bytes, &mut i)

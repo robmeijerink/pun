@@ -3,6 +3,8 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use mago_algebra::AssertionMap;
+use mago_algebra::clause::Clause;
+use mago_algebra::find_satisfying_assignments;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -35,6 +37,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::non_nullability::may_be_null;
 use crate::error::AnalysisError;
+use crate::formula::add_isset_base_clauses;
 use crate::reconciler::reconcile_keyed_types;
 use crate::reconciler::simple_negated_assertion_reconciler::offset_is_required;
 use crate::utils::docblock::docblock_variant;
@@ -216,6 +219,7 @@ where
         && !lhs_type.possibly_undefined()
         && !lhs_type.possibly_undefined_from_try()
         && !is_static_var;
+    let left_may_be_set = !left_is_absent && !lhs_type.is_null();
     // Assignment::analyze preserves the three-byte `??=` operator span on its synthetic Binary.
     // AssignOpHandler narrows its RHS even counterfactually; CoalesceHandler skips that when surely set.
     let is_coalesce_assignment = binary.operator.span().length() == 3;
@@ -390,32 +394,33 @@ where
     }
     block_context.native_locals = crate::native::join(&native_scopes, context.codebase);
 
-    // Check if clauses guarantee non-null result from OR assertion
     // If we have assert($x !== null || $y !== null), then $x ?? $y cannot be null
-    if result_type.is_nullable()
-        && let (Some(lhs_var), Some(rhs_var)) = (get_variable_name(binary.lhs), get_variable_name(binary.rhs))
-    {
-        for clause in &block_context.clauses {
-            if clause.possibilities.len() == 2
-                && clause.possibilities.contains_key(&lhs_var)
-                && clause.possibilities.contains_key(&rhs_var)
-            {
-                let lhs_not_null = clause.possibilities.get(&lhs_var).is_some_and(|assertions| {
-                    assertions.values().any(|a| {
-                        matches!(a, Assertion::IsNotIdentical(TAtomic::Null) | Assertion::IsNotType(TAtomic::Null))
-                    })
-                });
+    if result_type.is_nullable() {
+        let assertion_context = context.get_assertion_context_from_block(block_context);
+        if let (Some(lhs_var), Some(rhs_var)) =
+            (assertion_context.get_expression_id(binary.lhs), assertion_context.get_expression_id(binary.rhs))
+        {
+            let rules_out_null = |clause: &Clause, variable: &Word| {
+                clause.possibilities.get(variable).is_some_and(|assertions| {
+                    !assertions.is_empty()
+                        && assertions.values().all(|assertion| match assertion {
+                            Assertion::IsNotIdentical(TAtomic::Null)
+                            | Assertion::IsNotType(TAtomic::Null)
+                            | Assertion::Truthy
+                            | Assertion::NonEmpty
+                            | Assertion::IsIsset => true,
+                            Assertion::IsType(atomic) => {
+                                !atomic.is_null() && !atomic.is_mixed() && !atomic.is_generic_parameter()
+                            }
+                            _ => false,
+                        })
+                })
+            };
 
-                let rhs_not_null = clause.possibilities.get(&rhs_var).is_some_and(|assertions| {
-                    assertions.values().any(|a| {
-                        matches!(a, Assertion::IsNotIdentical(TAtomic::Null) | Assertion::IsNotType(TAtomic::Null))
-                    })
-                });
-
-                if lhs_not_null && rhs_not_null {
-                    result_type = result_type.remove_null();
-                    break;
-                }
+            if block_context.clauses.iter().any(|clause| {
+                clause.possibilities.len() == 2 && rules_out_null(clause, &lhs_var) && rules_out_null(clause, &rhs_var)
+            }) {
+                result_type = result_type.remove_null();
             }
         }
     }
@@ -443,6 +448,41 @@ where
         if let Some(native) = native {
             artifacts.set_rc_native_expression_type(binary, Rc::new(native));
         }
+    }
+
+    // `$node?->limit() ?? throw $e`: only the isset-success scope continues, so its receivers are not null either
+    if left_may_be_set && artifacts.get_expression_type(binary.rhs).is_some_and(TUnion::is_never) {
+        let assertion_context = context.get_assertion_context_from_block(block_context);
+        let lhs_span = binary.lhs.span();
+        let mut clauses = vec![];
+        if let Some(lhs_id) = assertion_context.get_expression_id(binary.lhs) {
+            let isset = Assertion::IsIsset;
+            clauses.push(Clause::new(
+                AssertionMap::from_iter([(lhs_id, AssertionMap::from_iter([(isset.to_hash(), isset)]))]),
+                lhs_span,
+                lhs_span,
+                None,
+                None,
+                None,
+            ));
+        }
+
+        add_isset_base_clauses(binary.lhs, &mut clauses, lhs_span, lhs_span, assertion_context, artifacts);
+
+        let mut referenced_variable_ids = WordSet::default();
+        let (assertions, active_assertions) = find_satisfying_assignments(&clauses, None, &mut referenced_variable_ids);
+
+        reconcile_keyed_types(
+            context,
+            &assertions,
+            active_assertions,
+            block_context,
+            &mut WordSet::default(),
+            &referenced_variable_ids,
+            &lhs_span,
+            false,
+            false,
+        );
     }
 
     Ok(())

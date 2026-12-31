@@ -1,0 +1,285 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "strings.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'One'|'Two'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'one'|'two'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ''|'X y'|'\u00e9a'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ONE'|'TWO'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a b'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ''|'X Y'|'\u00e9a'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'eno'|'owt'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ONE'|'TWO'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'ab'",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: literal-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: decimal-int-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string&numeric-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: numeric-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string&numeric-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string&non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: lowercase-string&non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "strings.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  }
+ ]
+}

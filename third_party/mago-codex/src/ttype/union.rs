@@ -1653,6 +1653,7 @@ fn is_string_fully_general(string: &TString) -> bool {
         && !string.is_non_empty
         && !string.is_callable
         && matches!(string.casing, TStringCasing::Unspecified)
+        && string.is_decimal_int.is_none()
 }
 
 /// Returns `true` if any atom in the union holds (somewhere recursively) a

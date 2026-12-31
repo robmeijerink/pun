@@ -46,6 +46,23 @@ pub fn decide_type(ty: Type, phpdoc: Option<Type>) -> Type {
             doc = iterable;
         }
     }
+    // an inherited `@return static` names the parent that declares it: the method keeps its own class
+    let inherited = match (&ty, &doc) {
+        (Type::Static(native, _), Type::Static(documented, arguments))
+            if !native.eq_ignore_ascii_case(documented)
+                && is_super_type_of(
+                    &Type::Object(documented.clone(), vec![], false),
+                    &Type::Object(native.clone(), vec![], false),
+                )
+                .yes() =>
+        {
+            Some(Type::Static(native.clone(), arguments.clone()))
+        }
+        _ => None,
+    };
+    if let Some(inherited) = inherited {
+        doc = inherited;
+    }
     let narrows = (ty.is_callable().yes() && doc.is_callable().yes())
         // StaticType::isSuperTypeOf() of a PHPDoc `static<...>` is yes: a native `static` has no type arguments to
         // compare them with, and in a trait it names the trait

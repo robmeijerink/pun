@@ -51,18 +51,14 @@ impl FunctionReturnTypeProvider for IntdivProvider {
         FunctionTarget::Exact(b"intdiv")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if context.get_expression_type(invocation.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if ctx.get_expression_type(call.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
             return Some(get_never());
         }
 
-        let strict = context.settings().strict_arithmetic;
+        let strict = ctx.settings().strict_arithmetic;
         let bounds = |index: usize, name: &[u8]| {
-            let integer = context.get_expression_type(invocation.get_argument(index, &[name])?)?.get_single_int()?;
+            let integer = ctx.get_expression_type(call.get_argument(index, &[name])?)?.get_single_int()?;
             let (minimum, maximum) = integer.get_bounds();
             if strict {
                 Some((minimum.unwrap_or(i64::MIN), maximum.unwrap_or(i64::MAX)))
@@ -71,17 +67,15 @@ impl FunctionReturnTypeProvider for IntdivProvider {
             }
         };
 
-        let (lowest, highest) = bounds(0, b"num1")?;
+        let dividends: [i64; 2] = bounds(0, b"num1")?.into();
         let (smallest, largest) = bounds(1, b"num2")?;
-        if smallest <= 0 && largest >= 0 {
-            return None;
-        }
-
-        let corners = [(lowest, smallest), (lowest, largest), (highest, smallest), (highest, largest)]
-            .map(|(dividend, divisor)| i128::from(dividend) / i128::from(divisor));
+        let corners = [smallest, -1, 1, largest]
+            .into_iter()
+            .filter(|divisor| *divisor != 0 && (smallest..=largest).contains(divisor))
+            .flat_map(|divisor| dividends.map(|dividend| i128::from(dividend) / i128::from(divisor)));
         // `intdiv(PHP_INT_MIN, -1)` throws instead of returning `PHP_INT_MAX + 1`.
-        let minimum = corners.into_iter().min()? as i64;
-        let maximum = corners.into_iter().max()?.min(i128::from(i64::MAX)) as i64;
+        let minimum = corners.clone().min()? as i64;
+        let maximum = corners.max()?.min(i128::from(i64::MAX)) as i64;
 
         let integer = if strict {
             TInteger::from_bounds((minimum != i64::MIN).then_some(minimum), (maximum != i64::MAX).then_some(maximum))

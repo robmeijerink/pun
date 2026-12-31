@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::alias::TAlias;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::KnownItems;
+use mago_codex::ttype::atomic::array::key_template::resolve_free_key_templates;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::callable::TCallable;
@@ -65,9 +66,10 @@ use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
+use mago_codex::ttype::expander::TypeExpansionOptions;
+use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
@@ -141,8 +143,10 @@ pub const ANALYZER_PROTOCOL_MAGIC: [u8; 4] = *b"MANA";
 // Version 2.3 adds nonexistent-parent objects and unnamed literal class strings.
 // Pun's 2.3 also carries upstream Mago 1.61.0's MANA 2.1 (throw-type providers) and MANA 2.2 (constant fallbacks),
 // so its numbering differs from upstream's.
+// Version 2.5 is upstream's (decimal-integer strings, in string flag bits 4 and 5); Pun's implied string guarantees use
+// bits 6 and 7.
 pub const ANALYZER_PROTOCOL_MAJOR: u16 = 2;
-pub const ANALYZER_PROTOCOL_MINOR: u16 = 4;
+pub const ANALYZER_PROTOCOL_MINOR: u16 = 5;
 
 const HEADER_LENGTH: usize = 12;
 const INITIAL_MESSAGE_CAPACITY: usize = 256;
@@ -1165,6 +1169,7 @@ pub(super) fn encode_expression_throw_type_request<'type_info>(
 
 pub(super) fn decode_property_type_response<'type_info>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     resolve: impl Fn(usize) -> Option<&'type_info TUnion>,
 ) -> Result<Option<EffectivePropertyType>, ExternalAnalyzerError> {
     let mut reader = message_reader(payload, PROPERTY_TYPE_RESPONSE)?;
@@ -1174,12 +1179,12 @@ pub(super) fn decode_property_type_response<'type_info>(
     }
 
     let read_type = if reader.read_bool("property read type presence")? {
-        Some(decode_type(&mut reader, &resolve, 0)?)
+        Some(decode_value_type(&mut reader, &resolve, codebase)?)
     } else {
         None
     };
     let write_type = if reader.read_bool("property write type presence")? {
-        Some(decode_type(&mut reader, &resolve, 0)?)
+        Some(decode_value_type(&mut reader, &resolve, codebase)?)
     } else {
         None
     };
@@ -1712,6 +1717,7 @@ fn encode_atomic_snapshot<'type_info>(
             writer.write_u8(SNAPSHOT_ALIAS);
             writer.write_bytes(alias.get_class_name().as_bytes())?;
             writer.write_bytes(alias.get_alias_name().as_bytes())?;
+            encode_optional_unions(writer, alias.get_parameters(), types, depth + 1)?;
         }
         TAtomic::Never => writer.write_u8(SNAPSHOT_NEVER),
         TAtomic::Null => writer.write_u8(SNAPSHOT_NULL),
@@ -1795,8 +1801,10 @@ fn encode_scalar_snapshot<'type_info>(
             flags |= u8::from(string.is_truthy) << 1;
             flags |= u8::from(string.is_non_empty) << 2;
             flags |= u8::from(string.is_callable) << 3;
-            flags |= u8::from(string.is_non_empty_implied) << 4;
-            flags |= u8::from(string.is_truthy_implied) << 5;
+            flags |= u8::from(string.is_decimal_int == Some(true)) << 4;
+            flags |= u8::from(string.is_decimal_int == Some(false)) << 5;
+            flags |= u8::from(string.is_non_empty_implied) << 6;
+            flags |= u8::from(string.is_truthy_implied) << 7;
             writer.write_u8(flags);
             writer.write_u8(match string.casing {
                 TStringCasing::Unspecified => 0,
@@ -1847,6 +1855,8 @@ fn encode_callable_snapshot<'type_info>(
             writer.write_u8(1);
             writer.write_bool(signature.is_pure);
             writer.write_bool(signature.is_closure);
+            writer.write_bool(signature.is_static);
+            writer.write_bool(signature.has_pure_body);
             write_snapshot_count(writer, signature.parameters.len(), "callable parameters")?;
             for parameter in signature.parameters.iter() {
                 writer.write_bool(parameter.get_name().is_some());
@@ -2056,6 +2066,10 @@ fn encode_reference_snapshot<'type_info>(
                     writer.write_u8(6);
                     writer.write_bytes(infix.as_bytes())?;
                 }
+                TReferenceMemberSelector::Pattern(pattern) => {
+                    writer.write_u8(7);
+                    writer.write_bytes(pattern.as_bytes())?;
+                }
             }
         }
         TReference::Global { selector } => {
@@ -2226,6 +2240,7 @@ pub(super) fn encode_generic_parent(
             writer.write_bytes(name.as_bytes())?;
             writer.write_bytes(member.as_bytes())?;
         }
+        GenericParent::ArrayKey => writer.write_u8(3),
     }
 
     Ok(())
@@ -2260,6 +2275,7 @@ fn encode_class_like_string_kind(writer: &mut PayloadWriter, kind: TClassLikeStr
         TClassLikeStringKind::Interface => 2,
         TClassLikeStringKind::Enum => 3,
         TClassLikeStringKind::Trait => 4,
+        TClassLikeStringKind::ClassOrEnum => 5,
     });
 }
 
@@ -2306,14 +2322,18 @@ fn ensure_type_depth(depth: usize) -> Result<(), ExternalAnalyzerError> {
 
 pub(super) fn decode_return_type_response<'type_info, F>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     argument_type: F,
 ) -> Result<Option<TUnion>, ExternalAnalyzerError>
 where
     F: Fn(usize) -> Option<&'type_info TUnion>,
 {
     let mut reader = message_reader(payload, RETURN_TYPE_RESPONSE)?;
-    let result =
-        if reader.read_bool("handled flag")? { Some(decode_type(&mut reader, &argument_type, 0)?) } else { None };
+    let result = if reader.read_bool("handled flag")? {
+        Some(decode_value_type(&mut reader, &argument_type, codebase)?)
+    } else {
+        None
+    };
     reader.finish()?;
     Ok(result)
 }
@@ -2345,6 +2365,7 @@ pub(super) fn decode_throw_type_response(payload: &[u8]) -> Result<Option<WordSe
 
 pub(super) fn decode_callable_signature_response<'type_info, F>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     request_type: F,
 ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError>
 where
@@ -2386,19 +2407,19 @@ where
         };
 
         let parameter_type = if reader.read_bool("effective callable parameter type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
 
         let closure_this_type = if reader.read_bool("effective callable parameter closure-this type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
 
         let out_type = if reader.read_bool("effective callable parameter out-type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
@@ -2601,8 +2622,8 @@ where
 {
     let mut reader = message_reader(payload, TYPE_COMPARISON_REQUEST)?;
     let operation = reader.read_u8("type comparison operation")?;
-    let left = decode_type(&mut reader, &argument_type, 0)?;
-    let right = decode_type(&mut reader, &argument_type, 0)?;
+    let left = decode_value_type(&mut reader, &argument_type, codebase)?;
+    let right = decode_value_type(&mut reader, &argument_type, codebase)?;
     let result = compare_types(operation, &left, &right, codebase)?;
     reader.finish()?;
 
@@ -2628,8 +2649,8 @@ where
     writer.write_u32(count as u32);
     for _ in 0..count {
         let operation = reader.read_u8("type comparison operation")?;
-        let left = decode_type(&mut reader, &argument_type, 0)?;
-        let right = decode_type(&mut reader, &argument_type, 0)?;
+        let left = decode_value_type(&mut reader, &argument_type, codebase)?;
+        let right = decode_value_type(&mut reader, &argument_type, codebase)?;
         let result = compare_types(operation, &left, &right, codebase)?;
         writer.write_bool(result);
     }
@@ -2646,18 +2667,8 @@ fn compare_types(
 ) -> Result<bool, ExternalAnalyzerError> {
     match operation {
         TYPE_COMPARISON_EQUAL => Ok(left == right),
-        TYPE_COMPARISON_CONTAINED_BY => Ok(union_comparator::is_contained_by(
-            codebase,
-            left,
-            right,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        )),
-        TYPE_COMPARISON_CAN_BE_IDENTICAL => {
-            Ok(union_comparator::can_expression_types_be_identical(codebase, left, right, false, false))
-        }
+        TYPE_COMPARISON_CONTAINED_BY => Ok(union_comparator::is_contained(codebase, left, right)),
+        TYPE_COMPARISON_CAN_BE_IDENTICAL => Ok(union_comparator::can_be_identical(codebase, left, right)),
         unknown => Err(protocol(format!("unknown type comparison operation {unknown}"))),
     }
 }
@@ -2686,6 +2697,20 @@ where
         }
         unknown => Err(protocol(format!("unknown nested analyzer request kind {unknown}"))),
     }
+}
+
+fn decode_value_type<'type_info, F>(
+    reader: &mut PayloadReader<'_>,
+    argument_type: &F,
+    codebase: &CodebaseMetadata,
+) -> Result<TUnion, ExternalAnalyzerError>
+where
+    F: Fn(usize) -> Option<&'type_info TUnion>,
+{
+    let mut value_type = decode_type(reader, argument_type, 0)?;
+    expand_union(codebase, &mut value_type, &TypeExpansionOptions::default());
+
+    Ok(resolve_free_key_templates(value_type, codebase))
 }
 
 fn decode_type<'type_info, F>(
@@ -2861,7 +2886,9 @@ fn decode_complete_atomic(reader: &mut PayloadReader<'_>, depth: usize) -> Resul
         )),
         SNAPSHOT_DERIVED => TAtomic::Derived(decode_complete_derived(reader, depth + 1)?),
         SNAPSHOT_ALIAS => {
-            TAtomic::Alias(TAlias::new(word(reader.read_bytes("alias class")?), word(reader.read_bytes("alias name")?)))
+            let alias = TAlias::new(word(reader.read_bytes("alias class")?), word(reader.read_bytes("alias name")?));
+
+            TAtomic::Alias(alias.with_parameters(decode_optional_complete_unions(reader, depth + 1)?))
         }
         SNAPSHOT_NEVER => TAtomic::Never,
         SNAPSHOT_NULL => TAtomic::Null,
@@ -2918,14 +2945,20 @@ fn decode_complete_scalar(reader: &mut PayloadReader<'_>, depth: usize) -> Resul
                 3 => TStringCasing::Both,
                 unknown => return Err(protocol(format!("unknown string casing {unknown}"))),
             };
-            TScalar::String(TString::new(
+            let string = TString::new(
                 literal,
                 flags & (1 << 0) != 0,
-                flags & (1 << 1) != 0 && flags & (1 << 5) == 0,
-                flags & (1 << 2) != 0 && flags & (1 << 4) == 0,
+                flags & (1 << 1) != 0 && flags & (1 << 7) == 0,
+                flags & (1 << 2) != 0 && flags & (1 << 6) == 0,
                 flags & (1 << 3) != 0,
                 casing,
-            ))
+            );
+            TScalar::String(match (flags >> 4) & 0b11 {
+                0 => string,
+                1 => string.with_decimal_int(true),
+                2 => string.with_decimal_int(false),
+                _ => return Err(protocol("a string type cannot be both a decimal and a non-decimal integer")),
+            })
         }
         8 => TScalar::ClassLikeString(decode_complete_class_like_string(reader, depth + 1)?),
         unknown => return Err(protocol(format!("unknown complete scalar type kind {unknown}"))),
@@ -2962,6 +2995,7 @@ fn decode_class_like_string_kind(
         2 => TClassLikeStringKind::Interface,
         3 => TClassLikeStringKind::Enum,
         4 => TClassLikeStringKind::Trait,
+        5 => TClassLikeStringKind::ClassOrEnum,
         unknown => return Err(protocol(format!("unknown class-like string kind {unknown}"))),
     })
 }
@@ -2978,6 +3012,8 @@ fn decode_complete_callable(reader: &mut PayloadReader<'_>, depth: usize) -> Res
 
     let pure = reader.read_bool("callable pure flag")?;
     let closure = reader.read_bool("callable closure flag")?;
+    let is_static = reader.read_bool("callable static flag")?;
+    let has_pure_body = reader.read_bool("callable pure body flag")?;
     let parameter_count = reader.read_count("callable parameters", MAXIMUM_TYPE_MEMBERS)?;
     let mut parameters = Vec::with_capacity(parameter_count);
     for _ in 0..parameter_count {
@@ -3048,6 +3084,8 @@ fn decode_complete_callable(reader: &mut PayloadReader<'_>, depth: usize) -> Res
 
     Ok(TCallable::Signature(
         TCallableSignature::new(pure, closure)
+            .with_static(is_static)
+            .with_pure_body(has_pure_body)
             .with_parameters(parameters)
             .with_return_type(return_type)
             .with_source(source)
@@ -3218,6 +3256,7 @@ fn decode_complete_reference(
                 3 => TReferenceMemberSelector::StartsWith(word(reader.read_bytes("reference member prefix")?)),
                 4 => TReferenceMemberSelector::EndsWith(word(reader.read_bytes("reference member suffix")?)),
                 6 => TReferenceMemberSelector::Contains(word(reader.read_bytes("reference member infix")?)),
+                7 => TReferenceMemberSelector::Pattern(word(reader.read_bytes("reference member pattern")?)),
                 unknown => return Err(protocol(format!("unknown member reference selector {unknown}"))),
             },
         },
@@ -3355,6 +3394,7 @@ fn decode_generic_parent(reader: &mut PayloadReader<'_>) -> Result<GenericParent
             word(reader.read_bytes("generic parent function-like")?),
             word(reader.read_bytes("generic parent member")?),
         )),
+        3 => GenericParent::ArrayKey,
         unknown => return Err(protocol(format!("unknown generic parent kind {unknown}"))),
     })
 }
@@ -3536,11 +3576,11 @@ pub(super) mod testing {
             for (string, literal, flags) in [
                 (TString::general_with_props(false, false, false, false, casing), 0, 0),
                 (TString::unspecified_literal_with_props(true, false, true, false, casing), 1, 5),
-                (TString::general_with_props(true, false, false, false, casing), 0, 21),
-                // Pun: callability implies non-empty (bit 4) and non-falsy (bit 5) unless explicit.
-                (TString::general_with_props(false, false, false, true, casing), 0, 62),
-                (TString::general_with_props(false, false, true, true, casing), 0, 46),
-                (TString::general_with_props(false, true, false, true, casing), 0, 30),
+                (TString::general_with_props(true, false, false, false, casing), 0, 69),
+                // Pun: callability implies non-empty (bit 6) and non-falsy (bit 7) unless explicit.
+                (TString::general_with_props(false, false, false, true, casing), 0, 206),
+                (TString::general_with_props(false, false, true, true, casing), 0, 142),
+                (TString::general_with_props(false, true, false, true, casing), 0, 78),
             ] {
                 let scalar = TScalar::String(string);
                 let mut writer = PayloadWriter::new();
@@ -3558,14 +3598,14 @@ pub(super) mod testing {
         let mut writer = message_writer(CALLABLE_SIGNATURE_RESPONSE);
         writer.write_bool(false);
         let payload = writer.finish();
-        assert_eq!(&payload[4..8], &[0, 2, 0, 3]);
+        assert_eq!(&payload[4..8], &[0, 2, 0, 5]);
         assert_eq!(message_kind(&payload).unwrap(), CALLABLE_SIGNATURE_RESPONSE);
-        assert!(decode_callable_signature_response(&payload, |_| None).unwrap().is_none());
-        for minor in [0, 1, 2] {
+        assert!(decode_callable_signature_response(&payload, &CodebaseMetadata::new(), |_| None).unwrap().is_none());
+        for minor in [0, 1, 2, 3, 4] {
             let mut old = payload.clone();
             old[4..8].copy_from_slice(&[0, 2, 0, minor]);
             let expected = format!("unsupported analyzer protocol version 2.{minor}");
-            assert!(matches!(decode_callable_signature_response(&old, |_| None),
+            assert!(matches!(decode_callable_signature_response(&old, &CodebaseMetadata::new(), |_| None),
                 Err(ExternalAnalyzerError::Protocol(message)) if message.contains(&expected)));
             assert!(matches!(message_kind(&old),
                 Err(ExternalAnalyzerError::Protocol(message)) if message.contains(&expected)));
@@ -3578,7 +3618,7 @@ pub(super) mod testing {
         writer.write_bool(false);
         let mut payload = writer.finish();
         payload[4..8].copy_from_slice(&[0, 1, 0, 1]);
-        assert!(matches!(decode_callable_signature_response(&payload, |_| None),
+        assert!(matches!(decode_callable_signature_response(&payload, &CodebaseMetadata::new(), |_| None),
             Err(ExternalAnalyzerError::Protocol(message)) if message.contains("unsupported analyzer protocol major 1")));
         message_kind(&payload).unwrap_err();
     }
@@ -3729,10 +3769,11 @@ pub(super) mod testing {
         writer.write_u32(0);
         writer.write_u8(0b101);
 
-        let signature =
-            decode_callable_signature_response(&writer.finish(), |handle| (handle == 0).then_some(&request_type))
-                .unwrap()
-                .unwrap();
+        let signature = decode_callable_signature_response(&writer.finish(), &CodebaseMetadata::new(), |handle| {
+            (handle == 0).then_some(&request_type)
+        })
+        .unwrap()
+        .unwrap();
         assert_eq!(signature.display_name.as_ref().map(|name| name.as_bytes()), Some(b"Demo::run".as_slice()));
         assert!(!signature.allows_named_arguments);
         assert_eq!(signature.parameters.len(), 1);
@@ -3758,7 +3799,7 @@ pub(super) mod testing {
         writer.write_bool(false);
         writer.write_u8(0);
 
-        let result = decode_callable_signature_response(&writer.finish(), |_| None);
+        let result = decode_callable_signature_response(&writer.finish(), &CodebaseMetadata::new(), |_| None);
         assert!(matches!(result, Err(ExternalAnalyzerError::Protocol(message)) if message.contains("variable name")));
     }
 
@@ -3774,9 +3815,11 @@ pub(super) mod testing {
         writer.write_u8(TYPE_REFERENCE);
         writer.write_u32(0);
 
-        let property = decode_property_type_response(&writer.finish(), |handle| (handle == 0).then_some(&request_type))
-            .unwrap()
-            .unwrap();
+        let property = decode_property_type_response(&writer.finish(), &CodebaseMetadata::new(), |handle| {
+            (handle == 0).then_some(&request_type)
+        })
+        .unwrap()
+        .unwrap();
         assert_eq!(property.read_type.as_ref(), Some(&request_type));
         assert_eq!(property.write_type.as_ref(), Some(&request_type));
     }
@@ -4141,7 +4184,7 @@ while (($header = readBytes(32)) !== null && ord($header[8]) !== 5) {
             hex(writer.finish()),
         ]);
         let pool = Arc::new(WorkerPool::spawn(command, NonZeroUsize::new(1).unwrap(), WorkerPoolOptions::default()).unwrap());
-        let external = ExternalAnalyzer::initialize([pool], PHPVersion::PHP84, &[], false).unwrap();
+        let external = ExternalAnalyzer::initialize([pool], PHPVersion::PHP84, false, &[], false).unwrap();
         let mut registry = PluginRegistry::default();
         registry.set_external_analyzer(Arc::new(ExternalAnalyzerHandle::ready(external)));
 

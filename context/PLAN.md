@@ -236,9 +236,8 @@ gives another date. Code cites some decisions by their date.
 - **Extensions** (2026-11-15, plan/extensions.md). Pun implements Laravel, Pest and PHPUnit support through one
   compiled-in Rust `Extension` trait, and pun.toml's `[extensions]` turns each one on. `pun extension list` shows
   which extensions are on and why. Livewire, Filament and similar extensions come later.
-- **Mago.** Pun takes the Mago crates from crates.io, pinned to `=1.68.0`, and bumps them together. mago-analyzer,
-  mago-codex, mago-syntax and mago-phpdoc-syntax are vendored with patches in `third_party/`, each with its
-  PATCHES.md.
+- **Mago.** Pun takes the Mago crates from crates.io, pinned to `=1.74.1`, and bumps them together. mago-analyzer,
+  mago-codex and mago-syntax are vendored with patches in `third_party/`, each with its PATCHES.md.
 - **Running PHP** (Pushpak, 2026-12-22, plan/php.md). Pun runs the real PHP engine and doesn't write its own.
   `pun <file>` uses the machine's PHP with a cache of compiled code. `pun serve` uses FrankenPHP. Pun's own PHP build
   comes next.
@@ -353,7 +352,7 @@ status is `todo`, `doing`, `blocked (on what)` or `needs Pushpak`.
 | Analyse 3. Finish level 0 and the level-2 class rules (§0 has the counts). `debug/dump-scope` is not done yet. | todo |
 | Analyse disallowed-calls follow-up. mago-syntax parses a statement that starts with `Enum::Foo;`, where `Enum` is a class name, as an enum declaration. The `disallowed/*` rules, like every other rule, therefore never see the access. `crates/pun-analyse/tests/fixtures/disallowed/gaps.txt` lists 13 lines. | todo |
 | Analyse type-coverage. type-coverage 2.5.1 bundles seven rector/type-perfect rules (`packages/type-perfect`, off by default, with `type_perfect.*` switches), and Pun has not ported them. Pun has ported the four coverage rules (`rules/type_coverage.rs`). | todo |
-| Analyse Mago 1.61 loop memo. Re-enable `statement/loop/memo.rs`, the nested-loop speedup. We disabled it in the 1.61.0 bump because a memo hit replays only issues, expression types and assignment targets. Its key or replay needs Pun's native lane, `variable_state` and the observation artifacts (third_party/mago-analyzer/PATCHES.md "Mago 1.61.0 merge adaptations"). | todo |
+| Analyse Mago 1.61 loop memo. Re-enable `statement/loop/memo.rs`, the nested-loop speedup. We disabled it in the 1.61.0 bump because a memo hit replays only issues, expression types and assignment targets. Since 1.69 its key is the block context projected on the loop's variables, and the last pass may reuse a result too, so both its key and its replay need Pun's native lane, `variable_state` and the observation artifacts (third_party/mago-analyzer/PATCHES.md "Mago 1.61.0 merge adaptations"). | todo |
 | Analyse Mago 1.61 parity. On a 60-file Symfony sample at level 9 against PHPStan 2.3.5, the bump brought 37 regressions. 13 were lost true positives, such as `nullCoalesce.variable` on `??=` and `identical.alwaysFalse`. 24 were new false positives, such as `variable.undefined` and `instanceof.alwaysFalse` between mixed and Closure. That sample ran before the 1.61 fix commits up to 386b4efc2. Next, rerun it and fix what is left toward PHPStan. | todo |
 | Analyse static return coercion. `rules/types/returns.rs` reads a named object returned from a `static` method as `static`, so it accepts `return $instance` of type `Foo` from `Foo::create(): static`. PHPStan reports `return.type` (GAPS in tests/coverage.rs, trait-private-members). | todo |
 | Analyse `is_iterable()` on a bare `object`. Pun narrows it to `*NEVER*`, and PHPStan keeps `iterable&object`. We rejected Mago 1.61's `Traversable` answer because the closure return-type lint rule would write it as a native type (third_party/mago-analyzer/PATCHES.md, `intersect_iterable()`). | todo |

@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -129,7 +130,7 @@ fn report_duplicate_definition<A>(
 /// settings for inheritance checks (no null/false ignoring, not inside assertion).
 #[inline]
 fn is_type_compatible(codebase: &CodebaseMetadata, child: &TUnion, parent: &TUnion) -> bool {
-    union_comparator::is_contained_by(codebase, child, parent, false, false, false, &mut ComparisonResult::default())
+    union_comparator::is_contained(codebase, child, parent)
 }
 
 /// Checks whether a child's property type violates the variance rules imposed by the parent.
@@ -248,7 +249,7 @@ impl PropertyConflict {
 }
 
 /// Checks if a type union contains a reference to a specific template parameter.
-fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
+pub(crate) fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
     use mago_codex::ttype::TypeRef;
 
     type_union.types.iter().any(|atomic| {
@@ -1013,7 +1014,7 @@ where
                                     return true;
                                 }
 
-                                p.hooks.values().any(|h| !h.is_abstract)
+                                !p.flags.is_virtual_property()
                             }
                         })
                         .unwrap_or_else(|| {
@@ -1032,7 +1033,7 @@ where
                                             return true;
                                         }
 
-                                        !prop.flags.is_virtual_property() || prop.hooks.values().any(|h| !h.is_abstract)
+                                        !prop.flags.is_virtual_property()
                                     })
                             })
                         });
@@ -1130,7 +1131,7 @@ where
         context
             .codebase
             .get_declaring_property(declaring_class.as_bytes(), name.as_bytes())
-            .is_some_and(|property| property.flags.is_readonly() && !property.flags.is_static())
+            .is_some_and(|property| property.flags.is_native_readonly() && !property.flags.is_static())
     });
     if !context
         .settings
@@ -1432,6 +1433,11 @@ fn check_class_like_extends<'ctx, 'arena, A>(
             if let Some(required_interface) =
                 class_like_metadata.get_missing_required_interface(extended_class_metadata)
             {
+                let required_interface = context
+                    .codebase
+                    .get_class_like_by_name(*required_interface)
+                    .map_or(*required_interface, |metadata| metadata.original_name);
+
                 context.collector.report_with_code(
                     IssueCode::MissingRequiredInterface,
                     Issue::error(format!("Class `{using_name}` must implement required interface `{required_interface}`"))
@@ -1722,6 +1728,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_interface) = class_like_metadata.get_missing_required_interface(used_trait_metadata) {
+            let required_interface = context
+                .codebase
+                .get_class_like_by_name(*required_interface)
+                .map_or(*required_interface, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredInterface,
                 Issue::error(format!("{using_kind_capitalized} `{using_name}` must implement required interface `{required_interface}`"))
@@ -1733,6 +1744,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_class) = class_like_metadata.get_missing_required_extends(used_trait_metadata) {
+            let required_class = context
+                .codebase
+                .get_class_like_by_name(*required_class)
+                .map_or(*required_class, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredParent,
                 Issue::error(format!(
@@ -2219,7 +2235,10 @@ fn check_template_variance_positions<'ctx, A>(
             let read_outside =
                 !matches!(property.read_visibility, Visibility::Private) && (!is_virtual || has_hook(b"get"));
             let written_outside = !matches!(property.write_visibility, Visibility::Private)
-                && !property.flags.is_readonly()
+                && !context
+                    .codebase
+                    .get_property_flags_on(class_like_metadata, class_like_metadata, property)
+                    .is_readonly()
                 && (!is_virtual || has_hook(b"set"));
 
             let polarity = match (read_outside, written_outside) {
@@ -3103,8 +3122,8 @@ fn check_property_compatibility(prop1: &PropertyMetadata, prop2: &PropertyMetada
         return Err(PropertyConflict::Static(prop1.flags.is_static(), prop2.flags.is_static()));
     }
 
-    if prop1.flags.is_readonly() != prop2.flags.is_readonly() {
-        return Err(PropertyConflict::Readonly(prop1.flags.is_readonly(), prop2.flags.is_readonly()));
+    if prop1.flags.is_native_readonly() != prop2.flags.is_native_readonly() {
+        return Err(PropertyConflict::Readonly(prop1.flags.is_native_readonly(), prop2.flags.is_native_readonly()));
     }
 
     let declared1 = prop1.type_declaration_metadata.as_ref().map(|t| normalize_property_type(&t.type_union));
@@ -3593,6 +3612,26 @@ fn report_signature_compatibility_issue<'ctx, A>(
                 .with_help("Add optional parameters or reduce the number of required parameters in the child method."),
             );
         }
+        SignatureCompatibilityIssue::VariadicParameterDropped => {
+            context.collector.report_with_code(
+                IssueCode::IncompatibleParameterCount,
+                Issue::error(format!(
+                    "`{child_name}::{method_name}()` must have a variadic parameter like `{parent_name}::{method_name}()`"
+                ))
+                .with_annotation(
+                    Annotation::primary(primary_span).with_message("This method does not accept any number of arguments"),
+                )
+                .with_annotation(
+                    Annotation::secondary(parent_class_span)
+                        .with_message(format!("Parent method `{parent_name}::{method_name}()` is variadic")),
+                )
+                .with_annotation(
+                    Annotation::secondary(child_class_span).with_message(format!("In class `{child_name}`")),
+                )
+                .with_note("PHP refuses an override that accepts fewer arguments than the method it overrides.")
+                .with_help("Keep a variadic parameter in the child method."),
+            );
+        }
         SignatureCompatibilityIssue::IncompatibleParameterType { parameter_index, child_type, parent_type } => {
             let param_name: String = parent_method
                 .parameters
@@ -3647,6 +3686,23 @@ fn report_signature_compatibility_issue<'ctx, A>(
                 )
                 .with_note("PHP requires an overriding method to pass each parameter the same way as the parent: this is a fatal error.")
                 .with_help(format!("Pass `{param_name}` {parent_passing}, as the parent method does.")),
+            );
+        }
+        SignatureCompatibilityIssue::ReturnByReferenceMismatch => {
+            context.collector.report_with_code(
+                IssueCode::IncompatibleReturnType,
+                Issue::error(format!(
+                    "`{child_name}::{method_name}()` returns by value but parent `{parent_name}::{method_name}()` returns by reference"
+                ))
+                .with_annotation(Annotation::primary(primary_span).with_message("Returns by value here"))
+                .with_annotation(Annotation::secondary(parent_class_span).with_message(format!(
+                    "Parent method `{parent_name}::{method_name}()` returns by reference"
+                )))
+                .with_annotation(
+                    Annotation::secondary(child_class_span).with_message(format!("In class `{child_name}`")),
+                )
+                .with_note("PHP requires an override of a method that returns by reference to return by reference too: this is a fatal error.")
+                .with_help("Declare the method with `&`, as the parent method does."),
             );
         }
         SignatureCompatibilityIssue::IncompatibleReturnType { child_type, parent_type } => {
@@ -4053,8 +4109,12 @@ fn check_class_like_properties<'ctx, A>(
                     );
             }
 
-            if (property_metadata.write_visibility != property_metadata.read_visibility
-                || parent_property.write_visibility != parent_property.read_visibility)
+            let parent_is_abstract_get_only = parent_property.hooks.len() == 1
+                && parent_property.hooks.get(&word("get")).is_some_and(|hook| hook.is_abstract);
+
+            if !parent_is_abstract_get_only
+                && (property_metadata.write_visibility != property_metadata.read_visibility
+                    || parent_property.write_visibility != parent_property.read_visibility)
                 && property_metadata.write_visibility > parent_property.write_visibility
             {
                 context.collector.report_with_code(
@@ -4102,8 +4162,10 @@ fn check_class_like_properties<'ctx, A>(
             }
 
             // Check readonly modifier consistency
-            if property_metadata.flags.is_readonly() != parent_property.flags.is_readonly() {
-                let (child_modifier, parent_modifier) = if property_metadata.flags.is_readonly() {
+            if property_metadata.flags.is_native_readonly() != parent_property.flags.is_native_readonly()
+                && !(parent_is_abstract_get_only && property_metadata.flags.is_native_readonly())
+            {
+                let (child_modifier, parent_modifier) = if property_metadata.flags.is_native_readonly() {
                     ("readonly", "non-readonly")
                 } else {
                     ("non-readonly", "readonly")
@@ -4721,6 +4783,76 @@ fn check_class_like_constants<'ctx, 'arena, A>(
             }
         }
     }
+
+    if !class_like_metadata.kind.is_enum() {
+        return;
+    }
+
+    for member in members {
+        let ClassLikeMember::EnumCase(case) = member else {
+            continue;
+        };
+
+        let case_span = case.item.name().span();
+        let case_name = word(case.item.name().value);
+        let class_name = class_like_metadata.original_name;
+        let mut checked_spans = Vec::new();
+
+        for interface_fqcn in &class_like_metadata.all_parent_interfaces {
+            let Some(interface_metadata) = context.codebase.get_class_like_by_name(*interface_fqcn) else {
+                continue;
+            };
+
+            let Some(interface_constant) = interface_metadata.constants.get(&case_name) else {
+                continue;
+            };
+
+            if checked_spans.contains(&interface_constant.span) {
+                continue;
+            }
+
+            checked_spans.push(interface_constant.span);
+            let interface_name = interface_metadata.original_name;
+
+            if interface_constant.flags.is_final() {
+                context.collector.report_with_code(
+                    IssueCode::OverrideFinalConstant,
+                    Issue::error(format!(
+                        "Enum case `{class_name}::{case_name}` cannot override final constant `{interface_name}::{case_name}`."
+                    ))
+                    .with_annotation(Annotation::primary(case_span).with_message("This case overrides a final constant"))
+                    .with_annotation(
+                        Annotation::secondary(interface_constant.span)
+                            .with_message(format!("The constant is declared as final in interface `{interface_name}` here")),
+                    )
+                    .with_help(format!("Rename the case or remove the final modifier from `{interface_name}::{case_name}`.")),
+                );
+            }
+
+            let Some(interface_type) = &interface_constant.type_declaration else {
+                continue;
+            };
+
+            let case_type = TUnion::from_atomic(TAtomic::Object(TObject::Enum(TEnum::new_case(class_name, case_name))));
+            if is_type_compatible(context.codebase, &case_type, &interface_type.type_union) {
+                continue;
+            }
+
+            let interface_type_id = interface_type.type_union.get_id();
+            context.collector.report_with_code(
+                IssueCode::IncompatibleConstantType,
+                Issue::error(format!(
+                    "Enum case `{class_name}::{case_name}` is not compatible with type `{interface_type_id}` of constant `{interface_name}::{case_name}`."
+                ))
+                .with_annotation(Annotation::primary(case_span).with_message(format!("This case is a `{class_name}`")))
+                .with_annotation(
+                    Annotation::secondary(interface_type.span)
+                        .with_message(format!("The interface constant is declared as `{interface_type_id}` here")),
+                )
+                .with_help(format!("Rename the case or widen the type of `{interface_name}::{case_name}`.")),
+            );
+        }
+    }
 }
 
 /// Check that a readonly class does not use traits with non-readonly properties.
@@ -4749,7 +4881,7 @@ fn check_readonly_class_trait_properties<'ctx, 'arena, A>(
                 };
 
                 for (property_name, property) in &trait_metadata.properties {
-                    if !property.flags.is_readonly() {
+                    if !property.flags.is_native_readonly() {
                         context.collector.report_with_code(
                             IssueCode::InvalidTraitUse,
                             Issue::error(format!(
@@ -4933,11 +5065,9 @@ fn check_trait_use_adaptations<A>(
 
 fn returns_static(method: &FunctionLikeMetadata) -> bool {
     [&method.return_type_metadata, &method.return_type_declaration_metadata].into_iter().flatten().any(|return_type| {
-        return_type
-            .type_union
-            .types
-            .iter()
-            .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named_object)) if named_object.is_static))
+        return_type.type_union.any_child_node(|node| {
+            matches!(node, TypeRef::Atomic(TAtomic::Object(TObject::Named(named_object))) if named_object.is_static)
+        })
     })
 }
 

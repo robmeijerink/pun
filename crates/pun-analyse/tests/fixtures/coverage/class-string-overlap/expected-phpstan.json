@@ -1,0 +1,47 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "overlap.php",
+   "line": 38,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<T of ClassStringOverlap\\M> and class-string<W of ClassStringOverlap\\A> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "overlap.php",
+   "line": 41,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<ClassStringOverlap\\A> and class-string<ClassStringOverlap\\C> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "overlap.php",
+   "line": 42,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<ClassStringOverlap\\I> and class-string<ClassStringOverlap\\F> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "overlap.php",
+   "line": 44,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<W of ClassStringOverlap\\A> and class-string<ClassStringOverlap\\C> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "overlap.php",
+   "line": 45,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<V of ClassStringOverlap\\I> and class-string<ClassStringOverlap\\F> will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "overlap.php",
+   "line": 48,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<T of ClassStringOverlap\\M (class ClassStringOverlap\\G, argument)> and 'ClassStringOverlap\\\\C' will always evaluate to false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  }
+ ]
+}

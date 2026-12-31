@@ -1,0 +1,26 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "arrow.php",
+   "line": 9,
+   "identifier": "return.type",
+   "message": "Anonymous function should return string but returns mixed.",
+   "tip": null
+  },
+  {
+   "file": "arrow.php",
+   "line": 12,
+   "identifier": "return.type",
+   "message": "Anonymous function should return string but returns mixed.",
+   "tip": null
+  },
+  {
+   "file": "arrow.php",
+   "line": 15,
+   "identifier": "return.type",
+   "message": "Anonymous function should return string but returns mixed.",
+   "tip": null
+  }
+ ]
+}

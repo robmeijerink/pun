@@ -253,6 +253,8 @@ where
                 Rc::new(get_mixed())
             } else if block_context.flags.inside_isset() || block_context.flags.inside_unset() {
                 Rc::new(get_mixed())
+            } else if context.collector.report_ignored(IssueCode::UndefinedVariable.as_str(), variable_span) {
+                Rc::new(get_mixed())
             } else {
                 let mut issue = Issue::error(format!("Undefined variable: `{variable_name}`.")).with_annotation(
                     Annotation::primary(variable_span)
@@ -298,18 +300,20 @@ where
         && !block_context.flags.inside_unset()
         && !block_context.flags.has_extracted_variables()
     {
-        context.collector.report_with_code(
-            IssueCode::PossiblyUndefinedVariable,
-            Issue::warning(format!(
-                "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
-            ))
-            .with_annotation(
-                Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
-            )
-            .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
-            .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
-            .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
-        );
+        if !context.collector.report_ignored(IssueCode::PossiblyUndefinedVariable.as_str(), variable_span) {
+            context.collector.report_with_code(
+                IssueCode::PossiblyUndefinedVariable,
+                Issue::warning(format!(
+                    "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
+                ))
+                .with_annotation(
+                    Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
+                )
+                .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
+                .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
+                .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
+            );
+        }
 
         if block_context.flags.inside_conditional() {
             variable_type = Rc::new(Rc::unwrap_or_clone(variable_type).as_nullable());
@@ -418,7 +422,7 @@ fn find_similar_variable_names(context: &BlockContext<'_>, target: &[u8]) -> Vec
         }
     }
 
-    suggestions.sort_by_key(|k| k.0);
+    suggestions.sort_unstable();
     suggestions.into_iter().map(|(_, name)| BytesDisplay(name).to_string()).collect()
 }
 
@@ -491,6 +495,45 @@ mod tests {
             IssueCode::PossiblyUndefinedVariable, // $key
             IssueCode::PossiblyUndefinedVariable, // $value
             IssueCode::PossiblyUndefinedVariable, // $y
+        ]
+    }
+
+    test_analysis! {
+        name = undefined_variable_in_nested_loop_is_reported_once,
+        code = indoc! {"
+            <?php
+
+            final class Box
+            {
+                public mixed $value = null;
+            }
+
+            /** @param list<int> $rows */
+            function nested(array $rows, Box $box): void
+            {
+                foreach ($rows as $row) {
+                    do {
+                        if ($box->value !== null) {
+                            for ($i = 1; $i < 3; $i++) {
+                                switch ($alpha) {
+                                    case 1:
+                                        if ($map) {
+                                            break;
+                                        }
+                                }
+                            }
+                        }
+                    } while ($alpha && $beta);
+                }
+            }
+        "},
+        issues = [
+            IssueCode::UndefinedVariable, // $map
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $beta
+            IssueCode::MixedOperand,
+            IssueCode::MixedOperand,
         ]
     }
 

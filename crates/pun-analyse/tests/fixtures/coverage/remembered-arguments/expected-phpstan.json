@@ -1,0 +1,152 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 64,
+   "identifier": "nullCoalesce.offset",
+   "message": "Offset 'token' on array{other: 'x'} on left side of ?? does not exist.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 75,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 80,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function assert() with true will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 80,
+   "identifier": "notIdentical.alwaysTrue",
+   "message": "Strict comparison using !== between RememberedArguments\\Item and null will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 89,
+   "identifier": "method.resultUnused",
+   "message": "Call to method RememberedArguments\\Item::fresh() on a separate line has no effect.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 90,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 92,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 115,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 123,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 131,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedArguments\\Item",
+   "tip": null
+  }
+ ]
+}

@@ -28,14 +28,10 @@ impl FunctionReturnTypeProvider for StrvalProvider {
         FunctionTarget::Exact(b"strval")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let value_type = ctx.get_expression_type(call.get_argument(0, &[b"value"])?)?;
 
-        is_scalar(value_type).then(|| to_string_type(value_type, context.codebase(), context.settings()))
+        is_scalar(value_type).then(|| to_string_type(value_type, ctx.codebase(), ctx.settings()))
     }
 }
 

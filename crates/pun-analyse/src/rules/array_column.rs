@@ -16,8 +16,8 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::{
-    add_union_type, get_array_parameters, get_arraykey, get_empty_keyed_array, get_int,
-    get_literal_int, get_literal_string, get_mixed,
+    add_union_type, get_array_parameters, get_arraykey, get_empty_keyed_array, get_explicit_mixed,
+    get_int, get_literal_int, get_literal_string, get_mixed,
 };
 use pun_phpstan::types::Tri;
 
@@ -67,8 +67,18 @@ fn return_type(
     index: Option<&TUnion>,
     codebase: &CodebaseMetadata,
 ) -> Option<TUnion> {
-    let array = array.get_single_array()?;
     let index = index.filter(|index| !index.is_null());
+    // an unknown array has unknown rows, which come back as a list without an index; whole rows are explicit mixed
+    if array.is_mixed() && index.is_none() {
+        let value = if column.is_null() {
+            get_explicit_mixed()
+        } else {
+            get_mixed()
+        };
+        let list = TList::new(Arc::new(value));
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+    }
+    let array = array.get_single_array()?;
     if let Some(constant) = constant_array(array, column, index) {
         return Some(constant);
     }

@@ -9,10 +9,12 @@ use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::int::TInteger;
+use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_arraykey;
 use crate::ttype::get_never;
+use crate::ttype::shared::INT_ATOMIC;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
 
@@ -176,13 +178,25 @@ pub(crate) fn is_array_contained_by_array(
         return false;
     }
 
-    let (container_key_type, container_value_type) = key_and_value_types(container_array);
+    let templated_container = match container_array {
+        TArray::Keyed(keyed) if keyed.get_key_template().is_some() => Some(keyed),
+        _ => None,
+    };
+    let specialized_input = match templated_container {
+        Some(_) => Cow::Borrowed(input_array),
+        None => input_array.specialize(None, codebase),
+    };
     let (input_key_type, input_value_type) = if input_array.callable().is_some() {
         let (key, value) = crate::ttype::get_array_parameters(input_array, codebase);
         (Some(Cow::Owned(key)), Cow::Owned(value))
     } else {
-        key_and_value_types(input_array)
+        key_and_value_types(&specialized_input)
     };
+    let specialized_container = match templated_container {
+        Some(_) => container_array.specialize(input_key_type.as_deref(), codebase),
+        None => Cow::Borrowed(container_array),
+    };
+    let (container_key_type, container_value_type) = key_and_value_types(&specialized_container);
 
     let input_known_items = known_items_view(input_array);
     let container_known_items = known_items_view(container_array);
@@ -206,6 +220,14 @@ pub(crate) fn is_array_contained_by_array(
                     return false;
                 }
             } else if let (Some(ck_type), cv_type) = (&container_key_type, &container_value_type) {
+                if let Some(container) = templated_container {
+                    if !container.accepts_entry(&input_key.to_union(), input_item_value_type, codebase) {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if !union_comparator::is_contained_by(
                     codebase,
                     &input_key.to_union(),
@@ -270,13 +292,7 @@ pub(crate) fn is_array_contained_by_array(
             } else if !input_has_key
                 && !input_value_type.is_never()
                 && input_key_type.as_ref().is_none_or(|key_type| {
-                    union_comparator::can_expression_types_be_identical(
-                        codebase,
-                        &container_key.to_union(),
-                        key_type,
-                        false,
-                        false,
-                    )
+                    union_comparator::can_be_identical(codebase, &container_key.to_union(), key_type)
                 })
                 && !entry_is_contained_by(
                     codebase,
@@ -291,7 +307,19 @@ pub(crate) fn is_array_contained_by_array(
         }
     }
 
+    if let (Some(container), Some(key_type)) = (templated_container, &input_key_type)
+        && !input_value_type.is_never()
+        && key_type.types.len() > 1
+        && !key_type
+            .types
+            .iter()
+            .all(|key| container.accepts_entry(&TUnion::from_atomic(key.clone()), &input_value_type, codebase))
+    {
+        return false;
+    }
+
     if let (Some(input_key_type), Some(container_key_type)) = (input_key_type, container_key_type)
+        && !holds_every_array_key(&container_key_type)
         && !union_comparator::is_contained_by(
             codebase,
             &as_array_key_type(&input_key_type),
@@ -340,6 +368,13 @@ fn as_array_key_type(key_type: &TUnion) -> Cow<'_, TUnion> {
     }
 
     Cow::Owned(key_type)
+}
+
+fn holds_every_array_key(key_type: &TUnion) -> bool {
+    key_type.types.contains(INT_ATOMIC)
+        && key_type.types.iter().any(
+            |atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if *string == TString::non_decimal_int()),
+        )
 }
 
 fn entry_is_contained_by(

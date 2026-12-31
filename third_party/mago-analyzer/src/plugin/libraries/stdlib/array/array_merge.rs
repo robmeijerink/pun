@@ -11,6 +11,7 @@ use mago_codex::ttype::atomic::array::keyed::KnownItems;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -32,6 +33,24 @@ use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 use crate::utils::template::with_template_bounds;
 
+pub(super) fn join_key_templates(
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+    renumbers: bool,
+) -> Option<TUnion> {
+    let arrays = invocation
+        .arguments()
+        .iter()
+        .map(|argument| match context.get_expression_type(argument.value()?)?.types.as_ref() {
+            [TAtomic::Array(array)] if !argument.is_unpacked() => Some(array),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    TArray::join_key_templates(&arrays, renumbers, context.codebase())
+        .map(|map| TUnion::from_atomic(TAtomic::Array(map)))
+}
+
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_merge", "array_merge", "Returns merged array with combined types");
 
@@ -52,17 +71,17 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
         FunctionTarget::Exact(b"array_merge")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arguments = invocation.arguments();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arguments = call.arguments();
         if arguments.is_empty() {
             return None;
         }
 
-        let codebase = context.codebase();
+        if let Some(map) = join_key_templates(ctx, call, true) {
+            return Some(map);
+        }
+
+        let codebase = ctx.codebase();
 
         let mut merged_items: KnownItems = KnownItems::default();
         let mut merged_list_elements: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
@@ -80,7 +99,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
         for (argument_index, invocation_argument) in arguments.iter().enumerate() {
             let argument_expr = invocation_argument.value()?;
-            let bound_type = with_template_bounds(context.get_expression_type(argument_expr)?);
+            let bound_type = with_template_bounds(ctx.get_expression_type(argument_expr)?);
             let argument_type = &*bound_type;
             let merged_members = (!argument_type.is_single() && !invocation_argument.is_unpacked())
                 .then(|| merge_spread_members(argument_type, codebase, CombinerOptions::default()))
@@ -242,14 +261,24 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                             }
                         }
 
-                        if let Some((key_type, value_type)) = &keyed.parameters {
+                        if let Some((key_type, value_type)) = &keyed.specialize(None, codebase).parameters {
                             if key_type.has_int() {
                                 next_int_key = None;
                             }
 
-                            if key_type.has_string() || key_type.is_array_key() {
+                            if !key_type.is_int() {
                                 for (key, (_, existing)) in merged_items.iter_mut() {
-                                    if !matches!(key, ArrayKey::Integer(_)) {
+                                    if let ArrayKey::String(string_key) = key
+                                        && can_expression_types_be_identical(
+                                            codebase,
+                                            &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                                TString::known_literal(*string_key),
+                                            ))),
+                                            key_type,
+                                            false,
+                                            false,
+                                        )
+                                    {
                                         *existing = combine_union_types(
                                             existing,
                                             value_type,
@@ -260,12 +289,32 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                 }
                             }
 
+                            let renumbered_key_type = TUnion::from_vec(
+                                key_type
+                                    .types
+                                    .iter()
+                                    .flat_map(|atomic| match atomic {
+                                        TAtomic::Scalar(TScalar::Integer(_)) => {
+                                            vec![TAtomic::Scalar(TScalar::Integer(TInteger::From(0)))]
+                                        }
+                                        TAtomic::Scalar(TScalar::ArrayKey) => vec![
+                                            TAtomic::Scalar(TScalar::string()),
+                                            TAtomic::Scalar(TScalar::Integer(TInteger::From(0))),
+                                        ],
+                                        _ => vec![atomic.clone()],
+                                    })
+                                    .collect(),
+                            );
+
                             has_parameters = true;
                             merged_key_type = Some(match merged_key_type {
-                                Some(existing) => {
-                                    combine_union_types(&existing, key_type, codebase, CombinerOptions::default())
-                                }
-                                None => (**key_type).clone(),
+                                Some(existing) => combine_union_types(
+                                    &existing,
+                                    &renumbered_key_type,
+                                    codebase,
+                                    CombinerOptions::default(),
+                                ),
+                                None => renumbered_key_type,
                             });
                             merged_value_type = Some(match merged_value_type {
                                 Some(existing) => {
@@ -350,6 +399,19 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                 all_arguments_are_lists = false;
                 all_keys_are_int = false;
                 has_parameters = true;
+                if !iterable_key.is_any_string() {
+                    next_int_key = None;
+                }
+
+                if !iterable_key.is_int() {
+                    for (key, (_, existing)) in merged_items.iter_mut() {
+                        if !matches!(key, ArrayKey::Integer(_)) {
+                            *existing =
+                                combine_union_types(existing, &iterable_value, codebase, CombinerOptions::default());
+                        }
+                    }
+                }
+
                 merged_key_type = Some(match merged_key_type {
                     Some(existing) => {
                         combine_union_types(&existing, &iterable_key, codebase, CombinerOptions::default())

@@ -20,7 +20,6 @@ use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::atomic_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_keyed_array;
@@ -55,31 +54,27 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
         FunctionTarget::Exact(b"array_filter")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_argument = invocation.get_argument(0, &[b"array"])?;
-        let array_type = context.get_expression_type(array_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_argument = call.get_argument(0, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array_argument)?;
 
-        let callback_argument = invocation.get_argument(1, &[b"callback"]);
+        let callback_argument = call.get_argument(1, &[b"callback"]);
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         if let Some(callback_arg) = callback_argument {
-            let callback_type = context.get_expression_type(callback_arg)?;
+            let callback_type = ctx.get_expression_type(callback_arg)?;
             if callback_type.is_null() {
-                return filter_arrays(array_type, codebase, filter_falsy_atomics, None);
+                return filter_arrays(array_type, codebase, &filter_falsy_atomics, None);
             }
 
-            let callback_metadata = context.get_callable_metadata(callback_arg)?;
+            let callback_metadata = ctx.get_callable_metadata(callback_arg)?;
             if callback_metadata.if_true_assertions.is_empty() {
                 return None;
             }
 
-            let mode = match invocation.get_argument(2, &[b"mode"]) {
-                Some(mode) => context.get_expression_type(mode)?.get_single_literal_int_value()?,
+            let mode = match call.get_argument(2, &[b"mode"]) {
+                Some(mode) => ctx.get_expression_type(mode)?.get_single_literal_int_value()?,
                 None => 0,
             };
 
@@ -105,7 +100,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
             return filter_arrays(
                 array_type,
                 codebase,
-                |value_type| match value_assertions {
+                &|value_type| match value_assertions {
                     Some(assertions) if is_rejected(&value_type, assertions, codebase) => FilterOutcome::Removed,
                     Some(assertions) => {
                         FilterOutcome::KeptAsOptional(narrow_by_assertions(value_type, assertions, codebase))
@@ -116,7 +111,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
             );
         }
 
-        filter_arrays(array_type, codebase, filter_falsy_atomics, None)
+        filter_arrays(array_type, codebase, &filter_falsy_atomics, None)
     }
 }
 
@@ -125,7 +120,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
 fn filter_arrays<F>(
     array_type: &TUnion,
     codebase: &CodebaseMetadata,
-    filter: F,
+    filter: &F,
     key_filter: Option<&KeyFilter<'_>>,
 ) -> Option<TUnion>
 where
@@ -133,11 +128,12 @@ where
 {
     let mut result: Option<TUnion> = None;
     for atomic in array_type.types.as_ref() {
-        let TAtomic::Array(array) = atomic else {
-            return None;
+        let filtered = match atomic {
+            TAtomic::Array(array) => filter_atomic_array(array, filter, key_filter, codebase)?,
+            TAtomic::GenericParameter(parameter) => filter_arrays(&parameter.constraint, codebase, filter, key_filter)?,
+            _ => return None,
         };
 
-        let filtered = filter_atomic_array(array, &filter, key_filter, codebase)?;
         result = Some(match result {
             Some(acc) => add_union_type(acc, &filtered, codebase, CombinerOptions::default()),
             None => filtered,
@@ -150,8 +146,8 @@ where
 /// Whether no value of `value_type` can satisfy `assertions`.
 fn is_rejected(value_type: &TUnion, assertions: &[Assertion], codebase: &CodebaseMetadata) -> bool {
     let overlaps = |variant: &TAtomic, asserted: &TAtomic| {
-        atomic_comparator::is_contained_by(codebase, variant, asserted, false, &mut ComparisonResult::default())
-            || atomic_comparator::is_contained_by(codebase, asserted, variant, false, &mut ComparisonResult::default())
+        atomic_comparator::is_contained(codebase, variant, asserted)
+            || atomic_comparator::is_contained(codebase, asserted, variant)
             || intersect_union_types(
                 &TUnion::from_atomic(variant.clone()),
                 &TUnion::from_atomic(asserted.clone()),
@@ -177,7 +173,7 @@ fn is_rejected(value_type: &TUnion, assertions: &[Assertion], codebase: &Codebas
 
     assertions.iter().any(|assertion| {
         matches!(assertion, Assertion::IsNotType(atomic) if value_type.types.iter().all(|variant| {
-            atomic_comparator::is_contained_by(codebase, variant, atomic, false, &mut ComparisonResult::default())
+            atomic_comparator::is_contained(codebase, variant, atomic)
         }))
     })
 }
@@ -267,7 +263,7 @@ where
     };
 
     let filtered_values = match filter(value_type) {
-        FilterOutcome::Removed => return None,
+        FilterOutcome::Removed => return Some(wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray::new())))),
         FilterOutcome::KeptAsRequired(v) | FilterOutcome::KeptAsOptional(v) => v,
     };
 
@@ -379,26 +375,14 @@ pub(super) fn apply_assertion_to_narrow_type(
                     continue;
                 }
 
-                let variant_is_subtype = atomic_comparator::is_contained_by(
-                    codebase,
-                    variant,
-                    atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let variant_is_subtype = atomic_comparator::is_contained(codebase, variant, atomic);
 
                 if variant_is_subtype {
                     retained.push(variant.clone());
                     continue;
                 }
 
-                let asserted_is_subtype = atomic_comparator::is_contained_by(
-                    codebase,
-                    atomic,
-                    variant,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let asserted_is_subtype = atomic_comparator::is_contained(codebase, atomic, variant);
 
                 if asserted_is_subtype {
                     retained.push(atomic.clone());
@@ -415,9 +399,7 @@ pub(super) fn apply_assertion_to_narrow_type(
         }
         Assertion::IsNotType(atomic) => {
             let mut result = original_type.clone();
-            result.types.to_mut().retain(|t| {
-                !atomic_comparator::is_contained_by(codebase, t, atomic, false, &mut ComparisonResult::default())
-            });
+            result.types.to_mut().retain(|t| !atomic_comparator::is_contained(codebase, t, atomic));
 
             if result.types.is_empty() { original_type } else { result }
         }

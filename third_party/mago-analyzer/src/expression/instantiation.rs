@@ -13,7 +13,6 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -35,10 +34,13 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Instantiation;
+use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::PartialArgumentList;
+use mago_syntax::cst::PositionalArgument;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::word;
@@ -56,6 +58,7 @@ use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::arguments::minimum_unpacked_count;
 use crate::invocation::post_process::post_invocation_process;
 use crate::invocation::return_type_fetcher::fetch_declared_invocation_return_type;
 use crate::invocation::return_type_fetcher::fetch_function_like_provider_return_type;
@@ -65,6 +68,7 @@ use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
 use crate::resolver::class_name::resolve_classnames_for_instantiation;
 use crate::utils::template::get_generic_parameter_for_offset;
+use crate::utils::template::with_template_bounds;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Instantiation<'arena> {
@@ -259,7 +263,10 @@ where
         );
     }
 
-    if classname.is_from_class_string() && (metadata.kind.is_interface() || metadata.kind.is_trait()) {
+    if classname.is_from_class_string()
+        && !classname.is_from_class_or_enum_string()
+        && (metadata.kind.is_interface() || metadata.kind.is_trait())
+    {
         let kind_name = if metadata.kind.is_interface() { "interface" } else { "trait" };
 
         context.collector.report_with_code(
@@ -532,15 +539,7 @@ where
                 let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();
                 if let Some(literal) = literal
-                    && !union_comparator::is_contained_by(
-                        context.codebase,
-                        &template_type,
-                        &template.constraint,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    && !union_comparator::is_contained(context.codebase, &template_type, &template.constraint)
                 {
                     template_type = literal;
                 }
@@ -548,17 +547,7 @@ where
             // Pun: TemplateTypeTrait::inferTemplateTypes() infers only the members of a type the bound surely accepts
             // (`int|string` of `int|string|object` for `TKey of array-key`), and nothing from one without such
             // members (`new Box($mixed)`), so the bound below fills it in
-            let accepted = |t: &TUnion| {
-                union_comparator::is_contained_by(
-                    context.codebase,
-                    t,
-                    &template.constraint,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::default(),
-                )
-            };
+            let accepted = |t: &TUnion| union_comparator::is_contained(context.codebase, t, &template.constraint);
             if classname.is_named()
                 && !template.constraint.is_mixed()
                 && !template_type.is_placeholder()
@@ -581,7 +570,14 @@ where
     } else if let Some(argument_list) = &argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            Argument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error(format!(
@@ -595,8 +591,6 @@ where
                 .with_help("Remove the arguments, or define a `__construct` method in the class if arguments are needed for initialization."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     } else if !metadata.template_types.is_empty() {
         type_parameters = Some(metadata.template_types.iter().map(|_| wrap_atomic(TAtomic::Placeholder)).collect());
     }
@@ -901,7 +895,14 @@ where
     } else if let Some(argument_list) = argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !class_like_metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            PartialArgument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !class_like_metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error("Anonymous class has no `__construct` method, but arguments were provided.")
@@ -909,11 +910,24 @@ where
                     .with_help("Remove the arguments, or define a `__construct` method in the anonymous class."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     }
 
     Ok(())
+}
+
+/// Whether arguments, each given as its unpacked value or `None` when not unpacked, surely pass a value: unpacking
+/// an array that may be empty passes none.
+fn passes_arguments<'arena>(
+    mut unpacked_values: impl Iterator<Item = Option<&'arena Expression<'arena>>>,
+    artifacts: &AnalysisArtifacts,
+) -> bool {
+    unpacked_values.any(|value| {
+        value.is_none_or(|value| {
+            artifacts
+                .get_expression_type(value)
+                .is_some_and(|argument_type| minimum_unpacked_count(&with_template_bounds(argument_type)) > 0)
+        })
+    })
 }
 
 /// Reads a template of the instantiated class off what the inherited constructor bound in its

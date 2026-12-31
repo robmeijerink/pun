@@ -59,6 +59,7 @@ use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
+use crate::utils::expression::get_cleared_members;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_literal_array_key;
 use crate::utils::misc::unwrap_expression;
@@ -1007,6 +1008,8 @@ where
         }
 
         for ctx in &reachable_contexts {
+            let cleared_members = get_cleared_members(&self.block_context.locals, &ctx.locals);
+            self.block_context.forget_members(self.context, cleared_members);
             self.block_context.variables_possibly_in_scope.extend(ctx.variables_possibly_in_scope.iter().copied());
         }
     }

@@ -16,6 +16,7 @@ use mago_codex::reference::SymbolReferences;
 use mago_collector::Collector;
 use mago_database::file::File;
 use mago_names::ResolvedNames;
+use mago_reporting::CompiledIgnoreSet;
 use mago_span::HasSpan;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::Program;
@@ -56,6 +57,7 @@ mod expression;
 mod formula;
 mod invocation;
 
+pub use expression::binary::concat::to_string_type;
 pub use invocation::MethodInvocationKind;
 mod native;
 mod readonly;
@@ -83,6 +85,7 @@ where
     variable_definedness_targets: Option<Arc<[bool; u8::MAX as usize + 1]>>,
     defer_pragmas: bool,
     editor_artifacts: bool,
+    ignore_set: Option<&'ctx CompiledIgnoreSet>,
 }
 
 impl<'ctx, 'ast, 'arena, A> Analyzer<'ctx, 'ast, 'arena, A>
@@ -109,6 +112,7 @@ where
             variable_definedness_targets: None,
             defer_pragmas: false,
             editor_artifacts: false,
+            ignore_set: None,
         }
     }
 
@@ -135,6 +139,13 @@ where
     #[must_use]
     pub fn with_deferred_pragmas(mut self) -> Self {
         self.defer_pragmas = true;
+        self
+    }
+
+    /// Lets issues whose code the ignore list drops in every file skip building their text.
+    #[must_use]
+    pub fn with_ignore_set(mut self, ignore_set: &'ctx CompiledIgnoreSet) -> Self {
+        self.ignore_set = Some(ignore_set);
         self
     }
 
@@ -210,6 +221,12 @@ where
         let mut collector = Collector::new(self.arena, self.source_file, program, COLLECTOR_CATEGORIES);
         if self.settings.diff {
             collector.set_skip_unfulfilled_expect(true);
+        }
+
+        if let Some(ignore_set) = self.ignore_set
+            && !self.plugin_registry.has_issue_filter_hooks()
+        {
+            collector.set_ignore_set(ignore_set);
         }
 
         let mut context = Context::new(
@@ -557,6 +574,46 @@ namespace App {
         )
         .expect_issues(vec![IssueCode::DeprecatedConstant, IssueCode::DeprecatedConstant])
         .expect_messages(vec!["Using deprecated constant: `OLD`.", "Using deprecated constant: `App\\LEGACY`."])
+        .run();
+    }
+
+    #[test]
+    fn missing_requirement_messages_name_the_declared_class_likes() {
+        TestCase::new(
+            "missing_requirement_messages_name_the_declared_class_likes",
+            "<?php
+
+class BaseThing {}
+
+interface ShinyThing {}
+
+/**
+ * @require-extends BaseThing
+ * @require-implements ShinyThing
+ */
+trait NeedsBase {}
+
+final class Uses
+{
+    use NeedsBase;
+}
+
+/** @require-implements ShinyThing */
+abstract class NeedsShine {}
+
+final class Shined extends NeedsShine {}
+",
+        )
+        .expect_issues(vec![
+            IssueCode::MissingRequiredInterface,
+            IssueCode::MissingRequiredParent,
+            IssueCode::MissingRequiredInterface,
+        ])
+        .expect_messages(vec![
+            "Class `Uses` must implement required interface `ShinyThing`",
+            "Class `Uses` must extend required class `BaseThing`",
+            "Class `Shined` must implement required interface `ShinyThing`",
+        ])
         .run();
     }
 

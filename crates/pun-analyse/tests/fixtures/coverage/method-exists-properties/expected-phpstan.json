@@ -1,0 +1,159 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "exists.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>|(MethodExistsProperties\\A&hasMethod(zap))",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MethodExistsProperties\\A&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 22,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>&hasMethod(zap)&hasMethod(zip)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<MethodExistsProperties\\A>",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<T of MethodExistsProperties\\A (class MethodExistsProperties\\Tpl, argument)>&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 44,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method object::other().",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: object&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string|(object&hasMethod(zap))",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 45,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $object_or_class of function method_exists expects object|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 46,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method MethodExistsProperties\\A|MethodExistsProperties\\C::other().",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (MethodExistsProperties\\A&hasMethod(zap))|(MethodExistsProperties\\C&hasMethod(zap))",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MethodExistsProperties\\A&hasMethod(zap)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 48,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method MethodExistsProperties\\C::zap().",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: MethodExistsProperties\\C",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (MethodExistsProperties\\A&hasMethod(zap)&hasMethod(Zip))|(MethodExistsProperties\\C&hasMethod(zap)&hasMethod(Zip))",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 50,
+   "identifier": "staticMethod.notFound",
+   "message": "Call to an undefined static method T of MethodExistsProperties\\A::zap().",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<UnitEnum>&hasMethod(tryFrom)",
+   "tip": null
+  },
+  {
+   "file": "exists.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<UnitEnum>&hasMethod(tryFrom)",
+   "tip": null
+  }
+ ]
+}

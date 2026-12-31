@@ -1417,6 +1417,7 @@ impl Checker<'_, '_> {
                 .codebase
                 .get_class_like(n.as_bytes())
                 .map(|k| declared::class_scope(self, k.span, k)),
+            GenericParent::ArrayKey => None,
         };
         let default = source.and_then(|s| {
             s.templates.into_values().find_map(|t| match t {
@@ -1447,7 +1448,7 @@ impl Checker<'_, '_> {
 
     fn template_scope(&self, parent: &GenericParent) -> String {
         match parent {
-            parent if parent.is_array_key() => pun_phpstan::types::ARRAY_KEY_SCOPE.to_string(),
+            GenericParent::ArrayKey => pun_phpstan::types::ARRAY_KEY_SCOPE.to_string(),
             GenericParent::ClassLike(name) => {
                 format!("class {}", self.reflected_name(name.as_bytes()))
             }
@@ -1498,10 +1499,10 @@ impl Checker<'_, '_> {
                     return Type::ConstString(v.as_bytes().to_vec());
                 }
                 let mut accessories = Vec::new();
-                if let Some(decimal) = s.decimal_integer {
+                if let Some(decimal) = s.is_decimal_int {
                     accessories.push(Accessory::DecimalIntString { inverse: !decimal });
                 }
-                if s.is_numeric && s.decimal_integer != Some(true) {
+                if s.is_numeric && s.is_decimal_int != Some(true) {
                     accessories.push(Accessory::NumericString);
                 }
                 if s.has_non_falsy_accessory() {
@@ -1780,7 +1781,7 @@ impl Checker<'_, '_> {
                 Some((key, value)) if !key.is_never() && !k.is_constant_shape() => {
                     let mut keys = vec![self.to_phpstan(key)];
                     let mut values = vec![self.to_phpstan(value)];
-                    let declares_template = k.declares_key_template();
+                    let declares_template = k.get_key_template().is_some();
                     for (k, (_, v)) in k.known_items.iter().flat_map(|k| k.iter()) {
                         if declares_template {
                             // `array<K of string, Box<K>>&hasOffsetValue('one', Box<'one'>)`

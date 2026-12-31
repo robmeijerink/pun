@@ -585,7 +585,7 @@ fn is_non_negative_integer(operand_type: &TUnion) -> bool {
 }
 
 /// `Type::toString()` of a scalar type or `null`. Any other type gives what [`get_operand_strings`] does.
-pub(crate) fn to_string_type(operand_type: &TUnion, codebase: &CodebaseMetadata, settings: &Settings) -> TUnion {
+pub fn to_string_type(operand_type: &TUnion, codebase: &CodebaseMetadata, settings: &Settings) -> TUnion {
     let mut types = Vec::new();
     for atomic in operand_type.types.as_ref() {
         match atomic {

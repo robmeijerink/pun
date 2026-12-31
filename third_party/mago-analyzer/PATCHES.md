@@ -6295,3 +6295,8 @@ the array arms here already did. An object that may gain offsets in a subclass r
 
 `crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
 them against PHPStan 2.3.5.
+
+## The string a value converts to
+
+- `lib.rs` exports `expression/binary/concat.rs` `to_string_type()`, so Pun's `sprintf()` return type can read what each
+  value becomes as a string (SprintfFunctionDynamicReturnTypeExtension).

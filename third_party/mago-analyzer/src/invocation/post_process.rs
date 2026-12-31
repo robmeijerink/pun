@@ -1603,7 +1603,11 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 }))
     };
     block_context.stable_method_call_assertions.retain(|key, _| !invalidates_method_call(*key));
-    block_context.stable_method_calls.retain(|key| !invalidates_method_call(*key));
+    // Pun: a static method forgets what calls returned, not which calls are ones to remember: its own assertion on a
+    // property read off one still applies
+    if suspends_fiber || invalidated_receiver.is_some() {
+        block_context.stable_method_calls.retain(|key| !invalidates_method_call(*key));
+    }
     block_context.invalidate_expression_holders(|key, _| invalidates_method_call(key));
     block_context.forget_locals(|key, _| invalidates_method_call(key));
     let retains_method_clause = |clause: &Rc<Clause>| !clause.possibilities.keys().copied().any(invalidates_method_call);

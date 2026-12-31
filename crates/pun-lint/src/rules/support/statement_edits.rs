@@ -8,6 +8,7 @@ use mago_syntax::token::TokenKind;
 use mago_syntax_core::input::Input;
 
 use crate::Context;
+use crate::rules::support::class_members::walk;
 pub(crate) use crate::rules::support::statements::{Frame, line_indent};
 use crate::syntax::{node_span, unparenthesize};
 
@@ -655,6 +656,7 @@ pub(crate) fn is_used_by_reference(
             Node::Method(m) => (Some(&m.parameter_list), None),
             Node::Closure(c) => (Some(&c.parameter_list), c.use_clause.as_ref()),
             Node::ArrowFunction(a) => (Some(&a.parameter_list), None),
+            Node::PropertyHook(_) => (None, None),
             _ => continue,
         };
         outermost.get_or_insert(*node);
@@ -695,6 +697,55 @@ pub(crate) fn is_used_by_reference(
         },
     );
     (closures.iter()).any(|(start, names)| *start < at && names.iter().any(|n| n == name))
+}
+
+/// Whether `expr` is a variable that [`is_used_by_reference`].
+pub(crate) fn is_variable_used_by_reference(
+    ctx: &Context<'_>,
+    ancestors: &[Node<'_, '_>],
+    expr: &Expression<'_>,
+) -> bool {
+    let Expression::Variable(Variable::Direct(v)) = expr else {
+        return false;
+    };
+    is_used_by_reference(ctx, ancestors, &v.name[1..], node_span(v).start)
+}
+
+/// Whether [`is_used_by_reference`] holds for a variable anywhere in `expr`, or `expr` takes a reference to a variable
+/// (`$a = &$b`). A property's name (`Foo::$bar`, `public $bar`) is not a variable.
+pub(crate) fn has_variable_used_by_reference<'ast, 'arena>(
+    ctx: &Context<'_>,
+    ancestors: &[Node<'ast, 'arena>],
+    expr: &'ast Expression<'arena>,
+) -> bool {
+    let mut found = false;
+    walk(Node::Expression(expr), &mut |node, path| {
+        found = found
+            || match node {
+                Node::Assignment(a) => matches!(
+                    a.rhs,
+                    Expression::UnaryPrefix(u)
+                        if u.operator.is_reference() && matches!(u.operand, Expression::Variable(_))
+                ),
+                Node::DirectVariable(v) => {
+                    !matches!(
+                        path,
+                        [
+                            ..,
+                            Node::PropertyAbstractItem(_) | Node::PropertyConcreteItem(_)
+                        ] | [.., Node::StaticPropertyAccess(_), Node::Variable(_)]
+                    ) && is_used_by_reference(
+                        ctx,
+                        &[ancestors, path].concat(),
+                        &v.name[1..],
+                        node_span(v).start,
+                    )
+                }
+                _ => false,
+            };
+        !found
+    });
+    found
 }
 
 fn by_ref_use(clause: &ClosureUseClause<'_>, name: &[u8]) -> bool {

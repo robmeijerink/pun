@@ -37,7 +37,15 @@ function pun_download(string $url): string
     // PHP's streams ignore the proxy variables that curl and Composer honour.
     $proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy');
     if ($proxy) {
-        $http['proxy'] = preg_replace('#^https?://#', 'tcp://', $proxy);
+        $proxy = preg_replace('#^https?://#', '', $proxy);
+        // PHP takes no login in the address: it would read the username as the host.
+        $at = strrpos($proxy, '@');
+        if ($at !== false) {
+            $login = rawurldecode(substr($proxy, 0, $at));
+            $http['header'] = 'Proxy-Authorization: Basic '.base64_encode($login);
+            $proxy = substr($proxy, $at + 1);
+        }
+        $http['proxy'] = "tcp://$proxy";
         $http['request_fulluri'] = true;
     }
     $data = @file_get_contents($url, false, stream_context_create(['http' => $http]));

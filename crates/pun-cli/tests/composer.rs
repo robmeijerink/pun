@@ -20,15 +20,7 @@ fn shim_runs_the_workspace_version_with_its_arguments() {
     let dir = scratch("composer", "shim");
     let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../composer/bin/pun");
     std::fs::copy(&shim, dir.join("pun")).unwrap();
-    let os = match std::env::consts::OS {
-        "macos" => "apple-darwin",
-        _ => "unknown-linux-musl",
-    };
-    let binary = dir.join(format!(
-        "pun-{}-{}-{os}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::ARCH
-    ));
+    let binary = dir.join(format!("pun-{}-{}", env!("CARGO_PKG_VERSION"), target()));
     std::fs::copy(PUN, &binary).unwrap();
     std::fs::write(dir.join("Bad.php"), "<?php\n$a = array( 1 );\n").unwrap();
 
@@ -76,8 +68,9 @@ fn shim_runs_the_workspace_version_with_its_arguments() {
     );
 }
 
-/// A local GitHub serving one release asset per request path; every other path gets 404.
-fn serve(routes: Vec<(String, Vec<u8>)>) -> String {
+/// A local GitHub, or a proxy to it, serving one release asset per request path; every other path gets 404. A request
+/// without the header line `login` gets 407.
+fn serve(routes: Vec<(String, Vec<u8>)>, login: &'static str) -> String {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -90,8 +83,11 @@ fn serve(routes: Vec<(String, Vec<u8>)>) -> String {
             }
             let head = String::from_utf8_lossy(&head).into_owned();
             let path = head.split(' ').nth(1).unwrap_or_default();
-            let (status, body) = (routes.iter().find(|(p, _)| p == path))
-                .map_or(("404 Not Found", &b"Not Found"[..]), |(_, b)| ("200 OK", b));
+            let (status, body) = match routes.iter().find(|(p, _)| path.ends_with(p)) {
+                _ if !head.contains(login) => ("407 Proxy Authentication Required", &b""[..]),
+                Some((_, body)) => ("200 OK", &body[..]),
+                None => ("404 Not Found", &b"Not Found"[..]),
+            };
             let reply = format!(
                 "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
@@ -107,23 +103,14 @@ fn serve(routes: Vec<(String, Vec<u8>)>) -> String {
 #[test]
 fn shim_checks_the_build_attestation_before_it_unpacks_a_download() {
     let Ok(php) = which("php") else { return };
-    let os = match std::env::consts::OS {
-        "macos" => "apple-darwin",
-        _ => "unknown-linux-musl",
-    };
-    let target = format!("{}-{os}", std::env::consts::ARCH);
+    let target = target();
     let version = env!("CARGO_PKG_VERSION");
 
-    let (server, path) = release(&target, version);
+    let (server, path) = release(&target, version, "");
     let name = format!("punphp-{target}.tar.gz");
 
     let dir = scratch("composer", "attestation");
-    // Only the tools the shim runs, so the machine's own gh never answers.
-    let tools = dir.join("tools");
-    std::fs::create_dir_all(&tools).unwrap();
-    for tool in ["tar", "gzip", "rm"] {
-        std::os::unix::fs::symlink(which(tool).unwrap(), tools.join(tool)).unwrap();
-    }
+    let tools = tools(&dir);
     let log = dir.join("gh.log");
     let gh = |verify: u8| fake_gh(&dir, &log, &tools, verify);
     let shim = |case: &str, path: &str, env: &[(&str, &str)]| {
@@ -211,9 +198,56 @@ fn shim_checks_the_build_attestation_before_it_unpacks_a_download() {
     );
 }
 
+/// Issue #582: PHP takes no login in a proxy's address, so the shim sends it in a header, decoded.
+#[test]
+fn shim_logs_in_to_the_proxy() {
+    let Ok(php) = which("php") else { return };
+    let dir = scratch("composer", "proxy");
+    // `printf 'user:p@ss' | base64`
+    let login = "\r\nProxy-Authorization: Basic dXNlcjpwQHNz\r\n";
+    let (proxy, path) = release(&target(), env!("CARGO_PKG_VERSION"), login);
+    let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../composer/bin/pun");
+    std::fs::copy(&shim, dir.join("pun")).unwrap();
+    let github = "http://github.invalid";
+    let out = run(Command::new(php)
+        .arg(dir.join("pun"))
+        .arg("--version")
+        .env("PATH", tools(&dir))
+        .env("PUN_GITHUB_URL", github)
+        .env("HTTPS_PROXY", proxy.replace("//", "//user:p%40ss@"))
+        .env_remove("PUN_REQUIRE_ATTESTATION"));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!("pun: downloading {github}{path}\n")
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "downloaded pun --version\n"
+    );
+}
+
+/// The platform in the name of this machine's release archive.
+fn target() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "apple-darwin",
+        _ => "unknown-linux-musl",
+    };
+    format!("{}-{os}", std::env::consts::ARCH)
+}
+
+/// A PATH with only the tools the shim runs, so the machine's own gh never answers.
+fn tools(dir: &Path) -> std::path::PathBuf {
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    for tool in ["tar", "gzip", "rm"] {
+        std::os::unix::fs::symlink(which(tool).unwrap(), tools.join(tool)).unwrap();
+    }
+    tools
+}
+
 /// A local release `v<version>` holding a `pun` script for `target` and its checksum, as cargo-dist writes it:
-/// (server URL, archive path).
-fn release(target: &str, version: &str) -> (String, String) {
+/// (server URL, archive path). `login` is `serve()`'s.
+fn release(target: &str, version: &str, login: &'static str) -> (String, String) {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
     let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
@@ -235,10 +269,8 @@ fn release(target: &str, version: &str) -> (String, String) {
     let name = format!("punphp-{target}.tar.gz");
     let path = format!("/shipfastlabs/pun/releases/download/v{version}/{name}");
     let sum = format!("{digest} *{name}\n").into_bytes();
-    let server = serve(vec![
-        (path.clone(), archive),
-        (format!("{path}.sha256"), sum),
-    ]);
+    let routes = vec![(path.clone(), archive), (format!("{path}.sha256"), sum)];
+    let server = serve(routes, login);
     (server, path)
 }
 

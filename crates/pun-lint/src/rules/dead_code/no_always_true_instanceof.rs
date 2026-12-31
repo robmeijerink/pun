@@ -8,6 +8,7 @@ use mago_syntax::cst::{
 use crate::rules::support::conditions::if_parts;
 use crate::rules::support::names::resolve_class_name;
 use crate::rules::support::options::part_on;
+use crate::rules::support::statement_edits::is_variable_used_by_reference;
 use crate::rules::support::statement_splice::{Change, Code, NewStatement, run_edits};
 use crate::rules::support::statements::{Token, tokens};
 use crate::rules::types::facts::{Facts, facts};
@@ -51,7 +52,7 @@ impl Rule for NoAlwaysTrueInstanceof {
         let tokens = tokens(ctx);
         let facts = facts(ctx);
         let edits = run_edits(source, tokens, ancestors, &|chain| {
-            change(source, tokens, &facts, chain)
+            change(ctx, tokens, &facts, chain)
         });
         if let Some(edits) = edits {
             out.push(report(node_span(&ancestors[ancestors.len() - 1]), edits));
@@ -59,7 +60,13 @@ impl Rule for NoAlwaysTrueInstanceof {
     }
 }
 
-fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>]) -> Option<Change> {
+fn change(
+    ctx: &Context<'_>,
+    tokens: &[Token],
+    facts: &Facts,
+    chain: &[Node<'_, '_>],
+) -> Option<Change> {
+    let source = ctx.source;
     let Node::Statement(Statement::If(r#if)) = chain[chain.len() - 1] else {
         return None;
     };
@@ -82,7 +89,7 @@ fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>])
                 return None;
             };
             if !matches!(left.operator, BinaryOperator::Instanceof(_))
-                || !is_same_type(facts, chain, left.lhs, left.rhs)
+                || !is_same_type(ctx, facts, chain, left.lhs, left.rhs)
             {
                 return None;
             }
@@ -93,7 +100,7 @@ fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>])
         Expression::Binary(b) if matches!(b.operator, BinaryOperator::Instanceof(_)) => (b, false),
         _ => return None,
     };
-    if !is_same_type(facts, chain, instanceof.lhs, instanceof.rhs) {
+    if !is_same_type(ctx, facts, chain, instanceof.lhs, instanceof.rhs) {
         return None;
     }
     let value = unparenthesize(instanceof.lhs);
@@ -124,6 +131,7 @@ fn report(span: Span, edits: Vec<Edit>) -> Report {
 }
 
 fn is_same_type(
+    ctx: &Context<'_>,
     facts: &Facts,
     ancestors: &[Node<'_, '_>],
     value: &Expression<'_>,
@@ -142,6 +150,10 @@ fn is_same_type(
         return false;
     }
     if ancestors.iter().any(|a| matches!(a, Node::Trait(_))) {
+        return false;
+    }
+    // Rector 2.9.7: the value can change after the closure is created.
+    if is_variable_used_by_reference(ctx, ancestors, value) {
         return false;
     }
     let Some(t) = facts.native_type(node_span(value)) else {

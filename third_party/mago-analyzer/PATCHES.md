@@ -6399,6 +6399,24 @@ or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receiver
 
 `crates/pun-analyse/tests/fixtures/coverage/failed-conversions` covers it against PHPStan 2.3.5 at level 10.
 
+## A missing class narrowed to another class
+
+`reconciler/assertion_reconciler.rs`: a declared type keeps a class that can't be found as an unresolved reference, and
+`intersect_atomic_with_atomic()` only matched a reference with an object of the same name. Any other class, interface,
+enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x instanceof Post`.
+
+- `intersect_atomic_with_atomic()` reads such a reference as an object of that name (`missing_class_as_object()`), also
+  inside an intersection.
+- Two classes of which one is missing are always their intersection, also where the missing one is a declared parent of
+  the other: `ObjectType::isSuperTypeOf()` answers maybe. The class that exists comes first
+  (`intersection_of_objects()`), so that its members are found.
+- `named_objects_can_intersect()` accepts a missing class, so a chain of `instanceof` checks keeps every class. An
+  intersection narrowed again is checked against each of its members, so two unrelated classes that exist still never
+  meet beside a missing one.
+- `atomic_objects_can_intersect()`: an enum and a missing class intersect.
+
+`crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers it against PHPStan 2.3.5 at level 9.
+
 ## A method provider can unset offsets from a by-reference argument
 
 Plugins could type a by-reference parameter after a call only for functions (`get_parameter_out_type()`). Larastan's

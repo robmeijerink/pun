@@ -207,6 +207,7 @@ fn narrow_wide_union_return_type() {
     };
     run_class_at(vec![Box::new(rule())], class, 80000);
     run_class_at(vec![Box::new(Everywhere(Box::new(rule())))], class, 80000);
+    // Pun/by_reference.php.inc (issue #579) is Rector 2.9.7's output: 2.9.2 also narrows a by-reference variable
     run_dirs(vec![Box::new(rule())], class, &["Php84"], 80400, &[]);
     // Oracle output with the PHP version left to Rector (8.5): `never` maps to a declaration from 8.1
     run_dirs(vec![Box::new(rule())], class, &["OraclePhp81"], 80100, &[]);

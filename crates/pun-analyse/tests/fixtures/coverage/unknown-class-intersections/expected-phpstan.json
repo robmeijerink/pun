@@ -1,0 +1,831 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "narrowing.php",
+   "line": 14,
+   "identifier": "class.notFound",
+   "message": "Property UnknownClassIntersections\\Known::$record has unknown class Vendor\\Record as its type.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 23,
+   "identifier": "class.notFound",
+   "message": "Class UnknownClassIntersections\\Extending extends unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 38,
+   "identifier": "class.notFound",
+   "message": "Property UnknownClassIntersections\\Narrowing::$record has unknown class Vendor\\Record as its type.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 41,
+   "identifier": "class.notFound",
+   "message": "Property UnknownClassIntersections\\Narrowing::$records has unknown class Vendor\\Record as its type.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 43,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::asserted() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 45,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 47,
+   "identifier": "phpstan.dumpNativeType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 48,
+   "identifier": "class.notFound",
+   "message": "Access to property $status on an unknown class Vendor\\Post.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 48,
+   "identifier": "class.notFound",
+   "message": "Access to property $status on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 56,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::returnsEarly() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 58,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 65,
+   "identifier": "class.notFound",
+   "message": "Call to method save() on an unknown class Vendor\\Post.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 65,
+   "identifier": "class.notFound",
+   "message": "Call to method save() on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 68,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::toKnownTypes() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Known&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Sealed&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 81,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Contract&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 85,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Suit&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 89,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: static(UnknownClassIntersections\\Narrowing)&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 93,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Countable&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 97,
+   "identifier": "class.notFound",
+   "message": "Parameter $either of method UnknownClassIntersections\\Narrowing::unions() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 97,
+   "identifier": "class.notFound",
+   "message": "Parameter $nullable of method UnknownClassIntersections\\Narrowing::unions() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 97,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::unions() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 99,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 105,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (UnknownClassIntersections\\Known&Vendor\\Post)|(Vendor\\Post&Vendor\\Record)",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 108,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Known|Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 111,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 111,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Third not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 112,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: (Vendor\\Post&Vendor\\Record)|(Vendor\\Record&Vendor\\Third)",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 114,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 118,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::chains() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 120,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 120,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Third not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 121,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record&Vendor\\Third",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 125,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Child&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 129,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Contract&UnknownClassIntersections\\Second&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 132,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 133,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Suit&Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 136,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 136,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Third not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 137,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Known&Vendor\\Post&Vendor\\Third",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 140,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 141,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Suit&Vendor\\Post",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 147,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 148,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 151,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 152,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 155,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 156,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 167,
+   "identifier": "class.notFound",
+   "message": "PHPDoc tag @template T for method UnknownClassIntersections\\Narrowing::documented() has invalid bound type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 167,
+   "identifier": "class.notFound",
+   "message": "Parameter $class of method UnknownClassIntersections\\Narrowing::documented() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 167,
+   "identifier": "class.notFound",
+   "message": "Parameter $generic of method UnknownClassIntersections\\Narrowing::documented() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 167,
+   "identifier": "class.notFound",
+   "message": "Parameter $template of method UnknownClassIntersections\\Narrowing::documented() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 169,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 170,
+   "identifier": "class.notFound",
+   "message": "Call to method save() on an unknown class Vendor\\Post.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 170,
+   "identifier": "class.notFound",
+   "message": "Call to method save() on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 173,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 174,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: class-string<Vendor\\Post&Vendor\\Record>",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 177,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 178,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record<int>",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 183,
+   "identifier": "class.notFound",
+   "message": "Parameter $parent of method UnknownClassIntersections\\Narrowing::joins() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 183,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::joins() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 185,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 186,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 189,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 192,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Extending&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 195,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 199,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Third not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 200,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record&Vendor\\Third",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 203,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 206,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Known&Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 209,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Post&Vendor\\Record",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 213,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::object() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 219,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Record not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 220,
+   "identifier": "class.notFound",
+   "message": "Call to method save() on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 224,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: UnknownClassIntersections\\Extending",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 228,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::members() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 231,
+   "identifier": "class.notFound",
+   "message": "Access to property $record on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 231,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Record|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 232,
+   "identifier": "class.notFound",
+   "message": "Access to property $name on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 232,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 236,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::classNames() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 238,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 242,
+   "identifier": "class.notFound",
+   "message": "Access to constant class on an unknown class Vendor\\Post.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 242,
+   "identifier": "class.notFound",
+   "message": "Access to constant class on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 242,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 242,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 246,
+   "identifier": "class.notFound",
+   "message": "Access to constant class on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 250,
+   "identifier": "class.notFound",
+   "message": "Access to constant class on an unknown class Vendor\\Record.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 250,
+   "identifier": "booleanAnd.alwaysFalse",
+   "message": "Result of && is always false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 250,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<UnknownClassIntersections\\Known&Vendor\\Record>&literal-string and 'UnknownClassIntersections\\\\Other' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 254,
+   "identifier": "identical.alwaysFalse",
+   "message": "Strict comparison using === between class-string<UnknownClassIntersections\\Known>&literal-string and 'UnknownClassIntersections\\\\Other' will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 260,
+   "identifier": "class.notFound",
+   "message": "Parameter $record of method UnknownClassIntersections\\Narrowing::neverMeet() has invalid type Vendor\\Record.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 262,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Known and UnknownClassIntersections\\Sealed will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 263,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 266,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Known and UnknownClassIntersections\\Other will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 267,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 270,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Contract and UnknownClassIntersections\\Sealed will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 271,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 274,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Known&Vendor\\Record and UnknownClassIntersections\\Other will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 274,
+   "identifier": "booleanAnd.alwaysFalse",
+   "message": "Result of && is always false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 275,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 278,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 278,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Known&Vendor\\Post&Vendor\\Record and UnknownClassIntersections\\Sealed will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 278,
+   "identifier": "booleanAnd.alwaysFalse",
+   "message": "Result of && is always false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 279,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 282,
+   "identifier": "class.notFound",
+   "message": "Class Vendor\\Post not found.",
+   "tip": "Learn more at https://phpstan.org/user-guide/discovering-symbols"
+  },
+  {
+   "file": "narrowing.php",
+   "line": 282,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between UnknownClassIntersections\\Known&Vendor\\Post and UnknownClassIntersections\\Sealed will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 282,
+   "identifier": "booleanAnd.alwaysFalse",
+   "message": "Result of && is always false.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 283,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *NEVER*",
+   "tip": null
+  }
+ ]
+}

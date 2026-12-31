@@ -173,14 +173,17 @@ gives another date. Code cites some decisions by their date.
 - **Symfony, Doctrine and downgrade rules stay out** (Pushpak, 2026-11-24). Pun does not port rector-symfony,
   rector-doctrine, rector-downgrade-php or Rector core's Symfony, Doctrine, JMS and Behat rules, and `pun migrate`
   names them as unsupported. `laravel/prefer-pivot-class` stays unported for the beta (§3 Foundations).
-- **Lint rules are Pun's own, based on Rector 2.9.2** (Pushpak, 2026-11-28). A lint rule changes only in a Pun
-  release, with a changelog entry. A Rector bump is optional. Take an upstream change one rule at a time when it fixes
-  a real bug, and skip a change that hurts Laravel. For example, Rector 2.9.2 removes an anonymous class's empty
-  methods, which deletes a migration's `down()` (shipfastlabs/pun#189). `rector/*` sets are frozen the same way, and
-  only `pun migrate` writes them. Rector names are append-only. `rules/rector-classes.txt` lists every Rector class
-  that mapping.toml has had, and `check-rule-mapping.py` fails when one loses its entry. A rector.php from any Rector
-  2.x therefore migrates. A rule that Rector deprecates after Pun ported it stays, and its Rector name still maps to
-  it. This covers the six rules that Rector 2.9.2 deprecates.
+- **Lint rules are Pun's own, based on Rector 2.9.2** (Pushpak, 2026-11-28). A lint rule changes only in a Pun release,
+  with a changelog entry. A Rector bump is optional. Take an upstream change one rule at a time when it fixes a real
+  bug, and skip a change that hurts Laravel. For example, Rector 2.9.2 removes an anonymous class's empty methods, which
+  deletes a migration's `down()` (shipfastlabs/pun#189). Five rules have Rector 2.9.7's check that leaves by-reference
+  variables alone (shipfastlabs/pun#579): `types/add-closure-return-type` and `dead-code/no-always-true-if`,
+  `no-always-true-instanceof`, `no-useless-cast` and `no-unused-return-type`. `rector/*` sets are frozen the same way,
+  and only `pun migrate` writes them. Rector names are
+  append-only. `rules/rector-classes.txt` lists every Rector class that mapping.toml has had, and
+  `check-rule-mapping.py` fails when one loses its entry. A rector.php from any Rector 2.x therefore migrates. A rule
+  that Rector deprecates after Pun ported it stays, and its Rector name still maps to it. This covers the six rules that
+  Rector 2.9.2 deprecates.
 - **All lint rules are 1.0** (2026-10-26). The 1.0 bar includes the PHPUnit and Pest lint rules and the rules in no
   set. mapping.toml has no `later` flag.
 - **Analyse types only `$this` in Pest tests for 1.0** (2026-10-18, 2026-12-22). `$this` is the bound test case (#143).

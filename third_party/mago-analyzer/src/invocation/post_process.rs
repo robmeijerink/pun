@@ -502,7 +502,9 @@ where
     }
 
     // PHPStan asks a conditional return type before the `@phpstan-assert` tags
-    let conditional = conditional_never_assertions(metadata);
+    let conditional = conditional_never_assertions(metadata, |parameter| {
+        get_argument_for_parameter(context, block_context, invoication, None, Some(parameter)).1.is_some()
+    });
     record_null_context_assertions(
         context,
         block_context,
@@ -958,8 +960,12 @@ where
 }
 
 /// DefaultNarrowingHelper::specifyTypesFromConditionalReturnType() as a statement: after `($x is T ? never : …)` the
-/// argument for `$x` is not a `T`, and after `($x is T ? … : never)` it is one.
-fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTreeMap<Word, Conjunction<Assertion>>> {
+/// argument for `$x` is not a `T`, and after `($x is T ? … : never)` it is one. `is_named` tells whether the argument for
+/// a parameter is a variable, property or offset.
+fn conditional_never_assertions(
+    metadata: &FunctionLikeMetadata,
+    is_named: impl Fn(Word) -> bool,
+) -> Option<BTreeMap<Word, Conjunction<Assertion>>> {
     let returns = &metadata.return_type_metadata.as_ref()?.type_union;
     let [TAtomic::Conditional(conditional)] = returns.types.as_ref() else { return None };
     let [TAtomic::Variable(parameter)] = conditional.subject.types.as_ref() else { return None };
@@ -977,6 +983,8 @@ fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTree
         match atomic {
             // a template is only known at the call
             TAtomic::GenericParameter(_) => return None,
+            // only a `true` or `false` target looks into a condition such as `$a === null`
+            TAtomic::Mixed(mixed) if mixed.is_truthy() && !is_named(*parameter) => return Some(BTreeMap::new()),
             TAtomic::Mixed(mixed) if mixed.is_truthy() => {
                 assertions.push(if is_target { Assertion::Truthy } else { Assertion::Falsy });
             }

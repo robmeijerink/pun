@@ -231,6 +231,20 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: ConditionalNever\\User|null",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 227,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 0|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 229,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User|null",
+   "tip": null
   }
  ]
 }

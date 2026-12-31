@@ -211,3 +211,20 @@ function compared(int $a, int $b, ?string $c, ?User $d): void
 	fail_if($d != null && $a > 0);
 	\PHPStan\dumpType($d);
 }
+
+/** @return ($condition is non-empty-mixed ? never : void) */
+function fail_if_filled(mixed $condition): void
+{
+	if ($condition) {
+		throw new \RuntimeException();
+	}
+}
+
+// `non-empty-mixed` narrows the argument, not what a condition is made of
+function filled(?int $a, ?User $b): void
+{
+	fail_if_filled($a);
+	\PHPStan\dumpType($a);
+	fail_if_filled($b === null);
+	\PHPStan\dumpType($b);
+}

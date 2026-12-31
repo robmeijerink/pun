@@ -1,0 +1,54 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 31,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method MixinThisCalls\\Query::limit() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 32,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method MixinThisCalls\\Query::make() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 34,
+   "identifier": "arguments.count",
+   "message": "Method MixinThisCalls\\Query::limit() invoked with 0 parameters, 1 required.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 36,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method MixinThisCalls\\Query::limit() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 64,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method MixinThisCalls\\Magic::anything().",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 70,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method MixinThisCalls\\Query::limit() expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php (in context of class MixinThisCalls\\Traited)",
+   "line": 44,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $n of method MixinThisCalls\\Query::limit() expects int, string given.",
+   "tip": null
+  }
+ ]
+}

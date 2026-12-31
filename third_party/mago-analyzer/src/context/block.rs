@@ -86,6 +86,7 @@ pub struct BlockContext<'ctx> {
     pub foreach_variables: WordSet,
     pub closure_captured_variables: WordSet,
     pub closure_writes_static_properties: bool,
+    pub pipe: Option<(Span, Span)>,
 
     /// Maps a variable holding the result of `get_class($source)` to `$source`, so that
     /// `get_class()` case narrowing on the holder propagates back to the tested variable.
@@ -104,6 +105,9 @@ pub struct BlockContext<'ctx> {
     ///
     /// All keys and values in this map are guaranteed to be set in `locals`.
     pub references_in_scope: WordMap<Word>,
+
+    /// Maps a reference that branches leave bound differently to the variables it may refer to.
+    pub uncertain_references: WordMap<WordSet>,
 
     /// Set of references to variables in another scope. These references will be marked as used if they are assigned to.
     pub references_to_external_scope: WordSet,
@@ -127,6 +131,7 @@ pub struct BlockContext<'ctx> {
     pub break_types: Vec<BreakContext>,
     pub finally_scope: Option<Rc<RefCell<FinallyScope>>>,
     pub catch_scope: Option<Rc<RefCell<FinallyScope>>>,
+    pub forget_logs: Vec<Rc<RefCell<WordSet>>>,
     pub parent_conflicting_clause_variables: WordSet,
     pub loop_bounds: (u32, u32),
     pub if_body_context: Option<Rc<RefCell<Self>>>,
@@ -176,11 +181,10 @@ pub struct BlockContext<'ctx> {
     /// Value: assertion set to apply to the method's return type
     pub active_method_call_assertions: WordMap<AssertionSet>,
 
-    /// Assertions inferred for repeated zero-argument method calls in the active branch.
+    /// Pun: assertions inferred for repeated method, static and function calls in the active branch.
     pub stable_method_call_assertions: WordMap<AssertionSet>,
 
-    /// Zero-argument method calls known to be stable since the last potentially
-    /// mutating invocation.
+    /// Pun: calls known to be stable since the last potentially mutating invocation.
     pub stable_method_calls: WordSet,
 
     class_type_relations: WordMap<WordSet>,
@@ -252,11 +256,13 @@ impl<'ctx> BlockContext<'ctx> {
             foreach_variables: self.foreach_variables,
             closure_captured_variables: self.closure_captured_variables,
             closure_writes_static_properties: self.closure_writes_static_properties,
+            pipe: self.pipe,
             class_string_sources: self.class_string_sources,
             object_alias_sources: self.object_alias_sources,
             possibly_undefined_variable_ids: self.possibly_undefined_variable_ids,
             referenced_counts: self.referenced_counts,
             references_in_scope: self.references_in_scope,
+            uncertain_references: self.uncertain_references,
             references_to_external_scope: self.references_to_external_scope,
             references_possibly_from_confusing_scope: self.references_possibly_from_confusing_scope,
             by_reference_constraints: self.by_reference_constraints,
@@ -268,6 +274,7 @@ impl<'ctx> BlockContext<'ctx> {
             break_types: self.break_types,
             finally_scope: self.finally_scope,
             catch_scope: self.catch_scope,
+            forget_logs: self.forget_logs,
             parent_conflicting_clause_variables: self.parent_conflicting_clause_variables,
             loop_bounds: self.loop_bounds,
             if_body_context: None,
@@ -307,6 +314,33 @@ impl<'ctx> BlockContext<'ctx> {
         });
     }
 
+    /// Whether a closure at `span` is part of the right side of a pipe.
+    #[inline]
+    #[must_use]
+    pub fn is_in_pipe_callable(&self, span: Span) -> bool {
+        self.pipe.is_some_and(|(_, callable)| callable.contains(&span))
+    }
+
+    /// Whether the expression at `span` is the value that a pipe passes on.
+    #[inline]
+    #[must_use]
+    pub fn is_pipe_input(&self, span: Span) -> bool {
+        self.pipe.is_some_and(|(input, _)| input == span)
+    }
+
+    /// Pun: the remembered calls of `before` whose assertions this later scope no longer holds in full.
+    pub(crate) fn get_forgotten_calls(&self, before: &BlockContext<'_>) -> impl Iterator<Item = Word> {
+        before
+            .stable_method_call_assertions
+            .iter()
+            .filter(|(call, assertions)| {
+                self.stable_method_call_assertions
+                    .get(*call)
+                    .is_none_or(|current| !assertions.iter().all(|clause| current.contains(clause)))
+            })
+            .map(|(call, _)| *call)
+    }
+
     pub fn new(scope: ScopeContext<'ctx>, register_super_globals: bool) -> Self {
         Self {
             scope,
@@ -322,11 +356,13 @@ impl<'ctx> BlockContext<'ctx> {
             foreach_variables: WordSet::default(),
             closure_captured_variables: WordSet::default(),
             closure_writes_static_properties: false,
+            pipe: None,
             class_string_sources: WordMap::default(),
             object_alias_sources: WordMap::default(),
             possibly_undefined_variable_ids: WordSet::default(),
             referenced_counts: WordMap::default(),
             references_in_scope: WordMap::default(),
+            uncertain_references: WordMap::default(),
             references_to_external_scope: WordSet::default(),
             references_possibly_from_confusing_scope: WordSet::default(),
             by_reference_constraints: WordMap::default(),
@@ -338,6 +374,7 @@ impl<'ctx> BlockContext<'ctx> {
             break_types: Vec::new(),
             finally_scope: None,
             catch_scope: None,
+            forget_logs: Vec::new(),
             parent_conflicting_clause_variables: WordSet::default(),
             loop_bounds: (0, 0),
             if_body_context: None,
@@ -375,7 +412,72 @@ impl<'ctx> BlockContext<'ctx> {
     }
 
     pub fn update_references_possibly_from_confusing_scope(&mut self, confusing_scope_context: &BlockContext<'ctx>) {
+        self.merge_references(confusing_scope_context);
         self.mark_references_possibly_from_confusing_scope(confusing_scope_context.get_reference_ids());
+    }
+
+    /// Records what each reference may refer to after a branch that this scope may have skipped.
+    pub(crate) fn merge_references(&mut self, branch: &BlockContext<'ctx>) {
+        for (reference, targets) in &branch.uncertain_references {
+            self.uncertain_references.entry(*reference).or_default().extend(targets);
+        }
+
+        if self.references_in_scope == branch.references_in_scope {
+            return;
+        }
+
+        for (references, others) in [
+            (&self.references_in_scope, &branch.references_in_scope),
+            (&branch.references_in_scope, &self.references_in_scope),
+        ] {
+            for (reference, target) in references {
+                if others.get(reference) != Some(target) {
+                    self.uncertain_references.entry(*reference).or_default().insert(*target);
+                }
+            }
+        }
+    }
+
+    /// The other variables that a write to `variable_id` reaches, and whether it always reaches them.
+    pub(crate) fn get_reference_aliases(&self, variable_id: Word) -> Vec<(Word, bool)> {
+        if self.references_in_scope.is_empty() && self.uncertain_references.is_empty() {
+            return Vec::new();
+        }
+
+        let certain = self
+            .references_in_scope
+            .iter()
+            .map(|(reference, target)| (*reference, *target, !self.uncertain_references.contains_key(reference)));
+        let uncertain = self
+            .uncertain_references
+            .iter()
+            .flat_map(|(reference, targets)| targets.iter().map(|target| (*reference, *target, false)));
+        let mut links: Vec<_> = certain
+            .chain(uncertain)
+            .filter(|(reference, target, _)| !reference.is_access_path() && !target.is_access_path())
+            .collect();
+        links.sort_unstable_by_key(|(_, _, always)| !always);
+
+        let mut aliases = vec![(variable_id, true)];
+        let mut index = 0;
+        while let Some((current, reached)) = aliases.get(index).copied() {
+            for (reference, target, always) in &links {
+                let other = match current {
+                    current if current == *reference => *target,
+                    current if current == *target => *reference,
+                    _ => continue,
+                };
+
+                if !aliases.iter().any(|(alias, _)| *alias == other) {
+                    aliases.push((other, reached && *always));
+                }
+            }
+
+            index += 1;
+        }
+
+        aliases.remove(0);
+        aliases
     }
 
     /// The references bound in this scope, and those that may come from a confusing one.
@@ -681,17 +783,52 @@ impl<'ctx> BlockContext<'ctx> {
             if existing_type.is_mixed() { None } else { new_type },
         );
 
-        self.locals.retain(|var_id, _| {
-            if !var_id.may_be_access_path() {
-                return *var_id != remove_var_id;
+        self.locals.retain(|var_id, _| *var_id != remove_var_id);
+        self.remove_access_paths_of(remove_var_id);
+    }
+
+    pub(crate) fn forget_locals(&mut self, mut forgets: impl FnMut(Word, &mut Rc<TUnion>) -> bool) {
+        self.locals.retain(|variable_id, variable_type| {
+            let forgotten = forgets(*variable_id, variable_type);
+            if forgotten {
+                for log in &self.forget_logs {
+                    log.borrow_mut().insert(*variable_id);
+                }
             }
 
-            !var_has_root(*var_id, remove_var_id)
-                && !uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
-                && !var_references_dynamic(*var_id, remove_var_id)
+            !forgotten
+        });
+    }
+
+    pub(crate) fn forget_members<A>(
+        &mut self,
+        context: &mut Context<'ctx, '_, A>,
+        members: impl IntoIterator<Item = Word>,
+    ) where
+        A: Arena,
+    {
+        for member in members {
+            // Pun: a remembered call keeps its assertions apart from the locals.
+            let was_remembered = self.stable_method_call_assertions.remove(&member).is_some();
+            if was_remembered {
+                self.stable_method_calls.remove(&member);
+            }
+
+            if self.locals.remove(&member).is_some() || was_remembered {
+                self.remove_variable_from_conflicting_clauses(context, member, None);
+            }
+        }
+    }
+
+    pub(crate) fn remove_access_paths_of(&mut self, variable_id: Word) {
+        self.forget_locals(|var_id, _| {
+            var_id.may_be_access_path()
+                && (var_has_root(var_id, variable_id)
+                    || uses_variable_as_offset(var_id.as_bytes(), variable_id.as_bytes())
+                    || var_references_dynamic(var_id, variable_id))
         });
         self.object_alias_sources
-            .retain(|alias, source| !var_has_root(*alias, remove_var_id) && !var_has_root(*source, remove_var_id));
+            .retain(|alias, source| !var_has_root(*alias, variable_id) && !var_has_root(*source, variable_id));
     }
 
     /// Forgets what a true `in_array()` proved about an array whose items changed.
@@ -770,18 +907,39 @@ impl<'ctx> BlockContext<'ctx> {
         self.possibly_undefined_variable_ids.remove(&var_atom);
     }
 
-    pub fn remove_possible_reference(&mut self, remove_var_id: &[u8]) {
-        let remove_var_atom = word(remove_var_id);
-        if let Some(reference_count) = self.referenced_counts.get(&remove_var_atom)
+    /// The variables `outer` defines that this block may have unset.
+    pub(crate) fn get_newly_possibly_undefined_variables(
+        &self,
+        outer: &BlockContext<'ctx>,
+    ) -> impl Iterator<Item = Word> {
+        self.possibly_undefined_variable_ids.iter().copied().filter(|id| {
+            !id.is_access_path()
+                && self.locals.get(id).is_some_and(|ty| ty.possibly_undefined())
+                && outer.locals.get(id).is_some_and(|ty| !ty.possibly_undefined())
+        })
+    }
+
+    /// Takes `variable_id` out of the reference it belongs to and keeps the other variables in it linked.
+    pub(crate) fn detach_reference(&mut self, variable_id: Word) {
+        let target = self.references_in_scope.get(&variable_id).copied().filter(|target| !target.is_access_path());
+        let uncertain_targets = self.uncertain_references.remove(&variable_id).unwrap_or_default();
+        for targets in self.uncertain_references.values_mut() {
+            if targets.remove(&variable_id) {
+                targets.extend(target.iter().chain(&uncertain_targets));
+            }
+        }
+        self.uncertain_references.retain(|reference, targets| {
+            targets.remove(reference);
+            !targets.is_empty()
+        });
+
+        if let Some(reference_count) = self.referenced_counts.get(&variable_id)
             && *reference_count > 0
         {
-            // If a referenced variable goes out of scope, we need to update the references.
-            // All of the references to this variable are still references to the same value,
-            // so we pick one as the new root and point the rest at it. The candidates are
-            // sorted so the choice is deterministic regardless of map iteration order.
+            // The candidates are sorted so the new root does not depend on map iteration order.
             let mut references = vec![];
             for (reference, referenced) in &self.references_in_scope {
-                if *referenced == remove_var_atom {
+                if *referenced == variable_id {
                     references.push(*reference);
                 }
             }
@@ -789,37 +947,40 @@ impl<'ctx> BlockContext<'ctx> {
             references.sort_unstable();
             for reference in &references {
                 self.references_in_scope.remove(reference);
+                if !uncertain_targets.is_empty() {
+                    self.uncertain_references.entry(*reference).or_default().extend(&uncertain_targets);
+                }
             }
 
             debug_assert!(
                 !references.is_empty(),
                 "No references found for variable {}, even though it has a reference count of {reference_count}",
-                BytesDisplay(remove_var_id)
+                BytesDisplay(variable_id.as_bytes())
             );
 
             if !references.is_empty() {
-                self.referenced_counts.remove(&remove_var_atom);
+                self.referenced_counts.remove(&variable_id);
 
-                let first_reference = references.remove(0);
+                let root = target.unwrap_or_else(|| references.remove(0));
+                references.retain(|reference| *reference != root);
                 if !references.is_empty() {
-                    let reassigned_references = references.len() as u32;
-                    if let Some(existing_count) = self.referenced_counts.get_mut(&first_reference) {
-                        *existing_count += reassigned_references;
-                    } else {
-                        self.referenced_counts.insert(first_reference, reassigned_references);
-                    }
-
+                    *self.referenced_counts.entry(root).or_insert(0) += references.len() as u32;
                     for reference in references {
-                        self.references_in_scope.insert(reference, first_reference);
+                        self.references_in_scope.insert(reference, root);
                     }
                 }
             }
         }
 
-        if self.references_in_scope.contains_key(&remove_var_atom) {
-            self.decrement_reference_count(remove_var_id);
-            self.references_in_scope.remove(&remove_var_atom);
+        if self.references_in_scope.contains_key(&variable_id) {
+            self.decrement_reference_count(variable_id.as_bytes());
+            self.references_in_scope.remove(&variable_id);
         }
+    }
+
+    pub fn remove_possible_reference(&mut self, remove_var_id: &[u8]) {
+        let remove_var_atom = word(remove_var_id);
+        self.detach_reference(remove_var_atom);
 
         self.references_to_external_scope.remove(&remove_var_atom);
 

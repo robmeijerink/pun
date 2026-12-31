@@ -112,3 +112,9 @@ function outside(Registry $registry): void
     $registry->load('one');
     $registry->load(['one' => 1]);
 }
+
+/** @param array<K of \stdClass, K> $a */
+function noArrayKey(array $a): void
+{
+    \PHPStan\dumpType($a);
+}

@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::conditional::TConditional;
 use mago_codex::ttype::atomic::derived::TDerived;
+use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::reference::TReference;
@@ -630,13 +631,20 @@ fn resolve_derived<'ctx, 'arena, A>(
             let resolved_base =
                 resolve_union(context, invocation, template_result, parameters, intersection.get_base_type().clone());
             *intersection.get_base_type_mut() = resolved_base;
-            resolve_intersection_types(
-                context,
-                invocation,
-                template_result,
-                parameters,
-                intersection.get_intersection_types_mut(),
-            );
+            for member in intersection.get_intersection_types_mut().into_iter().flatten() {
+                let resolved = resolve_union(
+                    context,
+                    invocation,
+                    template_result,
+                    parameters,
+                    TUnion::from_atomic(member.clone()),
+                );
+                *member = if resolved.is_single() {
+                    resolved.get_single_owned()
+                } else {
+                    TAtomic::Derived(TDerived::Intersection(TDerivedIntersection::new(resolved)))
+                };
+            }
         }
         TDerived::IterableUnion(iterable_union) => {
             for member in iterable_union.get_members_mut() {
@@ -697,6 +705,16 @@ where
     let negated = conditional.negated;
 
     if target_is_late_static {
+        let subject_is_receiver = invocation.target.get_method_context().is_some_and(|method_context| {
+            matches!(&method_context.class_type, StaticClassType::Object(TObject::Named(receiver)) if receiver.is_this
+                && subject.types.iter().all(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(object))
+                    if object.is_this && object.name.as_bytes().eq_ignore_ascii_case(receiver.name.as_bytes()))))
+        });
+
+        if subject_is_receiver {
+            return if negated { otherwise_type } else { then_type };
+        }
+
         return TUnion::from_vec(then_type.types.iter().chain(otherwise_type.types.iter()).cloned().collect());
     }
 
@@ -774,13 +792,14 @@ where
             matches!(
                 (subject_part.effective_int_or_float(), target_int_or_float),
                 (Some(true), Some(false)) | (Some(false), Some(true))
-            ) || !union_comparator::can_expression_types_be_identical(
-                context.codebase,
-                &subject_part,
-                &target,
-                false,
-                false,
-            )
+            ) || !union_comparator::can_be_identical(context.codebase, &subject_part, &target)
+                || !union_comparator::can_expression_types_be_identical(
+                    context.codebase,
+                    &subject_part,
+                    &target,
+                    true,
+                    false,
+                )
         });
 
         // ConditionalTypeForParameter: `null` is no supertype of `mixed~null` (a mixed excluding the whole target)
@@ -842,6 +861,42 @@ where
 
             return resolved;
         }
+
+        // `$value is X` where `$value` is declared as a bare template: each part of the argument binds both.
+        if parts.len() > 1
+            && let [TAtomic::Variable(parameter_name)] = conditional.subject.types.as_ref()
+            && let Some(TAtomic::GenericParameter(parameter)) = invocation
+                .target
+                .get_function_like_metadata()
+                .and_then(|metadata| metadata.parameters.iter().find(|candidate| candidate.name.0 == *parameter_name))
+                .and_then(|candidate| candidate.type_metadata.as_ref())
+                .filter(|type_metadata| type_metadata.type_union.is_single())
+                .map(|type_metadata| type_metadata.type_union.get_single())
+        {
+            let mut resolved = get_never();
+            for part in parts {
+                let mut part_result = template_result.clone();
+                part_result.lower_bounds.entry(parameter.parameter_name).or_default().insert(
+                    parameter.defining_entity,
+                    vec![TemplateBound::new(TUnion::from_atomic(part.clone()), 0, None)],
+                );
+
+                let mut part_parameters = parameters.clone();
+                part_parameters.insert(*parameter_name, TUnion::from_atomic(part));
+
+                let part_type = resolve_conditional(
+                    context,
+                    invocation,
+                    &part_result,
+                    &part_parameters,
+                    conditional.clone(),
+                );
+
+                resolved = add_union_type(resolved, &part_type, context.codebase, CombinerOptions::default());
+            }
+
+            return resolved;
+        }
     }
 
     add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default())
@@ -868,13 +923,7 @@ where
                 !subject_optional
                     && target_items.get(key).is_some_and(|(target_optional, target_value)| {
                         !target_optional
-                            && !union_comparator::can_expression_types_be_identical(
-                                context.codebase,
-                                subject_value,
-                                target_value,
-                                false,
-                                false,
-                            )
+                            && !union_comparator::can_be_identical(context.codebase, subject_value, target_value)
                     })
             })
         })

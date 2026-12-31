@@ -14,6 +14,7 @@ use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -226,8 +227,8 @@ where
 
     let mut object_atomics = object_type.types.iter().collect::<Vec<_>>();
     while let Some(object_atomic) = object_atomics.pop() {
-        if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = object_atomic {
-            object_atomics.extend(constraint.types.iter());
+        if let TAtomic::GenericParameter(parameter) = object_atomic {
+            object_atomics.extend(parameter.get_bound_types());
 
             continue;
         }
@@ -311,7 +312,12 @@ where
                 result.has_ambiguous_path = true;
 
                 if !block_context.flags.inside_isset() && !known_property {
-                    report_ambiguous_access(context, property_selector, object_expression.span(), word("object"));
+                    report_ambiguous_access(
+                        context,
+                        property_selector.span(),
+                        object_expression.span(),
+                        word("object"),
+                    );
                 }
 
                 continue;
@@ -339,7 +345,7 @@ where
                     if !block_context.flags.inside_isset() && !known_property {
                         report_ambiguous_access(
                             context,
-                            property_selector,
+                            property_selector.span(),
                             object_expression.span(),
                             object_type.get_id(),
                         );
@@ -375,7 +381,7 @@ where
                     if !block_context.flags.inside_isset() && !known_property {
                         report_ambiguous_access(
                             context,
-                            property_selector,
+                            property_selector.span(),
                             object_expression.span(),
                             object_type.get_id(),
                         );
@@ -408,7 +414,7 @@ where
                         if !block_context.flags.inside_isset() && !known_property {
                             report_ambiguous_access(
                                 context,
-                                property_selector,
+                                property_selector.span(),
                                 object_expression.span(),
                                 object_type.get_id(),
                             );
@@ -519,7 +525,10 @@ where
                         *prop_name,
                         for_assignment,
                     ),
-                    Some(method) if for_assignment || !block_context.flags.inside_isset() => {
+                    Some(method)
+                        if (for_assignment || !block_context.flags.inside_isset())
+                            && !is_documented_magic_property(context.codebase, &resolved_property, for_assignment) =>
+                    {
                         let class_like =
                             context.codebase.get_class_like(magic_method_identifier.get_class_name().as_bytes());
                         for thrown_type in context.codebase.get_function_like_thrown_types(class_like, method) {
@@ -844,6 +853,7 @@ pub(crate) enum DeclaredPropertyKind<'ctx> {
 /// The declaration governing a property access, as resolved by [`resolve_declared_property`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DeclaredProperty<'ctx> {
+    pub class: &'ctx ClassLikeMetadata,
     /// The class holding the governing declaration: the real property's declaring class, or
     /// the class whose docblock carries the `@property*` tag.
     pub declaring_class: &'ctx ClassLikeMetadata,
@@ -1166,6 +1176,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         })
     else {
         return annotation.map(|(tag_metadata, annotation, _)| DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -1186,6 +1197,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         && !real_property_reachable()
     {
         return Some(DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -1222,12 +1234,29 @@ pub(crate) fn resolve_declared_property<'ctx>(
     });
 
     Some(DeclaredProperty {
+        class: class_metadata,
         declaring_class: declaring_metadata,
         property: real_property,
         kind: DeclaredPropertyKind::Real {
             annotation: annotation.map(|(tag_metadata, annotation, _)| (tag_metadata, annotation)),
         },
     })
+}
+
+fn is_documented_magic_property(
+    codebase: &CodebaseMetadata,
+    resolved_property: &ResolvedProperty,
+    for_assignment: bool,
+) -> bool {
+    resolved_property
+        .declaring_class_id
+        .and_then(|class| codebase.get_class_like_by_name(class))
+        .and_then(|class| class.magic_properties.get(&resolved_property.property_name))
+        .is_some_and(
+            |property| {
+                if for_assignment { !property.flags.is_readonly() } else { !property.flags.is_writeonly() }
+            },
+        )
 }
 
 fn same_name(a: Word, b: Word) -> bool {
@@ -1702,6 +1731,23 @@ where
             return None;
         }
 
+        // Pun: only a template bounded by `mixed` leaves the property open. With `T of object`, PHPStan reads an
+        // unknown property of `T&Foo` as an error type.
+        if let TObject::Named(named_object) = object
+            && named_object.get_intersection_types().is_some_and(|types| {
+                types.iter().any(|atomic| {
+                    matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.constraint.types.iter().any(|constraint| matches!(constraint, TAtomic::Mixed(_))))
+                })
+            })
+        {
+            result.has_ambiguous_path = true;
+            if !block_context.flags.inside_isset() {
+                report_ambiguous_access(context, selector.span(), object_expr.span(), word("object"));
+            }
+
+            return None;
+        }
+
         // Pun: a read of a property an `#[AllowDynamicProperties]` class lacks has no property reflection in PHPStan,
         // so it falls through to the ErrorType read below; only a write resolves here.
         if class_metadata.flags.allows_dynamic_properties() && for_assignment {
@@ -1779,24 +1825,7 @@ where
     let mut read_type = (for_assignment && (resolution.is_magic() || used_set_hook_param))
         .then(|| resolution.declared_type(context.codebase));
 
-    let trait_user = declaring_class_metadata
-        .kind
-        .is_trait()
-        .then(|| {
-            let mut candidate = context.codebase.get_class_like(class_id.as_bytes());
-            while let Some(candidate_metadata) = candidate {
-                if candidate_metadata.direct_trait_names().any(|name| name == declaring_class_metadata.name) {
-                    return Some(candidate_metadata.original_name);
-                }
-
-                candidate = candidate_metadata
-                    .direct_parent_class
-                    .and_then(|parent| context.codebase.get_class_like_by_name(parent));
-            }
-
-            None
-        })
-        .flatten();
+    let trait_user = get_trait_user(context.codebase, class_id, declaring_class_metadata);
 
     let trait_user_parent = trait_user
         .and_then(|trait_user| context.codebase.get_class_like(trait_user.as_bytes()))
@@ -1819,32 +1848,44 @@ where
             }
         }
 
+        let options = TypeExpansionOptions {
+            self_class: Some(declaring_class_id),
+            static_class_type: StaticClassType::Object(object.clone()),
+            ..Default::default()
+        };
+
+        let TObject::Named(named_object) = object else {
+            expander::expand_union(context.codebase, ty, &options);
+            return;
+        };
+
+        if declaring_class_metadata.template_types.is_empty() {
+            expander::expand_union(context.codebase, ty, &options);
+            return;
+        }
+
         expander::expand_union(
             context.codebase,
             ty,
-            &TypeExpansionOptions {
-                self_class: Some(declaring_class_id),
-                static_class_type: StaticClassType::Object(object.clone()),
-                ..Default::default()
-            },
+            &TypeExpansionOptions { preserve_template_conditionals: true, ..options.clone() },
         );
 
-        if !declaring_class_metadata.template_types.is_empty()
-            && let TObject::Named(named_object) = object
-        {
-            let mut receiver = named_object.clone();
-            expander::specialize_named_object_for_member_lookup(context.codebase, &mut receiver);
-            *ty = localize_property_type(
-                context,
-                ty,
-                receiver.get_type_parameters().unwrap_or_default(),
-                if class_id.as_bytes().eq_ignore_ascii_case(declaring_class_id.as_bytes()) {
-                    declaring_class_metadata
-                } else {
-                    context.codebase.get_class_like(class_id.as_bytes()).unwrap_or(declaring_class_metadata)
-                },
-                declaring_class_metadata,
-            );
+        let mut receiver = named_object.clone();
+        expander::specialize_named_object_for_member_lookup(context.codebase, &mut receiver);
+        *ty = localize_property_type(
+            context,
+            ty,
+            receiver.get_type_parameters().unwrap_or_default(),
+            if class_id.as_bytes().eq_ignore_ascii_case(declaring_class_id.as_bytes()) {
+                declaring_class_metadata
+            } else {
+                context.codebase.get_class_like(class_id.as_bytes()).unwrap_or(declaring_class_metadata)
+            },
+            declaring_class_metadata,
+        );
+
+        if ty.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::Conditional(_)))) {
+            expander::expand_union(context.codebase, ty, &options);
         }
     };
 
@@ -2004,7 +2045,7 @@ where
             return false;
         }
 
-        let visibility = effective_write_visibility(property, context.settings.version);
+        let visibility = effective_write_visibility(property, property.flags, context.settings.version);
 
         return is_visible_from_scope(
             context.codebase,
@@ -2027,6 +2068,28 @@ where
         declaring_class.name.as_bytes(),
         block_context.scope.get_class_like_name(),
     )
+}
+
+/// The class that uses `trait_metadata` for `class_id`: the class itself, or the nearest parent that uses it.
+pub(crate) fn get_trait_user(
+    codebase: &CodebaseMetadata,
+    class_id: Word,
+    trait_metadata: &ClassLikeMetadata,
+) -> Option<Word> {
+    if !trait_metadata.kind.is_trait() {
+        return None;
+    }
+
+    let mut candidate = codebase.get_class_like(class_id.as_bytes());
+    while let Some(candidate_metadata) = candidate {
+        if candidate_metadata.direct_trait_names().any(|name| name == trait_metadata.name) {
+            return Some(candidate_metadata.original_name);
+        }
+
+        candidate = candidate_metadata.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent));
+    }
+
+    None
 }
 
 pub fn localize_property_type<A>(
@@ -2283,7 +2346,7 @@ fn report_access_on_non_object<A>(
 
 fn report_ambiguous_access<A>(
     context: &mut Context<'_, '_, A>,
-    selector: &ClassLikeMemberSelector,
+    selector_span: Span,
     object_span: Span,
     object_type: Word,
 ) where
@@ -2292,7 +2355,7 @@ fn report_ambiguous_access<A>(
     context.collector.report_with_code(
         IssueCode::AmbiguousObjectPropertyAccess,
         Issue::warning(format!("Cannot statically verify property access on a generic `{object_type}` type."))
-            .with_annotation(Annotation::primary(selector.span()).with_message("Accessing property here"))
+            .with_annotation(Annotation::primary(selector_span).with_message("Accessing property here"))
             .with_annotation(
                 Annotation::secondary(object_span).with_message(format!("This expression has type `{object_type}`")),
             )
@@ -2614,8 +2677,14 @@ fn find_property_in_single_mixin(
 ) -> Option<DeclaredProperty<'_>> {
     let mixin_metadata = codebase.get_class_like(mixin_class_name.as_bytes())?;
     // Mixin access is always external, so a non-public real property defers to a magic
-    // `@property*` annotation when the mixin class documents one.
-    resolve_property_for_external_access(codebase, mixin_metadata, prop_name)
+    // `@property*` annotation when the mixin class documents one. A static or set-only property is
+    // not an instance property the host can read, so the host's `__get()` answers for it.
+    resolve_property_for_external_access(codebase, mixin_metadata, prop_name).filter(|resolution| {
+        !matches!(resolution.kind, DeclaredPropertyKind::Real { .. })
+            || !(resolution.property.flags.is_static()
+                || (resolution.property.flags.is_virtual_property()
+                    && !resolution.property.hooks.contains_key(&word("get"))))
+    })
 }
 
 /// Searches for a property in intersection types of a named object.

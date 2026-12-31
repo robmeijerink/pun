@@ -1162,6 +1162,15 @@ mod tests {
     }
 
     test_analysis! {
+        name = deep_method_call_chain_does_not_overflow_the_stack,
+        code = format!(
+            "<?php\n\nfinal class Fluent\n{{\n    public function next(): static\n    {{\n        return $this;\n    }}\n}}\n\n$fluent = new Fluent();\n$fluent{};\n",
+            "->next()".repeat(3000),
+        )
+        .leak(),
+    }
+
+    test_analysis! {
         name = nullsafe_method_call_on_null,
         code = indoc! {r#"
             <?php

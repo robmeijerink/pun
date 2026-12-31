@@ -168,7 +168,7 @@ fn is_accessory_intersection(atomic: &TAtomic) -> bool {
         TAtomic::Scalar(TScalar::String(string)) => {
             !matches!(string.literal, Some(TStringLiteral::Value(_)))
                 && (string.literal.is_some()
-                    || string.decimal_integer.is_some()
+                    || string.is_decimal_int.is_some()
                     || string.is_numeric
                     || string.is_truthy
                     || string.has_non_empty_accessory()

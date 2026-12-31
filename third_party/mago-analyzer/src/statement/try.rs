@@ -20,7 +20,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -205,6 +204,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             .map(|scope| scope.state.property_initializations.clone()).collect();
         if !self.catch_clauses.is_empty() {
             block_context.flags.set_has_returned(false);
+            if !all_catches_leave {
+                block_context.merge_references(&try_block_context);
+            }
         }
 
         let newly_assigned_variable_ids = std::mem::take(&mut block_context.assigned_variable_ids);
@@ -267,6 +269,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             .as_ref()
             .is_some_and(|loop_scope| !loop_scope.final_actions.contains(ControlAction::None));
 
+        let try_clauses = (!all_catches_leave).then(|| block_context.clauses.clone());
         if all_catches_leave {
             for assigned_variable_id in newly_assigned_variable_ids.keys() {
                 try_block_context.remove_variable_from_conflicting_clauses(context, *assigned_variable_id, None);
@@ -280,6 +283,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         let mut original_block_context = try_block_context.clone();
         let mut previously_caught_classes = WordSet::default();
         let mut past_catch_names: Vec<Word> = Vec::new();
+        let mut catch_continues = false;
 
         for catch_clause in &self.catch_clauses {
             let mut catch_block_context = original_block_context.clone();
@@ -585,7 +589,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             finally_entry_scopes.push(catch_block_context.variable_scope());
 
             if catch_doesnt_leave_parent_scope {
+                catch_continues = true;
                 continuing_scopes.push(catch_block_context.variable_scope());
+                block_context.merge_references(&catch_block_context);
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
                 block_context
                     .possibly_assigned_variable_ids
@@ -601,6 +607,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             block_context.merge_variable_scope_types(&[entry_scope], context.codebase);
         } else {
             block_context.merge_variable_scope_types(&continuing_scopes, context.codebase);
+        }
+
+        // recalculated: a catch that ends in a call that never returns leaves too
+        let all_catches_leave = !self.catch_clauses.is_empty() && !catch_continues;
+        if all_catches_leave && let Some(try_clauses) = try_clauses {
+            block_context.clauses = try_clauses;
         }
 
         if !try_leaves_loop && let Some(loop_scope) = artifacts.loop_scope.as_mut() {
@@ -682,7 +694,46 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 artifacts,
             )?;
 
-            inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            if ControlAction::from_statements(
+                finally_clause.block.statements.iter().collect(),
+                vec![],
+                Some(artifacts),
+                true,
+            )
+            .contains(ControlAction::None)
+            {
+                inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            } else {
+                let finally_span = finally_clause.span();
+                let thrown_in_finally = |exceptions: &WordMap<HashSet<Span>>| -> WordMap<HashSet<Span>> {
+                    exceptions
+                        .iter()
+                        .filter_map(|(exception, spans)| {
+                            let spans: HashSet<Span> =
+                                spans.iter().filter(|span| finally_span.contains(&span.start)).copied().collect();
+
+                            (!spans.is_empty()).then_some((*exception, spans))
+                        })
+                        .collect()
+                };
+
+                block_context.possibly_thrown_exceptions =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions);
+                block_context.possibly_thrown_exceptions_for_too_wide =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions_for_too_wide);
+                block_context.possibly_thrown_generic_exceptions = finally_block_context
+                    .possibly_thrown_generic_exceptions
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+                block_context.possibly_thrown_generic_exceptions_for_too_wide = finally_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+            }
 
             finally_has_returned = finally_block_context.flags.has_returned();
             let finally_initialized_properties: Vec<Word> = finally_block_context
@@ -1163,15 +1214,7 @@ where
     A: Arena,
 {
     let thrown_type = TUnion::from_atomic(generic_throw.atomic_type.clone());
-    if union_comparator::is_contained_by(
-        context.codebase,
-        &thrown_type,
-        caught_type,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    if union_comparator::is_contained(context.codebase, &thrown_type, caught_type) {
         return true;
     }
 

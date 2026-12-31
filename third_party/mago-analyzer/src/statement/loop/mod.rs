@@ -37,6 +37,7 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combine_union_types_preserving_array_shapes;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_error;
@@ -560,6 +561,8 @@ fn inherit_loop_block_context<'ctx, A>(
         }
     }
 
+    block_context.forget_members(context, loop_scope.forgotten_at_breaks);
+
     if can_leave_loop {
         block_context.variables_possibly_in_scope.extend(loop_block_context.variables_possibly_in_scope);
         block_context.possibly_assigned_variable_ids.extend(loop_block_context.possibly_assigned_variable_ids);
@@ -1042,7 +1045,7 @@ where
                     if let Some(current_type) = continue_context.locals.get(&variable_id).cloned() {
                         let current_type = match previous_pass_types.get(&variable_id) {
                             Some(previous_type) if !Rc::ptr_eq(previous_type, &current_type) => {
-                                match widen_growing_integers(&current_type, previous_type) {
+                                match widen_growing_integers(context.codebase, &current_type, previous_type) {
                                     Some(widened) => {
                                         let widened = Rc::new(widened);
                                         continue_context.locals.insert(variable_id, Rc::clone(&widened));
@@ -1085,7 +1088,9 @@ where
                                 ));
                             }
 
-                            if let Some(widened) = widen_growing_integers(&current_type, previous_type) {
+                            if let Some(widened) =
+                                widen_growing_integers(context.codebase, &current_type, previous_type)
+                            {
                                 current_type = Rc::new(widened);
                             }
 
@@ -1766,7 +1771,22 @@ where
     loop_scope.break_scopes.extend(first_do_breaks);
 
     // Track references set in the loop to make sure they aren't reused later
-    loop_parent_context.update_references_possibly_from_confusing_scope(&continue_context);
+    let rebound_references: Vec<Word> = if always_enters_loop.get() && !does_sometimes_break && !does_sometimes_continue
+    {
+        loop_parent_context
+            .references_in_scope
+            .iter()
+            .filter(|(reference, target)| continue_context.references_in_scope.get(*reference) != Some(*target))
+            .map(|(reference, _)| *reference)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    loop_parent_context.mark_references_possibly_from_confusing_scope(continue_context.get_reference_ids());
+    for reference in rebound_references {
+        loop_parent_context.detach_reference(reference);
+    }
+    loop_parent_context.merge_references(&continue_context);
 
     Ok((continue_context, loop_scope))
 }
@@ -2534,6 +2554,9 @@ fn update_loop_scope_contexts<'ctx, A>(
         if let Some(locals) = back_edge {
             continue_context.locals = locals;
         }
+        for variable_id in &loop_scope.forgotten_at_continues {
+            continue_context.locals.remove(variable_id);
+        }
     } else {
         loop_context.locals.clone_from(&pre_outer_context.locals);
     }
@@ -2669,7 +2692,17 @@ where
                 pending_atomics.extend(intersection.get_base_type().types.iter().rev());
             }
             TAtomic::GenericParameter(generic_parameter) => {
-                pending_atomics.extend(generic_parameter.get_constraint().types.iter().rev());
+                let intersected = generic_parameter.intersection_types.iter().flatten();
+                if intersected.clone().any(|atomic| matches!(atomic, TAtomic::Object(_) | TAtomic::Iterable(_)))
+                    && generic_parameter.get_constraint().types.iter().all(|atomic| {
+                        atomic.is_mixed()
+                            || matches!(atomic, TAtomic::Object(TObject::Any) | TAtomic::GenericParameter(_))
+                    })
+                {
+                    pending_atomics.extend(intersected.rev());
+                } else {
+                    pending_atomics.extend(generic_parameter.get_constraint().types.iter().rev());
+                }
             }
             _ => iterator_atomics.push(atomic),
         }
@@ -2765,7 +2798,18 @@ where
                             });
                         let parameters = match &own {
                             Some(this) => mago_codex::ttype::get_iterable_parameters_keeping_templates(this, context.codebase),
-                            None => get_iterable_parameters(iterator_atomic, context.codebase),
+                            None => get_iterable_parameters(iterator_atomic, context.codebase).or_else(|| {
+                                atomic_object.intersection_types.iter().flat_map(|types| types.iter()).find_map(
+                                    |intersected| match intersected {
+                                        TAtomic::GenericParameter(parameter) => parameter
+                                            .get_constraint()
+                                            .types
+                                            .iter()
+                                            .find_map(|bound| get_iterable_parameters(bound, context.codebase)),
+                                        intersected => get_iterable_parameters(intersected, context.codebase),
+                                    },
+                                )
+                            }),
                         };
                         if let Some((k, v)) = parameters {
                             record_iterator_protocol_throws(
@@ -2922,9 +2966,14 @@ where
 /// Opens an integer bound that grew between two loop passes, and generalises string literals that
 /// keep growing, so a counter or a built string does not end up as a finite set of literals.
 /// Array values are widened the same way.
-fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion> {
+fn widen_growing_integers(codebase: &CodebaseMetadata, current: &TUnion, previous: &TUnion) -> Option<TUnion> {
     let depth = array_depth(current);
     if depth > GROWING_ARRAY_DEPTH_LIMIT && depth > array_depth(previous) {
+        // A type that already holds the deeper one, such as a recursive alias, needs no widening.
+        if union_comparator::is_contained(codebase, current, previous) {
+            return Some(previous.clone());
+        }
+
         return Some(
             current.clone_with_types(
                 current
@@ -3043,13 +3092,13 @@ fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion>
         let widened = previous_value.and_then(|previous_value| match atomic {
             TAtomic::Array(TArray::Keyed(keyed)) => {
                 let (key, value) = keyed.parameters.as_ref()?;
-                let widened_value = widen_growing_integers(value, previous_value)?;
+                let widened_value = widen_growing_integers(codebase, value, previous_value)?;
                 let mut keyed = keyed.clone();
                 keyed.parameters = Some((Arc::clone(key), Arc::new(widened_value)));
                 Some(TAtomic::Array(TArray::Keyed(keyed)))
             }
             TAtomic::Array(TArray::List(list)) => {
-                let widened_value = widen_growing_integers(&list.element_type, previous_value)?;
+                let widened_value = widen_growing_integers(codebase, &list.element_type, previous_value)?;
                 let mut list = list.clone();
                 list.element_type = Arc::new(widened_value);
                 Some(TAtomic::Array(TArray::List(list)))

@@ -43,14 +43,37 @@ pub fn cast_atomic_to_callable<'atomic>(
     codebase: &CodebaseMetadata,
     mut template_result: Option<&mut TemplateResult>,
 ) -> Option<Cow<'atomic, TCallable>> {
-    if let Some(intersections) = atomic.get_intersection_types() {
-        for intersection in intersections {
-            if let Some(callable) = cast_atomic_to_callable(intersection, codebase, template_result.as_deref_mut()) {
-                return Some(callable);
-            }
-        }
-    }
+    let intersected = atomic
+        .get_intersection_types()
+        .into_iter()
+        .flatten()
+        .find_map(|intersection| cast_atomic_to_callable(intersection, codebase, template_result.as_deref_mut()));
 
+    // A bare `callable` beside a class says nothing the class's own `__invoke` does not.
+    match intersected.as_deref() {
+        Some(TCallable::Signature(signature)) if is_bare_callable(signature) => {
+            cast_own_atomic_to_callable(atomic, codebase, template_result).or(intersected)
+        }
+        Some(_) => intersected,
+        None => cast_own_atomic_to_callable(atomic, codebase, template_result),
+    }
+}
+
+fn is_bare_callable(signature: &TCallableSignature) -> bool {
+    !signature.is_pure
+        && !signature.is_closure
+        && signature.source.is_none()
+        && signature.get_return_type().is_none_or(TUnion::is_vanilla_mixed)
+        && signature.get_parameters().iter().all(|parameter| {
+            parameter.is_variadic() && parameter.get_type_signature().is_none_or(TUnion::is_vanilla_mixed)
+        })
+}
+
+fn cast_own_atomic_to_callable<'atomic>(
+    atomic: &'atomic TAtomic,
+    codebase: &CodebaseMetadata,
+    mut template_result: Option<&mut TemplateResult>,
+) -> Option<Cow<'atomic, TCallable>> {
     if let TAtomic::GenericParameter(generic_parameter) = atomic
         && generic_parameter.constraint.is_single()
     {
@@ -67,11 +90,7 @@ pub fn cast_atomic_to_callable<'atomic>(
         // Check if this is a static method callable in the format "ClassName::methodName"
         if let Some(idx) = memchr::memmem::find(literal_string, b"::") {
             let (class_part, rest) = literal_string.split_at(idx);
-            let method_part = &rest[2..];
-            return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
-                word(class_part),
-                word(method_part),
-            ))));
+            return Some(Cow::Owned(get_named_method_callable(codebase, word(class_part), word(&rest[2..]))));
         }
 
         return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Function(word(literal_string)))));
@@ -330,15 +349,16 @@ fn handle_array_callable(
 
     // Check if the first element is a literal string (e.g., 'ClassName')
     if let Some(class_name) = class_or_object.get_literal_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
+        return Some(Cow::Owned(get_named_method_callable(
+            codebase,
             word(strip_root_separator(class_name)),
             method_name,
-        ))));
+        )));
     }
 
     // Check if the first element is a class-string literal (e.g., ClassName::class)
     if let Some(class_name) = class_or_object.get_class_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name))));
+        return Some(Cow::Owned(get_named_method_callable(codebase, class_name, method_name)));
     }
 
     let class_object;
@@ -398,6 +418,12 @@ fn try_object_method(
     if codebase
         .method_exists(method_identifier.get_class_name().as_bytes(), method_identifier.get_method_name().as_bytes())
     {
+        if let TAtomic::Object(TObject::Named(named_object)) = atomic
+            && let Some(signature) = get_generic_invokable_signature(codebase, named_object, method_identifier)
+        {
+            return Some(Cow::Owned(TCallable::Signature(signature)));
+        }
+
         populate_template_result(template_result, codebase, object_name, type_parameters);
 
         if let Some(type_parameters) = type_parameters
@@ -439,6 +465,15 @@ fn try_object_method(
     }
 
     None
+}
+
+/// The callable a class name and a method name give, with the templates of a generic ancestor that declares
+/// the method bound to what the class passes them.
+fn get_named_method_callable(codebase: &CodebaseMetadata, class_name: Word, method_name: Word) -> TCallable {
+    let method_identifier = codebase.get_declaring_method_identifier(&MethodIdentifier::new(class_name, method_name));
+
+    get_generic_invokable_signature(codebase, &TNamedObject::new(class_name), method_identifier)
+        .map_or(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name)), TCallable::Signature)
 }
 
 /// The signature of `__invoke` on a generic class, with the class templates bound to what the object

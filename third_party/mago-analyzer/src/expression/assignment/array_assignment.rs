@@ -17,6 +17,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
@@ -59,6 +60,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
+use crate::expression::assignment::write_through_references;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::resolver::function::is_builtin_function_call;
@@ -135,20 +137,7 @@ where
     let definite = writes_every_key(block_context, &key_values, current_index, &root_array_type);
 
     let mut root_array_type = Rc::unwrap_or_clone(root_array_type);
-    // AssignHandler::produceArrayDimFetchAssignValueToWrite(): a container that is neither mixed nor an array is
-    // intersected with `array|ArrayAccess|null`, and `string` too for an integer offset, before the write.
-    let integer_offset = index_type.as_ref().is_some_and(|index| index.is_int());
-    let inaccessible = |atomic: &TAtomic| match atomic {
-        TAtomic::Scalar(TScalar::Bool(_) | TScalar::Integer(_) | TScalar::Float(_)) => true,
-        TAtomic::Scalar(TScalar::String(_)) => !integer_offset,
-        _ => false,
-    };
-    if !root_array_type.is_mixed()
-        && root_array_type.types.iter().any(|atomic| atomic.is_array() || atomic.is_null())
-        && root_array_type.types.iter().any(inaccessible)
-    {
-        root_array_type.types = root_array_type.types.iter().filter(|atomic| !inaccessible(atomic)).cloned().collect();
-    }
+    drop_inaccessible_containers(&mut root_array_type, index_type.as_deref());
     let root_is_string = root_array_type.types.iter().any(|atomic| match atomic {
         TAtomic::GenericParameter(parameter) => parameter.constraint.has_string(),
         atomic => atomic.is_string(),
@@ -209,6 +198,7 @@ where
                 property_access,
                 &root_array_type,
                 root_var_id,
+                PropertyWriteKind::Mutation,
             )
         });
 
@@ -240,6 +230,13 @@ where
         block_context.locals.insert(*root_var_id, Rc::clone(&root_array_type));
         block_context.forget_in_array_facts(*root_var_id);
         block_context.assigned_variable_ids.insert(*root_var_id, array_target.span().start_offset());
+        write_through_references(
+            context,
+            block_context,
+            artifacts,
+            *root_var_id,
+            array_target.span().start_offset(),
+        );
 
         if let Some(constraint) = block_context.by_reference_constraints.get(root_var_id)
             && let Some(constraint_type) = constraint.constraint_type.as_ref()
@@ -425,6 +422,7 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Null
                 | TAtomic::Object(_)
                 | TAtomic::Array(_)
+                | TAtomic::Iterable(_)
                 | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Float(_) | TScalar::Generic | TScalar::Numeric)
         )
     }) {
@@ -444,7 +442,7 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             },
             TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
-            TAtomic::Object(_) | TAtomic::Array(_) => {}
+            TAtomic::Object(_) | TAtomic::Array(_) | TAtomic::Iterable(_) => {}
             _ => types.push(atomic.clone()),
         }
     }
@@ -494,7 +492,7 @@ where
     }
 
     if let TAtomic::Array(array) = &atomic_type
-        && let Cow::Owned(array) = array.bound_form(context.codebase)
+        && let Cow::Owned(array) = array.specialize(None, context.codebase)
     {
         atomic_type = TAtomic::Array(array);
     }
@@ -716,6 +714,23 @@ where
     atomic_type
 }
 
+/// AssignHandler::produceArrayDimFetchAssignValueToWrite(): a container that is neither mixed nor an array is
+/// intersected with `array|ArrayAccess|null`, and `string` too for an integer offset, before the write.
+fn drop_inaccessible_containers(container: &mut TUnion, index_type: Option<&TUnion>) {
+    let integer_offset = index_type.is_some_and(TUnion::is_int);
+    let inaccessible = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::Bool(_) | TScalar::Integer(_) | TScalar::Float(_)) => true,
+        TAtomic::Scalar(TScalar::String(_)) => !integer_offset,
+        _ => false,
+    };
+    if !container.is_mixed()
+        && container.types.iter().any(|atomic| atomic.is_array() || atomic.is_null())
+        && container.types.iter().any(inaccessible)
+    {
+        container.types = container.types.iter().filter(|atomic| !inaccessible(atomic)).cloned().collect();
+    }
+}
+
 fn breaks_list(key_type: &TUnion) -> bool {
     key_type.types.iter().all(|key| match key {
         TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
@@ -846,7 +861,6 @@ where
 
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
-
         let known_non_list = breaks_list(&key_type);
         let breaks_list = known_non_list || !keeps_list;
 
@@ -896,13 +910,7 @@ where
                             for (index, (_, entry)) in &mut elements {
                                 let index_type =
                                     TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
-                                if union_comparator::can_expression_types_be_identical(
-                                    context.codebase,
-                                    &index_type,
-                                    &key_type,
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(context.codebase, &index_type, &key_type) {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,
@@ -939,13 +947,7 @@ where
                                 // HasOffsetValueType::setOffsetValueType changes its value only
                                 // for the same single literal offset, not a general string/int.
                                 if keyed_array.is_constant_shape()
-                                    && union_comparator::can_expression_types_be_identical(
-                                        context.codebase,
-                                        &item_key_type,
-                                        &key_type,
-                                        false,
-                                        false,
-                                    )
+                                    && union_comparator::can_be_identical(context.codebase, &item_key_type, &key_type)
                                 {
                                     *entry = combine_union_types(
                                         entry,
@@ -1171,6 +1173,7 @@ where
     let mut extended_var_id: Option<Word> = None;
     let mut parent_var_id: Option<Word> = None;
     let mut full_var_id = true;
+    let mut unresolved_member_key = false;
 
     array_target_expressions.reverse();
     for (i, array_target) in array_target_expressions.iter().copied().enumerate() {
@@ -1188,6 +1191,11 @@ where
             }
 
             let index_type = artifacts.get_rc_expression_type(&index).cloned();
+            if matches!(index, Expression::Access(Access::ClassConstant(_) | Access::StaticProperty(_)))
+                && index_type.as_ref().is_none_or(|index_type| index_type.is_mixed() || index_type.is_never())
+            {
+                unresolved_member_key = true;
+            }
 
             array_target_index_type =
                 if let Some(index_type) = index_type { Some(index_type) } else { Some(Rc::new(get_arraykey())) };
@@ -1261,6 +1269,16 @@ where
             assign_value_type.clone()
         } else if array_target.get_index().is_none() {
             get_empty_keyed_array()
+        } else if array_expr_type.possibly_undefined() && may_lack_known_item(&array_expression_type, &new_index_type) {
+            let mut defined_type = array_expr_type;
+            defined_type.set_possibly_undefined(false, Some(false));
+
+            combine_union_types(
+                &defined_type,
+                &get_empty_keyed_array(),
+                context.codebase,
+                context.settings.combiner_options(),
+            )
         } else {
             array_expr_type
         });
@@ -1273,7 +1291,7 @@ where
             extended_var_id = Some(mago_word::word(&combined));
 
             if let Some(parent_var_id) = &parent_var_id {
-                if full_var_id && has_variable_key(parent_var_id.as_bytes()) {
+                if full_var_id && !unresolved_member_key && has_variable_key(parent_var_id.as_bytes()) {
                     block_context.locals.insert(*parent_var_id, array_expression_type);
                     block_context.possibly_assigned_variable_ids.insert(*parent_var_id);
                 }
@@ -1303,7 +1321,7 @@ where
         let combined = format!("{}{}", root_var_id, var_id_additions.join(""));
         let extended_var_id = mago_word::word(&combined);
 
-        if full_var_id && has_variable_key(extended_var_id.as_bytes()) {
+        if full_var_id && !unresolved_member_key && has_variable_key(extended_var_id.as_bytes()) {
             block_context.locals.insert(extended_var_id, Rc::clone(last_array_expr_type));
             block_context.possibly_assigned_variable_ids.insert(extended_var_id);
         }
@@ -1319,6 +1337,7 @@ where
         } else {
             None
         };
+        drop_inaccessible_containers(&mut array_expr_type, index_type.as_deref());
 
         let key_values =
             if let Some(index_type) = index_type.as_ref() { get_index_literal_types(index_type) } else { vec![] };
@@ -1374,9 +1393,37 @@ where
     Ok(last_array_expression_index)
 }
 
+/// Whether a shape in `array_type` lists the literal `index_type` as optional, or is sealed and does not list it.
+fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
+    let Some(key) = index_type.get_single_array_key() else {
+        return false;
+    };
+
+    array_type.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), parameters, .. })) => {
+            items.get(&key).map_or(parameters.is_none(), |(optional, _)| *optional)
+        }
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), element_type, .. })) => match key {
+            ArrayKey::Integer(index) => usize::try_from(index)
+                .ok()
+                .and_then(|index| elements.get(&index))
+                .map_or(element_type.is_never(), |(optional, _)| *optional),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
 /// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
 fn has_variable_key(id: &[u8]) -> bool {
-    memchr::memmem::find(id, b"[$").is_some() || memchr::memmem::find(id, b"[(int) ").is_some()
+    memchr::memmem::find(id, b"[$").is_some()
+        || memchr::memmem::find(id, b"[(int) ").is_some()
+        || memchr::memchr_iter(b'[', id).any(|start| {
+            id[start + 1..]
+                .split(|byte| *byte == b']')
+                .next()
+                .is_some_and(|key| memchr::memmem::find(key, b"::").is_some())
+        })
 }
 
 // Pun: as ConstantArrayType::setOffsetValueType(), a union of keys written into a constant shape leaves each key
@@ -1409,6 +1456,11 @@ fn get_index_literal_types(expression_index_type: &TUnion) -> Vec<TAtomic> {
             }
 
             valid_offset_types.extend(bound_literals);
+            continue;
+        }
+
+        if let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) = single_atomic {
+            valid_offset_types.push(TAtomic::Scalar(TScalar::literal_string(*value)));
             continue;
         }
 

@@ -32,14 +32,10 @@ impl FunctionReturnTypeProvider for DateProvider {
         FunctionTarget::ExactMultiple(&[b"date", b"gmdate", b"date_format"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let position = usize::from(invocation.function_name().eq_ignore_ascii_case("date_format"));
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let position = usize::from(call.function_name().eq_ignore_ascii_case("date_format"));
 
-        get_formatted_date_type(context, invocation, position)
+        get_formatted_date_type(ctx, call, position)
     }
 }
 
@@ -95,12 +91,13 @@ fn get_formatted_date_type(
         };
 
         let format = format.get_known_literal_value()?;
-        let formatted: Vec<TAtomic> = match fixed_date_values(format) {
-            Some(values) => values
+        let formatted: Vec<TAtomic> = match (fixed_date_values(format), literal_date_format(format)) {
+            (Some(values), _) => values
                 .iter()
                 .map(|value| TAtomic::Scalar(TScalar::String(TString::known_literal(word(value)))))
                 .collect(),
-            None => vec![formatted_date_type(format, signed_year)],
+            (None, Some(literal)) => vec![TAtomic::Scalar(TScalar::String(TString::known_literal(word(literal))))],
+            (None, None) => vec![formatted_date_type(format, signed_year)],
         };
 
         for atomic in formatted {
@@ -133,6 +130,7 @@ fn fixed_date_values(format: &[u8]) -> Option<&'static [&'static str]> {
             "November",
             "December",
         ],
+        b"S" => &["st", "nd", "rd", "th"],
         b"a" => &["am", "pm"],
         b"A" => &["AM", "PM"],
         b"N" => &["1", "2", "3", "4", "5", "6", "7"],
@@ -142,11 +140,22 @@ fn fixed_date_values(format: &[u8]) -> Option<&'static [&'static str]> {
     })
 }
 
-fn formatted_date_type(format: &[u8], signed_year: bool) -> TAtomic {
-    if format.is_empty() {
-        return TAtomic::Scalar(TScalar::String(TString::known_literal(word(""))));
+/// The output of a format without format characters: its text with the escapes removed.
+fn literal_date_format(format: &[u8]) -> Option<Vec<u8>> {
+    let mut literal = Vec::with_capacity(format.len());
+    let mut bytes = format.iter();
+    while let Some(&byte) = bytes.next() {
+        match byte {
+            b'\\' => literal.push(*bytes.next()?),
+            b'a'..=b'z' | b'A'..=b'Z' if !b"bfkqCEJKQRV".contains(&byte) => return None,
+            _ => literal.push(byte),
+        }
     }
 
+    Some(literal)
+}
+
+fn formatted_date_type(format: &[u8], signed_year: bool) -> TAtomic {
     let mut is_numeric = true;
     let mut index = 0;
     while index < format.len() {

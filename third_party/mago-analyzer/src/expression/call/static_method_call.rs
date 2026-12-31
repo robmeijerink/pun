@@ -33,6 +33,7 @@ use crate::plugin::context::HookContext;
 use crate::resolver::static_method::resolve_static_method_targets;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_remembered_static_method_call_id;
+use crate::utils::expression::remembered_arguments_are_pure;
 use crate::utils::symbol_existence::method_exists_key;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
@@ -124,6 +125,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         let short_circuit = crate::context::non_nullability::may_short_circuit(self.class, artifacts)
             .then(|| block_context.clone());
 
+        let mut template_results = vec![];
         let mut invocation_targets = vec![];
         for resolved_method in method_resolution.resolved_methods {
             let metadata = context
@@ -154,6 +156,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 );
             }
 
+            template_results.push(resolved_method.template_result);
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,
                 requested_name: resolved_method.requested_name,
@@ -248,7 +251,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 block_context,
                 &reflection_scope,
                 artifacts,
-                Vec::new(),
+                template_results,
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),
@@ -296,6 +299,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
             };
             artifacts.set_resolved_expression_type(&self.span(), return_type);
         }
+
+        // an argument's own calls were analysed above, and only then known to be stable
+        let remembered_id = remembered_id.filter(|_| {
+            remembered_arguments_are_pure(
+                &self.argument_list,
+                context.resolved_names,
+                context.codebase,
+                &block_context.stable_method_calls,
+            )
+        });
 
         if let Some(id) = remembered_id {
             artifacts.set_remembered_call(self.span(), block_context.stable_method_call_assertions.contains_key(&id));

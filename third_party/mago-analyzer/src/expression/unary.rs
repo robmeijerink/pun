@@ -27,7 +27,6 @@ use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
-use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
@@ -159,7 +158,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                             OverloadedOperator::BitwiseNot,
                         );
 
-                        artifacts.set_expression_type(self, bitwise_not_result(&operand_type.types, context));
+                        let mut resulting_type = bitwise_not_result(&operand_type.types, context);
+                        resulting_type.set_from_docblock(operand_type.from_docblock());
+                        artifacts.set_expression_type(self, resulting_type);
                     } else {
                         let (classes_without_bitwise_not, other_types): (Vec<&TAtomic>, Vec<&TAtomic>) =
                             operand_type.types.iter().partition(|atomic| is_class_without_bitwise_not(atomic));
@@ -399,11 +400,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 if resulting_types.is_empty() {
                     artifacts.set_expression_type(self, get_never());
                 } else {
-                    let resulting_type = TUnion::from_vec(combine(
+                    let mut resulting_type = TUnion::from_vec(combine(
                         resulting_types,
                         context.codebase,
                         context.settings.combiner_options(),
                     ));
+                    resulting_type.set_from_docblock(
+                        operand_type.as_ref().is_some_and(|operand_type| operand_type.from_docblock()),
+                    );
                     artifacts.set_expression_type(self, resulting_type);
                 }
             }
@@ -1042,41 +1046,12 @@ fn increment_operand<'ctx, 'arena, A: Arena>(
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
-    let resulting_type_union = increment_type(context, block_context, operand, operation_span, operand_type);
-    let operand_id = get_block_expression_id(operand, context, block_context);
-    if let Some(operand_id) = operand_id {
-        block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
-        block_context.possibly_assigned_variable_ids.insert(operand_id);
+    let mut resulting_type = increment_type(context, block_context, operand, operation_span, operand_type);
+    if operand_type.from_docblock() {
+        Rc::make_mut(&mut resulting_type).set_from_docblock(true);
     }
 
-    let was_target_analyzed = block_context.flags.target_operands_analyzed();
-    block_context.flags.set_target_operands_analyzed(true);
-    let successful = assign_to_expression(
-        context,
-        block_context,
-        artifacts,
-        operand,
-        operand_id,
-        None,
-        Rc::clone(&resulting_type_union),
-        false,
-        PropertyWriteKind::Mutation,
-        true,
-    );
-    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
-    let successful = successful?;
-
-    if !successful {
-        context.collector.report_with_code(
-            IssueCode::InvalidOperand,
-            Issue::error("Failed to assign incremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign incremented value"))
-                .with_note("The operand's type may not support assignment after incrementing.")
-                .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
-        );
-    }
-
-    Ok(resulting_type_union)
+    assign_stepped_operand(context, block_context, artifacts, operand, operation_span, resulting_type, "increment")
 }
 
 /// Computes a decremented value from an already observed read, without evaluating or assigning its operand.
@@ -1321,11 +1296,37 @@ fn decrement_operand<'ctx, 'arena, A: Arena>(
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
-    let resulting_type_union = decrement_type(context, block_context, operand, operation_span, operand_type);
+    let mut resulting_type = decrement_type(context, block_context, operand, operation_span, operand_type);
+    if operand_type.from_docblock() {
+        Rc::make_mut(&mut resulting_type).set_from_docblock(true);
+    }
+
+    assign_stepped_operand(context, block_context, artifacts, operand, operation_span, resulting_type, "decrement")
+}
+
+/// Assigns the result of `++`/`--` back to the operand and returns it.
+fn assign_stepped_operand<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    operand: &Expression<'arena>,
+    operation_span: Span,
+    resulting_type_union: Rc<TUnion>,
+    verb: &str,
+) -> Result<Rc<TUnion>, AnalysisError>
+where
+    A: Arena,
+{
     let operand_id = get_block_expression_id(operand, context, block_context);
     if let Some(operand_id) = operand_id {
         block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
         block_context.possibly_assigned_variable_ids.insert(operand_id);
+
+        if matches!(operand, Expression::ArrayAccess(_))
+            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
+        {
+            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
+        }
     }
 
     let was_target_analyzed = block_context.flags.target_operands_analyzed();
@@ -1348,9 +1349,11 @@ fn decrement_operand<'ctx, 'arena, A: Arena>(
     if !successful {
         context.collector.report_with_code(
             IssueCode::InvalidOperand,
-            Issue::error("Failed to assign decremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign decremented value"))
-                .with_note("The operand's type may not support assignment after decrementing.")
+            Issue::error(format!("Failed to assign {verb}ed value to operand."))
+                .with_annotation(
+                    Annotation::primary(operation_span).with_message(format!("Failed to assign {verb}ed value")),
+                )
+                .with_note(format!("The operand's type may not support assignment after {verb}ing."))
                 .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
         );
     }
@@ -1404,16 +1407,6 @@ where
     }
 
     if operand_type.is_never() {
-        context.collector.report_with_code(
-            IssueCode::InvalidTypeCast,
-            Issue::error("Cannot cast type `never` to `array`.")
-                .with_annotation(
-                    Annotation::primary(cast_expression.span()).with_message("Invalid cast from `never` to `array`"),
-                )
-                .with_note("An expression of type `never` does not produce a value and thus cannot be cast.")
-                .with_help("Ensure the expression being cast can complete normally."),
-        );
-
         return get_never();
     }
 
@@ -1425,6 +1418,14 @@ where
             TAtomic::Array(arr) => {
                 // If it's already an array, it remains as is.
                 resulting_array_atomics.push(TAtomic::Array(arr.clone()));
+            }
+            TAtomic::GenericParameter(parameter) => {
+                if parameter.constraint.types.iter().all(|constraint| matches!(constraint, TAtomic::Array(_))) {
+                    resulting_array_atomics.push(atomic_type.clone());
+                } else {
+                    resulting_array_atomics
+                        .extend(cast_type_to_array(&parameter.constraint, context, cast_expression).types.into_owned());
+                }
             }
             TAtomic::Null | TAtomic::Void => {
                 // null or void cast to an empty array.
@@ -2453,44 +2454,14 @@ where
     TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
 }
 
-/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
+/// `~` as mago-codex's `bitwise_not_atomics()`, except that an `array-key` stays one.
 fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
     for atomic in atomics {
         match atomic {
-            TAtomic::Scalar(TScalar::Integer(integer)) => {
-                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
-                    Some(value) => TInteger::literal(!value),
-                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
-                    None => TInteger::from_bounds(
-                        integer.get_maximum_value().map(|maximum| !maximum),
-                        integer.get_minimum_value().map(|minimum| !minimum),
-                    ),
-                })))
-            }
-            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
-                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
-                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
-                }
-                _ => TAtomic::Scalar(TScalar::int()),
-            }),
-            TAtomic::Scalar(TScalar::String(string)) => {
-                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
-                    TString::unspecified_literal(string.is_non_empty())
-                } else {
-                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
-                })))
-            }
-            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
-                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
-            }
-            TAtomic::Scalar(TScalar::Numeric) => {
-                results.push(TAtomic::Scalar(TScalar::int()));
-                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
-            }
             // Pun: PHPStan's `(int|string)` stays benevolent.
             TAtomic::Scalar(TScalar::ArrayKey) => results.push(atomic.clone()),
             TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
-            other => results.push(other.clone()),
+            _ => mago_codex::ttype::bitwise_not_atomics(std::slice::from_ref(atomic), results),
         }
     }
 }

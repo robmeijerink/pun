@@ -64,19 +64,19 @@ pub fn is_contained_by(
                 return false;
             }
 
-            if c.decimal_integer.is_some_and(|expected| i.is_decimal_integer() != Some(expected)) {
-                return false;
-            }
-
             // A decimal accessory implies non-emptiness but is not the explicit non-empty
             // conjunct required by IntersectionType::isSubTypeOf(). Non-falsy also proves it.
-            if c.decimal_integer.is_some() && c.has_non_empty_accessory()
+            if c.is_decimal_int.is_some() && c.has_non_empty_accessory()
                 && !i.has_non_empty_accessory() && !i.is_truthy()
             {
                 return false;
             }
 
             if c.is_non_empty() && !i.is_non_empty() {
+                return false;
+            }
+
+            if c.is_decimal_int.is_some() && c.is_decimal_int != i.get_decimal_int() {
                 return false;
             }
 
@@ -115,6 +115,11 @@ pub fn is_contained_by(
                         TStringCasing::Both => value.as_bytes().iter().all(|byte| !byte.is_ascii_alphabetic()),
                     }
             });
+        }
+        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
+            if c.get_known_literal_value().is_some() =>
+        {
+            return i.literal_value().is_some_and(|value| Some(value.as_bytes()) == c.get_known_literal_value());
         }
         (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
             if (!c.is_literal_origin() || (c.is_unspecified_literal() && input_type_part.is_string_of_literal_origin()))

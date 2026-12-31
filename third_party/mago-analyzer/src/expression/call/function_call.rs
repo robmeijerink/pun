@@ -40,6 +40,7 @@ use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::plugin::ExpressionHookResult;
 use crate::utils::expression::get_remembered_function_call_id;
+use crate::utils::expression::remembered_arguments_are_pure;
 use crate::plugin::context::HookContext;
 use crate::visibility::is_callable_method_inaccessible;
 use crate::visibility::is_visible_from_scope;
@@ -156,7 +157,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         }
 
         // rememberPossiblyImpureFunctionValues: the call's type as an earlier condition on the same call narrowed it
-        if let Some(id) = get_remembered_function_call_id(self, context.resolved_names, context.codebase) {
+        let remembered = get_remembered_function_call_id(self, context.resolved_names, context.codebase).filter(|_| {
+            remembered_arguments_are_pure(
+                &self.argument_list,
+                context.resolved_names,
+                context.codebase,
+                &block_context.stable_method_calls,
+            )
+        });
+        if let Some(id) = remembered {
             artifacts.set_remembered_call(self.span(), false);
             if let Some(assertions) = block_context.stable_method_call_assertions.get(&id).cloned()
                 && let Some(narrowed) = artifacts.get_expression_type(&self.span()).cloned()

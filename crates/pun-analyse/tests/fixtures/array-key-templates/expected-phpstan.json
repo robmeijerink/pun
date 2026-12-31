@@ -213,6 +213,21 @@
                     "line": 113,
                     "identifier": "argument.type",
                     "tip": "Type #1 from the union: Offset 'one' (array<mixed>|(Closure(KeyTemplates\\Box<'one'>): mixed)|string) does not accept type 1."
+                },
+                {
+                    "message": "Function KeyTemplates\\noArrayKey() has parameter $a with no value type specified in iterable type array.",
+                    "line": 117,
+                    "identifier": "missingType.iterableValue"
+                },
+                {
+                    "message": "PHPDoc tag @param for parameter $a contains unresolvable type.",
+                    "line": 117,
+                    "identifier": "parameter.unresolvableType"
+                },
+                {
+                    "message": "Dumped type: array",
+                    "line": 119,
+                    "identifier": "phpstan.dumpType"
                 }
             ]
         },

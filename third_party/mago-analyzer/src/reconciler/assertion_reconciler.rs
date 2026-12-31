@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mago_allocator::Arena;
@@ -26,6 +27,7 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
+use mago_codex::ttype::atomic::scalar::class_like_string::is_valid_class_name;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
@@ -50,6 +52,8 @@ use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_true;
 use mago_codex::ttype::get_undefined_null;
 use mago_codex::ttype::intersect_union_types;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::PHPVersion;
@@ -737,6 +741,26 @@ fn contained_only_through_requirement(codebase: &CodebaseMetadata, sub: &TAtomic
     }
 }
 
+pub(crate) fn narrow_class_string_kind<A>(
+    context: &Context<'_, '_, A>,
+    kind: TClassLikeStringKind,
+    asserted: TClassLikeStringKind,
+    constraint: &TAtomic,
+) -> TClassLikeStringKind
+where
+    A: Arena,
+{
+    if kind == TClassLikeStringKind::Class
+        && asserted == TClassLikeStringKind::Class
+        && let TAtomic::Object(TObject::Named(named)) = constraint
+        && context.codebase.interface_exists(named.name.as_bytes())
+    {
+        TClassLikeStringKind::ClassOrEnum
+    } else {
+        asserted
+    }
+}
+
 pub(crate) fn intersect_atomic_with_atomic<A>(
     context: &mut Context<'_, '_, A>,
     first_type: &TAtomic,
@@ -763,6 +787,47 @@ where
             *defining_entity,
             narrowed_constraint,
         ))));
+    }
+
+    // `class_exists()` and its siblings narrow a template's class-string to that kind.
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            kind,
+            parameter_name,
+            defining_entity,
+            constraint,
+        })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            kind,
+            parameter_name,
+            defining_entity,
+            constraint,
+        })),
+    ) = (first_type, second_type)
+        && (*kind == TClassLikeStringKind::Class || kind == other_kind)
+    {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
+            narrow_class_string_kind(context, *kind, *other_kind, constraint),
+            *parameter_name,
+            *defining_entity,
+            constraint.as_ref().clone(),
+        ))));
+    }
+
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind, constraint })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+    ) = (first_type, second_type)
+        && narrow_class_string_kind(context, *kind, *other_kind, constraint) == TClassLikeStringKind::ClassOrEnum
+    {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+            kind: TClassLikeStringKind::ClassOrEnum,
+            constraint: Arc::clone(constraint),
+        })));
     }
 
     // A literal passes `class_exists()` and its siblings only when it names a class-like.
@@ -884,13 +949,7 @@ where
         && !contained_only_through_requirement(context.codebase, second_type, first_type)
     {
         if matches!(first_type, TAtomic::Object(TObject::Named(named)) if named.get_type_parameters().is_some_and(|parameters| parameters.iter().any(TUnion::has_template_types)))
-            && atomic_comparator::is_contained_by(
-                context.codebase,
-                first_type,
-                second_type,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            && atomic_comparator::is_contained(context.codebase, first_type, second_type)
         {
             return Some(first_type.clone());
         }
@@ -954,13 +1013,7 @@ where
 
         let mut narrowed_type = intersect_atomic_with_atomic(context, &bare_type, second_type)?;
         for intersection in intersections {
-            if atomic_comparator::is_contained_by(
-                context.codebase,
-                &narrowed_type,
-                intersection,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if atomic_comparator::is_contained(context.codebase, &narrowed_type, intersection) {
                 continue;
             }
 
@@ -993,9 +1046,28 @@ where
         {
             return Some(reference.clone());
         }
+        (enum_object @ TAtomic::Object(TObject::Enum(_)), TAtomic::Object(TObject::WithProperties(_)))
+        | (TAtomic::Object(TObject::WithProperties(_)), enum_object @ TAtomic::Object(TObject::Enum(_)))
+            if can_expression_types_be_identical(
+                context.codebase,
+                &TUnion::from_atomic(first_type.clone()),
+                &TUnion::from_atomic(second_type.clone()),
+                true,
+                false,
+            ) =>
+        {
+            return Some(enum_object.clone());
+        }
         (TAtomic::Object(TObject::Named(named_object)), shape @ TAtomic::Object(TObject::WithProperties(_)))
         | (shape @ TAtomic::Object(TObject::WithProperties(_)), TAtomic::Object(TObject::Named(named_object)))
-            if named_object.name.as_bytes().eq_ignore_ascii_case(b"stdClass") =>
+            if named_object.name.as_bytes().eq_ignore_ascii_case(b"stdClass")
+                || can_expression_types_be_identical(
+                    context.codebase,
+                    &TUnion::from_atomic(first_type.clone()),
+                    &TUnion::from_atomic(second_type.clone()),
+                    true,
+                    false,
+                ) =>
         {
             let mut object = TAtomic::Object(TObject::Named(named_object.clone()));
             object.add_intersection_type(shape.clone());
@@ -1172,21 +1244,56 @@ where
         (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
         | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))
             if keyed.known_items.is_none()
-                && list.known_elements.is_none()
                 && keyed
                     .parameters
                     .as_ref()
                     .is_some_and(|(key, _)| key.has_int() || key.has_array_key() || key.has_mixed()) =>
         {
             let (_, value) = keyed.parameters.as_ref()?;
-            let element_type = intersect_union_with_union(context, value, &list.element_type)?;
+            let Some(elements) = list.known_elements.as_ref() else {
+                let element_type = intersect_union_with_union(context, value, &list.element_type)?;
+
+                return Some(TAtomic::Array(TArray::List(TList {
+                    element_type: Arc::new(element_type),
+                    known_elements: None,
+                    known_count: list.known_count,
+                    non_empty: keyed.non_empty || list.non_empty,
+                    callable: list.callable.clone(),
+                })));
+            };
+
+            let mut known_elements = BTreeMap::new();
+            let mut truncated = false;
+            for (index, (optional, element)) in elements.iter() {
+                match intersect_union_with_union(context, value, element) {
+                    Some(element) if !element.is_never() => {
+                        known_elements.insert(*index, (*optional, element));
+                    }
+                    _ if *optional => {
+                        truncated = true;
+                        break;
+                    }
+                    _ => return None,
+                }
+            }
+
+            let element_type = if truncated || list.element_type.is_never() {
+                get_never()
+            } else {
+                intersect_union_with_union(context, value, &list.element_type).unwrap_or_else(get_never)
+            };
+
+            if known_elements.is_empty() && element_type.is_never() {
+                return (!keyed.non_empty && !list.non_empty)
+                    .then(|| TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
+            }
 
             return Some(TAtomic::Array(TArray::List(TList {
                 element_type: Arc::new(element_type),
-                known_elements: None,
-                known_count: list.known_count,
                 non_empty: keyed.non_empty || list.non_empty,
                 callable: list.callable.clone(),
+                known_elements: (!known_elements.is_empty()).then(|| Arc::new(known_elements)),
+                known_count: None,
             })));
         }
         // Two templates can hold the same value where their bounds overlap.
@@ -1351,15 +1458,7 @@ fn intersect_traversable_with_iterable(
         };
 
         let refines_argument = object.get_type_parameters().is_none()
-            || mago_codex::ttype::comparator::union_comparator::is_contained_by(
-                codebase,
-                iterated_type,
-                existing_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            || mago_codex::ttype::comparator::union_comparator::is_contained(codebase, iterated_type, existing_type);
         let (Some(index), true) = (index, refines_argument) else {
             if !can_expression_types_be_identical(codebase, existing_type, iterated_type, true, false) {
                 return None;
@@ -1454,26 +1553,38 @@ pub fn specialize_from_ancestor(
 
     let mut arguments: Vec<TUnion> =
         descendant_metadata.template_types.values().map(|template| template.constraint.clone()).collect();
-    let mut specialized = false;
+    let mut bound_templates = TemplateResult::default();
+    let mut specialized = vec![false; arguments.len()];
     for ((template_name, _), argument) in ancestor_metadata.template_types.iter().zip(ancestor_arguments) {
         if let Some(bound) = extended.get(template_name)
             && let Some(index) = get_bound_template_index(descendant_metadata, bound)
-            && mago_codex::ttype::comparator::union_comparator::is_contained_by(
-                codebase,
-                argument,
-                &arguments[index],
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            && mago_codex::ttype::comparator::union_comparator::is_contained(codebase, argument, &arguments[index])
         {
             arguments[index] = argument.clone();
-            specialized = true;
+            specialized[index] = true;
+            if let Some((name, _)) = descendant_metadata.template_types.get_index(index) {
+                bound_templates.add_lower_bound(
+                    *name,
+                    GenericParent::ClassLike(descendant_metadata.name),
+                    argument.clone(),
+                );
+            }
         }
     }
 
-    specialized.then(|| TNamedObject { type_parameters: Some(arguments.into_boxed_slice()), ..descendant.clone() })
+    if !specialized.contains(&true) {
+        return None;
+    }
+
+    for (argument, _) in arguments
+        .iter_mut()
+        .zip(&specialized)
+        .filter(|(argument, specialized)| !**specialized && argument.has_template_types())
+    {
+        *argument = inferred_type_replacer::replace(argument, &bound_templates, codebase);
+    }
+
+    Some(TNamedObject { type_parameters: Some(arguments.into_boxed_slice()), ..descendant.clone() })
 }
 
 fn get_bound_template_index(class_metadata: &ClassLikeMetadata, bound_type: &TUnion) -> Option<usize> {
@@ -1863,6 +1974,22 @@ where
         return Some(sub_atomic.clone());
     };
 
+    if let TAtomic::Object(TObject::Named(super_named_object)) = super_atomic
+        && super_named_object.is_static
+        && !named_object.is_static
+    {
+        let mut late_static = named_object.clone();
+        late_static.is_static = true;
+        late_static.is_this = super_named_object.is_this;
+
+        return intersect_contained_atomic_with_another(
+            context,
+            super_atomic,
+            &TAtomic::Object(TObject::Named(late_static)),
+            generic_coercion,
+        );
+    }
+
     if let TAtomic::Iterable(iterable) = super_atomic
         && named_object.get_type_parameters().is_none()
         && (named_object.name.as_bytes().eq_ignore_ascii_case(b"Iterator")
@@ -1904,9 +2031,7 @@ where
         && super_named_object.get_name() == named_object.get_name()
     {
         let object_intersection = match named_object.get_type_parameters() {
-            None if generic_coercion => super_named_object.get_type_parameters().map(|super_type_parameters| {
-                TNamedObject::new(named_object.name).with_type_parameters(Some(super_type_parameters.to_vec()))
-            }),
+            None if super_named_object.get_type_parameters().is_some() => Some(super_named_object.clone()),
             _ => None,
         };
 
@@ -1953,7 +2078,7 @@ where
         return None;
     };
 
-    if !constraint.has_object_type() {
+    if !constraint.has_object_type() && !constraint.has_iterable() {
         return None;
     }
 
@@ -2293,6 +2418,11 @@ where
                 }
             }
             TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                if !is_valid_class_name(assertion_str_val) {
+                    did_remove_type = true;
+                    continue;
+                }
+
                 if !context.codebase.class_like_exists(assertion_str_val) {
                     acceptable_types.push(literal_asserted_type.clone());
                     continue;
@@ -2418,6 +2548,15 @@ where
                     }
                     TClassLikeString::Generic { constraint, .. } => constraint.as_ref(),
                     TClassLikeString::OfType { constraint, .. } => constraint.as_ref(),
+                };
+
+                let erased_constraint;
+                let constraint = match constraint {
+                    TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {
+                        erased_constraint = TAtomic::Object(TObject::Named(named.clone().with_type_parameters(None)));
+                        &erased_constraint
+                    }
+                    _ => constraint,
                 };
 
                 if is_contained_by(
@@ -2598,6 +2737,10 @@ where
                 );
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            // Pun: PHPStan keeps `(int|string)` compared loosely with a float, where Mago narrows it.
+            TAtomic::Scalar(TScalar::ArrayKey) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
             TAtomic::Object(TObject::Enum(_)) => {

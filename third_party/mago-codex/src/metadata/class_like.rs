@@ -153,9 +153,9 @@ pub struct ClassLikeMetadata {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) explicit_docblock_flags: MetadataFlags,
     pub type_aliases: WordMap<TypeMetadata>,
-    /// The parameters of each alias that declares some (`@phpstan-type Name<T of Bound> ...`), in order.
+
     #[cfg_attr(feature = "serde", serde(default))]
-    pub type_alias_templates: WordMap<Vec<(Word, GenericTemplate)>>,
+    pub type_alias_templates: WordMap<TemplateTypes>,
     /// Imported type aliases in the form of (`from_fqcn`, `type_name`, span)
     pub imported_type_aliases: WordMap<(Word, Word, Span)>,
     /// Mixin types from @mixin annotations - these types' methods/properties
@@ -483,6 +483,8 @@ impl ClassLikeMetadata {
     }
 
     pub(crate) fn reset_ancestry(&mut self) {
+        self.flags.set(MetadataFlags::INHERITS_DOCBLOCK_READONLY, false);
+
         if self.flags.allows_dynamic_properties() {
             self.flags.set(
                 MetadataFlags::ALLOWS_DYNAMIC_PROPERTIES,
@@ -1029,20 +1031,23 @@ impl ClassLikeMetadata {
             }
         }
 
-        for name in patch.pseudo_methods.iter().chain(patch.static_pseudo_methods.iter()) {
-            if let Some(id) = patch.declaring_method_ids.get(name) {
-                self.declaring_method_ids.insert(*name, *id);
-            }
-            if let Some(id) = patch.appearing_method_ids.get(name) {
-                self.appearing_method_ids.insert(*name, *id);
-            }
-            if let Some(id) = patch.inheritable_method_ids.get(name) {
-                self.inheritable_method_ids.insert(*name, *id);
+        for (names, pseudo_methods) in [
+            (&patch.pseudo_methods, &mut self.pseudo_methods),
+            (&patch.static_pseudo_methods, &mut self.static_pseudo_methods),
+        ] {
+            for name in names {
+                // Pun: a tag over a method the class has counts too; PHPStan's class reflection picks between them.
+                pseudo_methods.insert(*name);
+                if !self.methods.insert(*name) {
+                    continue;
+                }
+
+                let id = MethodIdentifier::new(self.name, *name);
+                self.declaring_method_ids.insert(*name, id);
+                self.appearing_method_ids.insert(*name, id);
+                self.inheritable_method_ids.insert(*name, id);
             }
         }
-
-        self.pseudo_methods.extend(patch.pseudo_methods.iter().copied());
-        self.static_pseudo_methods.extend(patch.static_pseudo_methods.iter().copied());
     }
 
     /// Refines type annotations on existing properties. New properties are rejected unless
@@ -1062,12 +1067,13 @@ impl ClassLikeMetadata {
                 // READONLY, STATIC, ABSTRACT: any mismatch is structural.
                 // FINAL: only an error when removed (vendor has it, patch doesn't);
                 //        adding final via a patch is allowed.
-                let structural_flag_mismatch =
-                    [MetadataFlags::READONLY, MetadataFlags::STATIC, MetadataFlags::ABSTRACT]
+                let structural_flag_mismatch = prop_metadata.flags.is_native_readonly()
+                    != slot.flags.is_native_readonly()
+                    || [MetadataFlags::STATIC, MetadataFlags::ABSTRACT]
                         .iter()
                         .any(|&f| prop_metadata.flags.contains(f) != slot.flags.contains(f))
-                        || (slot.flags.contains(MetadataFlags::FINAL)
-                            && !prop_metadata.flags.contains(MetadataFlags::FINAL));
+                    || (slot.flags.contains(MetadataFlags::FINAL)
+                        && !prop_metadata.flags.contains(MetadataFlags::FINAL));
                 let has_hooks = !prop_metadata.hooks.is_empty();
 
                 if visibility_mismatch || structural_flag_mismatch || has_hooks {
@@ -1389,8 +1395,8 @@ mod tests {
         assert!(vendored.appearing_method_ids.contains_key(&pseudo));
         assert!(vendored.inheritable_method_ids.contains_key(&pseudo));
 
-        // Must not appear as a real method.
-        assert!(!vendored.methods.contains(&pseudo));
+        // Recorded like a tag the scanner finds, so child classes inherit it.
+        assert!(vendored.methods.contains(&pseudo));
 
         // No issues.
         assert!(issues.is_empty());

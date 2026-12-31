@@ -46,6 +46,7 @@ use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::atomic::array::keyed::KnownItems;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
@@ -150,24 +151,24 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
             TAtomic::Scalar(TScalar::String(TString {
                 literal: Some(TStringLiteral::Value(word("/"))),
                 is_numeric: false,
-                decimal_integer: None,
                 is_truthy: true,
                 is_non_empty: true,
                 is_non_empty_implied: false,
                 is_truthy_implied: false,
                 is_callable: false,
                 casing: TStringCasing::Both,
+                is_decimal_int: None,
             })),
             TAtomic::Scalar(TScalar::String(TString {
                 literal: Some(TStringLiteral::Value(word("\\"))),
                 is_numeric: false,
-                decimal_integer: None,
                 is_truthy: true,
                 is_non_empty: true,
                 is_non_empty_implied: false,
                 is_truthy_implied: false,
                 is_callable: false,
                 casing: TStringCasing::Both,
+                is_decimal_int: None,
             })),
         ]
     });
@@ -499,10 +500,27 @@ fn infer_with_constant_sources<'arena>(
                         get_int_or_float()
                     })
                 }
-                UnaryPrefixOperator::BitwiseNot(_) => Some(match operand_type.get_single_literal_int_value() {
-                    Some(operand_value) => get_literal_int(!operand_value),
-                    None => get_int(),
-                }),
+                UnaryPrefixOperator::BitwiseNot(_) => Some(
+                    if operand_type.types.iter().all(|atomic| {
+                        matches!(
+                            atomic,
+                            TAtomic::Scalar(
+                                TScalar::Integer(_)
+                                    | TScalar::Float(_)
+                                    | TScalar::String(_)
+                                    | TScalar::ClassLikeString(_)
+                                    | TScalar::Numeric
+                                    | TScalar::ArrayKey
+                            )
+                        )
+                    }) {
+                        let mut results = Vec::with_capacity(operand_type.types.len());
+                        crate::ttype::bitwise_not_atomics(&operand_type.types, &mut results);
+                        TUnion::from_vec(results)
+                    } else {
+                        get_int()
+                    },
+                ),
                 UnaryPrefixOperator::ArrayCast(_, _) => Some(get_mixed_keyed_array()),
                 UnaryPrefixOperator::BoolCast(_, _) => Some(get_bool()),
                 UnaryPrefixOperator::BooleanCast(_, _) => Some(get_bool()),
@@ -671,6 +689,13 @@ fn infer_with_constant_sources<'arena>(
         Expression::Binary(Binary { operator, lhs, rhs }) if operator.is_arithmetic() => {
             let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
             let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
+
+            let is_array = |side: &Option<TUnion>| {
+                side.as_ref().is_some_and(|side| side.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))))
+            };
+            if matches!(operator, BinaryOperator::Addition(_)) && (is_array(&lhs) || is_array(&rhs)) {
+                return Some(add_constant_arrays(lhs.as_ref(), rhs.as_ref()).unwrap_or_else(get_mixed_keyed_array));
+            }
 
             let literals = (
                 lhs.as_ref().and_then(TUnion::get_single_literal_int_value),
@@ -1158,6 +1183,13 @@ fn infer_with_constant_sources<'arena>(
                 )
                 .and_then(|v| {
                     v.get_single_array_key().or_else(|| match v.types.as_ref() {
+                        [atomic] if atomic.is_true() => Some(ArrayKey::Integer(1)),
+                        [atomic] if atomic.is_false() => Some(ArrayKey::Integer(0)),
+                        [TAtomic::Null] => Some(ArrayKey::String(word(""))),
+                        [TAtomic::Scalar(TScalar::Float(float))] => float
+                            .get_literal_value()
+                            .filter(|value| value.is_finite() && value.abs() < 9.2e18)
+                            .map(|value| ArrayKey::Integer(value as i64)),
                         [
                             TAtomic::Reference(TReference::Member {
                                 class_like_name,
@@ -1336,4 +1368,45 @@ fn is_keyed_array_expression(expression: &Expression) -> bool {
         }
         _ => false,
     }
+}
+
+/// The `+` of two arrays whose items are all known: the left array's items, then the right array's new keys.
+fn add_constant_arrays(lhs: Option<&TUnion>, rhs: Option<&TUnion>) -> Option<TUnion> {
+    let known_items = |side: Option<&TUnion>| -> Option<KnownItems> {
+        let side = side?;
+        if side.types.len() != 1 {
+            return None;
+        }
+
+        match &side.types[0] {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters: None, .. })) => {
+                Some(known_items.as_deref().cloned().unwrap_or_default())
+            }
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) if element_type.is_never() => {
+                Some(
+                    known_elements
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .map(|(index, item)| (ArrayKey::Integer(*index as i64), item.clone()))
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    };
+
+    let mut items = known_items(lhs)?;
+    for (key, item) in known_items(rhs)? {
+        items.entry(key).or_insert(item);
+    }
+
+    let non_empty = items.values().any(|(optional, _)| !optional);
+    Some(wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray {
+        known_items: (!items.is_empty()).then(|| Arc::new(items)),
+        parameters: None,
+        non_empty,
+        known_non_list: false,
+        callable: None,
+    }))))
 }

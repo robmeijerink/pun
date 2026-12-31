@@ -34,8 +34,8 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
-use mago_word::concat_word;
 use mago_word::starts_with_ignore_case;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::invocation::EffectiveCallableSignature;
@@ -432,7 +432,7 @@ struct MethodTarget {
 
 impl MethodTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], method: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && pattern_matches(&self.method, method)
+        pattern_matches(&self.method, method) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -485,7 +485,7 @@ struct PropertyTarget {
 
 impl PropertyTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], property: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && property_pattern_matches(&self.property, property)
+        property_pattern_matches(&self.property, property) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -627,6 +627,7 @@ impl NodeAnalysisRequirements {
 }
 
 type ProviderExactIndex = WordMap<Vec<u16>>;
+type ProviderMemberIndex = WordMap<ProviderExactIndex>;
 type ProviderWildcardIndex<T> = Vec<(u16, Vec<T>)>;
 
 enum ProviderIndices {
@@ -806,20 +807,20 @@ struct Backend<T> {
     function_signature_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
     function_assertion_exact: WordMap<Vec<u16>>,
     function_assertion_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
-    method_exact: WordMap<Vec<u16>>,
+    method_exact: ProviderMemberIndex,
     method_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_signature_exact: WordMap<Vec<u16>>,
+    method_signature_exact: ProviderMemberIndex,
     method_signature_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_assertion_exact: WordMap<Vec<u16>>,
+    method_assertion_exact: ProviderMemberIndex,
     method_assertion_wildcard: Vec<(u16, Vec<MethodTarget>)>,
     function_throw_type_exact: ProviderExactIndex,
     function_throw_type_wildcard: ProviderWildcardIndex<FunctionTarget>,
-    method_throw_type_exact: ProviderExactIndex,
+    method_throw_type_exact: ProviderMemberIndex,
     method_throw_type_wildcard: ProviderWildcardIndex<MethodTarget>,
     expression_throw_type_indices: Box<[u16]>,
-    property_exact: ProviderExactIndex,
+    property_exact: ProviderMemberIndex,
     property_wildcard: ProviderWildcardIndex<PropertyTarget>,
-    property_initialization_exact: ProviderExactIndex,
+    property_initialization_exact: ProviderMemberIndex,
     property_initialization_wildcard: ProviderWildcardIndex<PropertyTarget>,
     class_initializer_exact: ProviderExactIndex,
     class_initializer_wildcard: ProviderWildcardIndex<Vec<u8>>,
@@ -1332,8 +1333,8 @@ fn index_function_providers<'provider>(
 
 fn index_method_providers<'provider>(
     providers: impl IntoIterator<Item = &'provider ProviderRegistration<MethodTarget>>,
-) -> (ProviderExactIndex, ProviderWildcardIndex<MethodTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<MethodTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1343,10 +1344,7 @@ fn index_method_providers<'provider>(
             } else {
                 let class = ascii_lowercase_word(&target.class);
                 let method = ascii_lowercase_word(&target.method);
-                push_provider_index(
-                    exact.entry(concat_word!(class, b"::", method)).or_insert_with(Vec::new),
-                    provider.index,
-                );
+                push_provider_index(exact.entry(method).or_default().entry(class).or_default(), provider.index);
             }
         }
         if !wildcard_targets.is_empty() {
@@ -1380,14 +1378,14 @@ fn matching_function_provider_indices(
 }
 
 fn matching_method_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<MethodTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     method: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
     let (exact, exact_candidates) =
-        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method).as_bytes());
+        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1451,8 +1449,8 @@ fn matching_exact_class_providers(
 
 fn index_property_providers(
     providers: &[PropertyProvider],
-) -> (ProviderExactIndex, ProviderWildcardIndex<PropertyTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<PropertyTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1461,11 +1459,8 @@ fn index_property_providers(
                 wildcard_targets.push(target.clone());
             } else {
                 let class = ascii_lowercase_word(&target.class);
-                let indices =
-                    exact.entry(concat_word!(class, b"::", target.property.as_slice())).or_insert_with(Vec::new);
-                if indices.last() != Some(&provider.index) {
-                    indices.push(provider.index);
-                }
+                let classes = exact.entry(word(&target.property)).or_default();
+                push_provider_index(classes.entry(class).or_default(), provider.index);
             }
         }
 
@@ -1478,13 +1473,13 @@ fn index_property_providers(
 }
 
 fn matching_property_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<PropertyTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     property: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
-    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, property);
+    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, word(property));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1495,28 +1490,12 @@ fn matching_property_provider_indices(
 }
 
 fn matching_exact_member_providers(
-    index: &WordMap<Vec<u16>>,
+    index: &ProviderMemberIndex,
     codebase: &CodebaseMetadata,
     class: &[u8],
-    member: &[u8],
+    member: Word,
 ) -> (Option<ProviderIndices>, usize) {
-    let mut providers: Option<ProviderIndices> = None;
-    let mut candidates = 0;
-    for candidate in class_hierarchy(codebase, class) {
-        let key = concat_word!(candidate, b"::", member);
-        let Some(indices) = index.get(&key) else {
-            continue;
-        };
-        candidates += indices.len();
-        for provider in indices {
-            match &mut providers {
-                Some(providers) => providers.insert_sorted(*provider),
-                None => providers = Some(ProviderIndices::One(*provider)),
-            }
-        }
-    }
-
-    (providers, candidates)
+    index.get(&member).map_or((None, 0), |classes| matching_exact_class_providers(classes, codebase, class))
 }
 
 fn class_hierarchy<'codebase>(
@@ -1541,6 +1520,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
     backends: Box<[Backend<T>]>,
     extensions: Box<[ExternalExtension]>,
     initialization_stubs: Box<[ExternalStub]>,
+    has_enabled_plugins: bool,
     trace_enabled: bool,
     telemetry: ExternalAnalyzerTelemetry,
     started_at: Option<Instant>,
@@ -1548,6 +1528,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ExternalAnalyzerCapabilities {
+    pub enabled_plugins: bool,
     pub function_return_types: bool,
     pub method_return_types: bool,
     pub function_throw_types: bool,
@@ -1713,10 +1694,14 @@ impl ExternalAnalyzer<WorkerPool> {
 }
 
 impl<T> ExternalAnalyzer<T> {
-    fn record_error(&self) {
+    fn count(&self, counter: &AtomicU64) {
         if self.trace_enabled {
-            self.telemetry.errors.fetch_add(1, Ordering::Relaxed);
+            counter.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    fn record_error(&self) {
+        self.count(&self.telemetry.errors);
     }
 
     fn record_lifecycle_error(&self) {
@@ -1746,6 +1731,7 @@ impl<T> ExternalAnalyzer<T> {
     pub(crate) fn capabilities(&self) -> ExternalAnalyzerCapabilities {
         let any = |predicate: fn(&Backend<T>) -> bool| self.backends.iter().any(predicate);
         ExternalAnalyzerCapabilities {
+            enabled_plugins: self.has_enabled_plugins,
             function_return_types: any(|backend| !backend.registration.function_providers.is_empty()),
             method_return_types: any(|backend| !backend.registration.method_providers.is_empty()),
             function_throw_types: any(|backend| !backend.registration.function_throw_type_providers.is_empty()),
@@ -2053,9 +2039,7 @@ where
             let request = lifecycle::encode_before_analysis_request(session.generation(), plugins)
                 .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2133,9 +2117,7 @@ where
             )
             .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2282,9 +2264,7 @@ where
             let request =
                 lifecycle::encode_after_analysis_request(session.generation(), plugins, analysis_result, files)
                     .inspect_err(|_| self.record_lifecycle_error())?;
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2356,9 +2336,7 @@ where
                 .get(generation, cache_key)
         });
         let response = if let Some(response) = cached {
-            if self.trace_enabled {
-                self.telemetry.provider_cache_hits.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.provider_cache_hits);
             response
         } else {
             let payload = std::mem::take(&mut request.payload);
@@ -2384,9 +2362,7 @@ where
     ) -> Result<R, ExternalAnalyzerError> {
         let start = self.trace_enabled.then(Instant::now);
         let result = decode().inspect_err(|_| self.record_error());
-        if let Some(start) = start {
-            self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-        }
+        add_elapsed(&self.telemetry.decode_ns, start);
         result
     }
 
@@ -2412,9 +2388,7 @@ where
         };
 
         let ipc_start = self.trace_enabled.then(Instant::now);
-        if self.trace_enabled {
-            self.telemetry.ipc_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.ipc_requests);
         let response = backend
             .transport
             .request_with_handler_affinity(request, affinity, &mut handler)
@@ -2435,9 +2409,7 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.assertion_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
             protocol::decode_assertion_response(&response, |handle| {
@@ -2497,9 +2469,7 @@ where
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.assertion_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2513,9 +2483,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2548,9 +2516,7 @@ where
                 memoize,
                 self.trace_enabled,
             )?;
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let assertions = self.dispatch_assertion_request(backend, request, target.affinity(), codebase, session)?;
             if let Some(start) = provider_start
@@ -2580,12 +2546,10 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.signature_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
-            protocol::decode_callable_signature_response(&response, |handle| {
+            protocol::decode_callable_signature_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
         })?;
@@ -2651,9 +2615,7 @@ where
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.signature_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2673,9 +2635,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2711,9 +2671,7 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let signature =
                 self.dispatch_callable_signature_request(backend, request, target.affinity(), codebase, session)?;
@@ -2941,9 +2899,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2979,13 +2935,11 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
             let response =
                 self.exchange_provider_request(backend, &mut request, target.affinity(), codebase, session)?;
             let result = self.decode_provider_response(|| {
-                protocol::decode_return_type_response(&response, |handle| {
+                protocol::decode_return_type_response(&response, codebase, |handle| {
                     protocol::resolve_type_handle(&request.types, handle)
                 })
             })?;
@@ -3007,15 +2961,11 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3037,9 +2987,7 @@ where
     ) -> Result<Option<EffectivePropertyType>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -3049,9 +2997,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3092,13 +3038,11 @@ where
                 })?;
 
             let decode_start = self.trace_enabled.then(Instant::now);
-            let result = protocol::decode_property_type_response(&response, |handle| {
+            let result = protocol::decode_property_type_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
             .inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -3117,14 +3061,10 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3144,9 +3084,7 @@ where
         let property_name = property.name.0.as_bytes().trim_prefix(b"$");
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_initialization_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_initialization_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -3157,9 +3095,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3196,9 +3132,7 @@ where
             let initialized =
                 protocol::decode_property_initialization_response(&response).inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -3215,16 +3149,12 @@ where
             }
 
             if initialized {
-                if self.trace_enabled {
-                    self.telemetry.initialized_properties.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.initialized_properties);
 
                 return Ok(true);
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3242,9 +3172,7 @@ where
     ) -> Result<WordSet, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.class_initializer_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.class_initializer_lookups);
 
         let mut initializers = WordSet::default();
         let mut dispatched = false;
@@ -3257,9 +3185,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3286,9 +3212,7 @@ where
             let decode_start = self.trace_enabled.then(Instant::now);
             let provided =
                 protocol::decode_class_initializer_response(&response).inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
             if self.trace_enabled {
                 self.telemetry.provided_class_initializers.fetch_add(provided.len() as u64, Ordering::Relaxed);
                 if provided.is_empty() {
@@ -3339,6 +3263,7 @@ where
         let mut backends = Vec::new();
         let mut extensions = Vec::new();
         let mut initialization_stubs = Vec::new();
+        let mut has_enabled_plugins = false;
         let mut extension_identifiers = HashSet::new();
         let mut plugin_selectors = HashMap::new();
         for plugin in available_plugins() {
@@ -3403,6 +3328,7 @@ where
                 .filter(|plugin| plugin.is_enabled_by(enabled_plugins, disable_defaults))
                 .map(|plugin| plugin.index)
                 .collect::<HashSet<_>>();
+            has_enabled_plugins |= !enabled.is_empty();
 
             let advertised_function_providers = registration.function_providers.len();
             let advertised_method_providers = registration.method_providers.len();
@@ -3548,6 +3474,7 @@ where
             backends: backends.into_boxed_slice(),
             extensions: extensions.into_boxed_slice(),
             initialization_stubs: initialization_stubs.into_boxed_slice(),
+            has_enabled_plugins,
             trace_enabled,
             telemetry: ExternalAnalyzerTelemetry::default(),
             started_at,
@@ -3796,6 +3723,12 @@ fn duration_nanos(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }
 
+fn add_elapsed(counter: &AtomicU64, started: Option<Instant>) {
+    if let Some(start) = started {
+        counter.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
+    }
+}
+
 #[allow(clippy::cast_precision_loss, clippy::float_arithmetic)]
 fn nanos_millis(nanos: u64) -> f64 {
     nanos as f64 / 1_000_000.0
@@ -3933,6 +3866,7 @@ mod tests {
             ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, false, &[], true)
                 .expect("registration should succeed");
         assert!(disabled.backends[0].registration.function_providers.is_empty());
+        assert!(!disabled.capabilities().enabled_plugins);
 
         let enabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
         let enabled = ExternalAnalyzer::initialize_transports(
@@ -3944,6 +3878,7 @@ mod tests {
         )
         .expect("registration should succeed");
         assert_eq!(enabled.backends[0].registration.function_providers.len(), 1);
+        assert!(enabled.capabilities().enabled_plugins);
     }
 
     #[test]
@@ -4035,37 +3970,49 @@ mod tests {
 
     #[test]
     fn decodes_constructed_and_lossless_reference_types() {
-        let named =
-            protocol::decode_return_type_response(&protocol::testing::named_object_response("Demo\\Service"), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let named = protocol::decode_return_type_response(
+            &protocol::testing::named_object_response("Demo\\Service"),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert_eq!(
             named.get_single_named_object().expect("type should be a named object").get_name().as_bytes(),
             b"Demo\\Service"
         );
 
         let original = mago_codex::ttype::get_literal_string(mago_word::word(b"hello"));
-        let referenced = protocol::decode_return_type_response(&protocol::testing::reference_response(0), |slot| {
-            (slot == 0).then_some(&original)
-        })
+        let referenced = protocol::decode_return_type_response(
+            &protocol::testing::reference_response(0),
+            &CodebaseMetadata::new(),
+            |slot| (slot == 0).then_some(&original),
+        )
         .expect("response should decode")
         .expect("response should be handled");
         assert_eq!(referenced.get_id(), original.get_id());
 
-        let non_negative =
-            protocol::decode_return_type_response(&protocol::testing::non_negative_int_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_negative = protocol::decode_return_type_response(
+            &protocol::testing::non_negative_int_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_negative.get_single_int().expect("type should be an integer").is_non_negative());
 
-        let non_empty =
-            protocol::decode_return_type_response(&protocol::testing::non_empty_string_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_empty = protocol::decode_return_type_response(
+            &protocol::testing::non_empty_string_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_empty.is_non_empty_string());
 
         let complete = protocol::decode_return_type_response(
             &protocol::testing::complete_non_empty_string_list_response(),
+            &CodebaseMetadata::new(),
             |_| None,
         )
         .expect("complete response should decode")

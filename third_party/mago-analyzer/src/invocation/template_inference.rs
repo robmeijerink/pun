@@ -262,7 +262,7 @@ fn resolve_self_class(defining_entity: &GenericParent) -> Option<Word> {
     match defining_entity {
         GenericParent::ClassLike(name) => Some(*name),
         GenericParent::FunctionLike((class_name, method_name)) if !method_name.is_empty() => Some(*class_name),
-        GenericParent::FunctionLike(_) => None,
+        GenericParent::FunctionLike(_) | GenericParent::ArrayKey => None,
     }
 }
 
@@ -319,6 +319,20 @@ where
     }
 
     input_objects
+}
+
+fn resolve_template_constraint<'constraint>(
+    constraint: &'constraint TUnion,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+) -> Cow<'constraint, TUnion> {
+    if !constraint.types.iter().any(TAtomic::is_generic_parameter) {
+        return Cow::Borrowed(constraint);
+    }
+
+    let replaced = inferred_type_replacer::replace(constraint, template_result, codebase);
+
+    Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(&replaced)))
 }
 
 fn expand_generic_parameters_to_constraints(union: &TUnion) -> Vec<TAtomic> {
@@ -382,6 +396,11 @@ fn infer_templates_from_input_and_container_types<A>(
 
     let (generic_container_parts, _) =
         container_type.types.iter().partition::<Vec<_>, _>(|t| match t {
+            TAtomic::GenericParameter(TGenericParameter { defining_entity: GenericParent::ArrayKey, .. })
+            | TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+                defining_entity: GenericParent::ArrayKey,
+                ..
+            })) => false,
             TAtomic::GenericParameter(_)
             | TAtomic::Array(_)
             | TAtomic::Iterable(_)
@@ -507,10 +526,10 @@ fn infer_templates_from_input_and_container_types<A>(
     for container_atomic_part in &generic_container_parts {
         match container_atomic_part {
             TAtomic::Array(container_array) => {
-                let container_array = &*container_array.bound_form(context.codebase);
+                let container_array = &*container_array.specialize(None, context.codebase);
                 for input_atomic in bound_input_type.types.as_ref() {
                     if let TAtomic::Array(input_array) = input_atomic {
-                        let input_array = &*input_array.bound_form(context.codebase);
+                        let input_array = &*input_array.specialize(None, context.codebase);
                         // ArrayType::inferTemplateTypes() includes empty arrays: both iterable
                         // parameters are never, explicitly so (ConstantArrayType::getIterableKeyType()
                         // and getIterableValueType() are `new NeverType(true)`), which no unresolvable
@@ -660,10 +679,17 @@ fn infer_templates_from_input_and_container_types<A>(
                                     }
 
                                     if let Some(input_key_type) = input_key_type {
+                                        let key_template = container_array
+                                            .get_key_template_bound_and_argument(&input_key_type, context.codebase);
+                                        let (container_key, input_key) = key_template.as_ref().map_or(
+                                            (container_parameter.0.as_ref(), input_key_type.as_ref()),
+                                            |(bound, argument)| (bound, argument),
+                                        );
+
                                         infer_templates_from_input_and_container_types(
                                             context,
-                                            &container_parameter.0,
-                                            &input_key_type,
+                                            container_key,
+                                            input_key,
                                             template_result,
                                             options,
                                             violations,
@@ -981,15 +1007,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         let input_param_for_inference = match container_parameter_type.types.as_ref() {
                             [TAtomic::GenericParameter(parameter)] if !parameter.constraint.is_mixed() => {
                                 let fits = |input: &TUnion, container: &TUnion| {
-                                    union_comparator::is_contained_by(
-                                        context.codebase,
-                                        input,
-                                        container,
-                                        false,
-                                        false,
-                                        false,
-                                        &mut ComparisonResult::default(),
-                                    )
+                                    union_comparator::is_contained(context.codebase, input, container)
                                 };
 
                                 if fits(&parameter.constraint, &input_param_for_inference) {
@@ -1099,6 +1117,7 @@ fn infer_templates_from_input_and_container_types<A>(
                                         input_parameter_type,
                                         &default_type.type_union,
                                         &mut own_bounds,
+                                        true,
                                     );
                                 }
                             }
@@ -1294,14 +1313,10 @@ fn infer_templates_from_input_and_container_types<A>(
                                     );
 
                                     if !constraint.has_template_types()
-                                        && !union_comparator::is_contained_by(
+                                        && !union_comparator::is_contained(
                                             context.codebase,
                                             &inferred_bound,
                                             &constraint,
-                                            false,
-                                            false,
-                                            false,
-                                            &mut ComparisonResult::default(),
                                         )
                                     {
                                         violations.push(TemplateInferenceViolation {
@@ -1439,7 +1454,7 @@ fn infer_templates_from_input_and_container_types<A>(
                     && !union_comparator::is_contained_by(
                         context.codebase,
                         &lower_bound_type,
-                        &constraint_union,
+                        &resolve_template_constraint(&constraint_union, template_result, context.codebase),
                         false,
                         false,
                         false,
@@ -1456,7 +1471,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         if !union_comparator::is_contained_by(
                             context.codebase,
                             &lower_bound_type,
-                            &template.constraint,
+                            &resolve_template_constraint(&template.constraint, template_result, context.codebase),
                             false,
                             false,
                             false,
@@ -1560,12 +1575,10 @@ fn infer_templates_from_input_and_container_types<A>(
                             && (sibling.any_child_node(holds_this_template)
                                 || (!mentions_other_template(TypeRef::Atomic(sibling))
                                     && !sibling.any_child_node(mentions_other_template)))
-                            && atomic_comparator::is_contained_by(
+                            && atomic_comparator::is_contained(
                                 context.codebase,
                                 input_atomic,
                                 &resolve_atomic_unbound_templates(sibling),
-                                false,
-                                &mut ComparisonResult::default(),
                             )
                     })
                 })
@@ -1789,15 +1802,7 @@ fn infer_templates_from_input_and_container_types<A>(
         }
 
         if re_resolved_constraint != constraint
-            && union_comparator::is_contained_by(
-                context.codebase,
-                &inferred_type,
-                &re_resolved_constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::default(),
-            )
+            && union_comparator::is_contained(context.codebase, &inferred_type, &re_resolved_constraint)
         {
             continue;
         }
@@ -1868,15 +1873,7 @@ pub fn infer_templates_for_method_call<'ctx, A>(
             continue;
         };
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &actual_type,
-            &where_constraint.type_union,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &actual_type, &where_constraint.type_union) {
             continue;
         }
 
@@ -1968,6 +1965,7 @@ pub fn infer_parameter_templates_from_default<A>(
     parameter_type: &TUnion,
     default_type: &TUnion,
     template_result: &mut TemplateResult,
+    infer_only_if_new: bool,
 ) where
     A: Arena,
 {
@@ -1976,7 +1974,7 @@ pub fn infer_parameter_templates_from_default<A>(
         parameter_type,
         default_type,
         template_result,
-        InferenceOptions { infer_only_if_new: true, ..Default::default() },
+        InferenceOptions { infer_only_if_new, ..Default::default() },
         &mut Vec::new(),
     );
 }
@@ -2028,7 +2026,9 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
                 }
                 TArray::Keyed(keyed) => {
                     let mut new_keyed = keyed.clone();
-                    if let Some(params) = &keyed.parameters {
+                    if keyed.get_key_template().is_none()
+                        && let Some(params) = &keyed.parameters
+                    {
                         new_keyed.parameters = Some((
                             Arc::new(resolve_unbound_templates_to_constraints(&params.0)),
                             Arc::new(resolve_unbound_templates_to_constraints(&params.1)),
@@ -2058,6 +2058,20 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
                 TCallable::Alias(alias) => TCallable::Alias(*alias),
             };
             TAtomic::Callable(new_callable)
+        }
+        TAtomic::Iterable(iterable) => {
+            let mut iterable = iterable.clone();
+            let key_type = resolve_unbound_templates_to_constraints(iterable.get_key_type());
+            let value_type = resolve_unbound_templates_to_constraints(iterable.get_value_type());
+            *iterable.get_key_type_mut() = key_type;
+            *iterable.get_value_type_mut() = value_type;
+            TAtomic::Iterable(iterable)
+        }
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic { kind, constraint, .. })) => {
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+                kind: *kind,
+                constraint: Arc::clone(constraint),
+            }))
         }
         // Free templates may bind to any argument, so an invariant one accepts whatever fits its constraint.
         TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {

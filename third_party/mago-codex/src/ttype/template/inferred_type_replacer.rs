@@ -313,10 +313,7 @@ fn replace_template_parameter(
                     // Distribute a union part over its members, so `T&(A|B)` becomes `(T&A)|(T&B)`.
                     let mut distributed_types = Vec::with_capacity(template_type_inner.types.len());
                     for atomic_template_type in template_type_inner.types.iter() {
-                        if !matches!(
-                            atomic_template_type,
-                            TAtomic::Object(TObject::Named(_)) | TAtomic::Iterable(_) | TAtomic::GenericParameter(_)
-                        ) {
+                        if !atomic_template_type.can_be_intersected() {
                             distributed_types.push(atomic_template_type.clone());
                             continue;
                         }
@@ -481,7 +478,9 @@ fn replace_atomic(
                 }
             }
             TArray::Keyed(keyed_data) => {
-                if let Some((key_parameter, value_parameter)) = &mut keyed_data.parameters {
+                if !keyed_data.replace_outer_templates(template_result, codebase, polarity)
+                    && let Some((key_parameter, value_parameter)) = &mut keyed_data.parameters
+                {
                     let templated = key_parameter.has_template_types();
                     *Arc::make_mut(key_parameter) =
                         replace_with_polarity(key_parameter, template_result, codebase, polarity);
@@ -500,7 +499,7 @@ fn replace_atomic(
             }
         },
         TAtomic::Alias(alias) => {
-            for argument in alias.get_arguments_mut() {
+            for argument in alias.get_parameters_mut().into_iter().flatten() {
                 *argument = replace_with_polarity(argument, template_result, codebase, polarity);
             }
         }

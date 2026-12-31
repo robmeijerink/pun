@@ -10,8 +10,10 @@ use mago_reporting::IssueCollection;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Break;
 use mago_syntax::cst::Class;
+use mago_syntax::cst::Closure;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Continue;
 use mago_syntax::cst::DirectVariable;
@@ -20,6 +22,7 @@ use mago_syntax::cst::Enum;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::For;
 use mago_syntax::cst::Foreach;
+use mago_syntax::cst::Function;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Goto;
 use mago_syntax::cst::IndirectVariable;
@@ -48,7 +51,7 @@ const DYNAMIC_SCOPE_FUNCTIONS: [&[u8]; 6] =
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LoopMemo {
-    footprint: Option<Option<Rc<WordSet>>>,
+    footprint: Option<Option<(Rc<WordSet>, bool)>>,
     entries: Vec<Rc<MemoEntry>>,
 }
 
@@ -62,6 +65,7 @@ struct MemoEntry {
     assignment_targets: WordSet,
     constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
     hint_names: Option<Vec<Word>>,
+    scopes_local_names: bool,
 }
 
 pub(crate) fn analyze_loop<'ctx, 'arena, A>(
@@ -86,9 +90,12 @@ where
     let key = (span.start.offset, span.end.offset);
     let retains_expression_types = artifacts.should_retain_completed_expression_types();
     let memo = artifacts.loop_memos.entry(key).or_default();
-    let Some(footprint) = memo.footprint.get_or_insert_with(|| get_footprint(statement)).clone() else {
+    let Some((footprint, has_function)) =
+        memo.footprint.get_or_insert_with(|| get_footprint(statement, context)).clone()
+    else {
         return analyze(context, block_context, artifacts);
     };
+    let retains_expression_types = retains_expression_types && has_function;
 
     let scope = ScopeContext::new(block_context.scope.get_reference_origin());
     let projected = project(block_context, &footprint).with_scope(scope);
@@ -111,7 +118,7 @@ where
 
         let scope = block_context.scope;
         *block_context = entry.output.clone().with_scope(scope);
-        unkept.restore(block_context, &footprint);
+        unkept.restore(block_context, &footprint, entry.scopes_local_names);
 
         return Ok(());
     }
@@ -133,20 +140,21 @@ where
     let constructor_returns = std::mem::replace(&mut artifacts.constructor_returns, previous_constructor_returns);
     artifacts.constructor_returns.extend(constructor_returns.clone());
 
-    let storable = result.is_ok()
+    let scopes_local_names = (result.is_ok()
         && outputs == convergence::output_lengths(artifacts)
         && has_bare_return == artifacts.has_bare_return
         && supports(context, block_context, artifacts)
-        && !block_context.flags.has_returned()
-        && unkept.matches(&Unkept::split(block_context, &footprint));
+        && !block_context.flags.has_returned())
+    .then(|| Unkept::split(block_context, &footprint))
+    .and_then(|after| [true, false].into_iter().find(|scopes_local_names| unkept.matches(&after, *scopes_local_names)));
 
-    if !storable {
+    let Some(scopes_local_names) = scopes_local_names else {
         for issue in issues {
             context.collector.report(issue);
         }
 
         return result;
-    }
+    };
 
     for issue in issues.iter() {
         context.collector.report(issue.clone());
@@ -165,6 +173,7 @@ where
         assignment_targets,
         constructor_returns,
         hint_names,
+        scopes_local_names,
     });
 
     if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
@@ -192,13 +201,14 @@ where
         && artifacts.variable_definedness_targets().is_none()
         && block_context.finally_scope.is_none()
         && block_context.catch_scope.is_none()
+        && block_context.forget_logs.is_empty()
         && block_context.if_body_context.is_none()
         && block_context.logical_and_true_context.is_none()
         && block_context.logical_or_false_context.is_none()
 }
 
 pub(super) fn get_loop_footprint(artifacts: &AnalysisArtifacts, span: Span) -> Option<Rc<WordSet>> {
-    artifacts.loop_memos.get(&(span.start.offset, span.end.offset))?.footprint.clone()?
+    Some(artifacts.loop_memos.get(&(span.start.offset, span.end.offset))?.footprint.clone()??.0)
 }
 
 pub(super) fn is_untouched(id: Word, footprint: &WordSet, block_context: &BlockContext<'_>) -> bool {
@@ -332,7 +342,7 @@ impl Unkept {
         self.locals.iter().map(|(id, _)| id).eq(names)
     }
 
-    fn matches(&self, other: &Self) -> bool {
+    fn matches(&self, other: &Self, scopes_local_names: bool) -> bool {
         self.locals.len() == other.locals.len()
             && self
                 .locals
@@ -340,7 +350,7 @@ impl Unkept {
                 .zip(&other.locals)
                 .all(|((left_id, left), (right_id, right))| left_id == right_id && convergence::same_union(left, right))
             && self.static_locals == other.static_locals
-            && self.scoped_variables() == other.variables_possibly_in_scope
+            && self.scoped_variables(scopes_local_names) == other.variables_possibly_in_scope
             && self.conditionally_referenced_variable_ids == other.conditionally_referenced_variable_ids
             && self.assigned_variable_ids == other.assigned_variable_ids
             && self.possibly_assigned_variable_ids == other.possibly_assigned_variable_ids
@@ -353,15 +363,19 @@ impl Unkept {
             && self.parent_conflicting_clause_variables == other.parent_conflicting_clause_variables
     }
 
-    fn scoped_variables(&self) -> Vec<Word> {
-        let mut scoped: Vec<Word> =
-            self.variables_possibly_in_scope.iter().copied().chain(self.locals.iter().map(|(id, _)| *id)).collect();
+    fn scoped_variables(&self, scopes_local_names: bool) -> Vec<Word> {
+        let mut scoped: Vec<Word> = self
+            .variables_possibly_in_scope
+            .iter()
+            .copied()
+            .chain(self.locals.iter().filter(|_| scopes_local_names).map(|(id, _)| *id))
+            .collect();
         scoped.sort_unstable();
         scoped.dedup();
         scoped
     }
 
-    fn restore(self, block_context: &mut BlockContext<'_>, footprint: &WordSet) {
+    fn restore(self, block_context: &mut BlockContext<'_>, footprint: &WordSet, scopes_local_names: bool) {
         let stored = Self::split(block_context, footprint);
         for (id, _) in stored.locals {
             block_context.locals.remove(&id);
@@ -403,7 +417,7 @@ impl Unkept {
             block_context.parent_conflicting_clause_variables.remove(&id);
         }
 
-        let scoped_variables = self.scoped_variables();
+        let scoped_variables = self.scoped_variables(scopes_local_names);
         block_context.locals.extend(self.locals);
         block_context.static_locals.extend(self.static_locals);
         block_context.variables_possibly_in_scope.extend(scoped_variables);
@@ -420,16 +434,39 @@ impl Unkept {
     }
 }
 
-fn get_footprint(statement: &Statement<'_>) -> Option<Rc<WordSet>> {
-    let mut footprint = Footprint { variables: WordSet::default(), memoizable: true, depth: 0 };
+fn get_footprint<A>(statement: &Statement<'_>, context: &Context<'_, '_, A>) -> Option<(Rc<WordSet>, bool)>
+where
+    A: Arena,
+{
+    let mut footprint = Footprint { variables: WordSet::default(), memoizable: true, has_function: false, depth: 0 };
     footprint.walk_statement(statement, &mut ());
 
-    footprint.memoizable.then(|| Rc::new(footprint.variables))
+    let span = statement.span();
+    let first = context.comments.partition_point(|comment| comment.span.start.offset < span.start.offset);
+    for comment in context.comments[first..].iter().take_while(|comment| comment.span.end.offset <= span.end.offset) {
+        if comment.kind.is_docblock() {
+            footprint.variables.extend(get_names(comment.value));
+        }
+    }
+
+    footprint.memoizable.then(|| (Rc::new(footprint.variables), footprint.has_function))
+}
+
+fn get_names(text: &[u8]) -> impl Iterator<Item = Word> {
+    text.iter().enumerate().filter(|(_, byte)| **byte == b'$').map(|(start, _)| {
+        let length = text[start + 1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80))
+            .unwrap_or(text.len() - start - 1);
+
+        word(&text[start..=start + length])
+    })
 }
 
 struct Footprint {
     variables: WordSet,
     memoizable: bool,
+    has_function: bool,
     depth: usize,
 }
 
@@ -481,6 +518,18 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Footprint {
         ) {
             self.memoizable = false;
         }
+    }
+
+    fn walk_in_function(&mut self, _function: &'ast Function<'arena>, _context: &mut ()) {
+        self.has_function = true;
+    }
+
+    fn walk_in_closure(&mut self, _closure: &'ast Closure<'arena>, _context: &mut ()) {
+        self.has_function = true;
+    }
+
+    fn walk_in_arrow_function(&mut self, _function: &'ast ArrowFunction<'arena>, _context: &mut ()) {
+        self.has_function = true;
     }
 
     fn walk_in_goto(&mut self, _goto: &'ast Goto<'arena>, _context: &mut ()) {

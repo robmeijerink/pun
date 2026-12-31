@@ -198,3 +198,16 @@ function either(?int $a, ?int $b, ?int $c, ?int $d): void
 	fail_unless((bool) $c);
 	\PHPStan\dumpType($c);
 }
+
+// a comparison narrows, however loose
+function compared(int $a, int $b, ?string $c, ?User $d): void
+{
+	fail_if($a == false);
+	\PHPStan\dumpType($a);
+	fail_unless($b != 0);
+	\PHPStan\dumpType($b);
+	fail_if($c == null);
+	\PHPStan\dumpType($c);
+	fail_if($d != null && $a > 0);
+	\PHPStan\dumpType($d);
+}

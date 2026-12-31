@@ -203,6 +203,34 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: int<min, -1>|int<1, max>",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 206,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<min, -1>|int<1, max>",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 208,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<min, -1>|int<1, max>",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 210,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 212,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User|null",
+   "tip": null
   }
  ]
 }

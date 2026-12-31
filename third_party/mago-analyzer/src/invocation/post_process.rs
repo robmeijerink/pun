@@ -992,22 +992,36 @@ fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTree
     Some(BTreeMap::from([(*parameter, assertions)]))
 }
 
-/// PHPStan narrows a condition by a conditional return type without taking anything from a variable or property being
-/// truthy: `!$a`, `$a && $b` and `$a || $b` narrow none of them, where `$a === null`, `is_null($a)` and `(bool) $a` do.
-/// `empty($a)` still takes `null` away.
-fn without_truthy_values(clauses: Vec<Clause>, expression: &Expression<'_>) -> Vec<Clause> {
-    let expression = unwrap_expression(expression);
-    if matches!(expression, Expression::UnaryPrefix(unary)
-        if matches!(unary.operator, UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..)))
-    {
-        return clauses;
+/// The variables and properties a condition asks the truthiness of, through `!`, `&&`, `||`, `?:` and `??`.
+fn bare_values<'a, 'arena>(expression: &'a Expression<'arena>, values: &mut Vec<&'a Expression<'arena>>) {
+    match unwrap_expression(expression) {
+        Expression::UnaryPrefix(unary) if matches!(unary.operator, UnaryPrefixOperator::Not(..)) => {
+            bare_values(unary.operand, values);
+        }
+        Expression::Binary(binary) if binary.operator.is_logical() || binary.operator.is_null_coalesce() => {
+            bare_values(binary.lhs, values);
+            bare_values(binary.rhs, values);
+        }
+        Expression::Conditional(conditional) if conditional.then.is_none() => {
+            bare_values(conditional.condition, values);
+            bare_values(conditional.r#else, values);
+        }
+        Expression::Construct(Construct::Empty(empty)) => values.push(empty.value),
+        value @ (Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_)) => values.push(value),
+        _ => {}
     }
-    let empty = matches!(expression, Expression::Construct(Construct::Empty(_)));
+}
+
+/// PHPStan narrows a condition by a conditional return type without taking anything from a bare value being truthy:
+/// `!$a`, `$a && $b` and `$a || $b` narrow none of them, where `$a === null`, `$a == false` and `is_null($a)` do.
+/// `empty($a)` still takes `null` away.
+fn without_truthy_values(clauses: Vec<Clause>, expression: &Expression<'_>, bare: &[Word]) -> Vec<Clause> {
+    let empty = matches!(unwrap_expression(expression), Expression::Construct(Construct::Empty(_)));
 
     (clauses.into_iter())
         .filter_map(|clause| {
             let truthy = clause.possibilities.iter().any(|(key, assertions)| {
-                !key.as_bytes().ends_with(b"()") && assertions.values().any(|a| matches!(a, Assertion::Truthy))
+                bare.contains(key) && assertions.values().any(|a| matches!(a, Assertion::Truthy))
             });
             if !truthy {
                 return Some(clause);
@@ -2696,7 +2710,12 @@ where
 
                     let mut new_clauses = clauses.unwrap_or_default();
                     if from_conditional_return {
-                        new_clauses = without_truthy_values(new_clauses, assertion_expression);
+                        let mut values = Vec::new();
+                        bare_values(assertion_expression, &mut values);
+                        let bare = (values.into_iter())
+                            .filter_map(|value| get_block_expression_id(value, context, block_context))
+                            .collect::<Vec<_>>();
+                        new_clauses = without_truthy_values(new_clauses, assertion_expression, &bare);
                     }
                     if !new_clauses.is_empty() {
                         has_non_redundant_assertion = true;

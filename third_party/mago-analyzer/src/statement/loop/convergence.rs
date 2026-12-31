@@ -300,6 +300,7 @@ pub(super) fn same_block(left: &BlockContext<'_>, right: &BlockContext<'_>) -> b
 
 fn same_references(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
     left.references_in_scope == right.references_in_scope
+        && left.uncertain_references == right.uncertain_references
         && left.referenced_counts == right.referenced_counts
         && left.references_to_external_scope == right.references_to_external_scope
         && left.references_possibly_from_confusing_scope == right.references_possibly_from_confusing_scope
@@ -620,7 +621,7 @@ mod tests {
         let mut result = AnalysisResult::new(references);
         BODY_PASSES.with(|passes| passes.set(0));
         Analyzer::new(&arena, &file, &names, &codebase, &registry, settings)
-            .analyze_with_artifacts(program, &mut result)
+            .analyze(program, &mut result)
             .unwrap_or_else(|error| panic!("{error}"));
         assert!(!result.issues.is_empty(), "the fixture must record issues in the loop body");
         BODY_PASSES.with(std::cell::Cell::get)
@@ -788,6 +789,33 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_loop_keeps_the_type_of_its_inline_var_docblock() {
+        assert_analysis_parity(
+            "<?php
+            /** @param list<int> $rows */
+            function scan(array $rows, mixed $mode): void {
+                foreach ($rows as $row) {
+                    switch ($mode) {
+                        case 1:
+                            do {
+                            } while ($last_text);
+                            break;
+                        default:
+                            while ($more) {
+                                /** @var string $last_text */
+                                $more = 1;
+                            }
+                    }
+                }
+                if ($last_text) {
+                    echo $last_text;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
     fn nested_loops_reuse_the_results_of_all_earlier_passes() {
         let source = "<?php
             function nested(array $rows): void {
@@ -817,6 +845,73 @@ mod tests {
             }";
         assert_analysis_parity(source, 4);
         assert_eq!(count_body_passes(source), 30, "a nested loop must not run again for a state it has already seen");
+    }
+
+    fn nested_loop_with(statement: &str) -> String {
+        format!(
+            "<?php
+            function nested(array $rows): void {{
+                $a = $b = $c = null;
+                foreach ($rows as $first) {{
+                    $c = $b;
+                    $b = $a;
+                    $a = $first;
+                    $count = 0;
+                    foreach ($rows as $second) {{
+                        $count++;
+                        {statement}
+                        echo $second;
+                    }}
+                    echo $count;
+                }}
+                echo $c;
+            }}"
+        )
+    }
+
+    #[test]
+    fn the_last_pass_reuses_the_results_of_a_nested_loop() {
+        let source = nested_loop_with("");
+        assert_analysis_parity(&source, 4);
+        assert_eq!(count_body_passes(&source), 6, "the last pass must not analyze a nested loop again");
+    }
+
+    #[test]
+    fn the_last_pass_analyzes_a_nested_loop_with_a_function_again() {
+        for statement in ["function () { return 1; };", "fn() => 1;", "function inner(): void {}"] {
+            assert_eq!(count_body_passes(&nested_loop_with(statement)), 8, "{statement}");
+        }
+    }
+
+    #[test]
+    fn nested_loops_that_always_run_reuse_their_results() {
+        let source = "<?php
+            function nested(array $rows, string $name): void {
+                $total = 0;
+                for ($first = 0; $first < 3; $first++) {
+                    $a = 0;
+                    for ($second = 0; $second < 3; $second++) {
+                        $b = 0;
+                        for ($third = 0; $third < 3; $third++) {
+                            $a++;
+                            $b++;
+                            $total += $third;
+                            echo $rows[$third];
+                        }
+                        echo $b;
+                    }
+                    echo $a;
+                }
+                echo $total;
+                unset($name);
+                echo $name;
+            }";
+        assert_analysis_parity(source, 4);
+        assert_eq!(
+            count_body_passes(source),
+            14,
+            "a nested loop that always runs must not run again for a state it has already seen"
+        );
     }
 
     #[test]

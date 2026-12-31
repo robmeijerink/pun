@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use mago_algebra::assertion_set::AssertionSet;
 use mago_algebra::assertion_set::or_assertion_sets;
+use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
@@ -138,14 +139,35 @@ fn or_assertion_maps(merged: Option<WordMap<AssertionSet>>, next: WordMap<Assert
         return next;
     };
 
+    if merged == next {
+        return merged;
+    }
+
+    // Which target runs is unknown, so the opposite result excludes none of the asserted types.
     merged.retain(|variable, _| next.contains_key(variable));
     for (variable, assertions) in next {
         if let Some(merged_assertions) = merged.get_mut(&variable) {
-            *merged_assertions = or_assertion_sets(std::mem::take(merged_assertions), assertions);
+            *merged_assertions = or_assertion_sets(
+                into_one_way_assertions(std::mem::take(merged_assertions)),
+                into_one_way_assertions(assertions),
+            );
         }
     }
 
     merged
+}
+
+/// An equality assertion narrows only the result it is asserted for.
+fn into_one_way_assertions(mut assertions: AssertionSet) -> AssertionSet {
+    for assertion in assertions.iter_mut().flatten() {
+        *assertion = match std::mem::replace(assertion, Assertion::Any) {
+            Assertion::IsType(atomic) => Assertion::IsIdentical(atomic),
+            Assertion::IsNotType(atomic) => Assertion::IsNotIdentical(atomic),
+            assertion => assertion,
+        };
+    }
+
+    assertions
 }
 
 fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
@@ -211,6 +233,7 @@ where
         .filter(|variables| !variables.is_empty());
 
     let mut resulting_type = None;
+    let mut returns_by_reference = false;
     let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
     let multiple_targets = invocation_targets.len() > 1;
     let mut always_terminates = !invocation_targets.is_empty()
@@ -360,6 +383,7 @@ where
 
         always_terminates &= return_type.always_terminates;
         all_targets_non_nullable_return &= !has_explicit_null_return(&return_type.ty);
+        returns_by_reference |= return_type.ty.by_reference();
         let target_never_returns = return_type.ty.is_never();
         resulting_type = Some(add_optional_union_type(return_type.ty, resulting_type.as_ref(), context.codebase));
 
@@ -410,6 +434,10 @@ where
         artifacts.if_false_assertions.insert(assertion_range, assertions);
     }
 
+    if returns_by_reference && let Some(resulting_type) = resulting_type.as_mut() {
+        resulting_type.set_by_reference(true);
+    }
+
     let resulting_type = if let Some(resulting_type) = resulting_type {
         if encountered_mixed_targets {
             get_mixed()
@@ -437,18 +465,18 @@ where
         }
     };
 
-    if method_call_is_stable
-        && let (Some(this_variable), Some(method_name)) = (this_variable, method_name_for_assertions)
-    {
-        block_context.stable_method_calls.insert(concat_word!(this_variable, "->", method_name, "()"));
+    let method_call_id = this_variable
+        .zip(method_name_for_assertions)
+        .map(|(this_variable, method_name)| concat_word!(this_variable, "->", method_name, "()"));
+    if method_call_is_stable && let Some(method_call_id) = method_call_id {
+        block_context.stable_method_calls.insert(method_call_id);
     }
 
     let mut applied = Vec::new();
     let resulting_type = apply_method_call_assertions(
         context,
         block_context,
-        this_variable.as_ref().map(Word::as_bytes),
-        method_name_for_assertions,
+        method_call_id,
         method_call_is_stable,
         resulting_type,
         &mut applied,
@@ -509,8 +537,7 @@ where
 fn apply_method_call_assertions<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
-    this_variable: Option<&[u8]>,
-    method_name: Option<Word>,
+    method_call_id: Option<Word>,
     method_is_stable: bool,
     mut return_type: TUnion,
     applied: &mut Vec<AssertionSet>,
@@ -518,28 +545,16 @@ fn apply_method_call_assertions<'ctx, A>(
 where
     A: Arena,
 {
-    let Some(this_var) = this_variable else {
+    let Some(method_call_id) = method_call_id else {
         return return_type;
     };
 
-    let Some(method) = method_name else {
-        return return_type;
-    };
-
-    if block_context.active_method_call_assertions.is_empty()
-        && (!method_is_stable || block_context.stable_method_call_assertions.is_empty())
-    {
-        return return_type;
-    }
-
-    let method_call_key = concat_word!(this_var, "->", method, "()");
-
-    if method_is_stable && let Some(assertions) = block_context.stable_method_call_assertions.get(&method_call_key) {
+    if method_is_stable && let Some(assertions) = block_context.stable_method_call_assertions.get(&method_call_id) {
         return_type = narrow_remembered_call(context, block_context, assertions, return_type);
         applied.push(assertions.clone());
     }
 
-    if let Some(assertions) = block_context.active_method_call_assertions.get(&method_call_key) {
+    if let Some(assertions) = block_context.active_method_call_assertions.get(&method_call_id) {
         return_type = narrow_remembered_call(context, block_context, assertions, return_type);
         applied.push(assertions.clone());
     }
@@ -948,7 +963,7 @@ where
         InvocationArgumentsSource::ArgumentList(argument_list) => {
             argument_list.analyze(context, block_context, artifacts)?;
         }
-        InvocationArgumentsSource::PipeInput(pipe) => {
+        InvocationArgumentsSource::PipeInput(pipe) if artifacts.analyzed_pipe_input != Some(pipe.input.span()) => {
             let was_inside_call = block_context.flags.inside_call();
             let was_inside_general_use = block_context.flags.inside_general_use();
             block_context.flags.set_inside_call(true);

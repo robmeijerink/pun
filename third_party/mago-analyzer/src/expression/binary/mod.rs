@@ -148,6 +148,11 @@ where
         return get_bool();
     }
 
+    // Pun: InstanceofHandler::resolveType()
+    if lhs_type.is_never() {
+        return get_false();
+    }
+
     // Pun: InstanceofHandler: in a trait, an expression whose type holds `$this` gives `bool`, so the check is not
     // constant for one using class (TypeUtils::findThisType() looks through unions and intersections)
     if let ReferenceOrigin::Symbol((declaring, _)) = block_context.scope.get_reference_origin()

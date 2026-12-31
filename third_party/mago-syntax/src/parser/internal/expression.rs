@@ -196,6 +196,11 @@ where
 
                 left = self.parse_postfix_expression(left, precedence)?;
             } else if next.kind.is_infix() {
+                // The right side of `instanceof` is a class name reference, which no binary operator extends.
+                if precedence == Precedence::Instanceof {
+                    break;
+                }
+
                 let infix_precedence = Precedence::infix(&next.kind);
 
                 if infix_precedence < precedence {
@@ -237,7 +242,9 @@ where
         let is_call_or_access =
             is_call || matches!(next, Some(T![LeftBracket | ColonColon | MinusGreaterThan | QuestionMinusGreaterThan]));
 
-        if token.kind.is_literal() && (!token.kind.is_keyword() || !is_call_or_access) {
+        let is_class_name = matches!(precedence, Precedence::New | Precedence::Instanceof);
+
+        if token.kind.is_literal() && (!token.kind.is_keyword() || !(is_call_or_access || is_class_name)) {
             return Ok(self.arena.alloc(Expression::Literal(self.parse_literal()?)));
         }
 

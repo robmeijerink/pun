@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use crate::expression::binary::concat::php_float_string;
+use crate::utils::php_emulation::str_is_numeric_bytes;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
@@ -88,6 +89,23 @@ where
     let right_type = simplexml_number(context.codebase, &right_type).map_or(right_type, Rc::new);
     let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
     let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
+    let (left_type, right_type) = if matches!(
+        binary.operator,
+        BinaryOperator::Addition(_)
+            | BinaryOperator::Subtraction(_)
+            | BinaryOperator::Multiplication(_)
+            | BinaryOperator::Division(_)
+            | BinaryOperator::Exponentiation(_)
+    ) && !left_type.has_object_type()
+        && !right_type.has_object_type()
+    {
+        (
+            numeric_string_literals_as_numbers(&left_type).map_or(left_type, Rc::new),
+            numeric_string_literals_as_numbers(&right_type).map_or(right_type, Rc::new),
+        )
+    } else {
+        (left_type, right_type)
+    };
 
     if left_type.is_never() || right_type.is_never() {
         assign_arithmetic_type(artifacts, get_never(), binary);
@@ -800,6 +818,28 @@ fn is_same_template(left: &TUnion, right: &TUnion) -> bool {
     )
 }
 
+/// The numbers PHP reads from a union of literal numeric strings, so arithmetic on them folds.
+fn numeric_string_literals_as_numbers(union: &TUnion) -> Option<TUnion> {
+    union
+        .types
+        .iter()
+        .map(|atomic| {
+            if matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_decimal_int == Some(true)) {
+                return Some(TAtomic::Scalar(TScalar::int()));
+            }
+
+            let value = atomic.get_literal_string_value().filter(|value| str_is_numeric_bytes(value))?;
+            let value = std::str::from_utf8(value).ok()?.trim_ascii();
+
+            Some(TAtomic::Scalar(match value.parse::<i64>() {
+                Ok(value) => TScalar::literal_int(value),
+                Err(_) => TScalar::literal_float(value.parse::<f64>().ok()?),
+            }))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(TUnion::from_vec)
+}
+
 /// An `array-key` operand is an `int` or a `string`, so only its string half is invalid.
 ///
 /// Pun: on its own only. PHPStan's benevolent `(int|string)` leaves the string out, `int|string|false` does not.
@@ -985,6 +1025,8 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                             (left_int.get_literal_value(), right_int.get_literal_value())
                         {
                             vec![TAtomic::Scalar(TScalar::literal_float(left as f64 / right as f64))]
+                        } else if let Some(quotients) = range_quotients(*left_int, *right_int) {
+                            quotients
                         } else {
                             vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::finite_float())]
                         }
@@ -1422,16 +1464,24 @@ fn compose_array_plus<A>(left: &TArray, right: &TArray, context: &Context<'_, '_
 where
     A: Arena,
 {
-    let (left, right) = (&*left.bound_form(context.codebase), &*right.bound_form(context.codebase));
+    let (left, right) = (&*left.specialize(None, context.codebase), &*right.specialize(None, context.codebase));
     match (left, right) {
         (TArray::Keyed(left_keyed), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed, context.codebase)))];
         }
         (TArray::Keyed(left_keyed), TArray::List(right_list)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, &list_as_keyed(right_list))))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                left_keyed,
+                &list_as_keyed(right_list),
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(&list_as_keyed(left_list), right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                &list_as_keyed(left_list),
+                right_keyed,
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::List(right_list))
             if left_list.element_type.is_never() && right_list.element_type.is_never() =>
@@ -1509,7 +1559,7 @@ fn list_as_keyed(list: &TList) -> TKeyedArray {
 }
 
 /// `+` composition for two keyed shapes.
-pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKeyedArray {
+pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codebase: &CodebaseMetadata) -> TKeyedArray {
     use mago_codex::ttype::atomic::array::keyed::KnownItems;
 
     let left_known = left.known_items.as_deref();
@@ -1539,7 +1589,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
             }
 
             if let Some((right_key_type, right_value_type)) = right.parameters.as_ref() {
-                let key_could_match = key_could_be_in_param(key, right_key_type);
+                let key_could_match = key_could_be_in_param(key, right_key_type, codebase);
                 if key_could_match {
                     let merged_value = mago_codex::ttype::combine_optional_union_types(
                         Some(left_value),
@@ -1566,7 +1616,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
 
             if left_has_catch_all_for_string_keys
                 && let Some((left_key_type, left_value_type)) = left.parameters.as_ref()
-                && key_could_be_in_param(key, left_key_type)
+                && key_could_be_in_param(key, left_key_type, codebase)
             {
                 let merged_value = mago_codex::ttype::combine_optional_union_types(
                     Some(left_value_type),
@@ -1609,17 +1659,9 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
     }
 }
 
-fn key_could_be_in_param(key: &ArrayKey, param: &TUnion) -> bool {
-    // Pun: the keys of `(array) $mixed` are mixed
-    if param.is_mixed() {
-        return true;
-    }
-
-    match key {
-        ArrayKey::Integer(_) => param.has_int(),
-        ArrayKey::String(_) => param.has_string() || param.has_array_key(),
-        ArrayKey::ClassLikeConstant { .. } => true,
-    }
+fn key_could_be_in_param(key: &ArrayKey, param: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    matches!(key, ArrayKey::ClassLikeConstant { .. })
+        || union_comparator::can_be_identical(codebase, &key.to_union(), param)
 }
 
 fn bool_as_int(atomic: &TAtomic) -> &TAtomic {
@@ -1659,4 +1701,47 @@ fn definite_arithmetic_runtime_error(op: &BinaryOperator<'_>, right: &TAtomic) -
         }
         _ => None,
     }
+}
+
+/// `/` of two closed int ranges in `InitializerExprTypeResolver::integerRangeMath()`: the int results lie between the
+/// quotients of the bounds, for each sign of the dividend and the divisor.
+fn range_quotients(left: TInteger, right: TInteger) -> Option<Vec<TAtomic>> {
+    let bounds = |integer: TInteger| {
+        let (minimum, maximum) = integer.get_bounds();
+        Some((i128::from(minimum?), i128::from(maximum?)))
+    };
+    let (left_minimum, left_maximum) = bounds(left)?;
+    let (right_minimum, right_maximum) = bounds(right)?;
+
+    let dividends = if left_minimum < 0 && left_maximum > 0 {
+        vec![(left_minimum, 0), (0, left_maximum)]
+    } else {
+        vec![(left_minimum, left_maximum)]
+    };
+    let divisors = [(right_minimum, right_maximum.min(-1)), (right_minimum.max(1), right_maximum)];
+
+    let mut quotients = Vec::with_capacity(3);
+    for (dividend_minimum, dividend_maximum) in dividends {
+        for (divisor_minimum, divisor_maximum) in divisors.into_iter().filter(|(minimum, maximum)| minimum <= maximum) {
+            // rounded towards each other, over a positive divisor
+            let corners = [
+                (dividend_minimum, divisor_minimum),
+                (dividend_minimum, divisor_maximum),
+                (dividend_maximum, divisor_minimum),
+                (dividend_maximum, divisor_maximum),
+            ]
+            .map(|(dividend, divisor)| (dividend * divisor.signum(), divisor.abs()));
+            let minimum = corners.iter().map(|(dividend, divisor)| -(-dividend).div_euclid(*divisor)).min()?;
+            let maximum = corners.iter().map(|(dividend, divisor)| dividend.div_euclid(*divisor)).max()?;
+            if minimum <= maximum {
+                quotients.push(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(
+                    i64::try_from(minimum).ok(),
+                    i64::try_from(maximum).ok(),
+                ))));
+            }
+        }
+    }
+    quotients.push(TAtomic::Scalar(TScalar::finite_float()));
+
+    Some(quotients)
 }

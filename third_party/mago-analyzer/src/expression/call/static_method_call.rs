@@ -124,6 +124,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         let short_circuit = crate::context::non_nullability::may_short_circuit(self.class, artifacts)
             .then(|| block_context.clone());
 
+        let mut template_results = vec![];
         let mut invocation_targets = vec![];
         for resolved_method in method_resolution.resolved_methods {
             let metadata = context
@@ -154,6 +155,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 );
             }
 
+            template_results.push(resolved_method.template_result);
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,
                 requested_name: resolved_method.requested_name,
@@ -248,7 +250,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 block_context,
                 &reflection_scope,
                 artifacts,
-                Vec::new(),
+                template_results,
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),

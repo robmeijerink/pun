@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use crate::identifier::function_like::FunctionLikeIdentifier;
 use crate::metadata::CodebaseMetadata;
 use crate::metadata::class_like::TemplateTypes;
 use crate::ttype::atomic::TAtomic;
@@ -73,7 +74,20 @@ pub(crate) fn is_contained_by(
         return false;
     }
 
-    if container_signature.is_pure() && !input_signature.is_pure() {
+    if container_signature.is_pure() && !input_signature.has_no_side_effects() {
+        return false;
+    }
+
+    if container_signature.is_static
+        && !input_signature.is_static
+        && !input_signature.source.is_some_and(|source| {
+            matches!(source, FunctionLikeIdentifier::Function(_))
+                || codebase.get_function_like(&source).is_some_and(|metadata| {
+                    metadata.flags.is_static()
+                        || metadata.method_metadata.as_ref().is_some_and(|method| method.is_static)
+                })
+        })
+    {
         return false;
     }
 
@@ -308,15 +322,7 @@ fn bind_own_templates_in(
 
             let bound =
                 if parameter_type.has_null() { container_type.to_non_nullable() } else { container_type.clone() };
-            if union_comparator::is_contained_by(
-                codebase,
-                &bound,
-                &template.constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if union_comparator::is_contained(codebase, &bound, &template.constraint) {
                 bounds.add_lower_bound(generic.parameter_name, generic.defining_entity, bound);
             }
         }

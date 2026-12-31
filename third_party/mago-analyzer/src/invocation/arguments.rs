@@ -157,8 +157,8 @@ pub(crate) fn expected_value_type<A: Arena>(
         .iter()
         .filter(|atomic| matches!(atomic, TAtomic::Array(_) | TAtomic::Iterable(_)))
         .filter_map(|atomic| match atomic {
-            TAtomic::Array(TArray::Keyed(array)) if array.declares_key_template() => {
-                let array = array.at_key(Some(key), context.codebase)?;
+            TAtomic::Array(TArray::Keyed(array)) if array.get_key_template().is_some() => {
+                let array = array.specialize(Some(key), context.codebase);
                 let (bound, value) = array.parameters.as_ref()?;
                 can_expression_types_be_identical(context.codebase, key, bound, false, false).then(|| (**value).clone())
             }
@@ -185,6 +185,7 @@ pub fn analyze_and_store_argument_type<'ctx, 'arena, A>(
 where
     A: Arena,
 {
+    let is_pipe_input = block_context.is_pipe_input(argument_expression.span());
     if argument_offset != usize::MAX
         && let Some((argument_type, _)) = &analyzed_argument_types[argument_offset]
     {
@@ -194,14 +195,17 @@ where
             argument_expression,
             argument_offset,
             referenced_parameter,
+            is_pipe_input,
             argument_type,
         );
         return Ok(());
     }
 
+    let declared_by_reference = referenced_parameter;
     // An unpacked argument that is not a variable is a temporary array: PHP binds its elements by reference.
-    let referenced_parameter =
-        referenced_parameter && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
+    let referenced_parameter = !is_pipe_input
+        && referenced_parameter
+        && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
 
     let is_array_literal =
         matches!(unwrap_expression(argument_expression), Expression::Array(_) | Expression::LegacyArray(_));
@@ -285,7 +289,8 @@ where
         invocation_target,
         argument_expression,
         argument_offset,
-        referenced_parameter,
+        declared_by_reference,
+        is_pipe_input,
         &argument_type,
     );
 
@@ -332,6 +337,8 @@ fn analyze_argument_expression<'ctx, 'arena, A: Arena>(
                 artifacts.set_expression_type(argument_expression, variable_type);
             }
         }
+        _ if block_context.is_pipe_input(argument_expression.span())
+            && artifacts.analyzed_pipe_input == Some(argument_expression.span()) => {}
         _ => argument_expression.analyze(context, block_context, artifacts)?,
     }
 
@@ -344,17 +351,30 @@ fn verify_referenceable_argument<A: Arena>(
     argument_expression: &Expression<'_>,
     argument_offset: usize,
     referenced_parameter: bool,
+    is_pipe_input: bool,
     argument_type: &TUnion,
 ) {
     if argument_offset != usize::MAX
         && requires_referenceable_argument(invocation_target, referenced_parameter)
-        && !is_argument_referenceable(argument_expression, argument_type)
+        && (is_pipe_input || !is_argument_referenceable(argument_expression, argument_type))
     {
         let target_kind_str = invocation_target.guess_kind();
         let target_name_str = invocation_target.guess_name(context);
         let parameter_label = invocation_target
             .get_effective_parameter_name(argument_offset)
             .map_or_else(|| format!("#{}", argument_offset + 1), |name| format!("`{}`", BytesDisplay(name.as_bytes())));
+
+        let (note, help) = if is_pipe_input {
+            (
+                "The pipe operator passes a value, never a reference, so PHP throws an `Error` here.",
+                "Call the function directly with a variable instead.",
+            )
+        } else {
+            (
+                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference.",
+                "To fix this, assign this value to a variable first, and then pass that variable to the function.",
+            )
+        };
 
         context.collector.report_with_code(
             IssueCode::InvalidPassByReference,
@@ -365,10 +385,8 @@ fn verify_referenceable_argument<A: Arena>(
                 Annotation::primary(argument_expression.span())
                     .with_message("This expression cannot be passed by reference."),
             )
-            .with_note(
-                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference."
-            )
-            .with_help("To fix this, assign this value to a variable first, and then pass that variable to the function."),
+            .with_note(note)
+            .with_help(help),
         );
     }
 }
@@ -525,6 +543,12 @@ pub fn verify_argument_type<'arena, A>(
         return;
     }
 
+    if input_type.is_mixed()
+        && context.collector.report_ignored(IssueCode::MixedArgument.as_str(), input_expression.span())
+    {
+        return;
+    }
+
     let argument_label = effective_parameter_name.map_or_else(
         || format!("argument #{}", argument_offset + 1),
         |name| format!("`{}`", BytesDisplay(name.as_bytes())),
@@ -668,7 +692,7 @@ pub fn verify_argument_type<'arena, A>(
 
                                         arity_fits
                                             && !(rejects_extra_arguments && passes_extra_arguments)
-                                            && (!container_signature.is_pure() || signature.is_pure())
+                                            && (!container_signature.is_pure() || signature.has_no_side_effects())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,
@@ -731,6 +755,17 @@ pub fn verify_argument_type<'arena, A>(
 }
 
 /// Gets the element type when unpacking an argument with the spread operator.
+/// The fewest arguments unpacking a value of this type passes: none unless every member is an array that cannot be
+/// empty.
+pub(crate) fn minimum_unpacked_count(argument_type: &TUnion) -> usize {
+    argument_type
+        .types
+        .iter()
+        .map(|atomic| if let TAtomic::Array(array) = atomic { array.get_minimum_size() } else { 0 })
+        .min()
+        .unwrap_or(0)
+}
+
 pub fn get_unpacked_argument_type<A>(
     context: &mut Context<'_, '_, A>,
     argument_value_type: &TUnion,
@@ -827,14 +862,19 @@ where
                 continue;
             };
 
-            match parameter_types.entry(parameter_index) {
-                Entry::Occupied(mut occupied_entry) => {
-                    let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
-                    *occupied_entry.get_mut() =
-                        add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
-                }
-                Entry::Vacant(vacant_entry) => {
-                    vacant_entry.insert(parameter_type.clone());
+            let indexes: &[usize] =
+                if parameter.is_variadic() { &[parameter_index, usize::MAX] } else { &[parameter_index] };
+
+            for &parameter_index in indexes {
+                match parameter_types.entry(parameter_index) {
+                    Entry::Occupied(mut occupied_entry) => {
+                        let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
+                        *occupied_entry.get_mut() =
+                            add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
+                    }
+                    Entry::Vacant(vacant_entry) => {
+                        vacant_entry.insert(parameter_type.clone());
+                    }
                 }
             }
         }
@@ -888,4 +928,3 @@ where
         },
     )
 }
-

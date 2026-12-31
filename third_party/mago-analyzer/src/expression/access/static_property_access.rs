@@ -27,6 +27,7 @@ use crate::error::AnalysisError;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::static_property::resolve_static_properties;
+use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_static_property_access_expression_id;
 
@@ -104,7 +105,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticPropertyAccess<'arena> {
                     Some(add_optional_union_type(get_error(), resulting_expression_type.as_ref(), context.codebase));
             }
 
-            if resolution_result.encountered_null {
+            if resolution_result.encountered_null && expression_is_nullsafe(self.class) {
                 resulting_expression_type =
                     Some(add_optional_union_type(get_null(), resulting_expression_type.as_ref(), context.codebase));
             }

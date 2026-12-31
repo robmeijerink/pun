@@ -70,6 +70,8 @@ use crate::expression::find_expression_logic_issues;
 use crate::formula::clauses_by_side;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
+use crate::invocation::post_process::forget_method_call_results;
+use crate::invocation::post_process::references_method_call_key;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
@@ -433,6 +435,10 @@ where
             block_context.locals.insert(*target_variable_id, Rc::clone(existing_target_type));
         }
     } else {
+        if let Some(target_variable_id) = target_variable_id {
+            block_context.remove_variable_from_conflicting_clauses(context, target_variable_id, None);
+        }
+
         let root_var_id = get_root_expression_id(target_expression);
 
         if let Some(root_var_id) = root_var_id
@@ -459,7 +465,7 @@ where
         target_variable_id,
         source_expression,
         Rc::clone(&source_type),
-        false,
+        source_expression.is_none(),
         property_write_kind,
         offset_is_known,
     );
@@ -662,17 +668,28 @@ where
     let initializes_marker = matches!(property_write_kind, PropertyWriteKind::Direct | PropertyWriteKind::Coalesce)
         || source_expression.is_some_and(Expression::is_reference);
     match target_expression {
-        Expression::Variable(target_variable) if target_expression_id.is_some() => analyze_assignment_to_variable(
-            context,
-            block_context,
-            artifacts,
-            target_variable.span(),
-            source_expression,
-            source_type,
-            // SAFETY: `target_expression_id` is guaranteed to be `Some` here.
-            unsafe { *target_expression_id.as_ref().unwrap_unchecked() },
-            destructuring,
-        ),
+        Expression::Variable(target_variable) if let Some(variable_id) = target_expression_id => {
+            analyze_assignment_to_variable(
+                context,
+                block_context,
+                artifacts,
+                target_variable.span(),
+                source_expression,
+                source_type,
+                variable_id,
+                destructuring,
+            );
+
+            if !source_expression.is_some_and(Expression::is_reference) {
+                write_through_references(
+                    context,
+                    block_context,
+                    artifacts,
+                    variable_id,
+                    target_variable.start_offset(),
+                );
+            }
+        }
         Expression::Access(Access::Property(property_access)) => {
             if source_expression.is_none()
                 && let Some(target_expression_id) = target_expression_id
@@ -688,7 +705,7 @@ where
                 artifacts,
                 property_access,
                 &source_type,
-                source_expression.map(mago_span::HasSpan::span),
+                source_expression.map(HasSpan::span),
                 property_write_kind,
                 initializes_marker,
             )?
@@ -700,6 +717,7 @@ where
             property_access,
             &source_type,
             target_expression_id,
+            property_write_kind,
         )?,
         Expression::ArrayAccess(array_access) => {
             array_assignment::analyze(
@@ -759,6 +777,41 @@ where
     }
 
     Ok(true)
+}
+
+/// Gives the variables that share a reference with `variable_id` the type just written to it.
+///
+/// Pun: only those bound to it on every path. After `if ($c) { $b = &$a; }`, PHPStan leaves `$a` alone when `$b` is
+/// written.
+pub(crate) fn write_through_references<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    variable_id: Word,
+    offset: u32,
+) where
+    A: Arena,
+{
+    for (alias, always) in block_context.get_reference_aliases(variable_id) {
+        if !always {
+            continue;
+        }
+
+        let (Some(written_type), Some(existing_type)) =
+            (block_context.locals.get(&variable_id).cloned(), block_context.locals.get(&alias).cloned())
+        else {
+            continue;
+        };
+
+        artifacts.record_loop_assignment_target(alias);
+        block_context.possibly_assigned_variable_ids.insert(alias);
+        block_context.assigned_variable_ids.insert(alias, offset);
+        block_context.remove_descendants(context, alias, &existing_type, Some(&written_type));
+        block_context.remove_variable_from_conflicting_clauses(context, alias, None);
+        block_context.forget_in_array_facts(alias);
+        block_context.derived_local_sources.remove(&alias);
+        block_context.locals.insert(alias, written_type);
+    }
 }
 
 /// Reports a write PHP rejects on a string offset, such as `$s[0]++` or `$s[0] .= 'x'`, which throw an `Error`.
@@ -829,17 +882,18 @@ pub(crate) fn forget_stable_method_results(block_context: &mut BlockContext<'_>,
 
         block_context.stable_method_call_assertions.retain(|key, _| !belongs_to_root(key));
         block_context.stable_method_calls.retain(|key| !belongs_to_root(key));
+        if !matches!(target_expression, Expression::Variable(_))
+            && !block_context.locals.get(&root).is_some_and(|root_type| root_type.is_array())
+        {
+            block_context.forget_locals(|key, _| references_method_call_key(key) && belongs_to_root(&key));
+        }
+
         block_context.clauses.retain(|clause| !clause.possibilities.keys().any(belongs_to_root));
         block_context.reconciled_expression_clauses.retain(|clause| !clause.possibilities.keys().any(belongs_to_root));
     } else if !matches!(target_expression, Expression::Variable(_)) {
         block_context.stable_method_call_assertions.clear();
         block_context.stable_method_calls.clear();
-        block_context.clauses.retain(|clause| {
-            !clause.possibilities.keys().any(|key| memchr::memmem::find(key.as_bytes(), b"()").is_some())
-        });
-        block_context.reconciled_expression_clauses.retain(|clause| {
-            !clause.possibilities.keys().any(|key| memchr::memmem::find(key.as_bytes(), b"()").is_some())
-        });
+        forget_method_call_results(block_context);
     }
 }
 
@@ -921,9 +975,7 @@ where
         );
     }
 
-    if block_context.references_in_scope.contains_key(&target_variable_id) {
-        block_context.decrement_reference_count(target_variable_id.as_bytes());
-    }
+    block_context.detach_reference(target_variable_id);
 
     block_context.references_possibly_from_confusing_scope.remove(&target_variable_id);
     block_context.references_to_external_scope.remove(&target_variable_id);
@@ -1175,6 +1227,7 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         && assigned_type.is_mixed()
         && !assigned_type.is_error()
         && !variable_id.as_bytes().starts_with(b"$_")
+        && !context.collector.report_ignored(IssueCode::MixedAssignment.as_str(), variable_span)
     {
         let assigned_type_str = assigned_type.get_id();
 
@@ -1200,9 +1253,12 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     }
 
     if !from_docblock
-        && assigned_type.is_bool()
         && let Some(source_expression) = source_expression
-        && is_boolean_logic(source_expression, artifacts)
+        && if assigned_type.is_bool() {
+            is_boolean_logic(source_expression, artifacts)
+        } else {
+            is_asserting_call(source_expression, artifacts)
+        }
     {
         handle_assignment_with_boolean_logic(
             context,
@@ -1214,7 +1270,7 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         );
     }
 
-    block_context.locals.retain(|var_id, _| !var_references_dynamic(*var_id, variable_id));
+    block_context.forget_locals(|var_id, _| var_references_dynamic(var_id, variable_id));
     block_context.derived_local_sources.remove(&variable_id);
     block_context.possibly_undefined_variable_ids.remove(&variable_id);
     block_context.class_string_sources.retain(|holder, source| {
@@ -2100,14 +2156,18 @@ fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) 
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
             is_boolean_logic(assignment.rhs, artifacts)
         }
-        Expression::Call(call) => {
-            let span = call.span();
-            let range = (span.start.offset, span.end.offset);
-
-            artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
-        }
-        _ => false,
+        _ => is_asserting_call(expression, artifacts),
     }
+}
+
+fn is_asserting_call(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    let Expression::Call(call) = unwrap_expression(expression) else {
+        return false;
+    };
+    let span = call.span();
+    let range = (span.start.offset, span.end.offset);
+
+    artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
 }
 
 /// The value of a variable assigned from `expression` that says nothing: the one a true `empty()` gives it, which
@@ -2136,11 +2196,20 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 ) where
     A: Arena,
 {
+    let mut source_expression = source_expression;
+    while let Expression::Assignment(Assignment { lhs, operator: AssignmentOperator::Assign(_), rhs }) =
+        unwrap_expression(source_expression)
+        && matches!(lhs, Expression::Variable(Variable::Direct(target)) if variable_id.as_bytes() == target.name)
+    {
+        source_expression = rhs;
+    }
+
+    let assertion_context = context.get_assertion_context_from_block(block_context);
     let formula = get_formula(
         source_expression.span(),
         source_expression.span(),
         source_expression,
-        context.get_assertion_context_from_block(block_context),
+        assertion_context,
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
@@ -2159,20 +2228,13 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
     };
 
     let right_clauses = formula.unwrap_or_else(|| by_side(context, block_context, true));
-    let right_clauses =
-        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None);
-
-    if is_whole && right_clauses.is_empty() {
-        return;
-    }
-
-    let right_clauses = right_clauses.into_iter().map(Rc::unwrap_or_clone).collect::<Vec<_>>();
+    // Negate the whole condition first: `!($node->x && $y)` says nothing of `$y` once `$node` is overwritten.
     let negated_clauses = is_whole
         .then(|| {
             negate_or_synthesize(
                 &right_clauses,
                 source_expression,
-                context.get_assertion_context_from_block(block_context),
+                assertion_context,
                 artifacts,
                 &context.settings.algebra_thresholds(),
                 context.settings.formula_size_threshold,
@@ -2183,6 +2245,12 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
         // clause `$v`: the variable always true, and the right side's facts would hold where it is false too.
         .filter(|clauses| !clauses.iter().any(|clause| clause.wedge))
         .unwrap_or_else(|| by_side(context, block_context, false));
+
+    let right_clauses =
+        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None)
+            .into_iter()
+            .map(Rc::unwrap_or_clone)
+            .collect::<Vec<_>>();
     let negated_clauses =
         BlockContext::filter_clauses(context, variable_id, negated_clauses.into_iter().map(Rc::new).collect(), None)
             .into_iter()

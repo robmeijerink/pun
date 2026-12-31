@@ -6447,3 +6447,28 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
   `carry + mixed` the benevolent `(float|int)`, without an array.
 
 `crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.
+
+## property_exists() on a value that may be a string
+
+- `assertion.rs`: `property_exists()` asserts nothing of `mixed`, or of a type that can be a string or a
+  `class-string`, as PHPStan's `PropertyExistsTypeSpecifyingExtension` does (only a type that cannot be a string
+  becomes an object with the property).
+
+`coverage/property-exists-mixed` covers it against PHPStan 2.3.5 at level 9.
+
+## A declared mixed through destructuring and foreach
+
+- `expression/assignment/mod.rs`: the targets of an array destructuring of a declared `mixed` are declared `mixed`
+  too, where the destructuring is an error, as `MixedType::getOffsetValueType()` keeps whether the `mixed` is declared.
+- `statement/loop/foreach.rs`: so are the key and value of a `foreach` over a declared `mixed`
+  (`MixedType::getIterableKeyType()` and `getIterableValueType()`).
+
+`coverage/explicit-mixed-flow` covers both against PHPStan 2.3.5 at level 9.
+
+## An isset() key that is an offset
+
+- `assertion.rs`: `isset($a[$b['id']])` also specifies the key `$b['id']` when it is `mixed` and `$a` is an array, as
+  `createIssetTruthyChainTypes()` does through `narrowOffsetKeyType()`, so reading `$b['id']` afterwards is not an
+  error on a declared `mixed`.
+
+`coverage/explicit-mixed-flow` covers it against PHPStan 2.3.5 at level 9.

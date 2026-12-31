@@ -1,0 +1,173 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "calls.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 76,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 78,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 88,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 89,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 93,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 111,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 113,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 115,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 118,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 120,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 130,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 132,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\Org|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 148,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on RememberedResults\\Org|null.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 151,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 153,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User|null",
+   "tip": null
+  }
+ ]
+}

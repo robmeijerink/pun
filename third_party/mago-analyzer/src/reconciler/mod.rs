@@ -57,6 +57,8 @@ use crate::context::scope::var_has_root;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
+use crate::utils::expression::call_results_read;
+use crate::utils::expression::reads_remembered_calls;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::array::get_primary_array_access_parameters;
 
@@ -190,6 +192,11 @@ pub fn reconcile_keyed_types<'ctx, A>(
             }
         }
 
+        // Pun: a property of a call's result is narrowed only when every call on the way there is remembered
+        if !reads_remembered_calls(key_str, &block_context.stable_method_calls) {
+            continue;
+        }
+
         if memchr::memmem::find(key_str, b"::").is_some()
             && !key_str.contains(&b'$')
             && !key_str.contains(&b'[')
@@ -272,7 +279,11 @@ pub fn reconcile_keyed_types<'ctx, A>(
         let mut has_object_array_access = false;
 
         let before_adjustment = existing.or_else(|| {
-            get_value_for_key(
+            // Pun: a call on the way to this path is typed for this read only; what is known of it is kept apart
+            let calls = (call_results_read(key_str))
+                .filter(|call| !block_context.locals.contains_key(call))
+                .collect::<Vec<_>>();
+            let value = get_value_for_key(
                 context,
                 *key,
                 block_context,
@@ -283,8 +294,12 @@ pub fn reconcile_keyed_types<'ctx, A>(
                 false,
                 inside_loop,
                 &mut has_object_array_access,
-            )
-            .map(Rc::new)
+            );
+            for call in calls {
+                block_context.locals.remove(&call);
+            }
+
+            value.map(Rc::new)
         });
 
         // IssetHandler's non-true narrowing unsets a non-nullable direct variable. Where any
@@ -1276,6 +1291,7 @@ fn adjust_object_property_type<A>(
                         property_name,
                         true, // `instance_access`: assertions on `$obj->prop`
                         block_context.scope.get_class_like_name(),
+                        false,
                     )
                 }
             }
@@ -2149,6 +2165,7 @@ where
                                 property_name,
                                 divider == b"->",
                                 block_context.scope.get_class_like_name(),
+                                block_context.stable_method_calls.contains(&new_base_key_atom),
                             )?;
                         }
                     } else if let TAtomic::Object(TObject::WithProperties(shape)) = existing_key_type_part
@@ -2222,6 +2239,7 @@ fn get_method_result_type<A>(
     class_name: Word,
     type_parameters: &[TUnion],
     method_name: &[u8],
+    remembered: bool,
 ) -> Option<TUnion>
 where
     A: Arena,
@@ -2230,7 +2248,7 @@ where
     let declaring_class = context.codebase.get_declaring_method_class(class_name.as_bytes(), method_name)?;
     let declaring_class = context.codebase.get_class_like(declaring_class.as_bytes())?;
     let method = context.codebase.get_method(declaring_class.name.as_bytes(), method_name)?;
-    if !method.flags.is_pure() && !method.flags.is_mutation_free() {
+    if !remembered && !method.flags.is_pure() && !method.flags.is_mutation_free() {
         return None;
     }
 
@@ -2259,12 +2277,16 @@ fn get_property_type<A>(
     property_name_str: &[u8],
     instance_access: bool,
     scope: Option<Word>,
+    remembered: bool,
 ) -> Option<TUnion>
 where
     A: Arena,
 {
-    if let Some(method_name) = property_name_str.strip_suffix(b"()") {
-        return get_method_result_type(context, classlike_name, type_parameters, method_name);
+    if let Some(call) = property_name_str.strip_suffix(b"()") {
+        // a remembered call's id carries its arguments' part after `#`
+        let method_name = call.split(|byte| *byte == b'#').next().unwrap_or(call);
+
+        return get_method_result_type(context, classlike_name, type_parameters, method_name, remembered);
     }
 
     // Add `$` prefix

@@ -360,7 +360,9 @@ where
                     let var_name = assertion_context.get_expression_id(binary.lhs);
 
                     if let Some(var_name) = var_name {
-                        if_types.insert(var_name, vec![vec![Assertion::IsIsset]]);
+                        let holds =
+                            if reads_property(binary.lhs) { Assertion::IsNotType(TAtomic::Null) } else { Assertion::IsIsset };
+                        if_types.insert(var_name, vec![vec![holds]]);
                     }
                 }
             }
@@ -879,7 +881,7 @@ where
             && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
             && let Some(lhs_id) = assertion_context.get_expression_id(binary.lhs)
         {
-            return Some((lhs_id, true));
+            return Some((lhs_id, !reads_property(binary.lhs)));
         }
 
         None
@@ -1976,6 +1978,12 @@ where
     vec![if_types]
 }
 
+/// Whether `expression` reads a property. A `??` condition on one says only that the property has a value: PHPStan
+/// leaves its object nullable, while add_nested_assertions() proves the object from an `isset()` of the property.
+fn reads_property(expression: &Expression) -> bool {
+    matches!(unwrap_expression(expression), Expression::Access(Access::Property(_) | Access::NullSafeProperty(_)))
+}
+
 fn get_null_equality_assertions<A>(
     left: &Expression,
     is_identity: bool,
@@ -1997,7 +2005,9 @@ where
         && let BinaryOperator::NullCoalesce(_) = binary.operator
         && let Expression::Literal(Literal::Null(_)) = unwrap_expression(binary.rhs)
     {
-        (binary.lhs, Assertion::IsNotIsset)
+        let missing =
+            if reads_property(binary.lhs) { Assertion::IsType(TAtomic::Null) } else { Assertion::IsNotIsset };
+        (binary.lhs, missing)
     } else {
         (base_conditional, Assertion::IsType(TAtomic::Null))
     };
@@ -2078,7 +2088,9 @@ where
         let coalesce_lhs = binary.lhs;
 
         if let Some(var_name) = assertion_context.get_expression_id(coalesce_lhs) {
-            if_types.insert(var_name, vec![vec![Assertion::IsIsset]]);
+            let present =
+                if reads_property(coalesce_lhs) { Assertion::IsNotType(TAtomic::Null) } else { Assertion::IsIsset };
+            if_types.insert(var_name, vec![vec![present]]);
         } else if let Expression::ArrayAccess(array_access) = coalesce_lhs
             && let Some(root_array_id) = assertion_context.get_expression_id(array_access.array)
         {

@@ -1953,3 +1953,18 @@ TypeNodeResolver's `toArrayKey()`, so `array<decimal-int-string, int>` is `array
 PhpDocInheritanceResolver inherits PHPDoc types only.
 `crates/pun-analyse/tests/fixtures/coverage/inheritdoc-native-types` covers it against PHPStan 2.3.5 at level 9
 (shipfastlabs/pun#543).
+
+## An inherited `@return` keeps the native union members it leaves out
+
+`populator/docblock.rs`: a parent's `@return string` inherited onto a method declared `false|string` replaced the whole
+type. TypehintHelper::decideType() adds every member of a native union that the PHPDoc type cannot be, so it is
+`string|false`; `?string` likewise keeps its null.
+A conditional return can be what either branch can be, so `($x is int ? int : string)` keeps only the `false` of
+`false|int|string`.
+`crates/pun-analyse/tests/fixtures/coverage/inherited-native-union` covers it against PHPStan 2.3.5 at level 9.
+
+## A traversable class given one type argument of several iterates it
+
+`ttype/mod.rs` `value_only_argument()`: `Collection<Song>` of a class with `TKey` and `TModel` bound `Song` to `TKey`,
+so `foreach` gave `TModel`'s bound. TypeNodeResolver reads it as `Collection&iterable<Song>`.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.

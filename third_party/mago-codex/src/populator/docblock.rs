@@ -128,6 +128,36 @@ fn inherits_built_in_native(
         && child_type.is_none_or(|m| !m.from_docblock || m.inferred)
 }
 
+/// Pun: TypehintHelper::decideType(): a member of a native union that the PHPDoc type cannot be stays, so `@return
+/// string` inherited onto `false|string` is `string|false`.
+fn with_uncovered_native_members(native: &TUnion, ty: TUnion, codebase: &CodebaseMetadata) -> TUnion {
+    if native.types.len() < 2 {
+        return ty;
+    }
+
+    let mut types = ty.types.to_vec();
+    types.extend(
+        native.types.iter().filter(|atomic| !can_be(&ty, &TUnion::from_atomic((*atomic).clone()), codebase)).cloned(),
+    );
+
+    ty.clone_with_types(types)
+}
+
+/// Whether `ty` can be `member`: a conditional type through either branch, and a type that is not resolved yet always.
+fn can_be(ty: &TUnion, member: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    ty.types.iter().any(|atomic| match atomic {
+        TAtomic::Conditional(conditional) => {
+            can_be(&conditional.then, member, codebase) || can_be(&conditional.otherwise, member, codebase)
+        }
+        TAtomic::Derived(_) | TAtomic::Alias(_) | TAtomic::Reference(_) | TAtomic::Variable(_) => true,
+        _ => {
+            let ty = TUnion::from_atomic(atomic.clone());
+
+            union_comparator::can_expression_types_be_identical(codebase, member, &ty, false, false)
+        }
+    })
+}
+
 fn should_inherit_docblock_type(
     parent_native: Option<&TUnion>,
     parent_docblock: Option<&TypeMetadata>,
@@ -1136,9 +1166,14 @@ fn resolve_method_inheritance(
                         type_union
                     };
 
-                    narrow_inherited_iterable_to_array(&child_native_return.type_union, &type_union, codebase)
-                        .or_else(|| keep_members_fitting_native(&child_native_return.type_union, &type_union, codebase))
-                        .unwrap_or(type_union)
+                    let narrowed =
+                        narrow_inherited_iterable_to_array(&child_native_return.type_union, &type_union, codebase)
+                            .or_else(|| {
+                                keep_members_fitting_native(&child_native_return.type_union, &type_union, codebase)
+                            })
+                            .unwrap_or(type_union);
+
+                    with_uncovered_native_members(&child_native_return.type_union, narrowed, codebase)
                 }
             } else {
                 type_union

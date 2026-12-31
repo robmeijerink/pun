@@ -182,3 +182,19 @@ function told(?User $a, bool $x, ?User $b, ?User $c): void
 	fail_unless(isset($c));
 	\PHPStan\dumpType($c);
 }
+
+// a disjunction with a bare value says nothing later either, while `(bool)` does
+function either(?int $a, ?int $b, ?int $c, ?int $d): void
+{
+	fail_unless($a || $b);
+	\PHPStan\dumpType($a);
+	if (! $a) {
+		\PHPStan\dumpType($b);
+	}
+	fail_unless($c === 1 || $d);
+	if ($c !== 1) {
+		\PHPStan\dumpType($d);
+	}
+	fail_unless((bool) $c);
+	\PHPStan\dumpType($c);
+}

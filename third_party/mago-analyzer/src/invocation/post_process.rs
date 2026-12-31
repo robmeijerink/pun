@@ -61,6 +61,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
@@ -992,21 +993,27 @@ fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTree
 }
 
 /// PHPStan narrows a condition by a conditional return type without taking anything from a variable or property being
-/// truthy: `!$a` and `$a && $b` narrow neither, where `$a === null` and `is_null($a)` do. `empty($a)` still takes
-/// `null` away.
+/// truthy: `!$a`, `$a && $b` and `$a || $b` narrow none of them, where `$a === null`, `is_null($a)` and `(bool) $a` do.
+/// `empty($a)` still takes `null` away.
 fn without_truthy_values(clauses: Vec<Clause>, expression: &Expression<'_>) -> Vec<Clause> {
-    let empty = matches!(unwrap_expression(expression), Expression::Construct(Construct::Empty(_)));
+    let expression = unwrap_expression(expression);
+    if matches!(expression, Expression::UnaryPrefix(unary)
+        if matches!(unary.operator, UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..)))
+    {
+        return clauses;
+    }
+    let empty = matches!(expression, Expression::Construct(Construct::Empty(_)));
 
     (clauses.into_iter())
         .filter_map(|clause| {
-            let truthy = clause.possibilities.len() == 1
-                && clause.possibilities.iter().all(|(key, assertions)| {
-                    !key.as_bytes().ends_with(b"()") && assertions.values().all(|a| matches!(a, Assertion::Truthy))
-                });
+            let truthy = clause.possibilities.iter().any(|(key, assertions)| {
+                !key.as_bytes().ends_with(b"()") && assertions.values().any(|a| matches!(a, Assertion::Truthy))
+            });
             if !truthy {
                 return Some(clause);
             }
-            let key = clause.possibilities.keys().next().copied().filter(|_| empty)?;
+            let alone = clause.possibilities.len() == 1;
+            let key = clause.possibilities.keys().next().copied().filter(|_| empty && alone)?;
             let not_null = Assertion::IsNotType(TAtomic::Null);
 
             Some(Clause::new(

@@ -110,6 +110,7 @@ pub(super) fn registry(
     registry.register_function_provider(super::date_format::DateDiff);
     registry.register_function_provider(super::date_format::DateIntervalFormat);
     registry.register_method_provider(super::randomizer::Randomizer);
+    registry.register_method_provider(super::simple_xml::SimpleXml);
     registry.register_method_provider(super::enum_methods::EnumMethods);
     registry.register_method_provider(super::exception_codes::ExceptionCodes);
     registry.register_function_provider(super::flip_intersect::FlipIntersect);

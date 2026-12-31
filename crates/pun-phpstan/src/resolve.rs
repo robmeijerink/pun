@@ -8,8 +8,8 @@ use std::sync::Arc;
 use crate::phpdoc::{self, ConstExpr, Node, ObjectShapeItem, ShapeKey, TemplateTag};
 use crate::symbols;
 use crate::types::{
-    ARRAY_KEY_SCOPE, Accessory, Conditional, Level, NeverKind, Param, ShapeBuilder, Signature,
-    Subject, Template, Tri, Type, contains_template, intersect, is_super_type_of, mixed,
+    ARRAY_KEY_SCOPE, Accessory, Conditional, ConstArray, Level, NeverKind, Param, ShapeBuilder,
+    Signature, Subject, Template, Tri, Type, contains_template, intersect, is_super_type_of, mixed,
     to_benevolent, union, value_at,
 };
 use scoped_tls_hkt::scoped_thread_local;
@@ -751,6 +751,21 @@ fn identifier(name: &str, scope: &dyn Scope) -> Type {
         }
         "resource" | "open-resource" | "closed-resource" => return Type::Resource,
         "mixed" => return explicit_mixed(),
+        // StaticTypeFactory::falsey()
+        "non-empty-mixed" => {
+            return Type::SubtractedMixed {
+                explicit: true,
+                excluded: Box::new(Type::Union(vec![
+                    Type::Null,
+                    Type::ConstBool(false),
+                    Type::ConstInt(0),
+                    Type::ConstFloat(0.0),
+                    Type::ConstString(Vec::new()),
+                    Type::ConstString(b"0".to_vec()),
+                    Type::ConstArray(Box::new(ConstArray::empty())),
+                ])),
+            };
+        }
         "void" => return Type::Void,
         "object" => return Type::ObjectWithoutClass,
         "callable-object" => {

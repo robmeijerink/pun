@@ -17,6 +17,7 @@ use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::flags::MetadataFlags;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::function_like::ReflectedSideEffects;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
@@ -496,13 +497,15 @@ where
         artifacts.if_false_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
     }
 
+    // PHPStan asks a conditional return type before the `@phpstan-assert` tags
+    let conditional = conditional_never_assertions(metadata);
     record_null_context_assertions(
         context,
         block_context,
         artifacts,
         invoication,
         this_variable,
-        &metadata.assertions,
+        conditional.as_ref().unwrap_or(&metadata.assertions),
         template_result,
         parameters,
     );
@@ -947,6 +950,41 @@ where
         }
         FunctionLikeIdentifier::Closure(name) => format!("`{name}`"),
     }
+}
+
+/// DefaultNarrowingHelper::specifyTypesFromConditionalReturnType() as a statement: after `($x is T ? never : …)` the
+/// argument for `$x` is not a `T`, and after `($x is T ? … : never)` it is one.
+fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTreeMap<Word, Conjunction<Assertion>>> {
+    let returns = &metadata.return_type_metadata.as_ref()?.type_union;
+    let [TAtomic::Conditional(conditional)] = returns.types.as_ref() else { return None };
+    let [TAtomic::Variable(parameter)] = conditional.subject.types.as_ref() else { return None };
+    // PHPStan looks for a `never` else first; `is not` swaps what a branch says
+    let is_target = if conditional.otherwise.is_never() {
+        !conditional.negated
+    } else if conditional.then.is_never() {
+        conditional.negated
+    } else {
+        return None;
+    };
+
+    let mut assertions = Conjunction::default();
+    for atomic in conditional.target.types.iter() {
+        match atomic {
+            // a template is only known at the call
+            TAtomic::GenericParameter(_) => return None,
+            TAtomic::Mixed(mixed) if mixed.is_truthy() => {
+                assertions.push(if is_target { Assertion::Truthy } else { Assertion::Falsy });
+            }
+            // every value is a `mixed`, so there is nothing to tell
+            TAtomic::Mixed(_) => return None,
+            // not `true` narrows a variable to a falsy value, while not `false` takes away only `false`
+            atomic if !is_target && atomic.is_true() => assertions.push(Assertion::Falsy),
+            atomic if is_target => assertions.push(Assertion::IsType(atomic.clone())),
+            atomic => assertions.push(Assertion::IsNotType(atomic.clone())),
+        }
+    }
+
+    Some(BTreeMap::from([(*parameter, assertions)]))
 }
 
 fn record_null_context_assertions<'ctx, 'arena, A>(

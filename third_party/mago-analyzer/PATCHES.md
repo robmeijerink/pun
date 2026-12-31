@@ -6416,3 +6416,10 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `atomic_objects_can_intersect()`: an enum and a missing class intersect.
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers it against PHPStan 2.3.5 at level 9.
+
+## A conditional return type that never returns
+
+- `invocation/post_process.rs`: `conditional_never_assertions()` turns a `never` branch of a conditional return type on
+  a parameter into the assertion PHPStan reads from it.
+
+`crates/pun-analyse/tests/fixtures/coverage/conditional-never` covers it against PHPStan 2.3.5 at level 9.

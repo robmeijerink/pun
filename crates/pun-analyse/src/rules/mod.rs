@@ -93,6 +93,7 @@ mod scope;
 mod selector;
 mod set_hook;
 mod signatures;
+mod simple_xml;
 mod sprintf_accessories;
 mod statements;
 mod str_containing;

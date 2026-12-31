@@ -259,6 +259,202 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: 'x'",
    "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 193,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 194,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 194,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 202,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 203,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 203,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 211,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 221,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 222,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 222,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 229,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 230,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 230,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 238,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 239,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $child on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 239,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 247,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 254,
+   "identifier": "nullsafe.neverNull",
+   "message": "Using nullsafe property access \"?->child\" on left side of ?? is unnecessary. Use -> instead.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 255,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 257,
+   "identifier": "nullsafe.neverNull",
+   "message": "Using nullsafe property access \"?->name\" on left side of ?? is unnecessary. Use -> instead.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 258,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 260,
+   "identifier": "nullsafe.neverNull",
+   "message": "Using nullsafe property access \"?->name\" on left side of ?? is unnecessary. Use -> instead.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 261,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 270,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{item: PropertyConditionNarrowing\\Item}",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 279,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 280,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: PropertyConditionNarrowing\\Item|null",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 281,
+   "identifier": "property.nonObject",
+   "message": "Cannot access property $name on PropertyConditionNarrowing\\Item|null.",
+   "tip": null
+  },
+  {
+   "file": "narrowing.php",
+   "line": 281,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
   }
  ]
 }

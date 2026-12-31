@@ -184,3 +184,100 @@ function shadowed(Item $item): void
 	echo count([fn () => dumpType($item->name)]);
 }
 
+
+// a `??` condition narrows the property, not its object
+function coalesceInstanceof(?Item $item): void
+{
+	echo 1;
+	if (($item->child ?? null) instanceof Item) {
+		dumpType($item);
+		dumpType($item->child);
+	}
+}
+
+function coalesceNotNull(?Item $item): void
+{
+	echo 1;
+	if (($item->name ?? null) !== null) {
+		dumpType($item);
+		dumpType($item->name);
+	}
+}
+
+function coalesceLooseNotNull(?Item $item): void
+{
+	echo 1;
+	if (null != ($item->name ?? null)) {
+		dumpType($item);
+	}
+}
+
+function coalesceNull(?Item $item): void
+{
+	echo 1;
+	if (($item->name ?? null) === null) {
+		return;
+	}
+	dumpType($item);
+	dumpType($item->name);
+}
+
+function coalesceTruthy(?Item $item): void
+{
+	echo 1;
+	if ($item->name ?? null) {
+		dumpType($item);
+		dumpType($item->name);
+	}
+}
+
+function coalesceTypeCheck(?Item $item): void
+{
+	echo 1;
+	if (is_object($item->child ?? null)) {
+		dumpType($item);
+		dumpType($item->child);
+	}
+}
+
+function coalesceIsNull(?Item $item): void
+{
+	echo 1;
+	if (is_null($item->child ?? null)) {
+		dumpType($item);
+	}
+}
+
+function coalesceNullsafe(?Item $item): void
+{
+	echo 1;
+	if (($item?->child ?? null) instanceof Item) {
+		dumpType($item);
+	}
+	if (($item?->name ?? null) !== null) {
+		dumpType($item);
+	}
+	if ($item?->name ?? null) {
+		dumpType($item);
+	}
+}
+
+/** @param array{item?: Item} $data */
+function coalesceOffset(array $data): void
+{
+	echo 1;
+	if (($data['item'] ?? null) instanceof Item) {
+		dumpType($data);
+	}
+}
+
+// nor does a `??` read before the condition let it prove the object
+function readBeforeCheck(?Item $item): void
+{
+	echo 1;
+	echo $item->name ?? 'none';
+	if ($item->name !== null) {
+		dumpType($item);
+		dumpType($item->name);
+	}
+}

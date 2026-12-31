@@ -817,3 +817,71 @@ fn larastan_app_provider_bindings() {
         ]
     );
 }
+
+/// Larastan asks the macros the booted application registered: a test case's methods have not run by then. PHPStan 2.3.5
+/// with Larastan 3.14.0 reports the call to a macro only a test registers.
+#[test]
+fn larastan_app_test_case_macros() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan-app-test-macros");
+    let mut parameters = Array::new();
+    parameters.set(Key::from("level"), Parameter::Str("max".into()));
+    parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+    let mut project = Project::from_config(&root, &parameters);
+    project.analysed = vec![root.join("app/Probe.php"), root.join("tests/StoreTest.php")];
+    project.scanned = [
+        "laravel.php",
+        "app/Store.php",
+        "app/Providers/AppServiceProvider.php",
+    ]
+    .map(|file| root.join(file))
+    .to_vec();
+    let got: Vec<_> = run(&project)
+        .unwrap()
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e.identifier.as_str(),
+                "phpstan.dumpType" | "method.notFound"
+            )
+        })
+        .map(|e| (e.line, e.message))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (9, "Dumped type: int".to_string()),
+            (
+                10,
+                "Call to an undefined method App\\Store::fromTest().".to_string()
+            ),
+        ]
+    );
+}
+
+/// Larastan's `abort_unless()` and `throw_unless()` narrowing proves the object of a nullsafe property, as PHPStan
+/// 2.3.5 with Larastan 3.14.0 does.
+#[test]
+fn larastan_app_helpers_prove_nullsafe_objects() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan-app-helpers");
+    let mut parameters = Array::new();
+    parameters.set(Key::from("level"), Parameter::Str("max".into()));
+    parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+    let mut project = Project::from_config(&root, &parameters);
+    project.analysed = vec![root.join("app/Probe.php")];
+    project.scanned = vec![root.join("laravel.php")];
+    let dumped: Vec<_> = run(&project)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.identifier == "phpstan.dumpType")
+        .map(|e| (e.line, e.message))
+        .collect();
+    assert_eq!(
+        dumped,
+        [
+            (17, "Dumped type: App\\User".to_string()),
+            (23, "Dumped type: App\\User".to_string()),
+            (24, "Dumped type: App\\User".to_string()),
+        ]
+    );
+}

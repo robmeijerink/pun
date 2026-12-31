@@ -653,6 +653,11 @@ impl BlockContext<'_> {
         }
     }
 
+    /// Pun: forgets the conditional holders that knowing `guard` would apply.
+    pub(crate) fn remove_conditions_guarded_by(&mut self, guard: Word) {
+        self.variable_state.conditional.retain(|holder| holder.guard != guard);
+    }
+
     /// Existing clients supply an already-filtered scope rather than reconciliation's specified keys.
     pub fn apply_variable_conditions(&mut self, codebase: &CodebaseMetadata) {
         let specified = self.locals.keys().filter(|key| {

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::{TObject, named::TNamedObject};
 use mago_codex::ttype::atomic::scalar::{TScalar, class_like_string::TClassLikeString};
@@ -40,7 +41,8 @@ impl<'a> Checker<'a, '_> {
         }
         let Some(receiver) = super::super::scope::method_receiver(e, &|id| self.resolved(id))
         else {
-            return ty;
+            return (types.get(&e.span()))
+                .map_or(ty.clone(), |raw| self.with_proven_methods(ty, raw));
         };
         let prefix = format!("{receiver}::");
         let original = self.guards.iter().find_map(|g| match g {
@@ -97,6 +99,38 @@ impl<'a> Checker<'a, '_> {
             });
         }
         ty
+    }
+
+    /// The methods `method_exists()` proved of a property or an array item, which the analyzer's type keeps until
+    /// something changes the value.
+    fn with_proven_methods(&self, ty: Type, raw: &TUnion) -> Type {
+        let mut proven: Vec<&[u8]> = Vec::new();
+        for atomic in raw.types.iter() {
+            for method in proven_methods(atomic) {
+                if !proven.iter().any(|p| p.eq_ignore_ascii_case(method)) {
+                    proven.push(method);
+                }
+            }
+        }
+        (proven.into_iter())
+            .filter(|method| {
+                raw.types.iter().all(|atomic| {
+                    let class = match named_atomic(atomic) {
+                        TAtomic::Object(TObject::Named(named)) => named.name,
+                        TAtomic::Object(TObject::Enum(named)) => named.name,
+                        TAtomic::Scalar(TScalar::ClassLikeString(_)) => return true,
+                        TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)) => {
+                            return proven_methods(atomic).any(|m| m.eq_ignore_ascii_case(method));
+                        }
+                        _ => return false,
+                    };
+                    proven_methods(atomic).any(|m| m.eq_ignore_ascii_case(method))
+                        || self.codebase.method_exists(class.as_bytes(), method)
+                })
+            })
+            .fold(ty, |ty, method| {
+                declared::with_classes(self, || ty.require_method(&String::from_utf8_lossy(method)))
+            })
     }
 
     pub(in super::super) fn can_call_methods(&self, t: &Type) -> Tri {
@@ -560,6 +594,26 @@ impl<'a> Checker<'a, '_> {
     fn get_method(&self, t: &Type, name: &[u8]) -> Option<members::Method<'a>> {
         self.method_of_type(t, name).ok().flatten()
     }
+}
+
+/// The object a value is or a class string names.
+fn named_atomic(atomic: &TAtomic) -> &TAtomic {
+    match atomic {
+        TAtomic::Scalar(TScalar::ClassLikeString(class_string)) => {
+            class_string.constraint().unwrap_or(atomic)
+        }
+        atomic => atomic,
+    }
+}
+
+fn proven_methods(atomic: &TAtomic) -> impl Iterator<Item = &[u8]> {
+    let object = named_atomic(atomic);
+    std::iter::once(object)
+        .chain(object.get_intersection_types().into_iter().flatten())
+        .filter_map(|t| match t {
+            TAtomic::Object(TObject::HasMethod(proven)) => Some(proven.method.as_bytes()),
+            _ => None,
+        })
 }
 
 fn without_requirements(c: &Checker, ty: &TUnion) -> Option<TUnion> {

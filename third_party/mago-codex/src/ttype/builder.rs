@@ -350,6 +350,12 @@ pub fn get_union_from_type(
             let entries = parameters.as_ref().map_or(&[][..], |parameters| parameters.entries.as_slice());
             if let [GenericParameterEntry { template: Some(template), inner, .. }, value, ..] = entries {
                 let bound = get_union_from_type(inner, scope, type_context, classname)?;
+                // TypeNodeResolver::resolveDependentArrayTypeNode(): the bound is an array key
+                if !bound.types.iter().all(|atomic| atomic.is_int() || atomic.is_any_string() || atomic.is_array_key())
+                {
+                    return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span()));
+                }
+
                 let name = word(template.name.value);
 
                 wrap_atomic(get_key_template_array(

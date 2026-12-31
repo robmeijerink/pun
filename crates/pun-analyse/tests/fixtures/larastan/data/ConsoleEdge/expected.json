@@ -1,5 +1,5 @@
 {
-    "how": "PHPStan 2.2.7 + Larastan 3.10.0 at level 0, on these commands copied to app/Console/Commands/PunEdge of a pinkary checkout (namespace App\\Console\\Commands\\PunEdge)",
+    "how": "PHPStan 2.2.7 + Larastan 3.10.0 at level 0, on these commands copied to app/Console/Commands/PunEdge of a pinkary checkout (namespace App\\Console\\Commands\\PunEdge); the SetAliases commands: PHPStan 2.3.5 + Larastan 3.14.0",
     "errors": [
         {
             "file": "AliasesAttrCommand.php",
@@ -66,6 +66,30 @@
             "line": 16,
             "identifier": "larastan.console.undefinedArgument",
             "message": "Command \"pun:sp\" does not have argument \"nope\"."
+        },
+        {
+            "file": "SetAliasesCommand.php",
+            "line": 20,
+            "identifier": "larastan.console.undefinedArgument",
+            "message": "Command \"pun:set-aliases\" does not have argument \"nope\"."
+        },
+        {
+            "file": "SetAliasesCommand.php",
+            "line": 20,
+            "identifier": "larastan.console.undefinedArgument",
+            "message": "Command \"pun:set-aliases-again\" does not have argument \"nope\"."
+        },
+        {
+            "file": "SetAliasesOverriddenCommand.php",
+            "line": 20,
+            "identifier": "larastan.console.undefinedArgument",
+            "message": "Command \"pun:from-property\" does not have argument \"nope\"."
+        },
+        {
+            "file": "SetAliasesOverriddenCommand.php",
+            "line": 20,
+            "identifier": "larastan.console.undefinedArgument",
+            "message": "Command \"pun:set-aliases-overridden\" does not have argument \"nope\"."
         }
     ]
 }

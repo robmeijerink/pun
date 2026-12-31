@@ -17,6 +17,7 @@ use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::flags::MetadataFlags;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::function_like::ReflectedSideEffects;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
@@ -57,6 +58,7 @@ use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
 use mago_syntax::cst::BinaryOperator;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_word::Word;
@@ -435,6 +437,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     // Pun: a remembered call keeps its narrowing as assertions apart from the locals (`stable_method_call_assertions`),
@@ -452,6 +455,7 @@ where
         if_false_assertions,
         template_result,
         parameters,
+        false,
         false,
     );
 
@@ -496,15 +500,18 @@ where
         artifacts.if_false_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
     }
 
+    // PHPStan asks a conditional return type before the `@phpstan-assert` tags
+    let conditional = conditional_never_assertions(metadata);
     record_null_context_assertions(
         context,
         block_context,
         artifacts,
         invoication,
         this_variable,
-        &metadata.assertions,
+        conditional.as_ref().unwrap_or(&metadata.assertions),
         template_result,
         parameters,
+        conditional.is_some(),
     );
 
     apply_plugin_assertions(
@@ -949,6 +956,71 @@ where
     }
 }
 
+/// DefaultNarrowingHelper::specifyTypesFromConditionalReturnType() as a statement: after `($x is T ? never : …)` the
+/// argument for `$x` is not a `T`, and after `($x is T ? … : never)` it is one.
+fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTreeMap<Word, Conjunction<Assertion>>> {
+    let returns = &metadata.return_type_metadata.as_ref()?.type_union;
+    let [TAtomic::Conditional(conditional)] = returns.types.as_ref() else { return None };
+    let [TAtomic::Variable(parameter)] = conditional.subject.types.as_ref() else { return None };
+    // PHPStan looks for a `never` else first; `is not` swaps what a branch says
+    let is_target = if conditional.otherwise.is_never() {
+        !conditional.negated
+    } else if conditional.then.is_never() {
+        conditional.negated
+    } else {
+        return None;
+    };
+
+    let mut assertions = Conjunction::default();
+    for atomic in conditional.target.types.iter() {
+        match atomic {
+            // a template is only known at the call
+            TAtomic::GenericParameter(_) => return None,
+            TAtomic::Mixed(mixed) if mixed.is_truthy() => {
+                assertions.push(if is_target { Assertion::Truthy } else { Assertion::Falsy });
+            }
+            // every value is a `mixed`, so there is nothing to tell
+            TAtomic::Mixed(_) => return None,
+            // not `true` narrows a variable to a falsy value, while not `false` takes away only `false`
+            atomic if !is_target && atomic.is_true() => assertions.push(Assertion::Falsy),
+            atomic if is_target => assertions.push(Assertion::IsType(atomic.clone())),
+            atomic => assertions.push(Assertion::IsNotType(atomic.clone())),
+        }
+    }
+
+    Some(BTreeMap::from([(*parameter, assertions)]))
+}
+
+/// PHPStan narrows a condition by a conditional return type without taking anything from a variable or property being
+/// truthy: `!$a` and `$a && $b` narrow neither, where `$a === null` and `is_null($a)` do. `empty($a)` still takes
+/// `null` away.
+fn without_truthy_values(clauses: Vec<Clause>, expression: &Expression<'_>) -> Vec<Clause> {
+    let empty = matches!(unwrap_expression(expression), Expression::Construct(Construct::Empty(_)));
+
+    (clauses.into_iter())
+        .filter_map(|clause| {
+            let truthy = clause.possibilities.len() == 1
+                && clause.possibilities.iter().all(|(key, assertions)| {
+                    !key.as_bytes().ends_with(b"()") && assertions.values().all(|a| matches!(a, Assertion::Truthy))
+                });
+            if !truthy {
+                return Some(clause);
+            }
+            let key = clause.possibilities.keys().next().copied().filter(|_| empty)?;
+            let not_null = Assertion::IsNotType(TAtomic::Null);
+
+            Some(Clause::new(
+                AssertionMap::from_iter([(key, AssertionMap::from_iter([(not_null.to_hash(), not_null)]))]),
+                clause.condition_span,
+                clause.span,
+                Some(clause.wedge),
+                Some(clause.reconcilable),
+                Some(clause.generated),
+            ))
+        })
+        .collect()
+}
+
 fn record_null_context_assertions<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -958,6 +1030,7 @@ fn record_null_context_assertions<'ctx, 'arena, A>(
     assertions: &BTreeMap<Word, Conjunction<Assertion>>,
     template_result: &TemplateResult,
     parameters: &WordMap<TUnion>,
+    from_conditional_return: bool,
 ) where
     A: Arena,
 {
@@ -978,6 +1051,7 @@ fn record_null_context_assertions<'ctx, 'arena, A>(
         template_result,
         parameters,
         true,
+        from_conditional_return,
     );
 
     block_context
@@ -2094,6 +2168,7 @@ fn resolve_invocation_assertion<'ctx, 'arena, A>(
     template_result: &TemplateResult,
     parameters: &WordMap<TUnion>,
     is_unconditional_assert: bool,
+    from_conditional_return: bool,
 ) -> AssertionMap<Word, AssertionSet>
 where
     A: Arena,
@@ -2612,7 +2687,10 @@ where
                         }
                     };
 
-                    let new_clauses = clauses.unwrap_or_default();
+                    let mut new_clauses = clauses.unwrap_or_default();
+                    if from_conditional_return {
+                        new_clauses = without_truthy_values(new_clauses, assertion_expression);
+                    }
                     if !new_clauses.is_empty() {
                         has_non_redundant_assertion = true;
                     }
@@ -3192,6 +3270,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     for (variable, assertion_set) in resolved_if_true_assertions {
@@ -3208,6 +3287,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     for (variable, assertion_set) in resolved_if_false_assertions {
@@ -3223,6 +3303,7 @@ where
         &assertions.type_assertions,
         template_result,
         parameters,
+        false,
     );
 
     Ok(())

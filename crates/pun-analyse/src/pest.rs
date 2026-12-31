@@ -127,10 +127,9 @@ pub(crate) struct TestCase {
     pub(crate) traits: Vec<String>,
 }
 
-/// On with the switch. `load()` reads `tests/Pest.php`.
+/// On with the switch.
 #[derive(Clone, Debug)]
 pub struct Pest {
-    root: PathBuf,
     bindings: Arc<Bindings>,
     /// The attributes of the models, with the Laravel extension on: what a higher-order expectation reads of one.
     pub(crate) models: Arc<Models>,
@@ -140,11 +139,17 @@ impl Pest {
     /// On when the parameters hold the `pest` structure `pun_config` writes with the switch.
     pub fn from_params(root: &Path, params: &Array) -> Option<Pest> {
         params.get_str("pest").and_then(Value::as_array)?;
+        let path = root.join("tests/Pest.php");
+        let contents = std::fs::read(&path).unwrap_or_default();
         Some(Pest {
-            root: root.to_path_buf(),
-            bindings: Arc::default(),
+            bindings: Arc::new(read_bindings(&path, &contents)),
             models: Arc::default(),
         })
+    }
+
+    /// The classes and traits `tests/Pest.php` binds.
+    pub(crate) fn bound_classes(&self) -> impl Iterator<Item = &str> {
+        (self.bindings.iter()).flat_map(|chain| chain.names.iter().map(String::as_str))
     }
 }
 
@@ -959,11 +964,7 @@ impl crate::AnalyseExtension for Pest {
 
     fn prepare_codebase(&self, _: &Project, _: &mut CodebaseMetadata) {}
 
-    fn load(&mut self, _: &Project, _: &CodebaseMetadata) {
-        let path = self.root.join("tests/Pest.php");
-        let contents = std::fs::read(&path).unwrap_or_default();
-        self.bindings = Arc::new(read_bindings(&path, &contents));
-    }
+    fn load(&mut self, _: &Project, _: &CodebaseMetadata) {}
 
     fn register(&self, registry: &mut PluginRegistry, _: &[u8], _: &ResolvedNames<'_>) {
         let test_case = Arc::new(FileTestCase {

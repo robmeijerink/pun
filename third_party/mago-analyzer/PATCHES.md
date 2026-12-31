@@ -6435,3 +6435,11 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
   a parameter into the assertion PHPStan reads from it.
 
 `crates/pun-analyse/tests/fixtures/coverage/conditional-never` covers it against PHPStan 2.3.5 at level 9.
+
+## An accumulator callback
+
+- `invocation/analyzer.rs`: a callback taking `TInitial|TReturn` and returning `TReturn` is walked once for its return
+  before its parameters are typed (`accumulates_unbound_return()`). What it returns there
+  is not benevolent (`without_leniency()`): PHPStan keeps `float|int` a plain union.
+
+`crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.

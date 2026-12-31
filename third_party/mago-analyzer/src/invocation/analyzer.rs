@@ -37,6 +37,7 @@ use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::flags::UnionFlags;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
@@ -212,6 +213,42 @@ fn gather_raw_callback<'ctx, 'arena, A: Arena>(
         )?;
         Ok(scratch.get_expression_type(expression).cloned())
     })
+}
+
+/// PHPStan infers a template from a callback's return as a plain union: the leniency of `mixed + int`, its benevolent
+/// `float|int`, does not travel with it.
+fn without_leniency(mut callback: TUnion) -> TUnion {
+    for atomic in callback.types.to_mut() {
+        if let TAtomic::Callable(TCallable::Signature(signature)) = atomic
+            && let Some(returned) = signature.get_return_type_mut()
+        {
+            returned.flags.set(UnionFlags::IGNORE_NULLABLE_ISSUES, false);
+            returned.flags.set(UnionFlags::IGNORE_FALSABLE_ISSUES, false);
+        }
+    }
+
+    callback
+}
+
+/// Whether a callback takes, in a union with other types, the template that only its own return can bind.
+fn accumulates_unbound_return(parameter_type: &TUnion, templates: &TemplateResult) -> bool {
+    let [TAtomic::Callable(TCallable::Signature(signature))] = parameter_type.types.as_ref() else {
+        return false;
+    };
+    let Some([TAtomic::GenericParameter(returned)]) = signature.get_return_type().map(|t| t.types.as_ref()) else {
+        return false;
+    };
+    let is_returned = |atomic: &TAtomic| {
+        matches!(atomic, TAtomic::GenericParameter(template)
+            if template.parameter_name == returned.parameter_name && template.defining_entity == returned.defining_entity)
+    };
+
+    (templates.lower_bounds.get(&returned.parameter_name))
+        .and_then(|by| by.get(&returned.defining_entity))
+        .is_none_or(Vec::is_empty)
+        && signature.get_parameters().iter().any(|parameter| {
+            parameter.get_type_signature().is_some_and(|t| t.types.len() > 1 && t.types.iter().any(is_returned))
+        })
 }
 
 /// Analyzes and verifies arguments passed to a function, method, or callable.
@@ -1289,6 +1326,45 @@ where
             gather_raw_callback(context, block_context, &invocation.target, argument_expression, base_type, metadata)?
         } else {
             None
+        };
+
+        // Pun: an accumulator, `callable(TInitial|TReturn, …): TReturn`, is typed with what its own body returns, as
+        // PHPStan's two looks at such a closure give it
+        let parameter_type = match &base_parameter_type_for_inference {
+            Some(base_type)
+                if arguments.types[*argument_offset].is_none()
+                    && artifacts.closure_bind_scope.is_none()
+                    && context.external_analysis_session.is_none()
+                    && accumulates_unbound_return(base_type, template_result)
+                    && let Some(metadata) =
+                        context.codebase.get_closure_at(context.source_file, argument_expression.span())
+                    && let Some(bounds) = closure_parameter_bounds(context, parameter_type.as_ref(), template_result)
+                    && let Some(returned) = gather_raw_callback(
+                        context,
+                        block_context,
+                        &invocation.target,
+                        argument_expression,
+                        &bounds,
+                        metadata,
+                    )? =>
+            {
+                infer_parameter_templates_from_argument(
+                    context,
+                    base_type,
+                    &without_leniency(returned),
+                    template_result,
+                    *argument_offset,
+                    argument_expression.span(),
+                );
+
+                Some(inferred_type_replacer::replace_with_polarity(
+                    base_type,
+                    template_result,
+                    context.codebase,
+                    mago_codex::ttype::template::variance::Variance::Contravariant,
+                ))
+            }
+            _ => parameter_type,
         };
 
         // GenericParametersAcceptorResolver selects a reflection from the argument's

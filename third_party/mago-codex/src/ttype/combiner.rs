@@ -38,6 +38,7 @@ use crate::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use crate::ttype::atomic::object::TObject;
 #[cfg(test)]
 use crate::ttype::atomic::object::named::TNamedObject;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::resource::TResource;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -526,6 +527,11 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
 
     let mut has_never = combination.value_types.contains_key(&*ATOM_NEVER);
 
+    // Pun: `object` holds a class that can't be found, which is a reference, as it holds any other class.
+    if combination.flags.contains(CombinationFlags::HAS_OBJECT_TOP_TYPE) {
+        combination.value_types.retain(|_, atomic| !matches!(atomic, TAtomic::Reference(TReference::Symbol { .. })));
+    }
+
     let combination_value_type_count = combination.value_types.len() + combination.named_objects.len() + callable_collision_count;
     let mixed_from_loop_isset = combination.flags.mixed_from_loop_isset().unwrap_or(false);
 
@@ -555,6 +561,8 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
 
         return vec![TAtomic::Never];
     }
+
+    crate::ttype::drop_absorbed_missing_classes(&mut new_types, codebase);
 
     new_types
 }
@@ -2458,7 +2466,7 @@ mod tests {
             &codebase,
             CombinerOptions::default(),
         );
-        assert_eq!(combined.len(), 2);
+        assert_eq!(combined, vec![intersection(&["A", "B"])]);
     }
 
     #[test]

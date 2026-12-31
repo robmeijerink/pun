@@ -2010,6 +2010,21 @@ the other, so `class-string<TD of M>` and `class-string<TR of M>`, or `class-str
 interfaces, could never be identical. GenericClassStringType::isSuperTypeOf() compares the objects they name.
 `crates/pun-analyse/tests/fixtures/coverage/class-string-overlap` covers it against PHPStan 2.3.5 at level 9.
 
+## Joined intersections of a missing class
+
+`ttype/mod.rs` `drop_absorbed_missing_classes()`, called at the end of `ttype/combiner.rs` `combine()`: the combiner
+compares objects through the class hierarchy, so it kept `Missing|(Missing&Post)` for a class that can't be found, and
+each further `instanceof` doubled the union. An object or a class string whose intersection has a missing class is now
+dropped when another member holds it, as TypeCombinator::union() does. It shares `drop_absorbed()` with
+`drop_absorbed_intersections()`. The absorbed member may have any other part (`static`, an enum, `hasMethod()`); the one
+that holds it has plain classes only. `object` also drops the reference to a missing class.
+
+`ttype/comparator/atomic_comparator.rs` `can_be_identical()`: a literal class string and a class string with a missing
+class overlap unless a class that exists rules the literal out, which is GenericClassStringType::isSuperTypeOf()'s maybe
+for a constant string. `$known::class === Missing::class` was reported as always false.
+
+`crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers both against PHPStan 2.3.5 at level 9.
+
 ## A patch keeps its `@phpstan-this-out`
 
 `metadata/function_like.rs` `apply_patch()` copied a stub's types, templates, throws and assertions onto the vendor

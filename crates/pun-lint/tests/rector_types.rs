@@ -30,6 +30,11 @@
 //! ClosureReturnTypeRector/Pun/iterable_member.php.inc: a `\Countable` returned under `is_iterable()`. PHPStan types it
 //! `Countable&iterable` and Rector 2.8.4 writes `: \Countable` (`NativePhpTypeNodeHelper::intersection()` drops the
 //! `iterable`); Mago narrows it to `never`, so Pun leaves the closure alone.
+//!
+//! ClosureReturnTypeRector/Pun/by_reference.php.inc (issue #579): its expected output is what Rector 2.9.7 wrote, not
+//! 2.9.2, the version Pun follows. 2.9.2 types a closure that returns a variable captured by reference from the value
+//! the variable has where the closure is created, and a later write makes the closure throw a TypeError. Pun takes only
+//! 2.9.7's by-reference check.
 
 use crate::common::{run_class, run_class_at, run_class_stubs};
 use pun_lint::Rule;

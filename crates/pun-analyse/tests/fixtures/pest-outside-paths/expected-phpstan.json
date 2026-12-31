@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {"file": "tests/Feature/SignInTest.php", "line": 5, "identifier": "method.notFound", "message": "Call to an undefined method Tests\\SigningTestCase::signUp()."},
+    {"file": "tests/Feature/SignInTest.php", "line": 6, "identifier": "phpstan.dumpType", "message": "Dumped type: Tests\\SigningTestCase"},
+    {"file": "tests/Feature/SignInTest.php", "line": 7, "identifier": "phpstan.dumpType", "message": "Dumped type: int"}
+  ]
+}

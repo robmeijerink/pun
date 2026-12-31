@@ -8,6 +8,7 @@ use pun_phpstan::types::{Tri, Type, sort_types, to_phpdoc};
 
 use crate::rules::support::phpdoc_writer::type_mapper::map_to_phpdoc;
 use crate::rules::support::phpdoc_writer::{DocTarget, TypeNode};
+use crate::rules::support::statement_edits::has_variable_used_by_reference;
 use crate::rules::types::compare::classes::with_classes;
 use crate::rules::types::compare::mapper::{TypeScope, expr_type};
 use crate::rules::types::compare::{
@@ -103,6 +104,10 @@ impl Rule for NoUnusedReturnType {
             }
         };
         if returns.is_empty() {
+            return;
+        }
+        // Rector 2.9.7: the value can change after the closure is created.
+        if (returns.iter().flatten()).any(|v| has_variable_used_by_reference(ctx, &chain, v)) {
             return;
         }
         let class = class_scope(ancestors);

@@ -167,12 +167,10 @@ impl Fixer for FullyQualifiedStrictTypesFixer {
                 let mut index = namespace.scope_start_index;
                 while (index as isize) < namespace.scope_end_index as isize + index_diff {
                     let orig_size = tokens.count();
-                    let t = &tokens[index];
-                    let (open, close) = (t.equals("{", true), t.equals("}", true));
-                    let token = t.clone();
-                    if open {
+                    let token = &tokens[index];
+                    if token.equals("{", true) {
                         opened_curly_brackets += 1;
-                    } else if close {
+                    } else if token.equals("}", true) {
                         st.reserved_identifiers_by_level
                             .remove(&opened_curly_brackets);
                         opened_curly_brackets -= 1;
@@ -561,20 +559,13 @@ impl FullyQualifiedStrictTypesFixer {
         uses: &OMap,
         ns: &[u8],
     ) {
-        let names: Vec<Vec<u8>> = functions_analyzer
-            .get_function_arguments(tokens, index)
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
-        for name in names {
-            let argument = functions_analyzer
-                .get_function_arguments(tokens, index)
-                .into_iter()
-                .find(|(n, _)| *n == name)
-                .unwrap()
-                .1;
-            if let Some(type_analysis) = &argument.type_analysis {
-                self.replace_by_short_type(st, tokens, type_analysis, uses, ns);
+        let mut arguments = functions_analyzer.get_function_arguments(tokens, index);
+        for i in 0..arguments.len() {
+            if let Some(type_analysis) = &arguments[i].1.type_analysis
+                && self.replace_by_short_type(st, tokens, type_analysis, uses, ns)
+            {
+                // The new tokens moved the types that follow.
+                arguments = functions_analyzer.get_function_arguments(tokens, index);
             }
         }
         if let Some(return_type_analysis) =
@@ -810,7 +801,8 @@ impl FullyQualifiedStrictTypesFixer {
         type_: &TypeAnalysis,
         uses: &OMap,
         ns: &[u8],
-    ) {
+    ) -> bool {
+        let mut replaced = false;
         let mut index = type_.get_start_index();
         if tokens[index].is_kind(CT_NULLABLE_TYPE) {
             index = tokens.next_meaningful(index);
@@ -838,6 +830,7 @@ impl FullyQualifiedStrictTypesFixer {
                         if let Some(new_tokens) = self.determine_short_type(st, &content, uses, ns)
                         {
                             tokens.override_range(start, type_end_index, new_tokens);
+                            replaced = true;
                         }
                         end_index += tokens.count() - orig_count;
                         skip_next_yield = true;
@@ -859,6 +852,7 @@ impl FullyQualifiedStrictTypesFixer {
             type_end_index = index;
             index = tokens.next_meaningful(index);
         }
+        replaced
     }
 
     fn determine_short_type(

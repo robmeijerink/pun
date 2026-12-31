@@ -420,9 +420,6 @@ fn build_extended_expression_id<'ast, 'arena>(
         })) => {
             let method = remembered_method_name(method.value, argument_list)?;
             let object = get_expression_id(object, this_class_name, resolved_names, codebase)?;
-            if object.as_bytes().ends_with(b"()") {
-                return None;
-            }
 
             concat_word!(object.as_bytes(), b"->", method.as_bytes(), b"()")
         }
@@ -561,6 +558,29 @@ impl RememberedArguments {
         match expression {
             Expression::Literal(Literal::String(string)) => self.add(string.value?, 0),
             Expression::Literal(Literal::Integer(integer)) => self.add(integer.raw, 1),
+            Expression::Literal(Literal::Float(float)) => self.add(float.raw, 7),
+            Expression::Literal(Literal::True(_)) => self.add(b"true", 8),
+            Expression::Literal(Literal::False(_)) => self.add(b"false", 8),
+            Expression::Literal(Literal::Null(_)) => self.add(b"null", 8),
+            // a constant never changes
+            Expression::ConstantAccess(constant) => self.add(constant.name.value(), 9),
+            Expression::Access(Access::ClassConstant(access)) => {
+                let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
+                    return None;
+                };
+                match access.class {
+                    Expression::Identifier(class) => self.add(class.value(), 10),
+                    Expression::Self_(_) => self.add(b"self", 11),
+                    Expression::Static(_) => self.add(b"static", 11),
+                    Expression::Parent(_) => self.add(b"parent", 11),
+                    class => self.value(class)?,
+                }
+                self.add(constant.value, 12);
+            }
+            Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Negation(_), operand }) => {
+                self.value(operand)?;
+                self.add(b"-", 13);
+            }
             Expression::Variable(Variable::Direct(variable)) => {
                 let name = variable.name.strip_prefix(b"$").unwrap_or(variable.name);
                 self.variables.push('@');
@@ -635,9 +655,10 @@ pub fn remembered_call_reads(id: &[u8], variable: &[u8]) -> bool {
     let Some(name) = variable.strip_prefix(b"$") else {
         return false;
     };
-    let Some(arguments) = id.strip_suffix(b"()") else {
+    let Some(end) = memchr::memmem::rfind(id, b"()") else {
         return false;
     };
+    let arguments = &id[..end];
     let Some(hash) = memchr::memrchr(b'#', arguments) else {
         return false;
     };
@@ -649,6 +670,18 @@ pub fn remembered_call_reads_variables(id: &[u8]) -> bool {
     id.strip_suffix(b"()")
         .and_then(|arguments| Some(&arguments[memchr::memrchr(b'#', arguments)?..]))
         .is_some_and(|arguments| arguments.contains(&b'@'))
+}
+
+/// The calls whose results `id` reads through: `$a->b()` for `$a->b()->c`.
+pub fn call_results_read(id: &[u8]) -> impl Iterator<Item = Word> {
+    memchr::memmem::find_iter(id, b"()")
+        .filter(|at| matches!(id.get(at + 2), Some(b'-' | b'?')))
+        .map(|at| word(&id[..at + 2]))
+}
+
+/// Whether every call whose result `id` reads through is remembered.
+pub fn reads_remembered_calls(id: &[u8], remembered: &WordSet) -> bool {
+    call_results_read(id).all(|call| remembered.contains(&call))
 }
 
 /// The method name part of a remembered method call's id: the name, with its arguments' part after it.
@@ -669,10 +702,7 @@ pub fn get_property_access_expression_id<'ast, 'arena>(
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
     let object = get_expression_id(object_expression, this_class_name, resolved_names, codebase)?;
-    if object.as_bytes().ends_with(b"()") {
-        return None;
-    }
-
+    // a property of a call's result is narrowed while the call is remembered
     let property = get_member_selector_id(selector, this_class_name, resolved_names, codebase)?;
 
     Some(if is_null_safe {

@@ -6416,3 +6416,34 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `atomic_objects_can_intersect()`: an enum and a missing class intersect.
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers it against PHPStan 2.3.5 at level 9.
+
+## Constant arguments, and properties of a remembered call's result
+
+- `utils/expression/mod.rs`: `remembered_arguments()` also takes constants, `true`, `false`, `null`, floats and
+  negations; a property read off a call's result has an id, and so does a call on another call's result.
+- `expression/call/mod.rs` remembers a chained call only along with the calls it goes through.
+- `reconciler/mod.rs` narrows such a property only when the calls on the way are remembered, and
+  `expression/assignment/mod.rs` forgets it with them. Typing such a path, the
+  reconciler no longer leaves the call in the locals, which hid what was known of it.
+- `invocation/post_process.rs`: a static method's own assertion on a property read off a call's result applies.
+
+`crates/pun-analyse/tests/fixtures/coverage/remembered-results` covers it against PHPStan 2.3.5 at level 9.
+
+## A conditional return type that never returns
+
+- `invocation/post_process.rs`: `conditional_never_assertions()` turns a `never` branch of a conditional return type on
+  a parameter into the assertion PHPStan reads from it. A `true` or `false` target also narrows what the condition is
+  made of (`$a === null`), without a bare value being truthy (`without_truthy_values()`); `non-empty-mixed` narrows the
+  argument alone.
+
+`crates/pun-analyse/tests/fixtures/coverage/conditional-never` covers it against PHPStan 2.3.5 at level 9.
+
+## An accumulator callback
+
+- `invocation/analyzer.rs`: a callback taking `TInitial|TReturn` and returning `TReturn` is walked once for its return
+  before its parameters are typed (`accumulator_bounds()`). An initial value the call leaves out is its default.
+- `expression/binary/arithmetic.rs`: in that walk the carry is a union of unbound templates, marked with mago-codex's
+  `UnionFlags::UNBOUND_TEMPLATE_UNION`. PHPStan takes it for no MixedType, so `carry + int` is a plain `float|int` and
+  `carry + mixed` the benevolent `(float|int)`, without an array.
+
+`crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.

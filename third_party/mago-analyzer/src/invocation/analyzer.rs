@@ -37,6 +37,7 @@ use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::flags::UnionFlags;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
@@ -212,6 +213,65 @@ fn gather_raw_callback<'ctx, 'arena, A: Arena>(
         )?;
         Ok(scratch.get_expression_type(expression).cloned())
     })
+}
+
+/// PHPStan's first look at an accumulator callback, `callable(TInitial|TReturn, …): TReturn`: the parameter's bounds,
+/// with each parameter that takes the unbound return template marked as such. `None` for any other callback. A
+/// parameter the call leaves out, such as the initial value, binds its templates to its default.
+fn accumulator_bounds<A: Arena>(
+    context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
+    base_parameter_type: &TUnion,
+    parameter_type: Option<&TUnion>,
+    templates: &mut TemplateResult,
+) -> Option<TUnion> {
+    let [TAtomic::Callable(TCallable::Signature(signature))] = base_parameter_type.types.as_ref() else {
+        return None;
+    };
+    let [TAtomic::GenericParameter(returned)] = signature.get_return_type()?.types.as_ref() else {
+        return None;
+    };
+    let is_bound = (templates.lower_bounds.get(&returned.parameter_name))
+        .and_then(|by| by.get(&returned.defining_entity))
+        .is_some_and(|bounds| !bounds.is_empty());
+    if is_bound {
+        return None;
+    }
+
+    let accumulates = |parameter: &TCallableParameter| {
+        parameter.get_type_signature().is_some_and(|t| {
+            t.types.len() > 1
+                && t.types.iter().any(|atomic| {
+                    matches!(atomic, TAtomic::GenericParameter(template)
+                        if template.parameter_name == returned.parameter_name
+                            && template.defining_entity == returned.defining_entity)
+                })
+        })
+    };
+    if !signature.get_parameters().iter().any(accumulates) {
+        return None;
+    }
+
+    let passed = invocation.arguments_source.get_arguments();
+    if passed.iter().all(|argument| argument.is_positional()) {
+        for omitted in invocation.target.iter_parameters().skip(passed.len()) {
+            if let (Some(omitted_type), Some(default)) = (omitted.get_type(), omitted.get_default_type()) {
+                infer_parameter_templates_from_default(context, omitted_type, default, templates, true);
+            }
+        }
+    }
+
+    let mut bounds = closure_parameter_bounds(context, parameter_type, templates)?;
+    let [TAtomic::Callable(TCallable::Signature(bound_signature))] = bounds.types.to_mut().as_mut_slice() else {
+        return None;
+    };
+    for (parameter, bound) in signature.get_parameters().iter().zip(bound_signature.get_parameters_mut()) {
+        if accumulates(parameter) && let Some(bound) = bound.get_type_signature_mut() {
+            bound.flags.insert(UnionFlags::UNBOUND_TEMPLATE_UNION);
+        }
+    }
+
+    Some(bounds)
 }
 
 /// Analyzes and verifies arguments passed to a function, method, or callable.
@@ -1289,6 +1349,45 @@ where
             gather_raw_callback(context, block_context, &invocation.target, argument_expression, base_type, metadata)?
         } else {
             None
+        };
+
+        // Pun: an accumulator, `callable(TInitial|TReturn, …): TReturn`, is typed with what its own body returns, as
+        // PHPStan's two looks at such a closure give it
+        let parameter_type = match &base_parameter_type_for_inference {
+            Some(base_type)
+                if arguments.types[*argument_offset].is_none()
+                    && artifacts.closure_bind_scope.is_none()
+                    && context.external_analysis_session.is_none()
+                    && let Some(metadata) =
+                        context.codebase.get_closure_at(context.source_file, argument_expression.span())
+                    && let Some(bounds) =
+                        accumulator_bounds(context, invocation, base_type, parameter_type.as_ref(), template_result)
+                    && let Some(returned) = gather_raw_callback(
+                        context,
+                        block_context,
+                        &invocation.target,
+                        argument_expression,
+                        &bounds,
+                        metadata,
+                    )? =>
+            {
+                infer_parameter_templates_from_argument(
+                    context,
+                    base_type,
+                    &returned,
+                    template_result,
+                    *argument_offset,
+                    argument_expression.span(),
+                );
+
+                Some(inferred_type_replacer::replace_with_polarity(
+                    base_type,
+                    template_result,
+                    context.codebase,
+                    mago_codex::ttype::template::variance::Variance::Contravariant,
+                ))
+            }
+            _ => parameter_type,
         };
 
         // GenericParametersAcceptorResolver selects a reflection from the argument's

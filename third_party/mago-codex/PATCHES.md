@@ -2025,6 +2025,10 @@ for a constant string. `$known::class === Missing::class` was reported as always
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers both against PHPStan 2.3.5 at level 9.
 
+## A `mixed` that stands for unbound templates
+
+`ttype/flags.rs` adds `UnionFlags::UNBOUND_TEMPLATE_UNION`. mago-analyzer's "An accumulator callback" sets and reads it.
+
 ## A patch keeps its `@phpstan-this-out`
 
 `metadata/function_like.rs` `apply_patch()` copied a stub's types, templates, throws and assertions onto the vendor

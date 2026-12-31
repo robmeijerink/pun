@@ -885,3 +885,49 @@ fn larastan_app_helpers_prove_nullsafe_objects() {
         ]
     );
 }
+
+/// The `Application` contract has no offsets, so PHPStan reports one and reads `mixed`; the concrete application is
+/// an `ArrayAccess` and Larastan resolves the binding. PHPStan 2.3.5 with Larastan 3.14.0 gives both.
+#[test]
+fn contract_offsets_are_not_read() {
+    let root = std::env::temp_dir().join(format!("pun-contract-offsets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let framework = root.join("vendor/laravel/framework/src/Illuminate/Foundation");
+    std::fs::create_dir_all(&framework).unwrap();
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(
+        framework.join("Application.php"),
+        "<?php\n\nnamespace Illuminate\\Foundation;\n\nabstract class Application implements \\Illuminate\\Contracts\\Foundation\\Application, \\ArrayAccess\n{\n    const VERSION = '13.23.0';\n\n    public function registerCoreContainerAliases()\n    {\n        foreach (['config' => [\\Illuminate\\Config\\Repository::class]] as $key => $aliases) {\n            foreach ($aliases as $alias) {\n                $this->alias($key, $alias);\n            }\n        }\n    }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("laravel.php"),
+        "<?php\n\nnamespace Illuminate\\Contracts\\Container {\n    interface Container {}\n}\n\nnamespace Illuminate\\Contracts\\Foundation {\n    interface Application extends \\Illuminate\\Contracts\\Container\\Container {}\n}\n\nnamespace Illuminate\\Config {\n    class Repository {}\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("app/Probe.php"),
+        "<?php\n\nfunction probe(\\Illuminate\\Contracts\\Foundation\\Application $contract, \\Illuminate\\Foundation\\Application $app): void\n{\n    \\PHPStan\\dumpType($contract['config']['app.key']);\n    \\PHPStan\\dumpType($app['config']);\n}\n",
+    )
+    .unwrap();
+    let mut parameters = Array::new();
+    parameters.set(Key::from("level"), Parameter::Str("max".into()));
+    parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+    let mut project = Project::from_config(&root, &parameters);
+    project.analysed = vec![root.join("app/Probe.php")];
+    project.scanned = vec![root.join("laravel.php"), framework.join("Application.php")];
+    let got: Vec<_> = run(&project)
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.line, e.message))
+        .collect();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(
+        got.contains(&(5, "Cannot access offset 'app.key' on mixed.".to_string())),
+        "{got:#?}"
+    );
+    assert!(
+        got.contains(&(6, "Dumped type: Illuminate\\Config\\Repository".to_string())),
+        "{got:#?}"
+    );
+}

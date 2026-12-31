@@ -6295,3 +6295,11 @@ the array arms here already did. An object that may gain offsets in a subclass r
 
 `crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
 them against PHPStan 2.3.5.
+
+## Conversions of a type with no string
+
+- `expression/binary/concat.rs` `has_no_string()`: a `(string)` cast, a concatenation and `strval()` of a type with an
+  array, an enum or an object without `__toString()` give an error type, as `Type::toString()` does.
+  Interpolation is unchanged.
+
+`crates/pun-analyse/tests/fixtures/coverage/failed-conversions` covers it against PHPStan 2.3.5 at level 10.

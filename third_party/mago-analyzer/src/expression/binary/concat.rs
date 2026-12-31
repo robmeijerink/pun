@@ -8,6 +8,7 @@ use mago_word::word;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
@@ -15,6 +16,7 @@ use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::combine;
+use mago_codex::ttype::get_error;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::union::TUnion;
@@ -494,7 +496,26 @@ where
     let left = artifacts.get_expression_type(binary.lhs).unwrap_or(&general);
     let right = artifacts.get_expression_type(binary.rhs).unwrap_or(&general);
 
+    if has_no_string(left, context.codebase) || has_no_string(right, context.codebase) {
+        return get_error();
+    }
+
     resolve_concat_type(left, right, context)
+}
+
+/// Whether `Type::toString()` is an ErrorType, as it is when any member has no string: an array, an enum, or an object
+/// whose class has no `__toString()`.
+pub(crate) fn has_no_string(operand_type: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    operand_type.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(_) | TAtomic::Object(TObject::Enum(_)) => true,
+        TAtomic::Object(TObject::Named(object)) => {
+            let name = object.name.as_bytes();
+            object.intersection_types.is_none()
+                && codebase.get_class_like(name).is_some()
+                && !codebase.method_exists(name, b"__toString")
+        }
+        _ => false,
+    })
 }
 
 /// `InitializerExprTypeResolver::resolveConcatType()`.

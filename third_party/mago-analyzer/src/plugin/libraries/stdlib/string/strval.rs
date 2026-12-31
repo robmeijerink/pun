@@ -1,8 +1,10 @@
 //! `strval()` return type provider.
 
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::get_error;
 use mago_codex::ttype::union::TUnion;
 
+use crate::expression::binary::concat::has_no_string;
 use crate::expression::binary::concat::to_string_type;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -34,6 +36,10 @@ impl FunctionReturnTypeProvider for StrvalProvider {
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
         let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+
+        if has_no_string(value_type, context.codebase()) {
+            return Some(get_error());
+        }
 
         is_scalar(value_type).then(|| to_string_type(value_type, context.codebase(), context.settings()))
     }

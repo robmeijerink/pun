@@ -62,6 +62,7 @@ use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
 use mago_text_edit::TextEdit;
 
+use crate::expression::binary::concat::has_no_string;
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
@@ -538,14 +539,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
 
                         let operand_expression_id = get_block_expression_id(self.operand, context, block_context);
 
-                        cast_type_to_string(
+                        let string = cast_type_to_string(
                             &t,
                             operand_expression_id.as_ref().map(|w| w.as_bytes()),
                             context,
                             block_context,
                             artifacts,
                             self.span(),
-                        )?
+                        )?;
+
+                        // reported above; `Type::toString()` gives an ErrorType
+                        if has_no_string(&t, context.codebase) { get_error() } else { string }
                     }
                     None => get_string(),
                 };

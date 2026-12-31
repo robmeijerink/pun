@@ -6368,3 +6368,8 @@ names now carries the `HasMethod` part, as an object of the class already did, a
 or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receivers.rs`). PHPStan has
 `class-string<A>&hasMethod(zap)`.
 `crates/pun-analyse/tests/fixtures/coverage/method-exists-properties` covers it against PHPStan 2.3.5 at level 9.
+
+## The string a value converts to
+
+- `lib.rs` exports `expression/binary/concat.rs` `to_string_type()`, so Pun's `sprintf()` return type can read what each
+  value becomes as a string (SprintfFunctionDynamicReturnTypeExtension).

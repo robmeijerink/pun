@@ -157,7 +157,6 @@
 9 Functions/CallToFunctionParametersRuleTest::testBug11533
 9 Functions/CallToFunctionParametersRuleTest::testBug13247
 9 Functions/CallToFunctionParametersRuleTest::testBug14312b
-9 Functions/CallToFunctionParametersRuleTest::testBug6987
 9 Functions/CallToFunctionParametersRuleTest::testBug8659
 9 Functions/CallToFunctionParametersRuleTest::testBug9559
 9 Functions/CallToFunctionParametersRuleTest::testCountArrayShift

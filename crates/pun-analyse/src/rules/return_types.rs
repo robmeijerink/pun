@@ -51,6 +51,8 @@ pub(super) fn registry(
     }
     registry.register_function_provider(Benevolent);
     registry.register_function_provider(ConstantSprintf);
+    registry.register_function_provider(super::sprintf_accessories::SprintfAccessories);
+    registry.register_function_provider(super::constant_case::ConstantCase);
     registry.register_function_provider(ReplaceOfMixed);
     registry.register_function_provider(StrtotimeOfMixed);
     registry.register_function_provider(Hrtime);

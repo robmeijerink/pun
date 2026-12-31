@@ -57,6 +57,7 @@ mod expression;
 mod formula;
 mod invocation;
 
+pub use expression::binary::concat::to_string_type;
 pub use invocation::MethodInvocationKind;
 mod native;
 mod readonly;

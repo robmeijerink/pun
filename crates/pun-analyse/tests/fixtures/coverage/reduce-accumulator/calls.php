@@ -91,3 +91,15 @@ function passed(Bag $bag): void
 	$total = $bag->reduce(fn ($carry, $item) => $carry + $item, 0);
 	takesInt($total);
 }
+
+// without an initial value the carry starts as the default, `null`
+/** @param Bag<int> $bag */
+function started(Bag $bag): void
+{
+	$one = $bag->reduce(function ($carry, $item) {
+		\PHPStan\dumpType($carry);
+
+		return 1;
+	});
+	\PHPStan\dumpType($one);
+}

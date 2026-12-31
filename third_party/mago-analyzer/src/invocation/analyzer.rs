@@ -215,6 +215,25 @@ fn gather_raw_callback<'ctx, 'arena, A: Arena>(
     })
 }
 
+/// Binds the templates of the parameters the call leaves out to their defaults, as the call does once all its
+/// arguments are read. Always true, so that it can stand in a condition chain.
+fn bind_omitted_defaults<A: Arena>(
+    context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
+    template_result: &mut TemplateResult,
+) -> bool {
+    let passed = invocation.arguments_source.get_arguments();
+    if passed.iter().all(|argument| argument.is_positional()) {
+        for parameter in invocation.target.iter_parameters().skip(passed.len()) {
+            if let (Some(parameter_type), Some(default)) = (parameter.get_type(), parameter.get_default_type()) {
+                infer_parameter_templates_from_default(context, parameter_type, default, template_result, true);
+            }
+        }
+    }
+
+    true
+}
+
 /// PHPStan infers a template from a callback's return as a plain union: the leniency of `mixed + int`, its benevolent
 /// `float|int`, does not travel with it.
 fn without_leniency(mut callback: TUnion) -> TUnion {
@@ -1336,6 +1355,8 @@ where
                     && artifacts.closure_bind_scope.is_none()
                     && context.external_analysis_session.is_none()
                     && accumulates_unbound_return(base_type, template_result)
+                    // an omitted initial value is its default, `null`
+                    && bind_omitted_defaults(context, invocation, template_result)
                     && let Some(metadata) =
                         context.codebase.get_closure_at(context.source_file, argument_expression.span())
                     && let Some(bounds) = closure_parameter_bounds(context, parameter_type.as_ref(), template_result)

@@ -56,6 +56,20 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $i of function ReduceAccumulator\\takesInt expects int, float|int given.",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 104,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|null",
+   "tip": null
   }
  ]
 }

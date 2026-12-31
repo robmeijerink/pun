@@ -6383,3 +6383,10 @@ or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receiver
 - `invocation/post_process.rs`: a method with side effects on a variable forgets the calls reading it.
 
 `crates/pun-analyse/tests/fixtures/coverage/remembered-arguments` covers it against PHPStan 2.3.5.
+
+## A property read after a value that doesn't fit its PHPDoc type
+
+- `expression/assignment/property_assignment.rs` and `static_property_assignment.rs`: a property with a native type
+  reads the assigned value within that type, not the PHPDoc type (AssignHandler).
+
+`crates/pun-analyse/tests/fixtures/coverage/property-assigned-type` covers it against PHPStan 2.3.5 at level 9.

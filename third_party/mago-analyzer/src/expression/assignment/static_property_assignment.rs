@@ -23,6 +23,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::property_assignment::within_native_type;
 use crate::resolver::static_property::resolve_static_properties;
 use crate::utils::get_type_diff;
 
@@ -59,6 +60,7 @@ where
         })
         .flatten();
     let mut in_place_mismatch_reported = false;
+    let single_property = property_resolution.properties.len() == 1;
     for resolved_property in property_resolution.properties {
         if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
             context
@@ -177,7 +179,14 @@ where
             _ => stored_type,
         })
     } else {
-        resolved_property_type
+        match native_float_types.as_slice() {
+            [native_type] if single_property && context.settings.memoize_properties => {
+                within_native_type(assigned_value_type, native_type, context.codebase)
+                    .map(|ty| store_ints_as_floats(native_type, ty))
+                    .or(resolved_property_type)
+            }
+            _ => resolved_property_type,
+        }
     };
 
     if property_resolution.has_ambiguous_path

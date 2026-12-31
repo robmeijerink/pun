@@ -202,7 +202,7 @@ fn decimal_string_metadata_and_intersections_match_the_public_type_api() {
         );
         assert_eq!(
             json!({
-                "decimal": string.is_decimal_integer().map_or("Maybe", |yes| if yes { "Yes" } else { "No" }),
+                "decimal": string.get_decimal_int().map_or("Maybe", |yes| if yes { "Yes" } else { "No" }),
                 "numeric": string.is_known_numeric(), "nonempty": string.is_non_empty(),
                 "lower": string.is_lowercase(), "upper": string.is_uppercase(),
             }),

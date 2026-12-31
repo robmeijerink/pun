@@ -53,7 +53,7 @@ pub(crate) fn is_contained_by(
 
     let mut all_parameters_match = true;
     for (parameter_offset, container_type_parameter) in container_type_parameters.iter().enumerate() {
-        let Some((template_name, _)) = container_metadata.template_types.get_index(parameter_offset) else {
+        let Some((template_name, template)) = container_metadata.template_types.get_index(parameter_offset) else {
             continue;
         };
 
@@ -86,6 +86,21 @@ pub(crate) fn is_contained_by(
         if input_type_parameters.is_none() && !bound_by_extends {
             specialized_template_type.set_from_unspecified_template(true);
         }
+
+        let bound = &template.constraint;
+        let fits_bound =
+            |input: &TUnion, container: &TUnion| union_comparator::is_contained(codebase, input, container);
+        let container_type_parameter = if !bound.is_mixed()
+            && !bound.has_template_types()
+            && !container_type_parameter.from_template_fallback()
+            && !fits_bound(container_type_parameter, bound)
+            && fits_bound(bound, container_type_parameter)
+            && fits_bound(&specialized_template_type, bound)
+        {
+            bound
+        } else {
+            container_type_parameter
+        };
 
         let mut parameter_comparison_result = ComparisonResult::new();
 
@@ -145,6 +160,14 @@ pub(crate) fn is_contained_by(
             }
 
             continue;
+        }
+
+        if variance.is_covariant()
+            && input_is_container_class
+            && matches!(input_type_part, TAtomic::Object(TObject::Named(input_object))
+                if input_object.get_variance(parameter_offset).is_some_and(|variance| variance.is_bivariant()))
+        {
+            specialized_template_type = template.constraint.clone();
         }
 
         let forward_inside_assertion = inside_assertion && !specialized_template_type.has_template_types();
@@ -268,30 +291,14 @@ fn raw_input_fits_contravariant_parameter(
     let fixed_arms: Vec<TAtomic> =
         input_parameter.types.iter().filter(|atomic| !names_own_template(atomic)).cloned().collect();
     if !fixed_arms.is_empty()
-        && union_comparator::is_contained_by(
-            codebase,
-            container_parameter,
-            &TUnion::from_vec(fixed_arms),
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
+        && union_comparator::is_contained(codebase, container_parameter, &TUnion::from_vec(fixed_arms))
     {
         return Some(true);
     }
 
     Some(input_parameter.types.iter().any(|atomic| match atomic {
         TAtomic::GenericParameter(parameter) if parameter.defining_entity == own_entity => {
-            union_comparator::is_contained_by(
-                codebase,
-                container_parameter,
-                &parameter.constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            union_comparator::is_contained(codebase, container_parameter, &parameter.constraint)
         }
         _ => false,
     }))

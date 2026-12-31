@@ -61,25 +61,39 @@ impl FunctionReturnTypeProvider for ArrayColumnProvider {
         FunctionTarget::Exact(b"array_column")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_argument = invocation.get_argument(0, &[b"array"])?;
-        let array_type = context.get_expression_type(array_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_argument = call.get_argument(0, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array_argument)?;
 
         let array = array_type.get_single_array()?;
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
         let element_type = get_array_parameters(array, codebase).1;
 
-        let column_key_argument = invocation.get_argument(1, &[b"column_key"])?;
-        let column_key_type = context.get_expression_type(column_key_argument)?;
+        // `array_column()` skips rows that are neither arrays nor objects, and reads a template row by its bound.
+        let rows = element_type
+            .types
+            .iter()
+            .flat_map(|atomic| match atomic {
+                TAtomic::GenericParameter(parameter) => parameter.constraint.types.to_vec(),
+                atomic => vec![atomic.clone()],
+            })
+            .collect::<Vec<_>>();
+        let is_row = |atomic: &TAtomic| atomic.is_array() || matches!(atomic, TAtomic::Object(_));
+        let skips_rows = rows.iter().any(|atomic| !is_row(atomic));
+        let rows = rows.into_iter().filter(is_row).collect::<Vec<_>>();
+        if rows.is_empty() {
+            return None;
+        }
 
-        let index_key_argument = invocation.get_argument(2, &[b"index_key"]);
-        let index_key_type = index_key_argument.and_then(|arg| context.get_expression_type(arg));
+        let element_type = TUnion::from_vec(rows);
 
-        let non_empty = array.is_non_empty();
+        let column_key_argument = call.get_argument(1, &[b"column_key"])?;
+        let column_key_type = ctx.get_expression_type(column_key_argument)?;
+
+        let index_key_argument = call.get_argument(2, &[b"index_key"]);
+        let index_key_type = index_key_argument.and_then(|arg| ctx.get_expression_type(arg));
+
+        let non_empty = array.is_non_empty() && !skips_rows;
 
         // Without a column or index key, `array_column()` returns every row as it is, like `array_values()`.
         if column_key_type.is_null() && index_key_type.is_none_or(TUnion::is_null) {
@@ -100,7 +114,7 @@ impl FunctionReturnTypeProvider for ArrayColumnProvider {
         }
 
         if let Some(result) = try_resolve_from_keyed_array(
-            context,
+            ctx,
             &element_type,
             column_key_type,
             index_key_argument,

@@ -269,7 +269,8 @@ pub(in super::super) fn arrow_function(c: &mut Checker, f: &ArrowFunction) {
         c,
         &ret,
         Some(f.expression),
-        f.expression.span(),
+        // PHPStan's tree has no parentheses, so the error is on the expression's own line
+        super::flow::unparen(f.expression).span(),
         "Anonymous function",
         generator,
     );

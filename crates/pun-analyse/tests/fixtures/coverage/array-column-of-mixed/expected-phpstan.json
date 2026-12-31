@@ -1,0 +1,124 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "columns.php",
+   "line": 9,
+   "identifier": "missingType.iterableValue",
+   "message": "Function ArrayColumnOfMixed\\columns() has parameter $native with no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "columns.php",
+   "line": 12,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 16,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $array of function array_column expects array, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<mixed>",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 17,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $array of function array_column expects array, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 18,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $array of function array_column expects array, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 19,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 19,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $array of function array_column expects array, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 20,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $array of function array_column expects array, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 21,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: list<list>",
+   "tip": null
+  },
+  {
+   "file": "columns.php",
+   "line": 21,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $callback of function array_map expects (callable(mixed): mixed)|null, Closure(array): list given.",
+   "tip": "Type #1 from the union: Type array of parameter #1 $page of passed callable needs to be same or wider than parameter type mixed of accepting callable."
+  }
+ ]
+}

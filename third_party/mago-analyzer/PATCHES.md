@@ -1,22 +1,86 @@
-# Mago analyzer 1.68.0: maintained patches
+# Mago analyzer 1.74.1: maintained patches
 
 ## Source
 
 This directory contains the library source and normalized manifest from the published
-`mago-analyzer` 1.68.0 package. The package's `.cargo_vcs_info.json` identifies upstream
-revision `5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c`, directory `crates/analyzer`:
+`mago-analyzer` 1.74.1 package. The package's `.cargo_vcs_info.json` identifies upstream
+revision `61b38474881918a984c0a162b1426990e0a790e2`, directory `crates/analyzer`:
 
-<https://github.com/carthage-software/mago/tree/5b3c41f0df77fbcdfed0e852e73cf005ddb2d79c/crates/analyzer>
+<https://github.com/carthage-software/mago/tree/61b38474881918a984c0a162b1426990e0a790e2/crates/analyzer>
 
 The crates.io package checksum is
-`dd119d7762c77d8b4d7689fdb7d9769905758149793a59bf4c41012ac2cb161a`.
+`35a190d1d24d57a702f93e0eea2b87197246536b2369098c70ee721ecef74b5b`.
 `LICENSE-MIT` and `LICENSE-APACHE` come from the same upstream revision.
 
 The copy excludes registry bookkeeping, the package lockfile, upstream test fixtures,
 and benchmarks. The manifest removes those test targets and their development dependencies,
 except `indoc`, which the inline loop-convergence tests need.
-Every sibling `mago-*` dependency remains pinned to `=1.68.0`.
+Every sibling `mago-*` dependency remains pinned to `=1.74.1`.
 The root manifest patches `mago-analyzer` and `mago-codex`, excluding both directories from Pun's workspace members.
+
+## Superseded by upstream 1.69.0–1.74.1
+
+These patches, or the named parts of them, were removed in the 1.74.1 merge because upstream now ships the behaviour.
+
+- "Templates declared by array keys": `TKeyedArray::specialize()` replaces Pun's `at_key()` and `bound_form()`. The
+  passed-to type of an array literal and the entries `isset()` adds stay Pun's.
+- `utils/template.rs`: another ancestor that maps the same template. The file is upstream's.
+- "An explicit `mixed` casts to an array of explicit `mixed`", its `key_could_be_in_param()` part: upstream's
+  `can_be_identical()` accepts a mixed key.
+
+## Mago 1.69.0–1.74.1 changes rejected for PHPStan parity
+
+Checked against PHPStan 2.3.5 with a probe or a PHPStan-derived test in `pun-analyse`.
+
+Expected types:
+
+- `utils/expected_type.rs` (5c23508) is deleted with its calls: it types `new Box(1)` by the type it is written to,
+  where PHPStan reports `Box<int>` given for a `Box<int|string>`.
+- `invocation/analyzer.rs`, `pad_array_map_callback_type()` (58a229c): PHPStan adds no `null` to callback parameters.
+- `invocation/arguments.rs`, closure parameters inside an array argument (2800f4b), `expression/yield.rs`, closure
+  hints (f5b3fafd), `statement/function_like/mod.rs`, `hint_returned_closure`: PHPStan types such parameters `mixed`.
+
+Calls and templates:
+
+- `invocation/template_inference.rs`: 4df5385 (PHPStan has `object`) and c14dc1c (`bool`).
+- `invocation/post_process.rs`: `remember_method_results()`, since Pun's `stable_method_calls` also hold static calls,
+  function calls and native types; `callback_object()`, `forget_variables_bound_into_arguments()` and
+  `counts_with_side_effects` (PHPStan keeps what it knows after `array_map([$o, 'touch'], …)`, an array that holds
+  `&$v`, and `count($countable)`); `coalesced_default_passes` (`is_string($m ?? 'x')` says nothing about `$m`).
+- `invocation/post_process.rs` `is_readonly_property()`, `utils/expression/variable.rs`, `statement/class_like/`: only
+  the native modifier counts, as in `MutatingScope::isReadonlyPropertyFetch()`. Upstream's `keeps_its_value()` also
+  reads `@readonly` and `@immutable`, which PHPStan forgets after an impure call.
+- `resolver/static_method.rs`: 7bdfd83, 85384e6 and 4225afb. `expression/call/method_call.rs`: a8ee2ba (PHPStan still
+  narrows the receiver).
+- `plugin/libraries/stdlib/array/array_map.rs` (b2dc21b): a `void` callback gives `void` values, not `null`.
+
+Scopes and loops:
+
+- `statement/try.rs`: forgetting members after `finally` (f381dd8, f03dae5).
+- `statement/if.rs`: joining a failed `elseif` with every earlier clause (f887715). After an earlier `if` on the same
+  variable, `$a` stayed `'bbb'` where all its values were ruled out; PHPStan has `*NEVER*`.
+- `statement/loop/do.rs`: analysing `do … while (false)` once (9700e7b, 12b0c21). PHPStan has `int<1, max>` for `$i++`.
+- `statement/loop/memo.rs` stays disabled, and the last pass always runs: a reused pass drops Pun's native types, throw
+  scopes, variable flow and observations.
+- `reconciler/`: narrowing `array-key` loosely compared with a float, the optional `null` key of a negated `isset()`
+  (72ffb0d), truncating a list after a missing key, 7d6ee79, and dropping a sole shape in count narrowing.
+
+Expressions:
+
+- `expression/binary/`: `non-decimal-int-string` from a concatenation, `0.0 ** -1` as `INF|-INF`, `never instanceof X` as
+  `never`, and `false` for a bool ordered against an enum case (PHPStan has `bool`).
+- `expression/array.rs`, `expression/assignment/array_assignment.rs`: key templates kept by a spread or a write,
+  renumbered keys as `int<n, max>`, resource keys as `int<1, max>`, dropping objects without `ArrayAccess`.
+- `expression/assignment/mod.rs`: an unnamed `@var` typing a destructured value (`mixed`), and `$r = $o->float = 5` as
+  `5.0` (`5`). A write through a reference changes the other variable only for a certain alias.
+
+## Mago 1.69.0–1.74.1 merge adaptations
+
+- `external/protocol.rs`: upstream's decimal string flags take bits 4 and 5, so Pun's implied flags move to 6 and 7.
+- `assertion.rs` (7a543ac): all members must be arrays, not any. `formula.rs`: upstream's `false` clause only for
+  `isset()` and `!empty()`.
+- `context/block.rs`: `forget_members()` also drops Pun's remembered calls.
+- `resolver/method.rs`, `resolver/property.rs`: the ambiguity guard applies to `T of mixed` only.
 
 ## Superseded by upstream 1.67.0 and 1.68.0
 
@@ -5676,7 +5740,7 @@ signature keeps the derived intersection. A string assertion passes only an expl
 (`has_non_falsy_accessory()`), so `is_callable()` of a string gives `callable-string`, not
 `callable-string&non-falsy-string`; the `did_remove_type` check counts a callable assertion as truthy, since the
 assertion no longer passes the implied guarantee. `reconciler/macros.rs` builds its sample callable string without
-an explicit accessory. `external/protocol.rs` encodes `TString::is_truthy_implied` as flag bit 5 and decodes it, so
+an explicit accessory. `external/protocol.rs` encodes `TString::is_truthy_implied` as flag bit 7 and decodes it, so
 a callable string round-trips.
 `crates/pun-analyse/tests/callable_string_intersections.rs` covers it against PHPStan 2.3.5 at level 9.
 
@@ -5861,7 +5925,7 @@ one shape that two callable arrays now make, for its visibility.
 An array literal passed to `array<K of string, Closure(Box<K>): mixed>` types each closure by its own key, as PHPStan
 2.4's ArrayHandler does (shipfastlabs/pun#298). `AnalysisArtifacts::array_passed_to_type` now holds the array type, and
 `expected_value_type()` in `invocation/arguments.rs` takes the item's key: a key outside the bound expects nothing.
-`utils/expression/array.rs` reads an offset of such an array with `TKeyedArray::at_key()`, and
+`utils/expression/array.rs` reads an offset of such an array with `TKeyedArray::specialize()`, and
 `invocation/template_inference.rs` infers from its bound form, as `ArrayType::inferTemplateTypes()` does. So do a write,
 `+`, a spread and the arguments a function's return type provider reads: what comes out of such an array has no
 template. An entry that `isset()` or `array_key_exists()` adds has the value type at its key.
@@ -6295,6 +6359,37 @@ the array arms here already did. An object that may gain offsets in a subclass r
 
 `crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
 them against PHPStan 2.3.5.
+
+## `method_exists()` keeps the method on a class string
+
+`reconciler/simple_assertion_reconciler.rs` `reconcile_has_method()`: a `class-string<A>` whose class lacks the method
+stayed as it was, so nothing said that `$this->type::zap()` exists after `method_exists($this->type, 'zap')`. The object it
+names now carries the `HasMethod` part, as an object of the class already did, and Pun reads it from there for a property
+or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receivers.rs`). PHPStan has
+`class-string<A>&hasMethod(zap)`.
+`crates/pun-analyse/tests/fixtures/coverage/method-exists-properties` covers it against PHPStan 2.3.5 at level 9.
+
+## The string a value converts to
+
+- `lib.rs` exports `expression/binary/concat.rs` `to_string_type()`, so Pun's `sprintf()` return type can read what each
+  value becomes as a string (SprintfFunctionDynamicReturnTypeExtension).
+
+## Remembered calls with offset and call arguments
+
+- `utils/expression/mod.rs` `remembered_arguments()` takes array offsets and calls, so such a checked call keeps its
+  narrowed type; `remembered_arguments_are_pure()` drops one holding a call that is not remembered itself
+  (TypeSpecifier::expressionContainsNonPureCall()).
+- `expression/assignment/mod.rs`: a write to an offset of a variable forgets the calls reading the variable.
+- `invocation/post_process.rs`: a method with side effects on a variable forgets the calls reading it.
+
+`crates/pun-analyse/tests/fixtures/coverage/remembered-arguments` covers it against PHPStan 2.3.5.
+
+## A property read after a value that doesn't fit its PHPDoc type
+
+- `expression/assignment/property_assignment.rs` and `static_property_assignment.rs`: a property with a native type
+  reads the assigned value within that type, not the PHPDoc type (AssignHandler).
+
+`crates/pun-analyse/tests/fixtures/coverage/property-assigned-type` covers it against PHPStan 2.3.5 at level 9.
 
 ## The native lane runs on through `echo`, a body-less `declare` and closures, and keeps a return's value
 

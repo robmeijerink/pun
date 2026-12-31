@@ -72,6 +72,7 @@ use crate::reconciler::Context;
 use crate::reconciler::map_concrete_generic_constraint;
 use crate::reconciler::map_generic_constraint_or_else;
 use crate::reconciler::refine_array_key;
+use crate::reconciler::report_impossible;
 use crate::reconciler::simple_negated_assertion_reconciler::reconcile_falsy_or_empty;
 use crate::reconciler::simple_negated_assertion_reconciler::subtract_null;
 use crate::reconciler::trigger_issue_for_impossible;
@@ -284,6 +285,7 @@ where
                     str.is_numeric,
                     str.is_callable,
                     str.casing,
+                    str.is_decimal_int,
                 ));
             }
             TAtomic::Scalar(TScalar::Bool(bool)) => {
@@ -475,6 +477,10 @@ fn reconcile_string_length_greater_than_or_equal(existing_var_type: &TUnion, len
         }
     }
 
+    if acceptable_types.is_empty() {
+        return get_never();
+    }
+
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
 }
@@ -503,6 +509,10 @@ fn reconcile_string_length_less_than(existing_var_type: &TUnion, length: i64) ->
             }
             atomic => acceptable_types.push(atomic),
         }
+    }
+
+    if acceptable_types.is_empty() {
+        return get_never();
     }
 
     new_var_type.types = Cow::Owned(acceptable_types);
@@ -560,13 +570,8 @@ where
         }
     }
 
-    if (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if acceptable_types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -636,13 +641,8 @@ where
         }
     }
 
-    if (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if acceptable_types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -720,13 +720,8 @@ where
         }
     }
 
-    if (object_types.is_empty() || (!did_remove_type && !is_equality))
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if object_types.is_empty() || (!did_remove_type && !is_equality) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !object_types.is_empty() {
@@ -750,19 +745,8 @@ fn finalize<A>(
 where
     A: Arena,
 {
-    if (acceptable_types.is_empty() || (!did_remove_type && !is_equality))
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        trigger_issue_for_impossible(
-            context,
-            existing_var_type.get_id(),
-            key,
-            assertion,
-            !did_remove_type,
-            negated,
-            span,
-        );
+    if acceptable_types.is_empty() || (!did_remove_type && !is_equality) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -1274,7 +1258,9 @@ where
             TAtomic::Scalar(TScalar::String(existing_string)) => {
                 did_remove_type = true; // we remove the `non-numeric` string part
 
-                acceptable_types.push(TAtomic::Scalar(TScalar::String(existing_string.as_numeric(false))));
+                if !existing_string.is_callable {
+                    acceptable_types.push(TAtomic::Scalar(TScalar::String(existing_string.as_numeric(false))));
+                }
             }
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
@@ -1310,13 +1296,24 @@ fn intersect_string<A>(
     is_numeric: bool,
     is_callable: bool,
     casing: TStringCasing,
+    is_decimal_int: Option<bool>,
 ) -> TUnion
 where
     A: Arena,
 {
     let mut acceptable_types = Vec::new();
     let mut did_remove_type = false;
-    let asserted_type = get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing);
+    let with_decimal_int = |mut string: TUnion| {
+        if is_decimal_int.is_some()
+            && let [TAtomic::Scalar(TScalar::String(string))] = string.types.to_mut().as_mut_slice()
+        {
+            string.is_decimal_int = is_decimal_int;
+        }
+
+        string
+    };
+    let asserted_type =
+        with_decimal_int(get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing));
 
     for atomic in existing_var_type.types.as_ref() {
         match atomic {
@@ -1325,13 +1322,7 @@ where
             }
             TAtomic::Scalar(TScalar::String(existing_string)) => {
                 if existing_string.is_known_literal() {
-                    if atomic_comparator::is_contained_by(
-                        context.codebase,
-                        atomic,
-                        asserted_type.get_single(),
-                        false,
-                        &mut ComparisonResult::new(),
-                    ) {
+                    if atomic_comparator::is_contained(context.codebase, atomic, asserted_type.get_single()) {
                         acceptable_types.push(atomic.clone());
                     } else {
                         did_remove_type = true;
@@ -1340,7 +1331,12 @@ where
                     continue;
                 }
 
-                if is_callable && existing_string.is_numeric {
+                if (is_callable && existing_string.is_numeric)
+                    || (is_numeric && existing_string.is_callable)
+                    || is_decimal_int
+                        .zip(existing_string.get_decimal_int())
+                        .is_some_and(|(asserted, existing)| asserted != existing)
+                {
                     did_remove_type = true;
                     continue;
                 }
@@ -1348,6 +1344,7 @@ where
                 if (is_numeric && !existing_string.is_numeric)
                     || ((is_truthy || is_callable) && !existing_string.is_truthy)
                     || (is_non_empty && !existing_string.is_non_empty)
+                    || (is_decimal_int.is_some() && existing_string.is_decimal_int.is_none())
                 {
                     did_remove_type = true;
                 }
@@ -1363,6 +1360,7 @@ where
 
                 if let TAtomic::Scalar(TScalar::String(narrowed_string)) = &mut narrowed {
                     narrowed_string.literal = existing_string.literal;
+                    narrowed_string.is_decimal_int = is_decimal_int.or(existing_string.is_decimal_int);
                 }
 
                 acceptable_types.push(narrowed);
@@ -1377,7 +1375,8 @@ where
                 did_remove_type = true;
                 if !is_callable {
                     acceptable_types.push(
-                        get_string_with_props(true, is_truthy, is_non_empty, is_callable, casing).get_single_owned(),
+                        with_decimal_int(get_string_with_props(true, is_truthy, is_non_empty, is_callable, casing))
+                            .get_single_owned(),
                     );
                 }
             }
@@ -1386,7 +1385,7 @@ where
 
                 if let Some(atomic) = map_generic_constraint_or_else(
                     generic_parameter,
-                    || get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing),
+                    || asserted_type.clone(),
                     |constraint| {
                         intersect_string(
                             context,
@@ -1401,6 +1400,7 @@ where
                             is_numeric,
                             is_callable,
                             casing,
+                            is_decimal_int,
                         )
                     },
                 ) {
@@ -1447,6 +1447,7 @@ where
                     is_numeric,
                     is_callable,
                     casing,
+                    is_decimal_int,
                 );
                 if !new_base.is_never() {
                     if &new_base == intersection.get_base_type() {
@@ -1468,13 +1469,7 @@ where
             }
             _ => {
                 if (matches!(assertion, Assertion::IsEqual(_)) && atomic.is_numeric())
-                    || atomic_comparator::is_contained_by(
-                        context.codebase,
-                        atomic,
-                        asserted_type.get_single(),
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
+                    || atomic_comparator::is_contained(context.codebase, atomic, asserted_type.get_single())
                 {
                     acceptable_types.push(atomic.clone());
                 } else {
@@ -1544,13 +1539,7 @@ where
                 did_remove_type = true;
             }
             _ => {
-                if atomic_comparator::is_contained_by(
-                    context.codebase,
-                    atomic,
-                    &TAtomic::Scalar(TScalar::Bool(boolean)),
-                    false,
-                    &mut ComparisonResult::new(),
-                ) {
+                if atomic_comparator::is_contained(context.codebase, atomic, &TAtomic::Scalar(TScalar::Bool(boolean))) {
                     acceptable_types.push(atomic.clone());
                 } else {
                     did_remove_type = true;
@@ -1695,12 +1684,10 @@ where
                 did_remove_type = true;
             }
             _ => {
-                if atomic_comparator::is_contained_by(
+                if atomic_comparator::is_contained(
                     context.codebase,
                     atomic,
                     &TAtomic::Scalar(TScalar::Integer(*integer)),
-                    false,
-                    &mut ComparisonResult::new(),
                 ) {
                     acceptable_types.push(atomic.clone());
                 } else {
@@ -1892,13 +1879,8 @@ where
     }
 
     // every type was removed, this is an impossible assertion
-    if let Some(key) = key
-        && let Some(span) = span
-        && (!did_remove_type || acceptable_types.is_empty())
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if !did_remove_type || acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -1992,14 +1974,10 @@ where
         }
     }
 
-    if let Some(key) = key
-        && let Some(span) = span
-        && ((!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
-            || acceptable_types.is_empty())
+    if (!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
+        || acceptable_types.is_empty()
     {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -2235,7 +2213,7 @@ fn reconcile_countable<A>(
 where
     A: Arena,
 {
-    if existing_var_type.has_mixed() || existing_var_type.has_template() {
+    if existing_var_type.has_mixed() {
         return TUnion::from_vec(vec![
             TAtomic::Object(TObject::Named(TNamedObject::new(word("Countable")))),
             MIXED_KEYED_ARRAY_ATOMIC.clone(),
@@ -2246,7 +2224,14 @@ where
     let mut countable_types = vec![];
 
     for atomic in existing_var_type.types.as_ref() {
-        if atomic.is_countable(context.codebase) {
+        if let TAtomic::GenericParameter(parameter) = atomic {
+            let constraint = reconcile_countable(context, assertion, &parameter.constraint, None, negated, None);
+            if !constraint.is_never() {
+                countable_types.push(TAtomic::GenericParameter(parameter.with_constraint(constraint)));
+            }
+
+            redundant = false;
+        } else if atomic.is_countable(context.codebase) {
             countable_types.push(atomic.clone());
         } else if matches!(atomic, TAtomic::Object(TObject::Any)) {
             countable_types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("Countable")))));
@@ -2270,16 +2255,7 @@ where
             let array_key_type = if key_type.is_mixed() {
                 Some(get_arraykey())
             } else {
-                union_comparator::is_contained_by(
-                    context.codebase,
-                    key_type,
-                    &get_arraykey(),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                )
-                .then(|| key_type.clone())
+                union_comparator::is_contained(context.codebase, key_type, &get_arraykey()).then(|| key_type.clone())
             };
 
             if let Some(array_key_type) = array_key_type {
@@ -2303,13 +2279,7 @@ where
 
     if redundant || countable_types.is_empty() {
         // every type was removed, this is an impossible assertion
-        if let Some(key) = key
-            && let Some(span) = span
-        {
-            let old_var_type_atom = existing_var_type.get_id();
-
-            trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, redundant, negated, span);
-        }
+        report_impossible(context, existing_var_type, key, span, assertion, redundant, negated);
 
         if countable_types.is_empty() {
             return get_never();
@@ -2488,13 +2458,7 @@ where
 
     if new_var_type.types.is_empty() {
         // every type was removed, this is an impossible assertion
-        if let Some(key) = key
-            && let Some(span) = span
-        {
-            let old_var_type_atom = existing_var_type.get_id();
-
-            trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, false, negated, span);
-        }
+        report_impossible(context, existing_var_type, key, span, assertion, false, negated);
 
         return get_never();
     }
@@ -2528,11 +2492,7 @@ where
         return intersection;
     }
 
-    if let Some(key) = key
-        && let Some(span) = span
-    {
-        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, true, negated, span);
-    }
+    report_impossible(context, existing_var_type, key, span, assertion, true, negated);
 
     existing_var_type.clone()
 }
@@ -2586,12 +2546,10 @@ where
                         continue;
                     }
                 } else if let Some((key_param, value_param)) = parameters {
-                    if union_comparator::can_expression_types_be_identical(
+                    if union_comparator::can_be_identical(
                         context.codebase,
                         &key_name.to_general_union(),
                         key_param.as_ref(),
-                        false,
-                        false,
                     ) {
                         *non_empty = true;
                         let value = value_at_key(context.codebase, &key_name, key_param, value_param);
@@ -2679,13 +2637,8 @@ where
     }
 
     // every type was removed, this is an impossible assertion
-    if let Some(key) = key
-        && let Some(span) = span
-        && (!did_remove_type || acceptable_types.is_empty())
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if !did_remove_type || acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -2734,9 +2687,9 @@ fn value_at_key(
     value_param: &Arc<TUnion>,
 ) -> TUnion {
     let array = TKeyedArray::new_with_parameters(Arc::clone(key_param), Arc::clone(value_param));
-    let resolved = array.at_key(Some(&key_name.to_union()), codebase).and_then(|array| array.parameters);
+    let resolved = array.specialize(Some(&key_name.to_union()), codebase);
 
-    resolved.map_or_else(|| (**value_param).clone(), |(_, value)| (*value).clone())
+    resolved.parameters.as_ref().map_or_else(|| (**value_param).clone(), |(_, value)| (**value).clone())
 }
 
 fn require_list_elements_before(known_elements: &mut BTreeMap<usize, (bool, TUnion)>, index: usize) {
@@ -2786,13 +2739,7 @@ where
                         continue;
                     }
                 } else if let Some((key_param, value_param)) = parameters {
-                    if union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        &key_name.to_general_union(),
-                        key_param,
-                        false,
-                        false,
-                    ) {
+                    if union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), key_param) {
                         let value = value_at_key(context.codebase, &key_name, key_param, value_param);
                         let nonnull = template_key_offset(
                             key_param,
@@ -2861,13 +2808,7 @@ where
             TAtomic::Iterable(iterable) => {
                 let key_param = iterable.get_key_type().clone();
                 let value_param = iterable.get_value_type().clone();
-                if union_comparator::can_expression_types_be_identical(
-                    context.codebase,
-                    &key_name.to_general_union(),
-                    &key_param,
-                    false,
-                    false,
-                ) {
+                if union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), &key_param) {
                     let nonnull = subtract_null(context, assertion, &value_param, None, negated, None);
                     acceptable_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                         known_items: Some(Arc::new(KnownItems::from_iter([(key_name, (false, nonnull))]))),
@@ -2918,13 +2859,8 @@ where
     // Only report issues if all types became incompatible (truly impossible)
     // Don't report redundancy just because the type already satisfied the assertion,
     // as the check might be part of a more specific condition (e.g., is_string after isset)
-    if let Some(key) = key
-        && let Some(span) = span
-        && acceptable_types.is_empty()
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, false, negated, span);
+    if acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, false, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -3001,7 +2937,19 @@ where
                     acceptable_types.push(atomic);
                 }
             }
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => {
+            TAtomic::Scalar(TScalar::ClassLikeString(class_string)) => {
+                let mut class_string = class_string.clone();
+                if let TClassLikeString::OfType { constraint, .. } | TClassLikeString::Generic { constraint, .. } =
+                    &mut class_string
+                    && let TAtomic::Object(TObject::Named(named_object)) = Arc::make_mut(constraint)
+                    && !context.codebase.method_exists(named_object.name.as_bytes(), method_name.as_bytes())
+                {
+                    named_object.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+                }
+
+                acceptable_types.push(TAtomic::Scalar(TScalar::ClassLikeString(class_string)));
+            }
+            TAtomic::Scalar(TScalar::String(_) | TScalar::ArrayKey | TScalar::Generic) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any {
                     kind: TClassLikeStringKind::Class,
                 })));
@@ -3111,7 +3059,10 @@ where
                     acceptable_types.push(atomic);
                 }
             }
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => {
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                acceptable_types.push(atomic.clone());
+            }
+            TAtomic::Scalar(TScalar::String(_) | TScalar::ArrayKey | TScalar::Generic) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any {
                     kind: TClassLikeStringKind::Class,
                 })));
@@ -3161,14 +3112,8 @@ pub(crate) fn get_acceptable_type<A>(
 where
     A: Arena,
 {
-    if trigger_issue
-        && (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if trigger_issue && (acceptable_types.is_empty() || !did_remove_type) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {

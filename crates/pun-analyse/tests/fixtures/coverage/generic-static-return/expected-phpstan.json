@@ -42,6 +42,27 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $get of static method GenericStaticReturn\\Attribute<mixed>::get() expects callable(mixed): mixed, 1 given.",
    "tip": null
+  },
+  {
+   "file": "collection.php",
+   "line": 82,
+   "identifier": "missingType.generics",
+   "message": "Class GenericStaticReturn\\Plain extends generic class GenericStaticReturn\\Factory but does not specify its types: TModel",
+   "tip": null
+  },
+  {
+   "file": "collection.php",
+   "line": 102,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: GenericStaticReturn\\Plain",
+   "tip": null
+  },
+  {
+   "file": "collection.php",
+   "line": 103,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: GenericStaticReturn\\Typed",
+   "tip": null
   }
  ]
 }

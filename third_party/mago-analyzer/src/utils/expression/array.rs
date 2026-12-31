@@ -51,6 +51,7 @@ use mago_codex::ttype::get_non_negative_int;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::get_undefined_null;
+use mago_codex::ttype::integer_string_keys_as_int;
 use mago_codex::ttype::intersect_read_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
@@ -58,7 +59,6 @@ use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
@@ -129,14 +129,7 @@ impl<'ast, 'arena> ArrayTarget<'ast, 'arena> {
     }
 }
 
-impl HasSpan for ArrayTarget<'_, '_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayTarget::Access(array_access) => array_access.span(),
-            ArrayTarget::Append(array_append) => array_append.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayTarget<'_, '_>, Access, Append);
 
 impl<'ast, 'arena> From<&'ast ArrayAccess<'arena>> for ArrayTarget<'ast, 'arena> {
     fn from(array_access: &'ast ArrayAccess<'arena>) -> Self {
@@ -485,7 +478,14 @@ where
                     }
                 }
 
-                has_valid_expected_index = true;
+                // Writing into `null` makes an array of it, and an array takes no object or array key.
+                if !in_assignment
+                    || index_type.types.iter().any(|atomic| !matches!(atomic, TAtomic::Object(_) | TAtomic::Array(_)))
+                {
+                    has_valid_expected_index = true;
+                } else {
+                    expected_index_types.push(get_arraykey());
+                }
             }
             TAtomic::Scalar(TScalar::Bool(bool_scalar)) if bool_scalar.is_false() => {
                 if !array_like_type.ignore_falsable_issues() && !in_assignment {
@@ -865,29 +865,7 @@ fn can_throw_as_offset(index_type: &TUnion) -> bool {
 }
 
 fn with_integer_string_keys(index_type: &TUnion) -> Cow<'_, TUnion> {
-    let is_integer_string_key = |atomic: &TAtomic| {
-        matches!(atomic, TAtomic::Scalar(TScalar::String(_)))
-            && matches!(atomic.to_array_key(), Some(ArrayKey::Integer(_)))
-    };
-
-    if !index_type.types.iter().any(is_integer_string_key) {
-        return Cow::Borrowed(index_type);
-    }
-
-    Cow::Owned(
-        index_type.clone_with_types(
-            index_type
-                .types
-                .iter()
-                .map(|atomic| match atomic.to_array_key() {
-                    Some(ArrayKey::Integer(value)) if is_integer_string_key(atomic) => {
-                        TAtomic::Scalar(TScalar::literal_int(value))
-                    }
-                    _ => atomic.clone(),
-                })
-                .collect(),
-        ),
-    )
+    integer_string_keys_as_int(index_type).map_or(Cow::Borrowed(index_type), Cow::Owned)
 }
 
 fn is_key_type_reachable_by_index<A>(context: &Context<'_, '_, A>, key_type: &TUnion, index_type: &TUnion) -> bool
@@ -896,15 +874,11 @@ where
 {
     index_type.types.iter().any(TAtomic::is_mixed)
         || key_type.types.iter().any(|key_atomic| {
-            is_contained_by(
-                context.codebase,
-                &wrap_atomic(key_atomic.clone()),
-                index_type,
-                true,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            let key_type = wrap_atomic(key_atomic.clone());
+
+            is_contained_by(context.codebase, &key_type, index_type, true, false, false, &mut ComparisonResult::new())
+                || key_type.is_any_string()
+                    && can_expression_types_be_identical(context.codebase, &key_type, index_type, false, false)
         })
 }
 
@@ -1253,8 +1227,7 @@ where
     let TAtomic::Array(TArray::Keyed(keyed_array)) = keyed_array else {
         return get_never();
     };
-    let resolved = keyed_array.at_key(Some(index_type), context.codebase);
-    let keyed_array = resolved.as_ref().unwrap_or(keyed_array);
+    let keyed_array = keyed_array.specialize(Some(index_type), context.codebase);
 
     let has_value_parameter = keyed_array.get_generic_parameters().is_some();
     if let Some(known_items) = keyed_array.get_known_items()
@@ -1359,11 +1332,12 @@ where
         Cow::Owned(get_never())
     };
 
+    let string_index_type = index_type;
     let index_type = &*with_integer_string_keys(index_type);
 
-    let mut union_comparison_result = ComparisonResult::new();
-    let index_type_contained_by_expected =
-        is_contained_by(context.codebase, index_type, &key_parameter, true, false, false, &mut union_comparison_result);
+    let index_type_contained_by_expected = [index_type, string_index_type].into_iter().any(|index_type| {
+        is_contained_by(context.codebase, index_type, &key_parameter, true, false, false, &mut ComparisonResult::new())
+    });
 
     // Also accept when the expected key type is contained by the provided index type, i.e., the
     // index is a wider superset of the possible keys (e.g., `array<1, T>` indexed by `int`).
@@ -2198,7 +2172,7 @@ where
                     ),
                 );
             }
-        } else {
+        } else if !context.collector.report_ignored(IssueCode::MixedArrayAccess.as_str(), span) {
             context.collector.report_with_code(
                 IssueCode::MixedArrayAccess,
                 Issue::error(format!("Unsafe array access on type `{}`.", mixed.get_id()))

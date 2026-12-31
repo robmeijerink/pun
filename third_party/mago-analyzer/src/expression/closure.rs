@@ -270,7 +270,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
 
         inner_block_context.capture_variable_conditions(block_context, |name| variable_spans.contains_key(name.as_bytes()));
 
-        if !context.settings.allow_implicit_pipe_callable_types || !block_context.flags.inside_pipe_callable() {
+        if !context.settings.allow_implicit_pipe_callable_types || !block_context.is_in_pipe_callable(self.span()) {
             for parameter in &self.parameter_list.parameters {
                 crate::utils::missing_type_hints::check_parameter_type_hint(
                     context,
@@ -388,6 +388,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            self.use_clause
+                .as_ref()
+                .is_some_and(|use_clause| use_clause.variables.iter().any(|variable| variable.ampersand.is_some())),
         );
 
         let resulting_closure = if context_free

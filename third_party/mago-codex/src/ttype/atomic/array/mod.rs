@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use mago_word::{Word, concat_word};
@@ -18,6 +17,7 @@ use crate::ttype::union::TUnion;
 use crate::ttype::{get_class_string, get_never, get_object, get_truthy_string, intersect_union_types};
 
 pub mod key;
+pub mod key_template;
 pub mod keyed;
 pub mod list;
 
@@ -48,18 +48,6 @@ impl PartialEq for TArray {
 }
 
 impl TArray {
-    /// Pun: ArrayType::getBoundForm(), the array with the template its key declares standing for its bound.
-    #[must_use]
-    pub fn bound_form(&self, codebase: &CodebaseMetadata) -> Cow<'_, Self> {
-        match self {
-            Self::Keyed(array) => match array.at_key(None, codebase) {
-                Some(array) => Cow::Owned(Self::Keyed(array)),
-                None => Cow::Borrowed(self),
-            },
-            Self::List(_) => Cow::Borrowed(self),
-        }
-    }
-
     /// The callable conjunct belongs to this value, not to its declaration or its tuple view.
     #[must_use]
     pub fn callable(&self) -> Option<&TAtomic> {
@@ -170,6 +158,30 @@ impl TArray {
                     && list.known_elements.as_deref().is_none_or(std::collections::BTreeMap::is_empty)
             }
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_known_shape(&self) -> bool {
+        match &self {
+            Self::Keyed(keyed_array) => keyed_array.known_items.is_some(),
+            Self::List(list) => list.known_elements.is_some(),
+        }
+    }
+
+    /// Whether both are sealed shapes that declare the same keys.
+    pub(crate) fn is_sealed_shape_like(&self, other: &Self) -> bool {
+        let (Self::Keyed(left), Self::Keyed(right)) = (self, other) else {
+            return false;
+        };
+
+        left.parameters.is_none()
+            && right.parameters.is_none()
+            && left
+                .known_items
+                .as_ref()
+                .zip(right.known_items.as_ref())
+                .is_some_and(|(left, right)| left.len() == right.len() && left.keys().eq(right.keys()))
     }
 
     #[inline]

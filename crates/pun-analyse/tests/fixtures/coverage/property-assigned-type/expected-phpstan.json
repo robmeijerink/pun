@@ -1,0 +1,173 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "properties.php",
+   "line": 22,
+   "identifier": "missingType.iterableValue",
+   "message": "Property PropertyAssignedType\\Discovery::$shared type has no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "properties.php",
+   "line": 27,
+   "identifier": "missingType.iterableValue",
+   "message": "Method PropertyAssignedType\\Discovery::assigns() has parameter $given with no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "properties.php",
+   "line": 27,
+   "identifier": "missingType.iterableValue",
+   "message": "Method PropertyAssignedType\\Discovery::assigns() has parameter $plain with no value type specified in iterable type array.",
+   "tip": "See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type"
+  },
+  {
+   "file": "properties.php",
+   "line": 30,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$doc (array<string, mixed>|null) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|null",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|null",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 36,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$names (array<string, string>) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 38,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$title (non-empty-string) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 40,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$title (non-empty-string) does not accept string.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 42,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$count (int<1, max>) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|null",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 51,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$doc (array<string, mixed>|null) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|null",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 55,
+   "identifier": "assign.propertyType",
+   "message": "Static property PropertyAssignedType\\Discovery::$shared (array|null) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array|null",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 61,
+   "identifier": "assign.propertyType",
+   "message": "Property PropertyAssignedType\\Discovery::$doc (array<string, mixed>|null) does not accept mixed.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 63,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'issuer' might not exist on array|null.",
+   "tip": null
+  },
+  {
+   "file": "properties.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{array<string, string>, non-empty-string, int|null, array|null, array<int, int>|null}",
+   "tip": null
+  }
+ ]
+}

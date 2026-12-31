@@ -7,6 +7,7 @@ use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
+use mago_codex::metadata::flags::MetadataFlags;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
@@ -23,6 +24,8 @@ use mago_span::Span;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::readonly::DOCUMENTED_READONLY_NOTE;
+use crate::readonly::get_readonly_docblock_span;
 use crate::resolver::property::DeclaredProperty;
 use crate::resolver::property::DeclaredPropertyKind;
 use crate::resolver::property::resolve_declared_property;
@@ -132,8 +135,7 @@ where
         return true;
     };
 
-    let declaring_class =
-        context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    let declaring_class = get_visibility_class(context.codebase, &lookup_id, method_id);
     let calling_class = block_context.and_then(|block_context| block_context.scope.get_class_like_name());
     let is_visible = is_member_visible_from_scope(
         context.codebase,
@@ -221,8 +223,7 @@ where
         return true;
     }
 
-    let declaring_class =
-        context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    let declaring_class = get_visibility_class(context.codebase, &lookup_id, method_id);
 
     is_member_visible_from_scope(
         context.codebase,
@@ -231,6 +232,23 @@ where
         ProtectedMember::Method(lookup_id.get_method_name()),
         block_context.scope.get_class_like_name(),
     ) || is_reached_through_narrowed_this(context.codebase, block_context, visibility, declaring_class.as_bytes())
+}
+
+fn get_visibility_class(
+    codebase: &CodebaseMetadata,
+    lookup_id: &MethodIdentifier,
+    method_id: &MethodIdentifier,
+) -> Word {
+    let declaring_class =
+        codebase.get_declaring_method_class_by_id(lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    if !codebase.get_class_like_by_name(declaring_class).is_some_and(|metadata| metadata.kind.is_trait()) {
+        return declaring_class;
+    }
+
+    codebase
+        .get_class_like_by_name(lookup_id.get_class_name())
+        .and_then(|metadata| metadata.appearing_method_ids.get(&lookup_id.get_method_name()))
+        .map_or(declaring_class, MethodIdentifier::get_class_name)
 }
 
 /// Checks if a static property (`Class::$prop`) is readable from the current scope and
@@ -280,7 +298,8 @@ pub(crate) fn check_resolved_property_read_visibility<'ctx, A>(
 where
     A: Arena,
 {
-    let DeclaredProperty { declaring_class: declaring_class_metadata, property: property_metadata, kind } = *resolution;
+    let DeclaredProperty { declaring_class: declaring_class_metadata, property: property_metadata, kind, .. } =
+        *resolution;
     let property_name = property_metadata.name.0;
 
     if matches!(kind, DeclaredPropertyKind::Magic) {
@@ -383,7 +402,8 @@ pub(crate) fn check_resolved_property_write_visibility<'ctx, A>(
 where
     A: Arena,
 {
-    let DeclaredProperty { declaring_class: declaring_class_metadata, property: property_metadata, kind } = *resolution;
+    let DeclaredProperty { class, declaring_class: declaring_class_metadata, property: property_metadata, kind } =
+        *resolution;
     let property_name = property_metadata.name.0;
 
     if matches!(kind, DeclaredPropertyKind::Magic) {
@@ -427,7 +447,8 @@ where
         return false;
     }
 
-    let visibility = effective_write_visibility(property_metadata, context.settings.version);
+    let flags = context.codebase.get_property_flags_on(class, declaring_class_metadata, property_metadata);
+    let visibility = effective_write_visibility(property_metadata, flags, context.settings.version);
 
     let is_visible = is_member_visible_from_scope(
         context.codebase,
@@ -443,12 +464,14 @@ where
     );
 
     if !is_visible {
-        if property_metadata.flags.is_readonly() {
+        if flags.is_readonly() {
             report_readonly_write_scope_issue(
                 context,
                 block_context.scope.get_class_like_name(),
+                class,
                 declaring_class_metadata,
                 property_metadata,
+                flags,
                 visibility,
                 access_span,
                 member_span,
@@ -488,8 +511,10 @@ where
 fn report_readonly_write_scope_issue<A>(
     context: &mut Context<'_, '_, A>,
     calling_class: Option<Word>,
+    class: &ClassLikeMetadata,
     declaring_class: &ClassLikeMetadata,
     property: &PropertyMetadata,
+    flags: MetadataFlags,
     visibility: Visibility,
     access_span: Span,
     member_span: Option<Span>,
@@ -517,22 +542,40 @@ fn report_readonly_write_scope_issue<A>(
         None => "from the global scope".to_string(),
     };
 
-    let mut issue =
-        Issue::error(format!("Cannot initialize readonly property `{class_name}::{property_name}` {current_scope}."))
-            .with_annotation(
-                Annotation::primary(member_span.unwrap_or(access_span))
-                    .with_message(format!("Only {allowed_scope} may initialize this readonly property")),
-            )
-            .with_annotation(
-                Annotation::secondary(access_span).with_message(format!("Invalid write occurs here, {current_scope}")),
-            );
+    let is_documented = flags.is_docblock_readonly();
+    let (title, primary) = if is_documented {
+        (
+            format!("Cannot write to `{class_name}::{property_name}` {current_scope}: a docblock marks it read-only."),
+            format!("Only {allowed_scope} may write to this read-only property"),
+        )
+    } else {
+        (
+            format!("Cannot initialize readonly property `{class_name}::{property_name}` {current_scope}."),
+            format!("Only {allowed_scope} may initialize this readonly property"),
+        )
+    };
 
-    if let Some(definition_span) = property.span.or(property.name_span) {
+    let mut issue = Issue::error(title)
+        .with_annotation(Annotation::primary(member_span.unwrap_or(access_span)).with_message(primary))
+        .with_annotation(
+            Annotation::secondary(access_span).with_message(format!("Invalid write occurs here, {current_scope}")),
+        );
+
+    if is_documented {
+        if let Some(span) = get_readonly_docblock_span(context.codebase, class, declaring_class, property) {
+            issue = issue.with_annotation(Annotation::secondary(span).with_message("Documented as read-only here"));
+        }
+    } else if let Some(definition_span) = property.span.or(property.name_span) {
         issue =
             issue.with_annotation(Annotation::secondary(definition_span).with_message("Property is `readonly` here"));
     }
 
-    let (note, help) = if visibility == Visibility::Private {
+    let (note, help) = if is_documented {
+        (
+            DOCUMENTED_READONLY_NOTE.to_string(),
+            format!("Pass the value to the constructor of `{class_name}`, or add a method there that sets it."),
+        )
+    } else if visibility == Visibility::Private {
         (
             format!(
                 "Before PHP 8.4, a readonly property can only be initialized from the scope of `{class_name}`; every other write throws an `Error` at runtime."
@@ -555,9 +598,17 @@ fn report_readonly_write_scope_issue<A>(
 
 /// The visibility that governs writes to `property`, which is narrower than the
 /// declared write visibility for `readonly` properties.
-pub(crate) fn effective_write_visibility(property: &PropertyMetadata, version: PHPVersion) -> Visibility {
-    if !property.flags.is_readonly() {
+pub(crate) fn effective_write_visibility(
+    property: &PropertyMetadata,
+    flags: MetadataFlags,
+    version: PHPVersion,
+) -> Visibility {
+    if !flags.is_readonly() {
         return property.write_visibility;
+    }
+
+    if flags.is_docblock_readonly() {
+        return property.write_visibility.max(Visibility::Protected);
     }
 
     if !version.is_supported(Feature::AsymmetricVisibility) {

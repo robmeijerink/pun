@@ -1417,9 +1417,7 @@ fn scrape_type_properties(
 
                                     let key_type = TUnion::from_atomic(key.to_atomic());
 
-                                    if union_comparator::can_expression_types_be_identical(
-                                        codebase, &key_type, key_param, false, false,
-                                    ) {
+                                    if union_comparator::can_be_identical(codebase, &key_type, key_param) {
                                         *entry_type =
                                             combine_union_types(entry_type, value_param, codebase, options.nested());
                                     }
@@ -1559,12 +1557,10 @@ fn scrape_type_properties(
                                                 })
                                         })
                                     {
-                                        let earlier_may_hold_key = union_comparator::can_expression_types_be_identical(
+                                        let earlier_may_hold_key = union_comparator::can_be_identical(
                                             codebase,
                                             &TUnion::from_atomic(candidate_item_name.to_atomic()),
                                             existing_key_param,
-                                            false,
-                                            false,
                                         );
 
                                         let item_type = if earlier_may_hold_key {
@@ -1623,12 +1619,10 @@ fn scrape_type_properties(
                                 *pu = true;
 
                                 if let Some((key_param, value_param)) = parameters.as_ref()
-                                    && union_comparator::can_expression_types_be_identical(
+                                    && union_comparator::can_be_identical(
                                         codebase,
                                         &TUnion::from_atomic(possibly_undefined_type_key.to_atomic()),
                                         key_param,
-                                        false,
-                                        false,
                                     )
                                 {
                                     *entry_type =
@@ -1816,14 +1810,20 @@ fn scrape_type_properties(
 
                 if matches!(existing_symbol_kind, SymbolKind::Class) {
                     // remove subclasses
-                    if codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes()) {
+                    if !named_object.is_static
+                        && codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
                         types_to_remove.push(index);
+                        continue;
+                    }
+
+                    if existing_object.is_static {
                         continue;
                     }
 
                     if is_class {
                         // if covered by a parent class
-                        if codebase.class_extends(fq_class_name.as_bytes(), existing_name.as_bytes()) {
+                        if codebase.is_instance_of(fq_class_name.as_bytes(), existing_name.as_bytes()) {
                             return;
                         }
                     } else if is_interface {
@@ -1833,12 +1833,15 @@ fn scrape_type_properties(
                         }
                     }
                 } else if matches!(existing_symbol_kind, SymbolKind::Interface) {
-                    if codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes()) {
+                    if !named_object.is_static
+                        && codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
                         types_to_remove.push(index);
                         continue;
                     }
 
-                    if (is_class || is_interface)
+                    if !existing_object.is_static
+                        && (is_class || is_interface)
                         && codebase.class_implements(fq_class_name.as_bytes(), existing_name.as_bytes())
                     {
                         return;
@@ -1886,6 +1889,20 @@ fn scrape_type_properties(
         combination.value_types.insert(atomic.get_id(), atomic);
 
         return;
+    }
+
+    if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = &atomic
+        && !class_string.is_literal()
+    {
+        if combination.value_types.values().any(|existing| {
+            matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if existing.covers(class_string))
+        }) {
+            return;
+        }
+
+        combination.value_types.retain(|_, existing| {
+            !matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if class_string.covers(existing))
+        });
     }
 
     if let TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_)) = atomic
@@ -2026,6 +2043,7 @@ fn scrape_type_properties(
                 if let TAtomic::Callable(TCallable::Signature(previous_signature)) = previous
                     && same_callable_target_and_effects(previous_signature, signature)
                 {
+                    signature.has_pure_body &= previous_signature.has_pure_body;
                     merge_callable_parameter_names(signature, previous_signature);
                     *previous = atomic;
                     return;
@@ -2036,6 +2054,7 @@ fn scrape_type_properties(
             return;
         }
 
+        signature.has_pure_body &= previous.has_pure_body;
         merge_callable_parameter_names(signature, previous);
     }
 
@@ -2174,7 +2193,7 @@ fn combine_key_templates(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata) -
         _ => None,
     });
     let declared = |array: &TArray| match array {
-        TArray::Keyed(array) if array.declares_key_template() => array.parameters.clone(),
+        TArray::Keyed(array) if array.get_key_template().is_some() => array.parameters.clone(),
         _ => None,
     };
     let Some(first) = arrays.next() else {
@@ -2196,7 +2215,7 @@ fn combine_key_templates(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata) -
         let TAtomic::Array(TArray::Keyed(array)) = atomic else {
             continue;
         };
-        if !array.declares_key_template() {
+        if array.get_key_template().is_none() {
             continue;
         }
 
@@ -2207,8 +2226,8 @@ fn combine_key_templates(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata) -
                 array.known_items = None;
             }
         }
-        if !same && let Some(bound) = array.at_key(None, codebase) {
-            *array = bound;
+        if !same {
+            *array = array.specialize(None, codebase).into_owned();
         }
     }
 
@@ -2414,6 +2433,33 @@ mod tests {
     use crate::ttype::atomic::array::list::TList;
     use crate::ttype::atomic::callable::TCallableSignature;
     use crate::ttype::atomic::scalar::TScalar;
+
+    #[test]
+    fn intersections_in_another_order_combine() {
+        let codebase = CodebaseMetadata::default();
+        let intersection = |names: &[&str]| {
+            let mut head = TNamedObject::new(word(names[0]));
+            head.intersection_types = Some(Box::new(
+                names[1..].iter().map(|name| TAtomic::Object(TObject::Named(TNamedObject::new(word(name))))).collect(),
+            ));
+
+            TAtomic::Object(TObject::Named(head))
+        };
+
+        let combined = combine(
+            vec![intersection(&["A", "Data"]), intersection(&["Data", "A"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined, vec![intersection(&["A", "Data"])]);
+
+        let combined = combine(
+            vec![intersection(&["Data", "A", "B"]), intersection(&["Data", "B", "A"]), intersection(&["A", "B"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined.len(), 2);
+    }
 
     #[test]
     fn partial_callable_names_survive_union_equality_shortcuts() {

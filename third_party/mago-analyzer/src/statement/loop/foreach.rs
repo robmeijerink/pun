@@ -129,6 +129,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             _ => None,
         };
 
+        let value_expression = match self.target.value() {
+            Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) => operand,
+            value => value,
+        };
+
+        let value_expression_id = get_block_expression_id(value_expression, context, block_context);
+        if let (Expression::Variable(Variable::Direct(_)), Some(value_expression_id)) =
+            (value_expression, value_expression_id)
+        {
+            block_context.remove_access_paths_of(value_expression_id);
+        }
+
         let mut loop_block_context = block_context.clone();
         if context.settings.pollute_scope_with_always_iterable_foreach
             && let Some(id) = iterator_variable_id
@@ -140,16 +152,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         }
         loop_block_context.flags.set_inside_loop(true);
         loop_block_context.break_types.push(BreakContext::Loop(self.span()));
-        let value_expression = match self.target.value() {
-            Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) => operand,
-            value => value,
-        };
-
-        let value_expression_id = get_block_expression_id(value_expression, context, block_context);
 
         value_type.set_by_reference(is_by_reference);
 
         if is_by_reference && let Expression::Variable(Variable::Direct(direct_variable)) = value_expression {
+            loop_block_context.detach_reference(Word::from(direct_variable.name));
             loop_block_context.references_to_external_scope.remove(&Word::from(direct_variable.name));
             loop_block_context.references_possibly_from_confusing_scope.remove(&Word::from(direct_variable.name));
         }
@@ -435,15 +442,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             && let Some(refined) = refine_foreach_array_values(iterator_type, &entry_type)
         {
             if let Some(property_item_type) = property_item_type {
-                let keeps_item_type = union_comparator::is_contained_by(
-                    context.codebase,
-                    &entry_type,
-                    &property_item_type,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let keeps_item_type =
+                    union_comparator::is_contained(context.codebase, &entry_type, &property_item_type);
 
                 if !keeps_item_type {
                     assign_to_expression(

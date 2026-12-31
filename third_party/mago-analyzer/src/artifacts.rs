@@ -143,9 +143,11 @@ pub struct AnalysisArtifacts {
     pub if_true_assertions: HashMap<(u32, u32), WordMap<AssertionSet>>,
     pub if_false_assertions: HashMap<(u32, u32), WordMap<AssertionSet>>,
     pub true_branch_only_assertions: HashMap<(u32, u32), WordMap<AssertionSet>>,
+    pub(crate) members_changed_by_right_operand: HashMap<(u32, u32), WordSet>,
     pub(crate) short_circuit_assignment_types: HashMap<(u32, u32), ShortCircuitAssignmentTypes>,
     pub inferred_return_types: Vec<Rc<TUnion>>,
     pub has_bare_return: bool,
+    pub(crate) has_pure_body: bool,
     pub inferred_yield_key_types: Vec<TUnion>,
     pub inferred_yield_value_types: Vec<TUnion>,
     pub symbol_references: SymbolReferences,
@@ -156,6 +158,7 @@ pub struct AnalysisArtifacts {
     pub inferred_return_type: Option<TUnion>,
     /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
     pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
+    pub(crate) analyzed_pipe_input: Option<Span>,
     pub expected_return_type: Option<TUnion>,
     /// ArrayHandler's passed-to type: what an argument's parameter expects of the array literal analysed next, whose
     /// closure items take their parameter types from the callables at their keys.
@@ -177,6 +180,8 @@ pub struct AnalysisArtifacts {
     /// Early returns from a class's constructor, with the properties initialized and the `$this` methods called
     /// before each.
     pub constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
+    /// Classes whose own constructor never reaches its closing brace: every path returns or throws.
+    pub(crate) constructors_leaving_before_end: HashSet<Word>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     /// Requested, owned rule-facing answers; distinct from the actual walk's expression types.
@@ -243,11 +248,13 @@ impl AnalysisArtifacts {
             null_context_clauses: HashMap::default(),
             inferred_return_types: Vec::new(),
             has_bare_return: false,
+            has_pure_body: false,
             inferred_yield_key_types: Vec::new(),
             inferred_yield_value_types: Vec::new(),
             if_true_assertions: HashMap::default(),
             if_false_assertions: HashMap::default(),
             true_branch_only_assertions: HashMap::default(),
+            members_changed_by_right_operand: HashMap::default(),
             short_circuit_assignment_types: HashMap::default(),
             symbol_references: SymbolReferences::new(),
             case_scopes: Vec::new(),
@@ -256,6 +263,7 @@ impl AnalysisArtifacts {
             inferred_parameter_types: None,
             inferred_return_type: None,
             closure_signature_hints: HashMap::default(),
+            analyzed_pipe_input: None,
             expected_return_type: None,
             array_passed_to_type: None,
             callback_parameter_types: HashMap::default(),
@@ -267,6 +275,7 @@ impl AnalysisArtifacts {
             constructor_readonly_properties: HashMap::default(),
             constructor_return_locals: Vec::new(),
             constructor_returns: HashMap::default(),
+            constructors_leaving_before_end: HashSet::default(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             call_scope_observations: HashMap::default(),

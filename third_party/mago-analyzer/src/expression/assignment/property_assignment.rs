@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use std::rc::Rc;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
@@ -113,6 +114,7 @@ where
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
     let mut native_float_types = Vec::new();
+    let single_property = resolution_result.properties.len() == 1;
     for resolved_property in resolution_result.properties {
         has_read_clamp |= resolved_property.read_type.is_some();
         if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
@@ -327,7 +329,14 @@ where
             _ => stored_type,
         })
     } else {
-        resolved_property_type
+        match native_float_types.as_slice() {
+            [native_type] if single_property && !has_read_clamp && context.settings.memoize_properties => {
+                within_native_type(assigned_value_type, native_type, context.codebase)
+                    .map(|ty| store_ints_as_floats(native_type, ty))
+                    .or(resolved_property_type)
+            }
+            _ => resolved_property_type,
+        }
     };
 
     if resolution_result.has_ambiguous_path
@@ -386,6 +395,17 @@ where
     }
 
     Ok(())
+}
+
+/// AssignHandler: a value that doesn't fit the PHPDoc type is still read as assigned, within the native type. `None`
+/// when nothing of it fits the native type.
+pub(super) fn within_native_type(assigned: &TUnion, native: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
+    let mut comparison = ComparisonResult::new();
+    if union_comparator::is_contained_by(codebase, assigned, native, false, false, false, &mut comparison) {
+        return Some(assigned.clone());
+    }
+
+    intersect_union_types(native, assigned, codebase).filter(|ty| !ty.is_never())
 }
 
 /// Forgets what is known of the same property of the other objects that may be the one written to, so after

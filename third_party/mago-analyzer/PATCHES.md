@@ -6295,3 +6295,10 @@ the array arms here already did. An object that may gain offsets in a subclass r
 
 `crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
 them against PHPStan 2.3.5.
+
+## A property read after a value that doesn't fit its PHPDoc type
+
+- `expression/assignment/property_assignment.rs` and `static_property_assignment.rs`: a property with a native type
+  reads the assigned value within that type, not the PHPDoc type (AssignHandler).
+
+`crates/pun-analyse/tests/fixtures/coverage/property-assigned-type` covers it against PHPStan 2.3.5 at level 9.

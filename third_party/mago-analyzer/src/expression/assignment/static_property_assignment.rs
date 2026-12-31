@@ -23,6 +23,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::static_property::resolve_static_properties;
 use crate::utils::get_type_diff;
+use crate::expression::assignment::property_assignment::within_native_type;
 
 pub(crate) fn analyze<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -47,7 +48,17 @@ where
     let mut resolved_property_type = None;
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
+    let mut native_type = None;
+    let single_property = property_resolution.properties.len() == 1;
     for resolved_property in property_resolution.properties {
+        native_type = resolved_property.declaring_class_id.and_then(|class| {
+            context
+                .codebase
+                .get_declaring_property(class.as_bytes(), resolved_property.property_name.as_bytes())
+                .and_then(|property| property.type_declaration_metadata.as_ref())
+                .map(|ty| ty.type_union.clone())
+        });
+
         if let Some(declaring_class_id) = resolved_property.declaring_class_id {
             artifacts.symbol_references.add_reference_for_property_write(
                 &block_context.scope,
@@ -149,7 +160,12 @@ where
     let mut resulting_type = if matched_all_properties && context.settings.memoize_properties {
         Some(widened_assigned_type.unwrap_or_else(|| assigned_value_type.clone()))
     } else {
-        resolved_property_type
+        match &native_type {
+            Some(native) if single_property && context.settings.memoize_properties => {
+                within_native_type(assigned_value_type, native, context.codebase).or(resolved_property_type)
+            }
+            _ => resolved_property_type,
+        }
     };
 
     if property_resolution.has_ambiguous_path

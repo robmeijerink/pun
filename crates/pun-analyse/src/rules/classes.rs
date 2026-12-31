@@ -387,8 +387,7 @@ fn static_constants_of(c: &Checker, acceptor: &mut params::Acceptor, class: &Cla
         });
         found.get()
     }
-    let receiver =
-        pun_phpstan::types::Type::Object(declared::original_name(class), vec![], false);
+    let receiver = pun_phpstan::types::Type::Object(declared::original_name(class), vec![], false);
     declared::with_classes(c, || {
         for i in 0..acceptor.names.len() {
             if let Some(t) = super::types::declared_type(c, acceptor, i)

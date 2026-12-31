@@ -59,3 +59,46 @@ function read(): void
 	echo count([Attribute::get(1)]);
 }
 
+/**
+ * An inherited `@return static` keeps the method's own class.
+ *
+ * @template TModel of object
+ */
+abstract class Factory
+{
+    /** @return static */
+    public function configure()
+    {
+        return $this;
+    }
+
+    /** @return static */
+    public function after()
+    {
+        return $this;
+    }
+}
+
+final class Plain extends Factory
+{
+    public function configure(): static
+    {
+        return $this->after();
+    }
+}
+
+/** @extends Factory<\stdClass> */
+final class Typed extends Factory
+{
+    public function configure(): static
+    {
+        return $this->after();
+    }
+}
+
+function configured(Plain $plain, Typed $typed): void
+{
+    echo 1;
+    \PHPStan\dumpType($plain->configure());
+    \PHPStan\dumpType($typed->configure());
+}

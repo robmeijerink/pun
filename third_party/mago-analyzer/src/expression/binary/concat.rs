@@ -504,9 +504,10 @@ where
 }
 
 /// Whether `Type::toString()` is an ErrorType, as it is when any member has no string: an array, an enum, or an object
-/// whose class has no `__toString()`.
+/// whose class has no `__toString()`. BenevolentUnionType::toString() leaves such members out, so a benevolent union
+/// has none only when all of them have none.
 pub(crate) fn has_no_string(operand_type: &TUnion, codebase: &CodebaseMetadata) -> bool {
-    operand_type.types.iter().any(|atomic| match atomic {
+    let lacks = |atomic: &TAtomic| match atomic {
         TAtomic::Array(_) | TAtomic::Object(TObject::Enum(_)) => true,
         TAtomic::Object(TObject::Named(object)) => {
             let name = object.name.as_bytes();
@@ -515,7 +516,13 @@ pub(crate) fn has_no_string(operand_type: &TUnion, codebase: &CodebaseMetadata) 
                 && !codebase.method_exists(name, b"__toString")
         }
         _ => false,
-    })
+    };
+
+    if operand_type.ignore_nullable_issues() && operand_type.ignore_falsable_issues() {
+        operand_type.types.iter().all(lacks)
+    } else {
+        operand_type.types.iter().any(lacks)
+    }
 }
 
 /// `InitializerExprTypeResolver::resolveConcatType()`.

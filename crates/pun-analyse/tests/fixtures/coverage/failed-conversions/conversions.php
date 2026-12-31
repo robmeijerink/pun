@@ -52,3 +52,14 @@ function passes(string|array|null $server): void
 	needs($server . ' x');
 	needs(strval($server));
 }
+
+/** A benevolent union leaves its member without a string out. */
+function benevolent(mixed $value): void
+{
+	echo 1;
+	\PHPStan\dumpType('x' . str_replace('a', 'b', $value));
+	\PHPStan\dumpType((string) str_replace('a', 'b', $value));
+	\PHPStan\dumpType(strval(str_replace('a', 'b', $value)));
+	\PHPStan\dumpType('x' . preg_replace('/a/', 'b', $value));
+}
+

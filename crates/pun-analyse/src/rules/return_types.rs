@@ -51,10 +51,10 @@ pub(super) fn registry(
     }
     registry.register_function_provider(Benevolent);
     registry.register_function_provider(ConstantSprintf);
-    registry.register_function_provider(RecursiveMerge);
     registry.register_function_provider(ReplaceOfMixed);
     registry.register_function_provider(StrtotimeOfMixed);
     registry.register_function_provider(Hrtime);
+    registry.register_function_provider(RecursiveMerge);
     registry.register_function_provider(GetClass);
     registry.register_function_provider(ClassRelations);
     // IteratorToArrayFunctionReturnTypeExtension: the iterable value type, which reads an intersection's members

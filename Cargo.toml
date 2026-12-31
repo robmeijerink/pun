@@ -1,13 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["third_party/oxc_formatter_css", "third_party/mago-analyzer", "third_party/mago-codex", "third_party/mago-syntax", "third_party/mago-phpdoc-syntax"]
+exclude = ["third_party/oxc_formatter_css", "third_party/mago-analyzer", "third_party/mago-codex", "third_party/mago-syntax"]
 
 [patch.crates-io]
 mago-analyzer = { path = "third_party/mago-analyzer" }
 mago-codex = { path = "third_party/mago-codex" }
 mago-syntax = { path = "third_party/mago-syntax" }
-mago-phpdoc-syntax = { path = "third_party/mago-phpdoc-syntax" }
 # oxc's own crates.io dependencies (its CSS parser) share the allocator from the same oxc checkout, as oxc patches them.
 oxc_allocator = { git = "https://github.com/oxc-project/oxc", rev = "846e62abbbf7c646844a4b8729210dbe2317f5c7" }
 
@@ -59,19 +58,19 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # pun-analyse: the on-demand autoload index; pun-tokens: the token collection's lookup maps
 foldhash = "0.2"
 indexmap = "2"
-mago-allocator = "=1.68.0"
-mago-analyzer = "=1.68.0"
-mago-codex = "=1.68.0"
-mago-database = "=1.68.0"
-mago-names = "=1.68.0"
-mago-php-version = "=1.68.0"
-mago-phpdoc-syntax = "=1.68.0"
-mago-prelude = { version = "=1.68.0", features = ["build"] }
-mago-reporting = "=1.68.0"
-mago-span = "=1.68.0"
-mago-syntax = "=1.68.0"
-mago-syntax-core = "=1.68.0"
-mago-word = "=1.68.0"
+mago-allocator = "=1.74.1"
+mago-analyzer = "=1.74.1"
+mago-codex = "=1.74.1"
+mago-database = "=1.74.1"
+mago-names = "=1.74.1"
+mago-php-version = "=1.74.1"
+mago-phpdoc-syntax = "=1.74.1"
+mago-prelude = { version = "=1.74.1", features = ["build"] }
+mago-reporting = "=1.74.1"
+mago-span = "=1.74.1"
+mago-syntax = "=1.74.1"
+mago-syntax-core = "=1.74.1"
+mago-word = "=1.74.1"
 # pun-format and pun-fixers: substring scans (fixer annotations, phpdoc type names)
 memchr = "2"
 # `pun format --format=gitlab`: PHP-CS-Fixer's md5 fingerprints.

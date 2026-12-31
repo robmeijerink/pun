@@ -310,6 +310,8 @@ where
             block_context.locals.insert(*variable_id, Rc::clone(variable_type));
         }
 
+        block_context.clauses.clone_from(&continuing_context.clauses);
+
         block_context
             .assigned_variable_ids
             .extend(continuing_context.assigned_variable_ids.iter().map(|(k, v)| (*k, *v)));
@@ -437,9 +439,8 @@ where
     // A call in a branch may clear a member narrowed before the ternary.
     for (branch_context, finishes) in [(&if_block_context, then_finishes), (&else_block_context, else_finishes)] {
         if !finishes {
-            for cleared_member in get_cleared_members(&block_context.locals, &branch_context.locals) {
-                block_context.locals.remove(&cleared_member);
-            }
+            let cleared_members = get_cleared_members(&block_context.locals, &branch_context.locals);
+            block_context.forget_members(context, cleared_members);
         }
     }
 

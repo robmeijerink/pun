@@ -104,31 +104,27 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             .collect()
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // array_map(?callable $callback, array $array, array ...$arrays)
-        let argument_count = invocation.argument_count();
+        let argument_count = call.argument_count();
         if argument_count < 2 {
             return None;
         }
 
-        let callback_arg = invocation.get_argument(0, &[b"callback"])?;
-        let callback_type = context.get_expression_type(callback_arg)?;
+        let callback_arg = call.get_argument(0, &[b"callback"])?;
+        let callback_type = ctx.get_expression_type(callback_arg)?;
         let callback_is_null = callback_type.is_null();
 
         if callback_is_null && argument_count == 2 {
-            let array_arg = invocation.get_argument(1, &[b"array"])?;
-            return context.get_expression_type(array_arg).cloned();
+            let array_arg = call.get_argument(1, &[b"array"])?;
+            return ctx.get_expression_type(array_arg).cloned();
         }
 
         if callback_is_null && argument_count > 2 {
-            return zip_input_arrays(context, invocation, argument_count);
+            return zip_input_arrays(ctx, call, argument_count);
         }
 
-        let callback_metadata = context.get_callable_metadata(callback_arg);
+        let callback_metadata = ctx.get_callable_metadata(callback_arg);
         if argument_count > 2 {
             let return_type = match callback_type.types.as_ref() {
                 [TAtomic::Callable(callable)] => {
@@ -149,11 +145,11 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             return Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(return_type))))));
         }
 
-        let array_arg = invocation.get_argument(1, &[b"array"])?;
-        let array_type = context.get_expression_type(array_arg)?;
+        let array_arg = call.get_argument(1, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array_arg)?;
 
         let resolve_for = |element: &TUnion| -> Option<TUnion> {
-            context
+            ctx
                 .get_callback_return_type(callback_arg, std::slice::from_ref(element))
                 .cloned()
         };

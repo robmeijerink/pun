@@ -120,7 +120,7 @@ where
         let Some(property) = context.codebase.get_declaring_property(class.as_bytes(), &property_name) else {
             return false;
         };
-        if !property.flags.is_readonly() || property.flags.is_static() {
+        if !property.flags.is_native_readonly() || property.flags.is_static() {
             return false;
         }
 
@@ -264,6 +264,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
             }
 
             let method_key = (class_like_metadata.name, lowercase_method_name);
+
+            if method_block_context.flags.has_returned() && lowercase_method_name.as_bytes() == b"__construct" {
+                artifacts.constructors_leaving_before_end.insert(class_like_metadata.name);
+            }
 
             artifacts
                 .method_initialized_properties

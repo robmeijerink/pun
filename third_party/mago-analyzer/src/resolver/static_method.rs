@@ -10,6 +10,7 @@ use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -55,7 +56,6 @@ use crate::utils::symbol_existence::is_static_method_proven;
 use crate::visibility::check_method_visibility_by_id;
 use crate::visibility::is_method_visible_by_id;
 use crate::visibility::private_member_scope;
-use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 
 /// Resolves all possible static method targets from a class expression and a member selector.
 ///
@@ -242,14 +242,11 @@ where
                 return (false, None);
             };
 
-            let from_enum_string = matches!(
-                &classname.origin,
-                ResolutionOrigin::SpecificClassLikeString(class_string) if matches!(class_string.kind(), Some(TClassLikeStringKind::Enum))
-            );
+            let from_class_or_enum_string = classname.is_from_class_or_enum_string();
 
             if !from_instance
                 && !is_relative
-                && !from_enum_string
+                && !from_class_or_enum_string
                 && !names_a_class
                 && defining_class_metadata.kind.is_interface()
                 && !has_magic_static_call
@@ -407,20 +404,9 @@ where
             .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
             .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
-        let named_host = |atomic: &TAtomic| match atomic {
-            TAtomic::Object(object @ TObject::Named(named))
-                if named.name.as_bytes().eq_ignore_ascii_case(fq_class_id.as_bytes()) =>
-            {
-                Some(object.clone())
-            }
-            _ => None,
-        };
         // A `class-string<T>` names the class of `T`'s bound, with its type arguments.
-        let host = match classname.get_object_type(context.codebase) {
-            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(named_host),
-            atomic => named_host(&atomic),
-        }
-        .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
+        let host = get_named_receiver(context, classname, fq_class_id)
+            .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
         let mut mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
@@ -684,7 +670,7 @@ where
                 && (current.name == called_on_class_metadata.name
                     || current.has_parent(called_on_class_metadata.name)) =>
         {
-            StaticClassType::Object(get_metadata_object(context, current, current))
+            StaticClassType::Object(get_metadata_object(context, current, current, &mut Vec::new()))
         }
         _ => get_static_class_type(context, current_class_metadata, classname, fq_class_id, defining_class_metadata),
     };
@@ -699,8 +685,73 @@ where
         declaring_object: None,
         is_static: function_like.method_metadata.as_ref().is_some_and(|m| m.is_static),
         mixin_without_magic_method: None,
-        template_result: TemplateResult::default(),
+        template_result: get_receiver_template_result(
+            context,
+            classname,
+            called_on_class_metadata,
+            declaring_method_id.get_class_name(),
+        ),
     })
+}
+
+/// Pun: the receiver's type arguments bind every template of the class that declares the method, as PHPStan's
+/// `ObjectType::getMethod()` does for a static method too: `$box::of('x')` on a `Box<int>` takes and returns an `int`.
+fn get_receiver_template_result<A>(
+    context: &Context<'_, '_, A>,
+    classname: &ResolvedClassname,
+    called_on_class_metadata: &ClassLikeMetadata,
+    declaring_class_name: Word,
+) -> TemplateResult
+where
+    A: Arena,
+{
+    let mut template_result = TemplateResult::default();
+    if !called_on_class_metadata.template_types.is_empty()
+        && matches!(classname.origin, ResolutionOrigin::Object { .. } | ResolutionOrigin::SpecificClassLikeString(_))
+        && let Some(declaring_class_metadata) = context.codebase.get_class_like_by_name(declaring_class_name)
+        && let Some(receiver) = get_named_receiver(context, classname, called_on_class_metadata.name)
+    {
+        for template_name in declaring_class_metadata.template_types.keys() {
+            if let Some(template_type) = get_specialized_template_type(
+                context.codebase,
+                *template_name,
+                declaring_class_metadata.name,
+                called_on_class_metadata,
+                receiver.get_type_parameters(),
+            ) {
+                template_result.add_lower_bound(
+                    *template_name,
+                    GenericParent::ClassLike(declaring_class_metadata.name),
+                    template_type,
+                );
+            }
+        }
+    }
+
+    template_result
+}
+
+fn get_named_receiver<A>(context: &Context<'_, '_, A>, classname: &ResolvedClassname, name: Word) -> Option<TObject>
+where
+    A: Arena,
+{
+    let find = |atomic: &TAtomic| {
+        std::iter::once(atomic).chain(atomic.get_intersection_types().into_iter().flatten()).find_map(|atomic| {
+            match atomic {
+                TAtomic::Object(object @ TObject::Named(named))
+                    if named.name.as_bytes().eq_ignore_ascii_case(name.as_bytes()) =>
+                {
+                    Some(object.clone())
+                }
+                _ => None,
+            }
+        })
+    };
+
+    match classname.get_object_type(context.codebase) {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(find),
+        atomic => find(&atomic),
+    }
 }
 
 fn is_deferred_trait_binding(
@@ -732,7 +783,7 @@ where
     if let Some(current_class_metadata) = current_class_metadata
         && classname.is_relative()
     {
-        let object = get_metadata_object(context, current_class_metadata, current_class_metadata);
+        let object = get_metadata_object(context, current_class_metadata, current_class_metadata, &mut Vec::new());
 
         StaticClassType::Object(object)
     } else if let ResolutionOrigin::SpecificClassLikeString(class_string) = &classname.origin {
@@ -767,6 +818,7 @@ fn get_metadata_object<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     class_like_metadata: &'ctx ClassLikeMetadata,
     current_class_metadata: &'ctx ClassLikeMetadata,
+    requiring: &mut Vec<Word>,
 ) -> TObject
 where
     A: Arena,
@@ -776,13 +828,18 @@ where
     }
 
     let mut intersections = vec![];
+    requiring.push(class_like_metadata.name);
     for required_interface in &class_like_metadata.require_implements {
         let Some(interface_metadata) = context.codebase.get_interface(required_interface.as_bytes()) else {
             continue;
         };
 
+        if requiring.contains(&interface_metadata.name) {
+            continue;
+        }
+
         let TObject::Named(mut interface_type) =
-            get_metadata_object(context, interface_metadata, current_class_metadata)
+            get_metadata_object(context, interface_metadata, current_class_metadata, requiring)
         else {
             continue;
         };
@@ -802,8 +859,12 @@ where
             continue;
         };
 
+        if requiring.contains(&parent_class_metadata.name) {
+            continue;
+        }
+
         let TObject::Named(mut parent_type) =
-            get_metadata_object(context, parent_class_metadata, current_class_metadata)
+            get_metadata_object(context, parent_class_metadata, current_class_metadata, requiring)
         else {
             continue;
         };
@@ -817,6 +878,7 @@ where
             intersections.extend(*parent_intersections);
         }
     }
+    requiring.pop();
 
     TObject::Named(TNamedObject {
         name: class_like_metadata.original_name,

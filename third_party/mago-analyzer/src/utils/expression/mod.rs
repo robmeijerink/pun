@@ -25,6 +25,7 @@ use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::IndirectVariable;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::MethodCall;
@@ -38,6 +39,7 @@ use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
 use mago_word::WordMap;
+use mago_word::WordSet;
 use mago_word::concat_word;
 use mago_word::empty_word;
 use mago_word::word;
@@ -335,6 +337,18 @@ fn get_extended_expression_id<'ast, 'arena>(
     codebase: Option<&CodebaseMetadata>,
     solve_identifiers: bool,
 ) -> Option<Word> {
+    crate::utils::with_stack(|| {
+        build_extended_expression_id(expression, this_class_name, resolved_names, codebase, solve_identifiers)
+    })
+}
+
+fn build_extended_expression_id<'ast, 'arena>(
+    expression: &'ast Expression<'arena>,
+    this_class_name: Option<Word>,
+    resolved_names: &'ast ResolvedNames<'arena>,
+    codebase: Option<&CodebaseMetadata>,
+    solve_identifiers: bool,
+) -> Option<Word> {
     let expression = unwrap_expression(expression);
 
     if let Expression::Assignment(assignment) = expression {
@@ -489,34 +503,131 @@ pub fn get_remembered_static_method_call_id<'arena>(
     Some(concat_word!(class.as_bytes(), b"::", method.as_bytes(), b"()"))
 }
 
-/// The arguments part of a remembered call's id, when all are positional literal strings or integers or plain
-/// variables: `#` and a hash of them, then `@name` for each variable argument. MutatingScope::invalidateExpression()
-/// forgets a call whose arguments read an assigned variable; `remembered_call_reads()` finds those ids.
+/// The arguments part of a remembered call's id, when each is positional and a literal string or integer, a plain
+/// variable, an offset of one, or a function or method call of such arguments: `#` and a hash of them, then `@name` for
+/// each variable they read. MutatingScope::invalidateExpression() forgets a call whose arguments read an assigned
+/// variable; `remembered_call_reads()` finds those ids. PHPStan remembers no call holding one that is not pure, which
+/// `remembered_argument_calls()` is for.
 pub fn remembered_arguments(argument_list: &ArgumentList<'_>) -> Option<String> {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut variables = String::new();
-    for argument in argument_list.arguments.iter() {
-        let mago_syntax::cst::Argument::Positional(argument) = argument else {
+    let mut id = RememberedArguments { hash: 0xcbf2_9ce4_8422_2325, variables: String::new() };
+    id.arguments(argument_list)?;
+    Some(format!("#{:016x}{}", id.hash, id.variables))
+}
+
+struct RememberedArguments {
+    hash: u64,
+    variables: String,
+}
+
+impl RememberedArguments {
+    fn add(&mut self, raw: &[u8], kind: u64) {
+        for byte in raw.iter().chain(b"\0,") {
+            self.hash = (self.hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+        self.hash = (self.hash ^ kind).wrapping_mul(0x0100_0000_01b3);
+    }
+
+    fn arguments(&mut self, argument_list: &ArgumentList<'_>) -> Option<()> {
+        for argument in argument_list.arguments.iter() {
+            let mago_syntax::cst::Argument::Positional(argument) = argument else {
+                return None;
+            };
+            if argument.ellipsis.is_some() {
+                return None;
+            }
+            self.value(argument.value)?;
+        }
+        Some(())
+    }
+
+    /// A method's object, which may also be a property of a variable, as in `$this->folders->of()`. A property is not
+    /// taken as an argument: a write to it would have to forget the call.
+    fn object(&mut self, expression: &Expression<'_>) -> Option<()> {
+        let Expression::Access(Access::Property(access)) = expression else {
+            return self.value(expression);
+        };
+        let ClassLikeMemberSelector::Identifier(property) = &access.property else {
             return None;
         };
-        let (raw, kind) = match argument.value {
-            _ if argument.ellipsis.is_some() => return None,
-            Expression::Literal(Literal::String(string)) => (string.value?, 0),
-            Expression::Literal(Literal::Integer(integer)) => (integer.raw, 1),
+        let Expression::Variable(Variable::Direct(_)) = access.object else {
+            return None;
+        };
+        self.value(access.object)?;
+        self.add(property.value, 4);
+        Some(())
+    }
+
+    fn value(&mut self, expression: &Expression<'_>) -> Option<()> {
+        match expression {
+            Expression::Literal(Literal::String(string)) => self.add(string.value?, 0),
+            Expression::Literal(Literal::Integer(integer)) => self.add(integer.raw, 1),
             Expression::Variable(Variable::Direct(variable)) => {
                 let name = variable.name.strip_prefix(b"$").unwrap_or(variable.name);
-                variables.push('@');
-                variables.push_str(&String::from_utf8_lossy(name));
-                (variable.name, 2)
+                self.variables.push('@');
+                self.variables.push_str(&String::from_utf8_lossy(name));
+                self.add(variable.name, 2);
+            }
+            Expression::ArrayAccess(access) => {
+                self.value(access.array)?;
+                self.value(access.index)?;
+                self.add(b"", 3);
+            }
+            Expression::Call(Call::Function(call)) => {
+                let Expression::Identifier(name) = call.function else {
+                    return None;
+                };
+                self.arguments(&call.argument_list)?;
+                self.add(&name.value().to_ascii_lowercase(), 5);
+            }
+            Expression::Call(Call::Method(call)) => {
+                let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+                    return None;
+                };
+                self.object(call.object)?;
+                self.arguments(&call.argument_list)?;
+                self.add(&method.value.to_ascii_lowercase(), 6);
             }
             _ => return None,
-        };
-        for byte in raw.iter().chain(b"\0,") {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
-        hash = (hash ^ kind).wrapping_mul(0x0100_0000_01b3);
+        Some(())
     }
-    Some(format!("#{hash:016x}{variables}"))
+}
+
+/// TypeSpecifier::expressionContainsNonPureCall(): whether every call among the arguments is one Pun remembers.
+pub(crate) fn remembered_arguments_are_pure(
+    argument_list: &ArgumentList<'_>,
+    resolved_names: &ResolvedNames<'_>,
+    codebase: &CodebaseMetadata,
+    stable_method_calls: &WordSet,
+) -> bool {
+    argument_list.arguments.iter().all(|argument| {
+        remembered_value_is_pure(argument.value(), resolved_names, codebase, stable_method_calls)
+    })
+}
+
+fn remembered_value_is_pure(
+    expression: &Expression<'_>,
+    resolved_names: &ResolvedNames<'_>,
+    codebase: &CodebaseMetadata,
+    stable_method_calls: &WordSet,
+) -> bool {
+    let pure = |value: &Expression<'_>| {
+        remembered_value_is_pure(value, resolved_names, codebase, stable_method_calls)
+    };
+    match expression {
+        Expression::ArrayAccess(access) => pure(access.array) && pure(access.index),
+        Expression::Call(Call::Function(call)) => {
+            get_remembered_function_call_id(call, resolved_names, codebase).is_some()
+                && remembered_arguments_are_pure(&call.argument_list, resolved_names, codebase, stable_method_calls)
+        }
+        // a method call was analysed before the call that reads it, and is stable when it has no side effects
+        Expression::Call(Call::Method(call)) => {
+            pure(call.object)
+                && get_expression_id(expression, None, resolved_names, Some(codebase))
+                    .is_some_and(|id| stable_method_calls.contains(&id))
+        }
+        _ => true,
+    }
 }
 
 /// Whether a remembered call's id reads the plain variable `variable` (with its `$`) as an argument or as its callee.
@@ -578,20 +689,40 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
     resolved_names: &'ast ResolvedNames<'arena>,
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
-    let property = get_variable_id(property)?;
-    let class = match (class_expr, this_class_name, codebase) {
-        (Expression::Parent(_), Some(this_class_name), Some(codebase))
-            if codebase
-                .get_class_like(this_class_name.as_bytes())
-                .and_then(|metadata| metadata.declaring_property_ids.get(&word(property)))
-                .is_some_and(|declaring_class| {
-                    !declaring_class.as_bytes().eq_ignore_ascii_case(this_class_name.as_bytes())
-                }) =>
-        {
-            this_class_name
+    let literal_name;
+    let property = match property {
+        Variable::Indirect(IndirectVariable {
+            expression: Expression::Literal(Literal::String(LiteralString { value: Some(name), .. })),
+            ..
+        }) => {
+            literal_name = concat_word!(b"$", name);
+            literal_name.as_bytes()
         }
-        _ => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+        _ => get_variable_id(property)?,
     };
+    let parent_class = match (class_expr, this_class_name, codebase) {
+        (Expression::Parent(_), Some(this_class_name), Some(codebase)) => codebase
+            .get_class_like(this_class_name.as_bytes())
+            .and_then(|metadata| metadata.direct_parent_class)
+            .and_then(|parent| codebase.get_class_like(parent.as_bytes()))
+            .map(|parent| parent.original_name),
+        _ => None,
+    };
+    let written_class = match parent_class {
+        Some(parent_class) => parent_class,
+        None => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    };
+    let class = codebase
+        .and_then(|codebase| {
+            let declaring_class =
+                codebase.get_class_like(written_class.as_bytes())?.declaring_property_ids.get(&word(property))?;
+            if declaring_class.as_bytes().eq_ignore_ascii_case(written_class.as_bytes()) {
+                return None;
+            }
+
+            Some(codebase.get_class_like(declaring_class.as_bytes())?.original_name)
+        })
+        .unwrap_or(written_class);
 
     Some(concat_word!(class.as_bytes(), b"::", property))
 }
@@ -724,7 +855,10 @@ pub fn get_index_id<'ast, 'arena>(
             return get_index_id(unary_postfix.operand, this_class_name, resolved_names, codebase);
         }
         Expression::Access(Access::ClassConstant(access)) => {
-            match get_class_constant_key(access, this_class_name, resolved_names, codebase) {
+            match get_class_constant_type(access, this_class_name, resolved_names, codebase)
+                .as_ref()
+                .and_then(get_array_key_from_type)
+            {
                 Some(key) => get_array_key_id(key),
                 None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
             }
@@ -794,12 +928,12 @@ fn is_arithmetic_offset(expression: &Expression<'_>) -> bool {
     }
 }
 
-fn get_class_constant_key(
+fn get_class_constant_type(
     access: &ClassConstantAccess<'_>,
     this_class_name: Option<Word>,
     resolved_names: &ResolvedNames<'_>,
     codebase: Option<&CodebaseMetadata>,
-) -> Option<ArrayKey> {
+) -> Option<TUnion> {
     let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
         return None;
     };
@@ -810,7 +944,7 @@ fn get_class_constant_key(
         _ => return None,
     };
 
-    get_array_key_from_type(codebase?.get_class_constant_type(class.as_bytes(), constant.value).as_deref()?)
+    codebase?.get_class_constant_type(class.as_bytes(), constant.value).map(std::borrow::Cow::into_owned)
 }
 
 pub fn get_function_like_id_from_call<'ast, 'arena>(

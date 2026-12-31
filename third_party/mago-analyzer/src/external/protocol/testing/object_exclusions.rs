@@ -68,7 +68,7 @@ fn analyze(
         )
         .unwrap(),
     );
-    let external = ExternalAnalyzer::initialize([pool], PHPVersion::PHP84, &[], false).unwrap();
+    let external = ExternalAnalyzer::initialize([pool], PHPVersion::PHP84, false, &[], false).unwrap();
     let mut registry = PluginRegistry::default();
     registry.set_external_analyzer(Arc::new(ExternalAnalyzerHandle::ready(external)));
     let arena = LocalArena::new();

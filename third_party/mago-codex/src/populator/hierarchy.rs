@@ -5,6 +5,7 @@ use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::word;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 use crate::identifier::method::MethodIdentifier;
 use crate::metadata::CodebaseMetadata;
@@ -13,14 +14,19 @@ use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::ReferenceSource;
 use crate::reference::SymbolReferences;
+use crate::symbol::SymbolKind;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
+use crate::ttype::atomic::generic::TGenericParameter;
+use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::populate_atomic_type;
 use crate::ttype::atomic::reference::TReference;
+use crate::ttype::template::GenericTemplate;
 use crate::ttype::union::TUnion;
 use crate::ttype::union::populate_union_type;
+use crate::ttype::wrap_atomic;
 
 use super::merge::merge_interface_metadata_from_parent_interface;
 use super::merge::merge_metadata_from_parent_class_like;
@@ -118,6 +124,7 @@ pub fn populate_class_like_metadata_iterative(
 
     populate_class_like_metadata(classlike_name, &mut metadata, codebase, symbol_references, seeds);
     populate_method_type_aliases(classlike_name, &metadata, codebase);
+    resolve_parent_in_method_signatures(classlike_name, &metadata, codebase);
     codebase.class_likes.insert(classlike_name, metadata);
 }
 
@@ -130,6 +137,11 @@ fn populate_class_like_metadata(
 ) {
     for attribute_metadata in &metadata.attributes {
         symbol_references.add_symbol_reference_to_symbol(metadata.name, attribute_metadata.name, true);
+    }
+
+    let import_sources = metadata.imported_type_aliases.values().map(|(source, _, _)| *source);
+    for named_class in metadata.permitted_inheritors.iter().flatten().copied().chain(import_sources) {
+        symbol_references.add_symbol_reference_to_symbol(metadata.name, named_class, true);
     }
 
     for property_name in metadata.get_property_names() {
@@ -173,6 +185,18 @@ fn populate_class_like_metadata(
         for property_metadata in metadata.properties.values_mut() {
             if !property_metadata.flags.is_static() {
                 property_metadata.flags |= MetadataFlags::READONLY;
+                property_metadata.flags.set(MetadataFlags::DOCBLOCK_READONLY, false);
+                property_metadata.flags.set(MetadataFlags::ALLOWS_PRIVATE_MUTATION, false);
+            }
+        }
+    } else if metadata.flags.is_docblock_readonly() {
+        for (name, property_metadata) in &mut metadata.properties {
+            if !property_metadata.flags.is_static()
+                && !property_metadata.flags.is_readonly()
+                && property_metadata.hooks.is_empty()
+                && metadata.declaring_property_ids.get(name) == Some(&metadata.name)
+            {
+                property_metadata.flags |= MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
             }
         }
     }
@@ -181,9 +205,26 @@ fn populate_class_like_metadata(
     for (local_name, (source_class_name, imported_type, import_span)) in pending_imports {
         if let Some(source_class) = codebase.get_class_like_by_word(source_class_name) {
             if source_class.type_aliases.contains_key(&imported_type) {
+                let templates = source_class.type_alias_templates.get(&imported_type);
+                let parameters = templates.map(|templates| {
+                    let as_argument = |(name, template): (&Word, &GenericTemplate)| {
+                        wrap_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                            *name,
+                            Arc::new(template.constraint.clone()),
+                            template.defining_entity,
+                        )))
+                    };
+
+                    templates.iter().map(as_argument).collect()
+                });
+                if let Some(templates) = templates {
+                    metadata.type_alias_templates.insert(local_name, templates.clone());
+                }
+
+                let alias = TAlias::new(source_class_name, imported_type).with_parameters(parameters);
                 let alias_metadata = TypeMetadata {
                     span: import_span,
-                    type_union: TUnion::from_atomic(TAtomic::Alias(TAlias::new(source_class_name, imported_type))),
+                    type_union: TUnion::from_atomic(TAtomic::Alias(alias)),
                     from_docblock: true,
                     inferred: false,
                 };
@@ -253,6 +294,55 @@ fn populate_method_type_aliases(classlike_name: Word, metadata: &ClassLikeMetada
 
                 method_metadata.type_resolution_context = Some(updated_context);
             }
+        }
+    }
+}
+
+/// `parent` in the signature of a method means the parent of the class declaring it,
+/// whichever subclass the method is later called on.
+fn resolve_parent_in_method_signatures(
+    classlike_name: Word,
+    metadata: &ClassLikeMetadata,
+    codebase: &mut CodebaseMetadata,
+) {
+    if metadata.kind != SymbolKind::Class {
+        return;
+    }
+
+    let Some(parent) = metadata.direct_parent_class else {
+        return;
+    };
+
+    let parent = codebase.class_likes.get(&parent).map_or(parent, |parent_metadata| parent_metadata.original_name);
+    let replace = |type_metadata: &mut Option<TypeMetadata>| {
+        let Some(type_metadata) = type_metadata else {
+            return;
+        };
+
+        let is_parent = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"parent"));
+
+        if type_metadata.type_union.types.iter().any(is_parent) {
+            for atomic in type_metadata.type_union.types.to_mut() {
+                if let TAtomic::Object(TObject::Named(named)) = atomic
+                    && named.name.as_bytes().eq_ignore_ascii_case(b"parent")
+                {
+                    named.name = parent;
+                }
+            }
+        }
+    };
+
+    for method_name in &metadata.methods {
+        let Some(method_metadata) = codebase.function_likes.get_mut(&(classlike_name, *method_name)) else {
+            continue;
+        };
+
+        replace(&mut method_metadata.return_type_declaration_metadata);
+        replace(&mut method_metadata.return_type_metadata);
+        for parameter in &mut method_metadata.parameters {
+            replace(&mut parameter.type_declaration_metadata);
+            replace(&mut parameter.type_metadata);
+            replace(&mut parameter.out_type);
         }
     }
 }
@@ -478,6 +568,7 @@ fn populate_hierarchy_segment(
     for &name in &sorted_classes[start..end] {
         if let Some(metadata) = codebase.class_likes.remove(&name) {
             populate_method_type_aliases(name, &metadata, codebase);
+            resolve_parent_in_method_signatures(name, &metadata, codebase);
             // Replay the serial remove/insert order: table order can affect trait aliases.
             codebase.class_likes.insert(name, metadata);
         }
@@ -673,6 +764,18 @@ pub fn populate_class_like_types(
         }
     }
 
+    for template in metadata.type_alias_templates.values_mut().flat_map(|templates| templates.values_mut()) {
+        for template_type in std::iter::once(&mut template.constraint).chain(&mut template.default) {
+            populate_union_type(
+                template_type,
+                codebase_symbols,
+                Some(&class_like_reference_source),
+                symbol_references,
+                force_repopulation,
+            );
+        }
+    }
+
     for type_alias in metadata.type_aliases.values_mut() {
         populate_union_type(
             &mut type_alias.type_union,
@@ -681,18 +784,6 @@ pub fn populate_class_like_types(
             symbol_references,
             force_repopulation,
         );
-    }
-
-    for (_, template) in metadata.type_alias_templates.values_mut().flatten() {
-        for union in std::iter::once(&mut template.constraint).chain(&mut template.default) {
-            populate_union_type(
-                union,
-                codebase_symbols,
-                Some(&class_like_reference_source),
-                symbol_references,
-                force_repopulation,
-            );
-        }
     }
 
     let declared_mixins = metadata.declared_mixin_count();

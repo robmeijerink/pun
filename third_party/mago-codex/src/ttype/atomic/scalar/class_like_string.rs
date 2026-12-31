@@ -29,6 +29,7 @@ pub enum TClassLikeStringKind {
     Enum,
     /// The string refers to a trait name (`trait-string`).
     Trait,
+    ClassOrEnum,
 }
 
 /// Represents a string that is specifically the name of a class, interface, or enum,
@@ -66,11 +67,74 @@ impl TClassLikeStringKind {
             TClassLikeStringKind::Interface => b"interface-string",
             TClassLikeStringKind::Enum => b"enum-string",
             TClassLikeStringKind::Trait => b"trait-string",
+            TClassLikeStringKind::ClassOrEnum => b"class-or-enum-string",
+        }
+    }
+}
+
+impl TClassLikeStringKind {
+    /// The kind of a name that is of both kinds: `class-string` names any class-like, the others one kind of it.
+    #[must_use]
+    pub fn intersect(self, other: Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Class, kind) | (kind, Self::Class) => Some(kind),
+            (Self::ClassOrEnum, Self::Enum) | (Self::Enum, Self::ClassOrEnum) => Some(Self::Enum),
+            (left, right) => (left == right).then_some(left),
         }
     }
 }
 
 impl TClassLikeString {
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        let (Some(kind), Some(other_kind)) = (self.kind(), other.kind()) else {
+            return false;
+        };
+
+        matches!(
+            (kind, other_kind),
+            (TClassLikeStringKind::Class, TClassLikeStringKind::ClassOrEnum)
+                | (TClassLikeStringKind::ClassOrEnum, TClassLikeStringKind::Enum)
+        ) && match (self, other) {
+            (Self::Any { .. }, Self::Any { .. }) => true,
+            (Self::OfType { constraint, .. }, Self::OfType { constraint: other_constraint, .. }) => {
+                constraint == other_constraint
+            }
+            (
+                Self::Generic { parameter_name, defining_entity, constraint, .. },
+                Self::Generic {
+                    parameter_name: other_name,
+                    defining_entity: other_entity,
+                    constraint: other_constraint,
+                    ..
+                },
+            ) => parameter_name == other_name && defining_entity == other_entity && constraint == other_constraint,
+            _ => false,
+        }
+    }
+
+    /// The intersection of two class-like strings when at most one of them has a bound.
+    #[must_use]
+    pub fn intersect(&self, other: &Self) -> Option<Self> {
+        let kind = self.kind()?.intersect(other.kind()?)?;
+
+        Some(match (self, other) {
+            (Self::Any { .. }, Self::Any { .. }) => Self::Any { kind },
+            (Self::Any { .. }, Self::OfType { constraint, .. })
+            | (Self::OfType { constraint, .. }, Self::Any { .. }) => {
+                Self::OfType { kind, constraint: Arc::clone(constraint) }
+            }
+            (Self::Any { .. }, Self::Generic { parameter_name, defining_entity, constraint, .. })
+            | (Self::Generic { parameter_name, defining_entity, constraint, .. }, Self::Any { .. }) => Self::Generic {
+                kind,
+                parameter_name: *parameter_name,
+                defining_entity: *defining_entity,
+                constraint: Arc::clone(constraint),
+            },
+            _ => return None,
+        })
+    }
+
     /// Creates a new `class-string` instance with a specific kind.
     #[inline]
     #[must_use]
@@ -275,4 +339,16 @@ impl std::fmt::Display for TClassLikeStringKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", mago_bytes::BytesDisplay(self.as_bytes()))
     }
+}
+
+/// Whether a string can name a class: identifiers joined by single backslashes, with at most one
+/// leading backslash.
+#[must_use]
+pub fn is_valid_class_name(name: &[u8]) -> bool {
+    name.strip_prefix(b"\\").unwrap_or(name).split(|byte| *byte == b'\\').all(|part| {
+        part.split_first().is_some_and(|(&first, rest)| {
+            (first == b'_' || first.is_ascii_alphabetic() || first >= 0x80)
+                && rest.iter().all(|byte| *byte == b'_' || byte.is_ascii_alphanumeric() || *byte >= 0x80)
+        })
+    })
 }

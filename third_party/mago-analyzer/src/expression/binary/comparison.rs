@@ -37,6 +37,7 @@ use crate::error::AnalysisError;
 use crate::expression::binary::utils::are_definitely_loosely_equal;
 use crate::expression::binary::utils::are_definitely_not_identical;
 use crate::expression::binary::utils::are_definitely_not_loosely_equal;
+use crate::expression::binary::utils::compares_unordered_enum_and_bool;
 use crate::expression::binary::utils::is_always_greater_than;
 use crate::expression::binary::utils::is_always_greater_than_or_equal;
 use crate::expression::binary::utils::is_always_identical_to;
@@ -209,7 +210,12 @@ where
         }
     }
 
-    let result_type = if reported_general_invalid_operand {
+    // Pun: PHPStan gives `bool` for a bool and an enum case on every PHP version, also where upstream has `false`.
+    let unordered = binary.operator.is_comparison()
+        && !binary.operator.is_equality()
+        && compares_unordered_enum_and_bool(context.settings.version, lhs_type, rhs_type).is_some();
+
+    let result_type = if reported_general_invalid_operand || unordered {
         get_bool()
     } else {
         match binary.operator {
@@ -785,15 +791,19 @@ fn check_comparison_operand<'ast, 'arena, A>(
             .with_help("Ensure this operand is non-null or that comparison with `null` is intended and handled safely."),
         );
     } else if operand_type.is_mixed() {
-        context.collector.report_with_code(
-            IssueCode::MixedOperand,
-            Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
-                .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
-                .with_note(format!(
-                    "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
-                ))
-                .with_help("Ensure this operand has a known, comparable type before using this comparison operator."),
-        );
+        if !context.collector.report_ignored(IssueCode::MixedOperand.as_str(), operand.span()) {
+            context.collector.report_with_code(
+                IssueCode::MixedOperand,
+                Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
+                    .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
+                    .with_note(format!(
+                        "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
+                    ))
+                    .with_help(
+                        "Ensure this operand has a known, comparable type before using this comparison operator.",
+                    ),
+            );
+        }
     } else if operand_type.is_false() {
         context.collector.report_with_code(
             IssueCode::FalseOperand,

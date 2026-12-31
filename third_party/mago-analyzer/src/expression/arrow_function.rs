@@ -75,6 +75,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         inner_block_context.native_locals = block_context.native_locals.as_ref().map(|_| Default::default());
         inner_block_context.known_functions.clone_from(&block_context.known_functions);
         inner_block_context.known_constants.clone_from(&block_context.known_constants);
+        inner_block_context.flags.set_has_extracted_variables(block_context.flags.has_extracted_variables());
         inner_block_context
             .variable_state
             .property_initializations
@@ -107,6 +108,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         block_context.closure_writes_static_properties |= writes_static_property;
         if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
             block_context.closure_captured_variables.insert(word(b"$this"));
+        }
+
+        let captured = variables
+            .iter()
+            .map(|(variable, _)| *variable)
+            .filter(|variable| *variable != b"$this" && !params.contains(variable))
+            .collect::<HashSet<_>>();
+
+        for (variable_id, variable_type) in &block_context.locals {
+            let bytes = variable_id.as_bytes();
+            if let Some(bracket) = memchr::memchr(b'[', bytes)
+                && captured.contains(&bytes[..bracket])
+                && memchr::memmem::find(bytes, b"->").is_none()
+                && offset_keys_are_captured(&bytes[bracket..], &captured)
+            {
+                inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
         }
 
         for (variable, _) in variables {
@@ -161,7 +179,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             inner_block_context.invalidate_variable_certainty(word("$this"));
         }
 
-        if !context.settings.allow_implicit_pipe_callable_types || !block_context.flags.inside_pipe_callable() {
+        if !context.settings.allow_implicit_pipe_callable_types || !block_context.is_in_pipe_callable(self.span()) {
             for parameter in &self.parameter_list.parameters {
                 missing_type_hints::check_parameter_type_hint(
                     context,
@@ -243,6 +261,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            false,
         );
 
         let resulting_closure = if context_free
@@ -277,6 +296,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
 
         Ok(())
     }
+}
+
+/// Whether every variable an offset path reads as a key, as in `[$k]`, is captured too.
+fn offset_keys_are_captured(path: &[u8], captured: &HashSet<&[u8]>) -> bool {
+    memchr::memmem::find_iter(path, b"[$").all(|start| {
+        let name = &path[start + 1..];
+        let end = name[1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
+            .map_or(name.len(), |length| length + 1);
+
+        captured.contains(&name[..end])
+    })
 }
 
 #[cfg(test)]

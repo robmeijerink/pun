@@ -69,6 +69,15 @@ impl TGenericParameter {
         self.constraint.is_objecty()
     }
 
+    pub fn get_bound_types(&self) -> impl Iterator<Item = &TAtomic> {
+        let is_object = self
+            .intersection_types
+            .as_ref()
+            .is_some_and(|types| types.iter().any(|atomic| matches!(atomic, TAtomic::Object(_))));
+
+        self.constraint.types.iter().filter(move |atomic| !is_object || !(atomic.is_null() || atomic.is_false()))
+    }
+
     #[must_use]
     pub fn with_constraint(&self, constraint: TUnion) -> Self {
         Self {
@@ -88,31 +97,7 @@ impl TType for TGenericParameter {
         }
     }
 
-    fn can_be_intersected(&self) -> bool {
-        true
-    }
-
-    fn get_intersection_types(&self) -> Option<&[TAtomic]> {
-        self.intersection_types.as_deref()
-    }
-
-    fn get_intersection_types_mut(&mut self) -> Option<&mut Vec<TAtomic>> {
-        self.intersection_types.as_mut()
-    }
-
-    fn has_intersection_types(&self) -> bool {
-        self.intersection_types.as_ref().is_some_and(|v| !v.is_empty())
-    }
-
-    fn add_intersection_type(&mut self, intersection_type: TAtomic) -> bool {
-        if let Some(intersection_types) = self.intersection_types.as_mut() {
-            intersection_types.push(intersection_type);
-        } else {
-            self.intersection_types = Some(vec![intersection_type]);
-        }
-
-        true
-    }
+    intersection_types_methods!();
 
     fn needs_population(&self) -> bool {
         true

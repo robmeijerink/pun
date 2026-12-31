@@ -214,6 +214,7 @@ where
             if let Call::Function(FunctionCall { function: _, argument_list }) = call
                 && 1 == argument_list.arguments.len()
                 && let Some(first_argument) = argument_list.arguments.first()
+                && !first_argument.is_unpacked()
                 && let Some(first_argument_expression_id) = assertion_context.get_expression_id(first_argument.value())
             {
                 if is_count_or_size_of_call(expression, artifacts, assertion_context) {
@@ -289,6 +290,7 @@ where
                     // the chain, so `isset($a[$k][$j])` narrows `$k` as well as `$j`
                     let mut chain: &Expression<'_> = value;
                     while let Expression::ArrayAccess(array_access) = unwrap_expression(chain) {
+                        let access = chain;
                         chain = array_access.array;
                         if matches!(unwrap_expression(array_access.index), Expression::Variable(_))
                             && let Some(key_id) = assertion_context.get_expression_id(array_access.index)
@@ -307,6 +309,17 @@ where
                                 get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)
                         {
                             if_types.entry(key_id).or_default().push(vec![Assertion::InArray(key_type)]);
+                        }
+
+                        // Pun: PHPStan proves the array non-empty only when nothing but an array can be offset
+                        // (`array|null` stays possibly empty).
+                        if assertion_context.get_expression_id(access).is_none()
+                            && artifacts
+                                .get_expression_type(array_access.array)
+                                .is_some_and(|array_type| array_type.types.iter().all(TAtomic::is_array))
+                            && let Some(array_id) = assertion_context.get_expression_id(array_access.array)
+                        {
+                            if_types.entry(array_id).or_default().push(vec![Assertion::NonEmptyCountable(false)]);
                         }
                     }
                 }
@@ -719,14 +732,10 @@ where
             if argument_type.is_some_and(|argument_type| {
                 argument_type.types.iter().any(
                     |atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.literal.is_some()),
-                ) || union_comparator::is_contained_by(
+                ) || union_comparator::is_contained(
                     assertion_context.codebase,
                     argument_type,
                     &TUnion::from_atomic(asserted.clone()),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
                 )
             }) {
                 return None;
@@ -1825,7 +1834,13 @@ where
         return vec![];
     }
 
-    let Some(source) = function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value) else {
+    let Some(source) = function_call
+        .argument_list
+        .arguments
+        .first()
+        .filter(|argument| !argument.is_unpacked())
+        .map(mago_syntax::cst::Argument::value)
+    else {
         return vec![];
     };
     let Some(target) = function_call
@@ -1875,7 +1890,7 @@ where
             if_types.insert(
                 var_name,
                 vec![vec![
-                    Assertion::IsType(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
+                    Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
                     Assertion::IsType(TAtomic::Null),
                     Assertion::IsType(TAtomic::Scalar(TScalar::r#false())),
                 ]],
@@ -3657,17 +3672,19 @@ fn has_literal_operand(
     is_literal: fn(&Expression) -> bool,
     is_type: fn(&TUnion) -> bool,
 ) -> Option<OtherValuePosition> {
-    for (operand, position) in [(right, OtherValuePosition::Right), (left, OtherValuePosition::Left)] {
-        if is_literal(unwrap_expression(operand)) {
-            return Some(position);
-        }
+    let has_type = |operand: &Expression| artifacts.get_expression_type(operand).is_some_and(is_type);
 
-        if artifacts.get_expression_type(operand).is_some_and(is_type) {
-            return Some(position);
-        }
+    if is_literal(unwrap_expression(right)) {
+        Some(OtherValuePosition::Right)
+    } else if is_literal(unwrap_expression(left)) {
+        Some(OtherValuePosition::Left)
+    } else if has_type(right) {
+        Some(OtherValuePosition::Right)
+    } else if has_type(left) {
+        Some(OtherValuePosition::Left)
+    } else {
+        None
     }
-
-    None
 }
 
 #[inline]

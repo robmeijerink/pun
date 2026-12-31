@@ -74,3 +74,20 @@ function wrong(Bag $bag): void
 		return 1;
 	}, 0);
 }
+
+function takesInt(int $i): void
+{
+}
+
+// what the closure returns for a `mixed` carry is a plain `float|int`, which no `int` parameter takes
+/** @param Bag<int> $bag */
+function passed(Bag $bag): void
+{
+	$bag->reduce(function ($carry, $item) {
+		takesInt($carry);
+
+		return $carry + $item;
+	}, 0);
+	$total = $bag->reduce(fn ($carry, $item) => $carry + $item, 0);
+	takesInt($total);
+}

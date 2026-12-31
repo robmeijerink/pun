@@ -37,6 +37,7 @@ use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::flags::UnionFlags;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
@@ -212,6 +213,21 @@ fn gather_raw_callback<'ctx, 'arena, A: Arena>(
         )?;
         Ok(scratch.get_expression_type(expression).cloned())
     })
+}
+
+/// PHPStan infers a template from a callback's return as a plain union: the leniency of `mixed + int`, its benevolent
+/// `float|int`, does not travel with it.
+fn without_leniency(mut callback: TUnion) -> TUnion {
+    for atomic in callback.types.to_mut() {
+        if let TAtomic::Callable(TCallable::Signature(signature)) = atomic
+            && let Some(returned) = signature.get_return_type_mut()
+        {
+            returned.flags.set(UnionFlags::IGNORE_NULLABLE_ISSUES, false);
+            returned.flags.set(UnionFlags::IGNORE_FALSABLE_ISSUES, false);
+        }
+    }
+
+    callback
 }
 
 /// Whether a callback takes, in a union with other types, the template that only its own return can bind.
@@ -1335,7 +1351,7 @@ where
                 infer_parameter_templates_from_argument(
                     context,
                     base_type,
-                    &returned,
+                    &without_leniency(returned),
                     template_result,
                     *argument_offset,
                     argument_expression.span(),

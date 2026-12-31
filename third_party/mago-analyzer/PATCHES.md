@@ -6432,6 +6432,7 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 ## An accumulator callback
 
 - `invocation/analyzer.rs`: a callback taking `TInitial|TReturn` and returning `TReturn` is walked once for its return
-  before its parameters are typed (`accumulates_unbound_return()`).
+  before its parameters are typed (`accumulates_unbound_return()`). What it returns there
+  is not benevolent (`without_leniency()`): PHPStan keeps `float|int` a plain union.
 
 `crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.

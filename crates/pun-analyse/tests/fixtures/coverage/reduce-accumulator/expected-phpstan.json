@@ -42,6 +42,20 @@
    "identifier": "argument.type",
    "message": "Parameter #1 $string of function strlen expects string, int given.",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 87,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function ReduceAccumulator\\takesInt expects int, float|int given.",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 92,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $i of function ReduceAccumulator\\takesInt expects int, float|int given.",
+   "tip": null
   }
  ]
 }

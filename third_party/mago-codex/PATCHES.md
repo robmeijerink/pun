@@ -2025,6 +2025,10 @@ for a constant string. `$known::class === Missing::class` was reported as always
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers both against PHPStan 2.3.5 at level 9.
 
+## A `mixed` that stands for unbound templates
+
+`ttype/flags.rs` adds `UnionFlags::UNBOUND_TEMPLATE_UNION`. mago-analyzer's "An accumulator callback" sets and reads it.
+
 ## A patch's assertions replace all of them
 
 - `metadata/function_like.rs`: a patch that asserts anything replaces every assertion, as a stub's PHPDoc does in

@@ -28,6 +28,7 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::flags::UnionFlags;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_keyed_array;
@@ -116,6 +117,8 @@ where
     // ErrorType inherits MixedType. Both operands have already been evaluated above.
     if matches!(binary.operator, BinaryOperator::Addition(_))
         && let ([TAtomic::Mixed(left)], [TAtomic::Mixed(right)]) = (left_type.types.as_ref(), right_type.types.as_ref())
+        && !is_unbound_template_union(&left_type)
+        && !is_unbound_template_union(&right_type)
     {
         let array = get_mixed_keyed_array();
         // MixedType::isArray() is no only when the exclusion contains every array.
@@ -697,8 +700,14 @@ where
     Ok(())
 }
 
+/// A union of templates nothing has bound yet, which is no MixedType.
+fn is_unbound_template_union(union: &TUnion) -> bool {
+    union.flags.contains(UnionFlags::UNBOUND_TEMPLATE_UNION)
+}
+
 /// InitializerExprTypeResolver::resolveCommonMath(): an operand that is `mixed` makes the operands' union a MixedType,
 /// so `+`, `-`, `*` and `/` give the benevolent union of both number types (`(float|int)`), or `float` beside a float.
+/// Beside a union of unbound templates, only another `mixed` makes the result benevolent.
 fn common_math_with_mixed(binary: &Binary<'_>, left_type: &TUnion, right_type: &TUnion) -> Option<TUnion> {
     if !matches!(
         binary.operator,
@@ -741,7 +750,8 @@ fn common_math_with_mixed(binary: &Binary<'_>, left_type: &TUnion, right_type: &
     {
         return Some(other.clone());
     }
-    if is_addition && other.is_mixed() {
+    let has_unbound = is_unbound_template_union(left_type) || is_unbound_template_union(right_type);
+    if is_addition && other.is_mixed() && !has_unbound {
         // getPlusType(): two mixed operands may both be arrays, `(array|float|int)`
         let mixed = std::sync::Arc::new(get_mixed());
         let mut number = TUnion::from_vec(vec![
@@ -756,9 +766,18 @@ fn common_math_with_mixed(binary: &Binary<'_>, left_type: &TUnion, right_type: &
     if !other.is_mixed() && other.types.iter().all(|a| matches!(a, TAtomic::Scalar(TScalar::Float(_)))) {
         return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::general()))));
     }
+    let has_no_number = |a: &TAtomic| {
+        a.is_array() || matches!(a, TAtomic::Object(_)) || matches!(a, TAtomic::Scalar(s) if s.is_any_string() && !s.is_numeric())
+    };
+    if has_unbound && !other.is_mixed() && other.types.iter().any(has_no_number) {
+        // toNumber() is an ErrorType, which binds no template
+        return Some(get_mixed());
+    }
+    let is_mixed_type = |t: &TUnion| t.is_mixed() && !is_unbound_template_union(t);
+    let benevolent = !has_unbound || is_mixed_type(left_type) || is_mixed_type(right_type);
     let mut number = TUnion::from_vec(vec![TAtomic::Scalar(TScalar::Integer(TInteger::Unspecified)), TAtomic::Scalar(TScalar::Float(TFloat::general()))]);
-    number.set_ignore_nullable_issues(true);
-    number.set_ignore_falsable_issues(true);
+    number.set_ignore_nullable_issues(benevolent);
+    number.set_ignore_falsable_issues(benevolent);
     Some(number)
 }
 

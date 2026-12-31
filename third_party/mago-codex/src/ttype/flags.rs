@@ -43,6 +43,9 @@ impl UnionFlags {
     /// Pun: the value type of an array that stands for too many array shapes (PHPStan's `oversized-array`), read as a
     /// benevolent union at an offset.
     pub const OVERSIZED_ARRAY_VALUE: UnionFlags = UnionFlags(1 << 16);
+    /// Pun: a `mixed` that stands for a union with a template nothing has bound yet, which PHPStan doesn't take for a
+    /// `mixed` in arithmetic.
+    pub const UNBOUND_TEMPLATE_UNION: UnionFlags = UnionFlags(1 << 17);
 }
 
 impl UnionFlags {

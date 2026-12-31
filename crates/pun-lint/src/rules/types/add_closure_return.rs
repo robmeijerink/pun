@@ -7,6 +7,7 @@ use super::facts::{Facts, facts};
 use super::native::native_type;
 use super::silent_void::{Place, has_silent_void};
 use super::{add_return_type, class_scope, returns_scoped};
+use crate::rules::support::statement_edits::has_variable_used_by_reference;
 use crate::syntax::{node_span, unparenthesize};
 use crate::{Context, Report, Rule};
 
@@ -37,6 +38,17 @@ impl Rule for AddClosureReturn {
         ctx: &Context<'_>,
         out: &mut Vec<Report>,
     ) {
+        // Rector 2.9.7: the value can change after the closure is created. Its rule for `assertInstanceOf()` closures,
+        // which shares `closure_return()`, has no such check.
+        if let Node::Closure(closure) = node
+            && closure.return_type_hint.is_none()
+            && returns_scoped(&closure.body)
+                .iter()
+                .filter_map(|r| r.value)
+                .any(|v| has_variable_used_by_reference(ctx, &[ancestors, &[node]].concat(), v))
+        {
+            return;
+        }
         closure_return(node, ancestors, ctx, out, false);
     }
 }

@@ -10,6 +10,7 @@ use crate::rules::support::class_members::walk;
 use crate::rules::support::conditions::{comments_between, if_parts};
 use crate::rules::support::names::called_function_name;
 use crate::rules::support::side_effects::any_node;
+use crate::rules::support::statement_edits::has_variable_used_by_reference;
 use crate::rules::support::statement_splice::{Change, NewStatement, run_edits};
 use crate::rules::support::statements::{Token, previous_token_end, tokens};
 use crate::rules::types::facts::{Facts, facts, is_builtin_function};
@@ -53,7 +54,7 @@ impl Rule for NoAlwaysTrueIf {
         let tokens = tokens(ctx);
         let facts = facts(ctx);
         let edits = run_edits(source, tokens, ancestors, &|chain| {
-            change(source, tokens, &facts, chain)
+            change(ctx, tokens, &facts, chain)
         });
         if let Some(edits) = edits {
             out.push(Report {
@@ -69,7 +70,13 @@ impl Rule for NoAlwaysTrueIf {
     }
 }
 
-fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>]) -> Option<Change> {
+fn change(
+    ctx: &Context<'_>,
+    tokens: &[Token],
+    facts: &Facts,
+    chain: &[Node<'_, '_>],
+) -> Option<Change> {
+    let source = ctx.source;
     let Node::Statement(Statement::If(r#if)) = chain[chain.len() - 1] else {
         return None;
     };
@@ -92,12 +99,14 @@ fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>])
         })
     };
     let cond = unparenthesize(r#if.condition);
+    // Rector 2.9.7: the value can change after the closure is created. Runs late too: it walks the outermost function.
+    let uses_reference = || has_variable_used_by_reference(ctx, chain, cond);
     if let Expression::Binary(and) = cond
         && matches!(and.operator, BinaryOperator::And(_))
     {
         let left = unparenthesize(and.lhs);
         let is_true = facts.full_type(node_span(left)).is_some_and(is_true);
-        if !is_true || !is_safe(facts, chain, left) || has_inline() {
+        if !is_true || !is_safe(facts, chain, left) || uses_reference() || has_inline() {
             return None;
         }
         let right = node_span(unparenthesize(and.rhs));
@@ -109,6 +118,7 @@ fn change(source: &str, tokens: &[Token], facts: &Facts, chain: &[Node<'_, '_>])
         || should_skip_from_variable(facts, cond)
         || writes_variable_variable(chain, node_span(r#if).start)
         || chain.iter().any(|a| matches!(a, Node::Trait(_)))
+        || uses_reference()
         || has_inline()
     {
         return None;

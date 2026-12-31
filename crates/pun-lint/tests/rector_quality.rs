@@ -27,6 +27,11 @@
 //! RemoveAlwaysTrueIfConditionRector/Pun/self_comparison: PHPStan types `$n === $n` as `true`; Mago's analysis gives
 //! `bool`, so Pun keeps the `if`.
 //!
+//! RemoveAlwaysTrueIfConditionRector/Pun/by_reference (issue #579): its expected output is what Rector 2.9.7 wrote, not
+//! 2.9.2, the version Pun follows. 2.9.2 removes `if ($ready)` in a closure with `use (&$ready)`, although `$ready` can
+//! change after the closure is created. Pun takes only 2.9.7's by-reference check. The same goes for
+//! RecastingRemovalRector/Pun/by_reference and RemoveDeadInstanceOfRector/Pun/by_reference.
+//!
 //! ExplicitReturnNullRector/Pun/generic_return_doc: Rector's type mapper prints a `@return` union it rewrites anew
 //! (`array<int, string>|void` becomes `string[]|null`, `parent|void` becomes `static|null`, another type, and `self`
 //! in an anonymous class becomes a name of Rector's own, `AnonymousClass6c52...`, no class); Pun prints keywords and

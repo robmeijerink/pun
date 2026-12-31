@@ -677,6 +677,13 @@ where
     let first_name = first.get_name();
     let second_name = second.get_name();
 
+    // Pun: a class that can't be found may extend or implement anything (ObjectType::isSuperTypeOf() answers maybe).
+    if !context.codebase.class_like_exists(first_name.as_bytes())
+        || !context.codebase.class_like_exists(second_name.as_bytes())
+    {
+        return true;
+    }
+
     let only_enums_implement = |name: Word| {
         name.as_bytes().eq_ignore_ascii_case(b"UnitEnum") || name.as_bytes().eq_ignore_ascii_case(b"BackedEnum")
     };
@@ -702,6 +709,23 @@ where
                 true,
                 false,
             ))
+}
+
+/// Pun: [`named_objects_can_intersect`], with an enum beside a class that can't be found.
+fn atomic_objects_can_intersect<A>(context: &Context<'_, '_, A>, first: &TAtomic, second: &TAtomic) -> bool
+where
+    A: Arena,
+{
+    match (first, second) {
+        (TAtomic::Object(TObject::Named(first)), TAtomic::Object(TObject::Named(second))) => {
+            named_objects_can_intersect(context, first, second)
+        }
+        (TAtomic::Object(TObject::Named(named)), TAtomic::Object(TObject::Enum(_)))
+        | (TAtomic::Object(TObject::Enum(_)), TAtomic::Object(TObject::Named(named))) => {
+            !context.codebase.class_like_exists(named.name.as_bytes())
+        }
+        _ => false,
+    }
 }
 
 /// Pun: whether `child` is an instance of `parent` for `CodebaseMetadata::is_instance_of()` only through its
@@ -761,6 +785,55 @@ where
     }
 }
 
+/// Pun: `first&second`, with a class that exists before one that can't be found, so that its members are found.
+fn intersection_of_objects<A>(context: &Context<'_, '_, A>, first: &TAtomic, second: &TAtomic) -> TAtomic
+where
+    A: Arena,
+{
+    let exists = |atomic: &TAtomic| {
+        matches!(atomic, TAtomic::Object(TObject::Named(named))
+            if context.codebase.class_like_exists(named.name.as_bytes()))
+    };
+    let (root, part) = if !exists(first) && exists(second) { (second, first) } else { (first, second) };
+    let mut intersection = root.clone();
+    intersection.add_intersection_type(part.clone());
+
+    intersection
+}
+
+/// Pun: a class that can't be found stays an unresolved reference in a declared type, while `instanceof` names it as an
+/// object. This is the object form of such a reference.
+fn missing_class_as_object(atomic: &TAtomic) -> Option<TAtomic> {
+    let TAtomic::Reference(TReference::Symbol { name, parameters, variances, intersection_types }) = atomic else {
+        return None;
+    };
+
+    let mut object = TNamedObject::new(*name)
+        .with_type_parameters(parameters.clone())
+        .with_variances(variances.as_deref().cloned());
+    for part in intersection_types.iter().flat_map(|parts| parts.iter()) {
+        object.add_intersection_type(missing_class_as_object(part).unwrap_or_else(|| part.clone()));
+    }
+
+    Some(TAtomic::Object(TObject::Named(object)))
+}
+
+/// Pun: whether `reference` is a missing class and `other` an object type that doesn't name that same class.
+fn is_missing_class_beside_object(reference: &TAtomic, other: &TAtomic) -> bool {
+    let TAtomic::Reference(TReference::Symbol { name, .. }) = reference else {
+        return false;
+    };
+
+    match other {
+        TAtomic::Object(TObject::Named(TNamedObject { name: other_name, .. }))
+        | TAtomic::Reference(TReference::Symbol { name: other_name, .. }) => {
+            !name.as_bytes().eq_ignore_ascii_case(other_name.as_bytes())
+        }
+        TAtomic::Object(_) | TAtomic::GenericParameter(_) => true,
+        _ => false,
+    }
+}
+
 pub(crate) fn intersect_atomic_with_atomic<A>(
     context: &mut Context<'_, '_, A>,
     first_type: &TAtomic,
@@ -769,6 +842,15 @@ pub(crate) fn intersect_atomic_with_atomic<A>(
 where
     A: Arena,
 {
+    let first_object = is_missing_class_beside_object(first_type, second_type)
+        .then(|| missing_class_as_object(first_type))
+        .flatten();
+    let second_object = is_missing_class_beside_object(second_type, first_type)
+        .then(|| missing_class_as_object(second_type))
+        .flatten();
+    let first_type = first_object.as_ref().unwrap_or(first_type);
+    let second_type = second_object.as_ref().unwrap_or(second_type);
+
     if let (
         TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
             kind,
@@ -892,6 +974,18 @@ where
         return Some(intersection);
     }
 
+    // Pun: nor does a parent that can't be found: `Missing` narrowed to its subclass `Known` is `Known&Missing`.
+    if let (TAtomic::Object(TObject::Named(first_object)), TAtomic::Object(TObject::Named(second_object))) =
+        (first_type, second_type)
+        && !first_object.name.as_bytes().eq_ignore_ascii_case(second_object.name.as_bytes())
+        && first_object.intersection_types.is_none()
+        && second_object.intersection_types.is_none()
+        && (!context.codebase.class_like_exists(first_object.name.as_bytes())
+            || !context.codebase.class_like_exists(second_object.name.as_bytes()))
+    {
+        return Some(intersection_of_objects(context, first_type, second_type));
+    }
+
     // Pun: the same for class strings, so `class-string<Model>` narrowed by `is_a($class, Commentable::class, true)`
     // is `class-string<Model&Commentable>`.
     if let (
@@ -1013,17 +1107,18 @@ where
 
         let mut narrowed_type = intersect_atomic_with_atomic(context, &bare_type, second_type)?;
         for intersection in intersections {
+            let missing_class = missing_class_as_object(intersection);
+            let intersection = missing_class.as_ref().unwrap_or(intersection);
             if atomic_comparator::is_contained(context.codebase, &narrowed_type, intersection) {
                 continue;
             }
 
-            let (TAtomic::Object(TObject::Named(narrowed_object)), TAtomic::Object(TObject::Named(intersected_object))) =
-                (&narrowed_type, intersection)
-            else {
-                return None;
-            };
-
-            if !named_objects_can_intersect(context, narrowed_object, intersected_object) {
+            if !atomic_objects_can_intersect(context, &narrowed_type, intersection)
+                || narrowed_type.get_intersection_types().unwrap_or_default().iter().any(|part| {
+                    matches!(part, TAtomic::Object(TObject::Named(_) | TObject::Enum(_)))
+                        && !atomic_objects_can_intersect(context, part, intersection)
+                })
+            {
                 return None;
             }
 
@@ -1103,6 +1198,15 @@ where
 
             return Some(object);
         }
+        (named @ TAtomic::Object(TObject::Named(_)), enum_object @ TAtomic::Object(TObject::Enum(_)))
+        | (enum_object @ TAtomic::Object(TObject::Enum(_)), named @ TAtomic::Object(TObject::Named(_)))
+            if atomic_objects_can_intersect(context, named, enum_object) =>
+        {
+            let mut object = named.clone();
+            object.add_intersection_type(enum_object.clone());
+
+            return Some(object);
+        }
         (TAtomic::Object(TObject::Enum(first_enum)), TAtomic::Object(TObject::Enum(second_enum))) => {
             if context.codebase.is_instance_of(first_enum.name.as_bytes(), second_enum.name.as_bytes())
                 && first_enum.case == second_enum.case
@@ -1142,14 +1246,8 @@ where
                 )));
             }
 
-            if !context.codebase.class_like_exists(first_name.as_bytes())
-                || !context.codebase.class_like_exists(second_name.as_bytes())
-                || named_objects_can_intersect(context, first_object, second_object)
-            {
-                let mut first_type = first_type.clone();
-                first_type.add_intersection_type(second_type.clone());
-
-                return Some(first_type);
+            if named_objects_can_intersect(context, first_object, second_object) {
+                return Some(intersection_of_objects(context, first_type, second_type));
             }
 
             // Pun: `File~RemoteDocument` narrowed to `Document` keeps the exclusion, as in

@@ -176,8 +176,6 @@ pub const KEYWORDS: &[Kind] = &[
     T_READONLY,
 ];
 
-const DEFAULT_WHITESPACES: &[u8] = b" \t\n\r\0\x0B";
-
 impl Token {
     pub fn new(id: Kind, content: impl Into<crate::Content>) -> Token {
         let content = content.into();
@@ -315,8 +313,11 @@ impl Token {
         if self.id.is_some() && self.id != Some(T_WHITESPACE) {
             return false;
         }
-        let ws = whitespaces.unwrap_or(DEFAULT_WHITESPACES);
-        self.content.iter().all(|c| ws.contains(c))
+        match whitespaces {
+            None => (self.content.iter())
+                .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'\0' | b'\x0B')),
+            Some(ws) => self.content.iter().all(|c| ws.contains(c)),
+        }
     }
 }
 

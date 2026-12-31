@@ -1061,7 +1061,8 @@ pub(crate) fn build(
         .flat_map(|l| crate::laravel::migration_files(&l.migration_directories))
         .collect();
     // Larastan resolves a string the framework's providers bind, or a class a package's provider binds, through the
-    // booted container, which loads the bound class: Pun reads the class even when no analysed name reaches it.
+    // booted container, which loads the bound class: Pun reads the class even when no analysed name reaches it. The
+    // same goes for a test case only `tests/Pest.php` names, when the paths leave that file out.
     let bound: HashSet<String> = (project.larastan.iter())
         .map(|l| {
             let mut bound = crate::larastan::app::framework_bindings(&l.root);
@@ -1073,6 +1074,11 @@ pub(crate) fn build(
         .unwrap_or_default()
         .into_iter()
         .map(|(_, class)| class.to_ascii_lowercase())
+        .chain(
+            (project.pest.iter())
+                .flat_map(crate::Pest::bound_classes)
+                .map(str::to_ascii_lowercase),
+        )
         .collect();
     let bound: Vec<PathBuf> = (project.autoloaded.iter())
         .filter(|a| bound.contains(&String::from_utf8_lossy(&a.class).to_ascii_lowercase()))

@@ -216,12 +216,14 @@ fn gather_raw_callback<'ctx, 'arena, A: Arena>(
 }
 
 /// PHPStan's first look at an accumulator callback, `callable(TInitial|TReturn, …): TReturn`: the parameter's bounds,
-/// with each parameter that takes the unbound return template marked as such. `None` for any other callback.
+/// with each parameter that takes the unbound return template marked as such. `None` for any other callback. A
+/// parameter the call leaves out, such as the initial value, binds its templates to its default.
 fn accumulator_bounds<A: Arena>(
     context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
     base_parameter_type: &TUnion,
     parameter_type: Option<&TUnion>,
-    templates: &TemplateResult,
+    templates: &mut TemplateResult,
 ) -> Option<TUnion> {
     let [TAtomic::Callable(TCallable::Signature(signature))] = base_parameter_type.types.as_ref() else {
         return None;
@@ -236,27 +238,40 @@ fn accumulator_bounds<A: Arena>(
         return None;
     }
 
-    let mut bounds = closure_parameter_bounds(context, parameter_type, templates)?;
-    let [TAtomic::Callable(TCallable::Signature(bound_signature))] = bounds.types.to_mut().as_mut_slice() else {
-        return None;
-    };
-    let mut accumulates = false;
-    for (parameter, bound) in signature.get_parameters().iter().zip(bound_signature.get_parameters_mut()) {
-        let takes_returned = parameter.get_type_signature().is_some_and(|t| {
+    let accumulates = |parameter: &TCallableParameter| {
+        parameter.get_type_signature().is_some_and(|t| {
             t.types.len() > 1
                 && t.types.iter().any(|atomic| {
                     matches!(atomic, TAtomic::GenericParameter(template)
                         if template.parameter_name == returned.parameter_name
                             && template.defining_entity == returned.defining_entity)
                 })
-        });
-        if takes_returned && let Some(bound) = bound.get_type_signature_mut() {
-            bound.flags.insert(UnionFlags::UNBOUND_TEMPLATE_UNION);
-            accumulates = true;
+        })
+    };
+    if !signature.get_parameters().iter().any(accumulates) {
+        return None;
+    }
+
+    let passed = invocation.arguments_source.get_arguments();
+    if passed.iter().all(|argument| argument.is_positional()) {
+        for omitted in invocation.target.iter_parameters().skip(passed.len()) {
+            if let (Some(omitted_type), Some(default)) = (omitted.get_type(), omitted.get_default_type()) {
+                infer_parameter_templates_from_default(context, omitted_type, default, templates, true);
+            }
         }
     }
 
-    accumulates.then_some(bounds)
+    let mut bounds = closure_parameter_bounds(context, parameter_type, templates)?;
+    let [TAtomic::Callable(TCallable::Signature(bound_signature))] = bounds.types.to_mut().as_mut_slice() else {
+        return None;
+    };
+    for (parameter, bound) in signature.get_parameters().iter().zip(bound_signature.get_parameters_mut()) {
+        if accumulates(parameter) && let Some(bound) = bound.get_type_signature_mut() {
+            bound.flags.insert(UnionFlags::UNBOUND_TEMPLATE_UNION);
+        }
+    }
+
+    Some(bounds)
 }
 
 /// Analyzes and verifies arguments passed to a function, method, or callable.
@@ -1346,7 +1361,7 @@ where
                     && let Some(metadata) =
                         context.codebase.get_closure_at(context.source_file, argument_expression.span())
                     && let Some(bounds) =
-                        accumulator_bounds(context, base_type, parameter_type.as_ref(), template_result)
+                        accumulator_bounds(context, invocation, base_type, parameter_type.as_ref(), template_result)
                     && let Some(returned) = gather_raw_callback(
                         context,
                         block_context,

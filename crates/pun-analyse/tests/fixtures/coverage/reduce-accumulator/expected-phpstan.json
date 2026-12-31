@@ -105,6 +105,20 @@
    "identifier": "method.nonObject",
    "message": "Cannot call method delete() on mixed.",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 112,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 116,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|null",
+   "tip": null
   }
  ]
 }

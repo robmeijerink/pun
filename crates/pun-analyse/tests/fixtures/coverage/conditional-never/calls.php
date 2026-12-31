@@ -139,10 +139,21 @@ function methods(Guard $guard, ?User $a, ?User $b, ?User $c): void
 	\PHPStan\dumpType($c);
 }
 
+/** @return ($c is true ? never : bool) */
+function check(mixed $c): bool
+{
+	if ($c) {
+		throw new \Exception();
+	}
+
+	return rand() > 0;
+}
+
+// only a call used as a statement says what its argument is
 function inCondition(?User $user): void
 {
-	if (fail_if($user === null)) {
-		echo 1;
+	if (check($user === null)) {
+		\PHPStan\dumpType($user);
 	}
 	\PHPStan\dumpType($user);
 }

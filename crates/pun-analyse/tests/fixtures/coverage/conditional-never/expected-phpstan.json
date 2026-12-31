@@ -108,14 +108,14 @@
   },
   {
    "file": "calls.php",
-   "line": 144,
-   "identifier": "if.alwaysFalse",
-   "message": "If condition is always false.",
-   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+   "line": 156,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User|null",
+   "tip": null
   },
   {
    "file": "calls.php",
-   "line": 147,
+   "line": 158,
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: ConditionalNever\\User|null",
    "tip": null

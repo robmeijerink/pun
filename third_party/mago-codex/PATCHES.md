@@ -2024,3 +2024,10 @@ class overlap unless a class that exists rules the literal out, which is Generic
 for a constant string. `$known::class === Missing::class` was reported as always false.
 
 `crates/pun-analyse/tests/fixtures/coverage/unknown-class-intersections` covers both against PHPStan 2.3.5 at level 9.
+
+## A patch's assertions replace all of them
+
+- `metadata/function_like.rs`: a patch that asserts anything replaces every assertion, as a stub's PHPDoc does in
+  PHPStan. Without it Larastan's `filled()` kept Laravel's `if-false` assertion.
+
+`crates/pun-analyse/tests/larastan_helper_stubs.rs` in pun-analyse covers it.

@@ -152,3 +152,50 @@ function chains(Request $request): void
 	$request->fresh();
 	\PHPStan\dumpType($request->self()->find(3));
 }
+
+class Checks
+{
+	/**
+	 * @template T
+	 * @param T $expected
+	 * @phpstan-assert =T $actual
+	 */
+	public static function same(mixed $expected, mixed $actual): void
+	{
+		if ($expected !== $actual) {
+			throw new \Exception('different');
+		}
+	}
+}
+
+final class Subject extends Checks
+{
+	public function __construct(private Request $request)
+	{
+	}
+
+	public function assertedByAStaticMethod(): void
+	{
+		echo 1;
+		self::same(1, $this->request->user()->plays);
+		\PHPStan\dumpType($this->request->user()->plays);
+		self::same(2, 2);
+		\PHPStan\dumpType($this->request->user()->plays);
+	}
+
+	public function theCallItselfIsForgotten(): void
+	{
+		echo 1;
+		assert($this->request->find(1) !== null);
+		\PHPStan\dumpType($this->request->find(1));
+		self::same(2, 2);
+		\PHPStan\dumpType($this->request->find(1));
+	}
+
+	public function throughAnImpureCall(): void
+	{
+		echo 1;
+		self::same(1, $this->request->fresh()->plays);
+		\PHPStan\dumpType($this->request->fresh()->plays);
+	}
+}

@@ -6425,5 +6425,6 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `reconciler/mod.rs` narrows such a property only when the calls on the way are remembered, and
   `expression/assignment/mod.rs` forgets it with them. Typing such a path, the
   reconciler no longer leaves the call in the locals, which hid what was known of it.
+- `invocation/post_process.rs`: a static method's own assertion on a property read off a call's result applies.
 
 `crates/pun-analyse/tests/fixtures/coverage/remembered-results` covers it against PHPStan 2.3.5 at level 9.

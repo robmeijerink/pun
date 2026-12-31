@@ -168,6 +168,41 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: RememberedResults\\User|null",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 181,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 190,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 192,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: RememberedResults\\User|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 199,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
   }
  ]
 }

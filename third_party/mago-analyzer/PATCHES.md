@@ -6295,3 +6295,13 @@ the array arms here already did. An object that may gain offsets in a subclass r
 
 `crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
 them against PHPStan 2.3.5.
+
+## Remembered calls with offset and call arguments
+
+- `utils/expression/mod.rs` `remembered_arguments()` takes array offsets and calls, so such a checked call keeps its
+  narrowed type; `remembered_arguments_are_pure()` drops one holding a call that is not remembered itself
+  (TypeSpecifier::expressionContainsNonPureCall()).
+- `expression/assignment/mod.rs`: a write to an offset of a variable forgets the calls reading the variable.
+- `invocation/post_process.rs`: a method with side effects on a variable forgets the calls reading it.
+
+`crates/pun-analyse/tests/fixtures/coverage/remembered-arguments` covers it against PHPStan 2.3.5.

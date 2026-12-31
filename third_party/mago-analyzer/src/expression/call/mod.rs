@@ -26,6 +26,7 @@ use mago_word::concat_word;
 
 use crate::utils::expression::remembered_arguments;
 use crate::utils::expression::remembered_method_name;
+use crate::utils::expression::remembered_arguments_are_pure;
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::artifacts::ResolvedMethodCall;
@@ -196,7 +197,14 @@ where
     let method_call_is_stable = matches!(
         invocation_arguments,
         InvocationArgumentsSource::ArgumentList(arguments)
-            if arguments.arguments.is_empty() || remembered_arguments(arguments).is_some()
+            if arguments.arguments.is_empty()
+                || (remembered_arguments(arguments).is_some()
+                    && remembered_arguments_are_pure(
+                        arguments,
+                        context.resolved_names,
+                        context.codebase,
+                        &block_context.stable_method_calls,
+                    ))
     ) && !invocation_targets.is_empty()
         && invocation_targets.iter().all(|target| {
             let InvocationTarget::FunctionLike { metadata, method_context: Some(_), .. } = target else {

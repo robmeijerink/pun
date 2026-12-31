@@ -33,6 +33,7 @@ use crate::plugin::context::HookContext;
 use crate::resolver::static_method::resolve_static_method_targets;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_remembered_static_method_call_id;
+use crate::utils::expression::remembered_arguments_are_pure;
 use crate::utils::symbol_existence::method_exists_key;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
@@ -198,7 +199,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 matches!(target, InvocationTarget::FunctionLike { metadata, method_context: Some(_), .. }
                     if !metadata.flags.suspends_fiber())
                     && !method_has_side_effects(context, target)
-            }))
+            })
+            && remembered_arguments_are_pure(
+                &self.argument_list,
+                context.resolved_names,
+                context.codebase,
+                &block_context.stable_method_calls,
+            ))
         .then(|| get_remembered_static_method_call_id(self, context.resolved_names))
         .flatten();
 

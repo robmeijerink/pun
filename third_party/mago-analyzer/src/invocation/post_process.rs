@@ -95,6 +95,7 @@ use crate::utils::exception::is_structural_throw_type;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_block_expression_id;
+use crate::utils::expression::remembered_call_reads;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::expression::uses_property_as_offset;
@@ -1530,7 +1531,10 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
 
     let invalidates_method_call = |key: Word| {
         references_method_call_key(key)
-            && (suspends_fiber || invalidated_method_receiver.is_some_and(|receiver| is_descendant_of_any(key, &[receiver])))
+            && (suspends_fiber
+                || invalidated_method_receiver.is_some_and(|receiver| {
+                    is_descendant_of_any(key, &[receiver]) || remembered_call_reads(key.as_bytes(), receiver.as_bytes())
+                }))
     };
     block_context.stable_method_call_assertions.retain(|key, _| !invalidates_method_call(*key));
     block_context.stable_method_calls.retain(|key| !invalidates_method_call(*key));

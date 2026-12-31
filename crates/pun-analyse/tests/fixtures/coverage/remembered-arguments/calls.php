@@ -16,6 +16,17 @@ final class Item
 		return $this;
 	}
 
+	/** @return $this */
+	public function refresh()
+	{
+		return $this;
+	}
+
+	public function same(): bool
+	{
+		return true;
+	}
+
 	public function wipe(): void
 	{
 		$this->count = 0;
@@ -80,3 +91,44 @@ function receivers(Item $item): void
 	$item->wipe();
 	\PHPStan\dumpType(find($item));
 }
+
+final class Album
+{
+	public ?string $cover = null;
+}
+
+/** @phpstan-assert true $v */
+function assertTrue(mixed $v): void {}
+
+final class Library
+{
+	public Folders $folders;
+
+	/** A property argument is written to: the call is not remembered through it. */
+	public function cover(Album $album): void
+	{
+		if (find($album->cover) !== null) {
+			return;
+		}
+
+		$album->cover = 'y';
+		\PHPStan\dumpType(find($album->cover));
+	}
+
+	/** A method call argument, on a property, checked through a nullsafe call. */
+	public function folder(Item $item): void
+	{
+		echo 1;
+		assertTrue($this->folders->of($item->fresh())?->same());
+		\PHPStan\dumpType($this->folders->of($item->fresh()));
+	}
+
+	/** A call returning `$this` among the arguments keeps the call remembered. */
+	public function fluent(Item $item): void
+	{
+		echo 1;
+		assert(find($item->refresh()) !== null);
+		\PHPStan\dumpType(find($item->refresh()));
+	}
+}
+

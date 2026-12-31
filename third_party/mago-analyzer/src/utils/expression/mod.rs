@@ -527,6 +527,23 @@ impl RememberedArguments {
         Some(())
     }
 
+    /// A method's object, which may also be a property of a variable, as in `$this->folders->of()`. A property is not
+    /// taken as an argument: a write to it would have to forget the call.
+    fn object(&mut self, expression: &Expression<'_>) -> Option<()> {
+        let Expression::Access(Access::Property(access)) = expression else {
+            return self.value(expression);
+        };
+        let ClassLikeMemberSelector::Identifier(property) = &access.property else {
+            return None;
+        };
+        let Expression::Variable(Variable::Direct(_)) = access.object else {
+            return None;
+        };
+        self.value(access.object)?;
+        self.add(property.value, 4);
+        Some(())
+    }
+
     fn value(&mut self, expression: &Expression<'_>) -> Option<()> {
         match expression {
             Expression::Literal(Literal::String(string)) => self.add(string.value?, 0),
@@ -542,17 +559,6 @@ impl RememberedArguments {
                 self.value(access.index)?;
                 self.add(b"", 3);
             }
-            Expression::Access(Access::Property(access)) => {
-                let ClassLikeMemberSelector::Identifier(property) = &access.property else {
-                    return None;
-                };
-                // only as the object of a method call, such as `$this->folders->of()`
-                let Expression::Variable(Variable::Direct(_)) = access.object else {
-                    return None;
-                };
-                self.value(access.object)?;
-                self.add(property.value, 4);
-            }
             Expression::Call(Call::Function(call)) => {
                 let Expression::Identifier(name) = call.function else {
                     return None;
@@ -564,7 +570,7 @@ impl RememberedArguments {
                 let ClassLikeMemberSelector::Identifier(method) = &call.method else {
                     return None;
                 };
-                self.value(call.object)?;
+                self.object(call.object)?;
                 self.arguments(&call.argument_list)?;
                 self.add(&method.value.to_ascii_lowercase(), 6);
             }

@@ -199,13 +199,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 matches!(target, InvocationTarget::FunctionLike { metadata, method_context: Some(_), .. }
                     if !metadata.flags.suspends_fiber())
                     && !method_has_side_effects(context, target)
-            })
-            && remembered_arguments_are_pure(
-                &self.argument_list,
-                context.resolved_names,
-                context.codebase,
-                &block_context.stable_method_calls,
-            ))
+            }))
         .then(|| get_remembered_static_method_call_id(self, context.resolved_names))
         .flatten();
 
@@ -303,6 +297,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
             };
             artifacts.set_resolved_expression_type(&self.span(), return_type);
         }
+
+        // an argument's own calls were analysed above, and only then known to be stable
+        let remembered_id = remembered_id.filter(|_| {
+            remembered_arguments_are_pure(
+                &self.argument_list,
+                context.resolved_names,
+                context.codebase,
+                &block_context.stable_method_calls,
+            )
+        });
 
         if let Some(id) = remembered_id {
             artifacts.set_remembered_call(self.span(), block_context.stable_method_call_assertions.contains_key(&id));

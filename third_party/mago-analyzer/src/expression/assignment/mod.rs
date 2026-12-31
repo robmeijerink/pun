@@ -2078,8 +2078,24 @@ fn prepare_assignment_operand<'ctx, 'arena, A: Arena>(
 fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
     match unwrap_expression(expression) {
         Expression::Binary(_) => true,
-        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
-            is_boolean_logic(operand, artifacts)
+        // Pun: AssignHandler holds what any truth test narrows, also a plain `!$x`. For isset() and empty() PHPStan
+        // keeps only part of an offset's or a property's narrowing, so only those of a variable are held.
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator:
+                UnaryPrefixOperator::Not(_)
+                | UnaryPrefixOperator::BoolCast(..)
+                | UnaryPrefixOperator::BooleanCast(..),
+            operand,
+        }) => {
+            // `!$a[$k]` narrows nothing in PHPStan's holders
+            matches!(unwrap_expression(operand), Expression::Variable(_) | Expression::Access(_))
+                || is_boolean_logic(operand, artifacts)
+        }
+        Expression::Construct(Construct::Isset(isset)) => {
+            isset.values.iter().all(|value| matches!(unwrap_expression(value), Expression::Variable(_)))
+        }
+        Expression::Construct(Construct::Empty(empty)) => {
+            matches!(unwrap_expression(empty.value), Expression::Variable(_))
         }
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
             is_boolean_logic(assignment.rhs, artifacts)
@@ -2091,6 +2107,22 @@ fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) 
             artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
         }
         _ => false,
+    }
+}
+
+/// The value of a variable assigned from `expression` that says nothing: the one a true `empty()` gives it, which
+/// PHPStan reads as `!isset($x) || !$x`.
+fn silent_value(expression: &Expression<'_>) -> Option<bool> {
+    match unwrap_expression(expression) {
+        Expression::Construct(Construct::Empty(_)) => Some(true),
+        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
+            silent_value(operand).map(|value| !value)
+        }
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..),
+            operand,
+        }) => silent_value(operand),
+        _ => None,
     }
 }
 
@@ -2167,8 +2199,11 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 
     block_context.parent_conflicting_clause_variables.retain(|var| !covered_variable_ids.contains(var));
 
-    for (assertion, clauses) in [(Assertion::Falsy, right_clauses), (Assertion::Truthy, negated_clauses)] {
-        if clauses.is_empty() {
+    let silent = silent_value(source_expression);
+    for (assertion, value, clauses) in
+        [(Assertion::Falsy, true, right_clauses), (Assertion::Truthy, false, negated_clauses)]
+    {
+        if clauses.is_empty() || silent == Some(value) {
             continue;
         }
 

@@ -1889,7 +1889,11 @@ fn get_iterable_parameters_impl(
     codebase: &CodebaseMetadata,
     visited_aggregates: &[Word],
 ) -> Option<(TUnion, TUnion)> {
-    let mut parameters = get_primary_iterable_parameters(atomic, codebase, visited_aggregates);
+    let mut parameters = match value_only_argument(atomic, codebase) {
+        Some((bare, item)) => get_primary_iterable_parameters(&bare, codebase, visited_aggregates)
+            .map(|(key, value)| (key, intersect_read_types(&value, &item, codebase))),
+        None => get_primary_iterable_parameters(atomic, codebase, visited_aggregates),
+    };
     for intersection in atomic.get_intersection_types().unwrap_or_default() {
         let Some((key, value)) = get_iterable_parameters_impl(intersection, codebase, visited_aggregates) else {
             continue;
@@ -1905,6 +1909,28 @@ fn get_iterable_parameters_impl(
     }
 
     parameters
+}
+
+/// Pun: TypeNodeResolver reads `Foo<Item>` of an iterable class with more templates as `Foo&iterable<Item>`: the class
+/// without type arguments, and the item it iterates.
+fn value_only_argument(atomic: &TAtomic, codebase: &CodebaseMetadata) -> Option<(TAtomic, TUnion)> {
+    let TAtomic::Object(TObject::Named(named)) = atomic else {
+        return None;
+    };
+    if named.is_this || named.is_static {
+        return None;
+    }
+    let arguments = named.type_parameters.as_deref()?;
+    let written = arguments.iter().rposition(|argument| !argument.from_unspecified_template())? + 1;
+    let templates = codebase.get_class_like(named.name.as_bytes())?.template_types.len();
+    if written != 1 || templates < 2 {
+        return None;
+    }
+
+    let mut bare = named.clone();
+    bare.type_parameters = None;
+
+    Some((TAtomic::Object(TObject::Named(bare)), arguments[0].clone()))
 }
 
 fn get_primary_iterable_parameters(

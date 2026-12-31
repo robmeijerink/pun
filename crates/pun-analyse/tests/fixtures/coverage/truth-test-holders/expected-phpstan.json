@@ -1,0 +1,131 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "holders.php",
+   "line": 24,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 49,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song|null",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 83,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 95,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: TruthTestHolders\\Song|null",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 108,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 112,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int<min, -1>|int<1, max>|non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 114,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string|null",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 118,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{a?: int|null}",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 120,
+   "identifier": "offsetAccess.notFound",
+   "message": "Offset 'a' might not exist on array{a?: int|null}.",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 122,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{a?: int|null}",
+   "tip": null
+  },
+  {
+   "file": "holders.php",
+   "line": 124,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array{a?: int|null}",
+   "tip": null
+  }
+ ]
+}

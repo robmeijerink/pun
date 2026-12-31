@@ -55,6 +55,8 @@ tar xzf spc.tar.gz
 if [[ $spc == linux-* ]]; then
     # Not `native`, which builds for this machine's processor and stops with an illegal instruction on an older one.
     export SPC_TARGET=$(uname -m)-linux-gnu.2.17
+    # PHP 8.6's configure takes epoll_pwait2() from Zig's headers, which declare it for every glibc; it came with 2.35.
+    export ac_cv_have_decl_epoll_pwait2=no
     # SQLite's configure would take these headers, which don't fit the glibc 2.17 ones.
     if [[ -e /usr/include/readline/readline.h ]]; then
         echo "remove the system's readline headers first: sudo apt-get remove libreadline-dev" >&2
@@ -71,6 +73,17 @@ rm -rf buildroot source/php-src
 php=$PWD/buildroot/bin/php profile=$PWD/profile
 cflags=$(./spc dev:env --no-interaction | sed -n 's/^SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS=//p')
 [[ $cflags == *-O3* ]] || { echo "can't read StaticPHP's compiler flags" >&2; exit 1; }
+# Apple's compiler only warns where an extension doesn't fit a new PHP; the one on Linux stops.
+cflags+=" -Werror=incompatible-pointer-types -Wno-error=incompatible-pointer-types-discards-qualifiers"
+if [[ $minor == 8.6 ]]; then
+    # No igbinary release compiles with PHP 8.6 (3.2.17RC1 is the newest); this commit passes its tests there.
+    igbinary=938c05d3eb953663b20f4bcc7ca5b4cafb249b52
+    rm -rf igbinary
+    git init -q igbinary
+    git -C igbinary fetch -q --depth 1 https://github.com/igbinary/igbinary.git "$igbinary"
+    git -C igbinary checkout -q FETCH_HEAD
+    set -- "$minor" "$out" --dl-custom-local="ext-igbinary:$PWD/igbinary" "${@:3}"
+fi
 # With the default number of value counters, PHP runs out of them.
 SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS="$cflags -fprofile-generate=$profile -mllvm -vp-counters-per-site=8" \
 SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM="-fprofile-generate=$profile" \

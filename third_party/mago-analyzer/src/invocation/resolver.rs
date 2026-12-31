@@ -6,7 +6,11 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_word::word;
 use mago_codex::ttype::add_union_type;
+use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::callable::TCallable;
@@ -25,6 +29,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateBound;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
@@ -683,6 +688,25 @@ where
     context.codebase.get_class_like_by_name(class_name).is_some_and(|metadata| metadata.flags.is_final())
 }
 
+fn as_array_or_traversable(union: &TUnion) -> TUnion {
+    let parts = union.types.iter().flat_map(|atomic| match atomic {
+        TAtomic::Iterable(iterable) => vec![
+            TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
+                // the keys an array can have
+                if iterable.key_type.is_mixed() { Arc::new(get_arraykey()) } else { iterable.key_type.clone() },
+                iterable.value_type.clone(),
+            ))),
+            TAtomic::Object(TObject::Named(TNamedObject::new_with_type_parameters(
+                word("Traversable"),
+                Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]),
+            ))),
+        ],
+        atomic => vec![atomic.clone()],
+    });
+
+    TUnion::from_vec(parts.collect())
+}
+
 fn resolve_conditional<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
     invocation: &Invocation<'ctx, '_, 'arena>,
@@ -699,10 +723,34 @@ where
 
     let subject = resolve_union(context, invocation, template_result, parameters, (*conditional.subject).clone());
     let target = resolve_union(context, invocation, template_result, parameters, (*conditional.target).clone());
-    let then_type = resolve_union(context, invocation, template_result, parameters, (*conditional.then).clone());
-    let otherwise_type =
-        resolve_union(context, invocation, template_result, parameters, (*conditional.otherwise).clone());
     let negated = conditional.negated;
+    // ConditionalTypeForParameter: a branch that asks about the same parameter again asks about what led to it
+    let branch = |branch: &TUnion, is_target: bool| {
+        if let [TAtomic::Conditional(nested)] = branch.types.as_ref()
+            && nested.subject == conditional.subject
+            && let [TAtomic::Variable(name)] = nested.subject.types.as_ref()
+            && let Some(argument) = parameters.get(name)
+            && !argument.is_mixed()
+        {
+            // PHPStan's IterableType is `array|Traversable`, so each half is asked about on its own
+            let argument = &as_array_or_traversable(argument);
+            let kept = if is_target {
+                intersect_union_types(argument, &target, context.codebase)
+            } else {
+                Some(argument.difference(&target, context.codebase))
+            };
+            if let Some(kept) = kept.filter(|kept| !kept.is_never()) {
+                let mut parameters = parameters.clone();
+                parameters.insert(*name, kept);
+
+                return resolve_union(context, invocation, template_result, &parameters, branch.clone());
+            }
+        }
+
+        resolve_union(context, invocation, template_result, parameters, branch.clone())
+    };
+    let then_type = branch(&conditional.then, !negated);
+    let otherwise_type = branch(&conditional.otherwise, negated);
 
     if target_is_late_static {
         let subject_is_receiver = invocation.target.get_method_context().is_some_and(|method_context| {

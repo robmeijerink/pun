@@ -481,7 +481,30 @@ impl Checker<'_, '_> {
         self.level >= 4
     }
 
+    /// Whether `e` calls something with an `=` assertion, which the call's rule reports only once checked before.
+    fn calls_identity_assertion(&self, e: &Expression) -> bool {
+        match e {
+            Expression::Call(Call::Function(f)) => {
+                matches!(function_of(self, f.function), Some(noop::Function::User(f)) if asserts_identity(f))
+            }
+            Expression::Call(Call::Method(m)) => matches!(
+                self.method_target(m.object, &m.method),
+                Some(members::Method::User { f, .. }) if asserts_identity(f)
+            ),
+            Expression::Call(Call::StaticMethod(m)) => matches!(
+                self.method_target(m.class, &m.method),
+                Some(members::Method::User { f, .. }) if asserts_identity(f)
+            ),
+            _ => false,
+        }
+    }
+
     fn deferred(&self, e: &Expression) -> bool {
+        if self.defined.get(&unparen(e).span()) != Some(&Tri::Yes)
+            && self.calls_identity_assertion(unparen(e))
+        {
+            return false;
+        }
         match unparen(e) {
             Expression::Call(Call::Function(f)) => {
                 self.owned_function(f)
@@ -1215,7 +1238,11 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     let subject = format!("function {}", name.trim_start_matches('\\'));
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
-    let value = c.function_decision(call, types).and_then(Verdict::always);
+    let identity = matches!(function_of(c, call.function), Some(noop::Function::User(f)) if asserts_identity(f));
+    let value = c
+        .function_decision(call, types)
+        .and_then(Verdict::always)
+        .filter(|_| !identity || c.defined.get(&call.span()) == Some(&Tri::Yes));
     // the completed native types fill an argument the native lane lost with its declared type, which drops the
     // narrowing before it; one the lane has, a parameter read before any narrowing, or an unhinted parameter's mixed
     // still holds it
@@ -1267,6 +1294,17 @@ pub(in super::super) fn static_method_check(c: &mut Checker, call: &StaticMethod
     );
 }
 
+/// ImpossibleCheckTypeHelper: an `=` assertion decides nothing about a call that was not checked before.
+fn asserts_identity(f: &FunctionLikeMetadata) -> bool {
+    [&f.assertions, &f.if_true_assertions, &f.if_false_assertions]
+        .into_iter()
+        .any(|set| {
+            set.values()
+                .flatten()
+                .any(|a| matches!(a, Assertion::IsIdentical(_) | Assertion::IsNotIdentical(_)))
+        })
+}
+
 fn method_report(
     c: &mut Checker,
     span: Span,
@@ -1279,10 +1317,11 @@ fn method_report(
     if !c.conditions_checked() {
         return;
     }
-    let (subject, asserted) = match c.method_target(on, method) {
+    let (subject, asserted, identity) = match c.method_target(on, method) {
         Some(m @ members::Method::User { f, .. }) if asserts(f) => (
             format!("{what} {}::{}", m.declaring_display(c), m.name()),
             c.asserted(f, args),
+            asserts_identity(f),
         ),
         _ => return,
     };
@@ -1290,7 +1329,8 @@ fn method_report(
     let value = c
         .exact_in(span, types)
         .filter(|_| !c.has_specified_argument(args))
-        .or(asserted);
+        .or(asserted)
+        .filter(|_| !identity || c.defined.get(&span) == Some(&Tri::Yes));
     impossible_check(c, span, (value, types), identifier, subject, args, false);
 }
 

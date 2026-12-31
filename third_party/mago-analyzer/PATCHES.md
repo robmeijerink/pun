@@ -6428,3 +6428,13 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `invocation/post_process.rs`: a static method's own assertion on a property read off a call's result applies.
 
 `crates/pun-analyse/tests/fixtures/coverage/remembered-results` covers it against PHPStan 2.3.5 at level 9.
+
+## Rarer generics and conditional types
+
+- `invocation/resolver.rs`: a branch that asks about the same parameter again is given what led to it.
+- `expression/instantiation.rs`: literals beside an object are not generalized on `new`.
+- `invocation/analyzer.rs`: a closure argument is typed from the callables of the parameter's type alone.
+- `invocation/template_inference.rs`: an invokable object binds nothing from a `Closure(…)`.
+- `invocation/post_process.rs`: `!=T` takes every `T` out of its branch.
+
+`crates/pun-analyse/tests/fixtures/coverage/rarer-generics` covers these against PHPStan 2.3.5 at level 9.

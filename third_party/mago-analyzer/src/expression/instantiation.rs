@@ -535,7 +535,11 @@ where
                 ));
                 continue;
             }
-            if matches!(variance, Variance::Invariant) {
+            // generalizeInferredTemplateType() takes a value that is constant as a whole: an object beside literals
+            // keeps them
+            if matches!(variance, Variance::Invariant)
+                && !template_type.types.iter().any(|t| matches!(t, TAtomic::Object(TObject::Named(_))))
+            {
                 let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();
                 if let Some(literal) = literal

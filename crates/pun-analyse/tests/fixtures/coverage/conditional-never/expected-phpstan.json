@@ -119,6 +119,62 @@
    "identifier": "phpstan.dumpType",
    "message": "Dumped type: ConditionalNever\\User|null",
    "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 165,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 167,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User|null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 169,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 171,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 178,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 179,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: false",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 181,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: null",
+   "tip": null
+  },
+  {
+   "file": "calls.php",
+   "line": 183,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: ConditionalNever\\User",
+   "tip": null
   }
  ]
 }

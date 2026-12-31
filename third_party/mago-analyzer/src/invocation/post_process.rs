@@ -58,6 +58,7 @@ use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
 use mago_syntax::cst::BinaryOperator;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_word::Word;
@@ -436,6 +437,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     // Pun: a remembered call keeps its narrowing as assertions apart from the locals (`stable_method_call_assertions`),
@@ -453,6 +455,7 @@ where
         if_false_assertions,
         template_result,
         parameters,
+        false,
         false,
     );
 
@@ -508,6 +511,7 @@ where
         conditional.as_ref().unwrap_or(&metadata.assertions),
         template_result,
         parameters,
+        conditional.is_some(),
     );
 
     apply_plugin_assertions(
@@ -987,6 +991,36 @@ fn conditional_never_assertions(metadata: &FunctionLikeMetadata) -> Option<BTree
     Some(BTreeMap::from([(*parameter, assertions)]))
 }
 
+/// PHPStan narrows a condition by a conditional return type without taking anything from a variable or property being
+/// truthy: `!$a` and `$a && $b` narrow neither, where `$a === null` and `is_null($a)` do. `empty($a)` still takes
+/// `null` away.
+fn without_truthy_values(clauses: Vec<Clause>, expression: &Expression<'_>) -> Vec<Clause> {
+    let empty = matches!(unwrap_expression(expression), Expression::Construct(Construct::Empty(_)));
+
+    (clauses.into_iter())
+        .filter_map(|clause| {
+            let truthy = clause.possibilities.len() == 1
+                && clause.possibilities.iter().all(|(key, assertions)| {
+                    !key.as_bytes().ends_with(b"()") && assertions.values().all(|a| matches!(a, Assertion::Truthy))
+                });
+            if !truthy {
+                return Some(clause);
+            }
+            let key = clause.possibilities.keys().next().copied().filter(|_| empty)?;
+            let not_null = Assertion::IsNotType(TAtomic::Null);
+
+            Some(Clause::new(
+                AssertionMap::from_iter([(key, AssertionMap::from_iter([(not_null.to_hash(), not_null)]))]),
+                clause.condition_span,
+                clause.span,
+                Some(clause.wedge),
+                Some(clause.reconcilable),
+                Some(clause.generated),
+            ))
+        })
+        .collect()
+}
+
 fn record_null_context_assertions<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -996,6 +1030,7 @@ fn record_null_context_assertions<'ctx, 'arena, A>(
     assertions: &BTreeMap<Word, Conjunction<Assertion>>,
     template_result: &TemplateResult,
     parameters: &WordMap<TUnion>,
+    from_conditional_return: bool,
 ) where
     A: Arena,
 {
@@ -1016,6 +1051,7 @@ fn record_null_context_assertions<'ctx, 'arena, A>(
         template_result,
         parameters,
         true,
+        from_conditional_return,
     );
 
     block_context
@@ -2132,6 +2168,7 @@ fn resolve_invocation_assertion<'ctx, 'arena, A>(
     template_result: &TemplateResult,
     parameters: &WordMap<TUnion>,
     is_unconditional_assert: bool,
+    from_conditional_return: bool,
 ) -> AssertionMap<Word, AssertionSet>
 where
     A: Arena,
@@ -2650,7 +2687,10 @@ where
                         }
                     };
 
-                    let new_clauses = clauses.unwrap_or_default();
+                    let mut new_clauses = clauses.unwrap_or_default();
+                    if from_conditional_return {
+                        new_clauses = without_truthy_values(new_clauses, assertion_expression);
+                    }
                     if !new_clauses.is_empty() {
                         has_non_redundant_assertion = true;
                     }
@@ -3230,6 +3270,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     for (variable, assertion_set) in resolved_if_true_assertions {
@@ -3246,6 +3287,7 @@ where
         template_result,
         parameters,
         false,
+        false,
     );
 
     for (variable, assertion_set) in resolved_if_false_assertions {
@@ -3261,6 +3303,7 @@ where
         &assertions.type_assertions,
         template_result,
         parameters,
+        false,
     );
 
     Ok(())

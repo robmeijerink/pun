@@ -157,3 +157,28 @@ function inCondition(?User $user): void
 	}
 	\PHPStan\dumpType($user);
 }
+
+// a bare value being truthy tells nothing this way
+function bare(?User $a, bool $x, ?User $b, string|false $s, ?string $t, ?User $c): void
+{
+	fail_unless($a && $x);
+	\PHPStan\dumpType($a);
+	fail_if(! $b);
+	\PHPStan\dumpType($b);
+	fail_if(! $s);
+	\PHPStan\dumpType($s);
+	fail_if(empty($t));
+	\PHPStan\dumpType($t);
+}
+
+// a comparison, a call and a falsy value do
+function told(?User $a, bool $x, ?User $b, ?User $c): void
+{
+	fail_if($a === null || $x);
+	\PHPStan\dumpType($a);
+	\PHPStan\dumpType($x);
+	fail_if(! is_null($b));
+	\PHPStan\dumpType($b);
+	fail_unless(isset($c));
+	\PHPStan\dumpType($c);
+}

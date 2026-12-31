@@ -6256,6 +6256,46 @@ unresolvable type". They are now read by their bounds, as PHPStan reads a raw cl
 unresolved. A template no argument resolves takes its bound there too, once another one is resolved.
 `crates/pun-analyse/tests/fixtures/coverage/inherited-and-raw-templates` covers both against PHPStan 2.3.5 at level 9.
 
+## A variable assigned from a truth test holds what it narrows
+
+`expression/assignment/mod.rs` `is_boolean_logic()`: only a comparison, `!` of one, and a call with assertions gave the
+assigned variable conditional holders, so `$isNew = !$song` said nothing about `$song` under `!$isNew`. Any `!`, a bool
+cast, and `isset()` and `empty()` of a variable do now, as AssignHandler's truthy and falsey specified types. An offset under `!` holds nothing either. A true
+`empty()` holds nothing (`!isset($x) || !$x`), and offsets and properties under `isset()` and `empty()` are left out,
+where PHPStan keeps only part of the narrowing.
+`crates/pun-analyse/tests/fixtures/coverage/truth-test-holders` covers it against PHPStan 2.3.5 at level 9.
+
+## A `??` condition leaves a property's object nullable
+
+`assertion.rs`: a condition on `$a->b ?? null` (bare, `instanceof`, `!== null`, `=== null`, a type check) asserted
+`isset($a->b)`, and `add_nested_assertions()` took that to prove `$a` not null. `invocation/post_process.rs` did the
+same for a type check's `@assert` (`asserts_set_value`). PHPStan narrows only the property
+there; `isset()`, `!empty()` and `?->` still prove the object.
+`expression/binary/null_coalesce.rs`: joining the two edges of `$a->b ?? $c` for a nullable `$a` also held
+`$a->b !== null` to prove `$a`, from the fetch pinned on both edges. PHPStan knows nothing of `$a->b` on the right edge,
+so no such holder is kept (`context/variable_scope.rs` `remove_conditions_guarded_by()`).
+`reconciler/mod.rs`: a fetch first read inside `??` was marked unchecked, so a later read on a nullable receiver
+dropped what a condition had narrowed. A reconciled condition clears the mark.
+`crates/pun-analyse/tests/fixtures/coverage/property-condition-narrowing` covers both against PHPStan 2.3.5 at level 9.
+
+## An object offset drops a failed `null` or `false` arm
+
+`utils/expression/array.rs`: reading `$a['k']` of `ArrayAccess|false` or `SimpleXMLElement|null` joined the failed
+arm's error type with the object's value, which absorbed it. UnionType::getOffsetValueType() discards failed arms, as
+the array arms here already did. An object that may gain offsets in a subclass reads as `mixed`, so `App|null` without
+`ArrayAccess` stays `mixed`.
+`crates/pun-analyse/tests/fixtures/coverage/container-reads` covers it against PHPStan 2.3.5 at level 9.
+
+## Narrowing gaps found on Koel
+
+- `formula.rs` `in_literal_array_clause()`: a strict `in_array(false, [$a, $b])` or `in_array(null, ...)` is
+  `$a === false || $b === false`, so where it is false neither is (InArrayFunctionTypeSpecifyingExtension).
+- `expression/match.rs`: a method call subject is narrowed in the arms, as PHPStan remembers its value.
+- `invocation/post_process.rs`: a truthy assertion on `$a?->b` proves `$a`, as a condition on it does.
+
+`crates/pun-analyse/tests/fixtures/coverage/narrowing-gaps` and `larastan_app_helpers_prove_nullsafe_objects` cover
+them against PHPStan 2.3.5.
+
 ## The native lane runs on through `echo`, a body-less `declare` and closures, and keeps a return's value
 
 pun-analyse's `varTag.nativeType` checks read the native lane (`native.rs`), which ends at any statement or expression

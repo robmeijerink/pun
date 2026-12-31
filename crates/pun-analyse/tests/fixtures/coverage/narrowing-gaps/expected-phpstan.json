@@ -1,0 +1,215 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "gaps.php",
+   "line": 23,
+   "identifier": "echo.nonString",
+   "message": "Parameter #1 (mixed) of echo cannot be converted to string.",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 29,
+   "identifier": "echo.nonString",
+   "message": "Parameter #1 (mixed) of echo cannot be converted to string.",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 47,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 48,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 58,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: mixed",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|null",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: float|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 72,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 81,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string|false",
+   "tip": null
+  },
+  {
+   "file": "gaps.php",
+   "line": 82,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  }
+ ]
+}

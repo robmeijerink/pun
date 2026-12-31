@@ -8,11 +8,14 @@ use mago_algebra::clause::Clause;
 use mago_algebra::disjoin_clauses;
 use mago_algebra::negate_formula;
 use mago_codex::assertion::Assertion;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::*;
 use mago_word::Word;
 use mago_word::WordMap;
@@ -913,6 +916,14 @@ fn add_access_condition_clauses<A>(
             }
         }
         Expression::Call(Call::Function(call))
+            if let Some(clause) =
+                in_literal_array_clause(call, conditional_object_id, creating_object_id, assertion_context, artifacts) =>
+        {
+            // the call is that disjunction and no more: a clause on the call itself would leave its negation empty
+            formula.clear();
+            formula.push(clause);
+        }
+        Expression::Call(Call::Function(call))
             if let Some(needle) = call.argument_list.arguments.first()
                 && expression_is_nullsafe(needle.value())
                 && is_builtin_function_call(
@@ -1017,6 +1028,52 @@ fn add_access_condition_clauses<A>(
             artifacts,
         ),
     }
+}
+
+/// Pun: InArrayFunctionTypeSpecifyingExtension: a strict `in_array(false, [$a, $b])` or `in_array(null, ...)` is
+/// `$a === false || $b === false`, so where it is false none of them is.
+fn in_literal_array_clause<A>(
+    call: &FunctionCall,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+) -> Option<Clause>
+where
+    A: Arena,
+{
+    if !is_builtin_function_call(call, b"in_array", assertion_context.resolved_names, assertion_context.codebase) {
+        return None;
+    }
+    let mut arguments = call.argument_list.arguments.iter();
+    let (needle, haystack, strict) = (arguments.next()?, arguments.next()?, arguments.next()?);
+    if !artifacts.get_expression_type(strict.value())?.is_true() {
+        return None;
+    }
+    let needle_type = artifacts.get_expression_type(needle.value())?;
+    let assertion = if needle_type.is_false() {
+        Assertion::IsIdentical(TAtomic::Scalar(TScalar::r#false()))
+    } else if needle_type.is_null() {
+        Assertion::IsType(TAtomic::Null)
+    } else {
+        return None;
+    };
+    let elements = match unwrap_expression(haystack.value()) {
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        _ => return None,
+    };
+    let mut possibilities = AssertionMap::default();
+    for element in elements.iter() {
+        let ArrayElement::Value(element) = element else {
+            return None;
+        };
+        let id = assertion_context.get_expression_id(element.value)?;
+        possibilities.insert(id, AssertionMap::from_iter([(assertion.to_hash(), assertion.clone())]));
+    }
+
+    (!possibilities.is_empty())
+        .then(|| Clause::new(possibilities, conditional_object_id, creating_object_id, None, None, None))
 }
 
 fn unwrap_coalesced_with_null<'ast, 'arena>(expression: &'ast Expression<'arena>) -> &'ast Expression<'arena> {

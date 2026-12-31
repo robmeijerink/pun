@@ -434,7 +434,7 @@ fn serve_keeps_an_app_in_memory() {
             "no {line}: {config}"
         );
     }
-    assert!(!config.contains("/var/"), "{config}");
+    assert!(!config.contains(&path("var/")), "{config}");
     assert!(
         std::fs::read_to_string(script)
             .unwrap()

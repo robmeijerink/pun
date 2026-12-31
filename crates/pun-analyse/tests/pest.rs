@@ -9,6 +9,8 @@
 //! `OppositeExpectationMethodReturnTypeExtension`, with and without the extension. tests/fixtures/pest-higher-order is
 //! for `HigherOrderExpectationTypeExtension` and `HigherOrderExpectationMethodIgnoreExtension`: PHPStan 2.4.1's output
 //! at level 10 with pest-plugin-phpstan 5.4.1 and, for the model's attributes, Larastan 3.16.0.
+//! tests/fixtures/pest-outside-paths is PHPStan 2.4.1's output with only the test file analysed; Composer's autoloader
+//! finds the test case.
 
 use std::path::Path;
 
@@ -104,6 +106,16 @@ fn a_binding_without_a_directory_covers_every_file() {
     ));
     let paths = ["tests/EveryTest.php", "tests/Nested"];
     assert_eq!(analyse("pest-everywhere", &paths, true), want);
+}
+
+/// Issue #581: only `tests/Pest.php` names the test case and the trait, and the paths leave that file out.
+#[test]
+fn a_test_case_outside_the_paths_is_loaded() {
+    let want = expected(include_str!(
+        "fixtures/pest-outside-paths/expected-phpstan.json"
+    ));
+    let paths = ["tests/Feature/SignInTest.php"];
+    assert_eq!(analyse("pest-outside-paths", &paths, true), want);
 }
 
 #[test]

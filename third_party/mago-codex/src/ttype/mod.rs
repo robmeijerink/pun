@@ -2941,62 +2941,114 @@ mod tests {
     }
 }
 
+/// The classes an object, or the object a class string names, is an instance of.
+struct IntersectedClasses<'types> {
+    /// The class string's kind and template, `None` for an object.
+    class_string: Option<(TClassLikeStringKind, Option<(Word, GenericParent)>)>,
+    /// Each class with its type arguments.
+    classes: Vec<(Word, Option<&'types [TUnion]>)>,
+    /// Whether the classes say everything about the type, so that it can hold another one.
+    is_plain: bool,
+}
+
+fn intersected_classes(atomic: &TAtomic) -> Option<IntersectedClasses<'_>> {
+    let (class_string, object) = match atomic {
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind, constraint })) => {
+            (Some((*kind, None)), constraint.as_ref())
+        }
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            kind,
+            parameter_name,
+            defining_entity,
+            constraint,
+        })) => (Some((*kind, Some((*parameter_name, *defining_entity)))), constraint.as_ref()),
+        _ => (None, atomic),
+    };
+    if !matches!(object, TAtomic::Object(TObject::Named(_)) | TAtomic::Reference(TReference::Symbol { .. })) {
+        return None;
+    }
+
+    let mut classes = Vec::new();
+    let mut is_plain = true;
+    for part in std::iter::once(object).chain(object.get_intersection_types().unwrap_or_default()) {
+        is_plain &= std::ptr::eq(part, object) || !part.has_intersection_types();
+        match part {
+            TAtomic::Object(TObject::Named(named)) => {
+                is_plain &=
+                    named.subtracted_type.is_none() && !named.is_static && !named.is_this && !named.is_exact;
+                classes.push((named.name, named.type_parameters.as_deref()));
+            }
+            TAtomic::Reference(TReference::Symbol { name, parameters, .. }) => {
+                classes.push((*name, parameters.as_deref()));
+            }
+            _ => is_plain = false,
+        }
+    }
+
+    Some(IntersectedClasses { class_string, classes, is_plain })
+}
+
 /// Drops each object intersection that another member of the union already contains, as PHPStan's
 /// `TypeCombinator::union` removes a member when another one is a supertype of it. Without this, an
 /// intersection of two unions of interfaces multiplies out, and the next narrowing multiplies it again.
-/// Only plain names take part: `X1&X2…` is inside `Y1&Y2…` when every `Yj` is a parent of some `Xi`.
+/// Only plain types take part: `X1&X2…` is inside `Y1&Y2…` when every `Yj` is a parent of some `Xi`, with equal type
+/// arguments if it has any.
 fn drop_absorbed_intersections(atomics: &mut Vec<TAtomic>, codebase: &CodebaseMetadata) {
-    fn names(atomic: &TAtomic) -> Option<Vec<Word>> {
-        fn plain(named: &TNamedObject) -> bool {
-            named.type_parameters.is_none()
-                && named.subtracted_type.is_none()
-                && !named.is_static
-                && !named.is_this
-                && !named.is_exact
-        }
-        let TAtomic::Object(TObject::Named(root)) = atomic else {
-            return None;
-        };
-        if !plain(root) {
-            return None;
-        }
-        let mut names = vec![root.name.clone()];
-        for part in root.intersection_types.iter().flat_map(|parts| parts.iter()) {
-            match part {
-                TAtomic::Object(TObject::Named(part)) if plain(part) && part.intersection_types.is_none() => {
-                    names.push(part.name.clone());
-                }
-                _ => return None,
-            }
-        }
-        Some(names)
-    }
+    drop_absorbed(atomics, codebase, |input| input.is_plain && input.class_string.is_none());
+}
 
-    if atomics.len() < 2
-        || !atomics.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.has_intersection_types()))
-    {
+/// Drops the absorbed intersections, objects and class strings, with a class that can't be found, which the combiner
+/// can't compare: `Missing` holds `Missing&Post`, so the branches of an `instanceof` join to `Missing` again.
+pub(crate) fn drop_absorbed_missing_classes(atomics: &mut Vec<TAtomic>, codebase: &CodebaseMetadata) {
+    drop_absorbed(atomics, codebase, |input| {
+        input.classes.iter().any(|(name, _)| !codebase.class_like_exists(name.as_bytes()))
+    });
+}
+
+fn drop_absorbed(
+    atomics: &mut Vec<TAtomic>,
+    codebase: &CodebaseMetadata,
+    can_drop: impl Fn(&IntersectedClasses<'_>) -> bool,
+) {
+    let is_intersection = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::ClassLikeString(class_string)) => {
+            class_string.constraint().is_some_and(TType::has_intersection_types)
+        }
+        TAtomic::Object(TObject::Named(_)) | TAtomic::Reference(TReference::Symbol { .. }) => {
+            atomic.has_intersection_types()
+        }
+        _ => false,
+    };
+    if atomics.len() < 2 || !atomics.iter().any(is_intersection) {
         return;
     }
 
-    let mut parts: Vec<_> = atomics.iter().map(names).collect();
-    let inside = |input: &[Word], container: &[Word]| {
-        container.iter().all(|parent| input.iter().any(|child| codebase.is_instance_of(child.as_bytes(), parent.as_bytes())))
-    };
-    let mut index = 0;
-    while index < parts.len() {
-        let absorbed = parts[index].as_deref().filter(|names| names.len() > 1).is_some_and(|input| {
-            parts.iter().enumerate().any(|(other, container)| {
-                other != index
-                    && container.as_deref().is_some_and(|container| {
-                        inside(input, container) && (other < index || !inside(container, input))
-                    })
+    let candidates: Vec<_> = atomics.iter().map(intersected_classes).collect();
+    let inside = |input: &IntersectedClasses<'_>, container: &IntersectedClasses<'_>| {
+        container.classes.iter().all(|(parent, parent_parameters)| {
+            input.classes.iter().any(|(child, parameters)| {
+                (parent_parameters.is_none() || parent_parameters == parameters)
+                    && codebase.is_instance_of(child.as_bytes(), parent.as_bytes())
             })
+        })
+    };
+    let mut kept = vec![true; atomics.len()];
+    for (index, atomic) in atomics.iter().enumerate() {
+        let Some(input) = candidates[index].as_ref().filter(|input| is_intersection(atomic) && can_drop(input)) else {
+            continue;
+        };
+        kept[index] = !candidates.iter().enumerate().any(|(other, container)| {
+            other != index
+                && kept[other]
+                && container.as_ref().is_some_and(|container| {
+                    container.is_plain
+                        && container.class_string == input.class_string
+                        && inside(input, container)
+                        && (other < index || !input.is_plain || !inside(container, input))
+                })
         });
-        if absorbed {
-            parts.remove(index);
-            atomics.remove(index);
-        } else {
-            index += 1;
-        }
     }
+
+    let mut kept = kept.into_iter();
+    atomics.retain(|_| kept.next().unwrap_or(true));
 }

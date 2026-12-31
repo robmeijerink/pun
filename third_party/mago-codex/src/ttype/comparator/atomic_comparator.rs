@@ -1273,6 +1273,37 @@ pub(crate) fn can_be_identical(
         return true;
     }
 
+    // Pun: a class that can't be found may be the literal's class or a parent of it, which is GenericClassStringType's
+    // maybe for a constant string. The classes of an intersection that exist still decide.
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })),
+        TAtomic::Scalar(TScalar::ClassLikeString(class_string)),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(class_string)),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })),
+    ) = (first_part, second_part)
+        && let Some(constraint @ TAtomic::Object(TObject::Named(_))) = class_string.constraint()
+    {
+        let mut has_missing_class = !codebase.class_like_exists(value.as_bytes());
+        let may_be_instance = std::iter::once(constraint)
+            .chain(constraint.get_intersection_types().unwrap_or_default())
+            .all(|part| match part {
+                TAtomic::Object(TObject::Named(named)) if codebase.class_like_exists(named.name.as_bytes()) => {
+                    !codebase.class_like_exists(value.as_bytes())
+                        || codebase.is_instance_of(value.as_bytes(), named.name.as_bytes())
+                }
+                TAtomic::Object(TObject::Named(_)) => {
+                    has_missing_class = true;
+                    true
+                }
+                _ => true,
+            });
+        if has_missing_class {
+            return may_be_instance;
+        }
+    }
+
     // GenericClassStringType::isSuperTypeOf(): two class strings overlap where the objects they name do.
     if let (
         TAtomic::Scalar(TScalar::ClassLikeString(first_class_string)),

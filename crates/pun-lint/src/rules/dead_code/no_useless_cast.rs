@@ -12,6 +12,7 @@ use mago_syntax::cst::{
 
 use crate::rules::support::class_members::{object_class_names, qualified, walk};
 use crate::rules::support::names::resolve_class_name;
+use crate::rules::support::statement_edits::is_variable_used_by_reference;
 use crate::rules::support::statements::{keeps_parentheses, parent_of};
 use crate::rules::types::facts::{Facts, facts};
 use crate::syntax::{node_span, unparenthesize};
@@ -79,7 +80,11 @@ impl Rule for NoUselessCast {
             kind = Kind::Other;
         }
         let same = kind == wanted || (kind == Kind::ConstantArray && wanted == Kind::Array);
-        if !same || should_skip(&facts, ancestors, expr, native, wanted) {
+        // Rector 2.9.7: a variable used by reference can change after the closure is created.
+        if !same
+            || should_skip(&facts, ancestors, expr, native, wanted)
+            || is_variable_used_by_reference(ctx, ancestors, expr)
+        {
             return;
         }
         let span = node_span(expr);

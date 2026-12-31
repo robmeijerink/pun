@@ -452,20 +452,32 @@ impl StatementIndentationFixer {
                     ]
                     .concat();
 
-                    content = Preg::replace(
-                        "/(\\R+)\\h*$/",
-                        [&b"$1"[..], &whitespaces].concat(),
-                        &content,
-                    );
+                    content = match split_newlines(&content) {
+                        Some((newlines, _)) => [newlines, &whitespaces[..]].concat(),
+                        None => Preg::replace(
+                            "/(\\R+)\\h*$/",
+                            [&b"$1"[..], &whitespaces].concat(),
+                            &content,
+                        ),
+                    };
 
                     previous_line_new_indent = extract_indent(&content);
                 } else {
-                    let pattern = [&b"/(\\R)"[..], &current.initial_indent, b"(\\h*)$/D"].concat();
-                    content = Preg::replace(
-                        pattern,
-                        [&b"$1"[..], &current.new_indent, b"$2"].concat(),
-                        &content,
-                    );
+                    let initial_indent = &current.initial_indent[..];
+                    if let Some((newlines, indent)) = split_newlines(&content)
+                        && split_newlines(&[b"\n", initial_indent].concat()).is_some()
+                    {
+                        if let Some(rest) = indent.strip_prefix(initial_indent) {
+                            content = [newlines, &current.new_indent, rest].concat();
+                        }
+                    } else {
+                        let pattern = [&b"/(\\R)"[..], initial_indent, b"(\\h*)$/D"].concat();
+                        content = Preg::replace(
+                            pattern,
+                            [&b"$1"[..], &current.new_indent, b"$2"].concat(),
+                            &content,
+                        );
+                    }
                 }
 
                 last_indent = extract_indent(&content);
@@ -519,25 +531,24 @@ impl StatementIndentationFixer {
                 }
             }
 
-            if token.is_comment()
-                || token.equals_any(
-                    &[
-                        ";".into(),
-                        ",".into(),
-                        "}".into(),
-                        T_OPEN_TAG.into(),
-                        T_CLOSE_TAG.into(),
-                        CT_ATTRIBUTE_CLOSE.into(),
-                    ],
-                    true,
-                )
-            {
-                index += 1;
-                continue;
-            }
-
             let current = scopes.last().unwrap();
-            if current.type_ != ScopeType::Statement && current.type_ != ScopeType::BlockSignature {
+            if current.type_ == ScopeType::Block {
+                if token.is_comment()
+                    || token.equals_any(
+                        &[
+                            ";".into(),
+                            ",".into(),
+                            "}".into(),
+                            T_OPEN_TAG.into(),
+                            T_CLOSE_TAG.into(),
+                            CT_ATTRIBUTE_CLOSE.into(),
+                        ],
+                        true,
+                    )
+                {
+                    index += 1;
+                    continue;
+                }
                 end_index = find_statement_end_index(tokens, index, current.end_index);
                 if end_index == index {
                     index += 1;
@@ -555,6 +566,13 @@ impl StatementIndentationFixer {
             index += 1;
         }
     }
+}
+
+/// Splits `content` when it is one run of line feeds followed by spaces and tabs, as nearly every line break is.
+fn split_newlines(content: &[u8]) -> Option<(&[u8], &[u8])> {
+    let end = content.iter().take_while(|&&b| b == b'\n').count();
+    let (newlines, indent) = content.split_at(end);
+    (end > 0 && indent.iter().all(|b| matches!(b, b' ' | b'\t'))).then_some((newlines, indent))
 }
 
 fn find_statement_end_index(tokens: &Tokens, index: usize, parent_scope_end_index: usize) -> usize {

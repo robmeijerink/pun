@@ -6467,3 +6467,11 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 - `invocation/post_process.rs`: `!=T` takes every `T` out of its branch.
 
 `crates/pun-analyse/tests/fixtures/coverage/rarer-generics` covers these against PHPStan 2.3.5 at level 9.
+
+## A `::class` comparison that does not hold
+
+`assertion.rs` `can_run_out()`: after `$a::class !== Leaf::class` with a final `Leaf`, `Leaf` was taken out of `$a`, so
+a later `$a instanceof Leaf` was "always false". PHPStan narrows only `$a::class` there. The class is now taken out only
+of a union or an abstract sealed class, where `match` and `switch` need it to know that they are complete.
+
+`crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5 at level 4.

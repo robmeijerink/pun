@@ -493,8 +493,6 @@ fn template_argument_sites<A: Arena>(
     .unwrap_or(return_type)
 }
 
-/// PHPStan's ResolvedFunctionVariantWithOriginal::resolveResolvableTemplateTypes(): a function or method template
-/// that the return type references inside a generic object (`Box<U>`, `static<TKey, TMapValue>`) resolves to
 /// `isConstantValue()->yes()` of a type: every part a literal scalar, `true`, `false` or `null`.
 pub(crate) fn is_constant_value(t: &TUnion) -> bool {
     !t.types.is_empty()
@@ -512,6 +510,8 @@ pub(crate) fn is_constant_value(t: &TUnion) -> bool {
         })
 }
 
+/// PHPStan's ResolvedFunctionVariantWithOriginal::resolveResolvableTemplateTypes(): a function or method template
+/// that the return type references inside a generic object (`Box<U>`, `static<TKey, TMapValue>`) resolves to
 /// TemplateTypeHelper::generalizeInferredTemplateType() of its inferred type: a constant value generalized unless the
 /// template's bound is scalar, any scalar for an `array-key` bound. `Collection::combine([1])` is
 /// `Collection<TValue, int>` and `Box<covariant T>::map(fn () => 5)` is `Box<int>`; `wrap(1)` returning `list<T>`

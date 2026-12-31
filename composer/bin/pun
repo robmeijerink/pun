@@ -28,17 +28,63 @@ function pun_target(): string
     };
 }
 
+/**
+ * The HTTP context options for a proxy address as curl and Composer read it, `[scheme://][user[:password]@]host[:port]`,
+ * with Composer's default ports. PHP's `proxy` option takes the host and port only, so a login goes in a header, which
+ * PHP also sends when it opens a tunnel.
+ */
+function pun_proxy(string $proxy): array
+{
+    $parts = parse_url(str_contains($proxy, '://') ? $proxy : "http://$proxy");
+    if (! isset($parts['host'])) {
+        pun_fail('could not read the proxy address in HTTPS_PROXY');
+    }
+    $port = $parts['port'] ?? ($parts['scheme'] === 'https' ? 443 : 80);
+    $options = ['proxy' => "tcp://{$parts['host']}:$port", 'request_fulluri' => true];
+    if (isset($parts['user'])) {
+        $login = rawurldecode($parts['user']).':'.rawurldecode($parts['pass'] ?? '');
+        $options['header'] = 'Proxy-Authorization: Basic '.base64_encode($login);
+    }
+
+    return $options;
+}
+
+/** A download through a proxy with ext-curl, as Composer does it. */
+function pun_download_curl(string $url, string $proxy): string
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_PROXY => $proxy,
+        CURLOPT_USERAGENT => 'shipfastlabs/pun composer shim',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        // Gives up on a stalled transfer, not on a slow one.
+        CURLOPT_LOW_SPEED_LIMIT => 1,
+        CURLOPT_LOW_SPEED_TIME => 120,
+    ]);
+    $data = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    if ($data === false || $status !== 200) {
+        pun_fail("download failed: $url (".(curl_error($curl) ?: "HTTP $status").')');
+    }
+
+    return $data;
+}
+
 function pun_download(string $url): string
 {
+    // PHP's streams ignore the proxy variables that curl and Composer honour.
+    $proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy');
+    // PHP's streams can also crash when a proxy refuses the login, so curl goes through a proxy where PHP has it.
+    if ($proxy && function_exists('curl_init')) {
+        return pun_download_curl($url, $proxy);
+    }
     if (! ini_get('allow_url_fopen')) {
         pun_fail("download failed: $url (allow_url_fopen is off in php.ini)");
     }
     $http = ['user_agent' => 'shipfastlabs/pun composer shim', 'follow_location' => 1, 'timeout' => 120];
-    // PHP's streams ignore the proxy variables that curl and Composer honour.
-    $proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy');
     if ($proxy) {
-        $http['proxy'] = preg_replace('#^https?://#', 'tcp://', $proxy);
-        $http['request_fulluri'] = true;
+        $http += pun_proxy($proxy);
     }
     $data = @file_get_contents($url, false, stream_context_create(['http' => $http]));
     if ($data === false) {

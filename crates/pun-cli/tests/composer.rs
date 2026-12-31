@@ -89,7 +89,13 @@ fn serve(routes: Vec<(String, Vec<u8>)>) -> String {
                 head.push(byte[0]);
             }
             let head = String::from_utf8_lossy(&head).into_owned();
-            let path = head.split(' ').nth(1).unwrap_or_default();
+            let target = head.split(' ').nth(1).unwrap_or_default();
+            // asked as a proxy, for a host nothing resolves, it serves only the login `u s:p@ss`
+            let path = match target.strip_prefix("http://pun.invalid") {
+                Some(path) if head.contains("Proxy-Authorization: Basic dSBzOnBAc3M=\r\n") => path,
+                Some(_) => "",
+                None => target,
+            };
             let (status, body) = (routes.iter().find(|(p, _)| p == path))
                 .map_or(("404 Not Found", &b"Not Found"[..]), |(_, b)| ("200 OK", b));
             let reply = format!(
@@ -209,6 +215,75 @@ fn shim_checks_the_build_attestation_before_it_unpacks_a_download() {
         outcome(shim("bin-gh", &path, &env)),
         ((Some(2), String::new(), false), required)
     );
+}
+
+/// curl and Composer take a login in `HTTPS_PROXY`, percent-encoded and with or without a scheme. PHP's streams take
+/// only the host and port, and read the user name as the host when given both. The shim goes through a proxy with
+/// ext-curl, and without it sends the login itself.
+#[test]
+fn shim_downloads_through_a_proxy_that_needs_a_login() {
+    let Ok(php) = which("php") else { return };
+    let os = match std::env::consts::OS {
+        "macos" => "apple-darwin",
+        _ => "unknown-linux-musl",
+    };
+    let target = format!("{}-{os}", std::env::consts::ARCH);
+    let (server, _) = release(&target, env!("CARGO_PKG_VERSION"));
+    let address = server.strip_prefix("http://").unwrap();
+
+    let dir = scratch("composer", "proxy");
+    // Only the tools the shim runs, so the machine's own gh never answers.
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    for tool in ["tar", "gzip", "rm"] {
+        std::os::unix::fs::symlink(which(tool).unwrap(), tools.join(tool)).unwrap();
+    }
+    let shim = |case: &str, ini: &[&str], github: &str, proxy: String| {
+        let bin = dir.join(case);
+        std::fs::create_dir_all(&bin).unwrap();
+        let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../composer/bin/pun");
+        std::fs::copy(&shim, bin.join("pun")).unwrap();
+        run(Command::new(&php)
+            .args(ini)
+            .arg(bin.join("pun"))
+            .arg("--version")
+            .env("PATH", &tools)
+            .env("PUN_GITHUB_URL", github)
+            .env("HTTPS_PROXY", proxy)
+            .env_remove("PUN_REQUIRE_ATTESTATION"))
+    };
+
+    let streams: &[&str] = &["-d", "disable_functions=curl_init"];
+    for (case, ini, scheme) in [
+        ("curl", &[][..], "http://"),
+        ("curl-bare", &[][..], ""),
+        ("streams", streams, "http://"),
+        ("streams-bare", streams, ""),
+    ] {
+        let proxy = format!("{scheme}u%20s:p%40ss@{address}");
+        let out = shim(case, ini, "http://pun.invalid", proxy);
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "downloaded pun --version\n",
+            "{case}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.code(), Some(0), "{case}");
+    }
+
+    // A proxy that refuses the tunnel to an `https` release: PHP's streams can crash there, curl reports it.
+    let curl = run(Command::new(&php).args(["-r", "exit((int) ! function_exists('curl_init'));"]));
+    if curl.status.success() {
+        let proxy = format!("http://user:wrong@{address}");
+        let out = shim("refused", &[], "https://pun.invalid", proxy);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains("pun: download failed: https://pun.invalid/"),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("wrong"), "{stderr}");
+    }
 }
 
 /// A local release `v<version>` holding a `pun` script for `target` and its checksum, as cargo-dist writes it:

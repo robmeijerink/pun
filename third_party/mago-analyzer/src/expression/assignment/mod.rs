@@ -890,6 +890,10 @@ pub(crate) fn forget_stable_method_results(block_context: &mut BlockContext<'_>,
                 || written.iter().any(|variable| remembered_call_reads(key.as_bytes(), variable.as_bytes()))
         };
 
+        // a property read off a call's result goes with the call
+        block_context.locals.retain(|key, _| {
+            memchr::memmem::find(key.as_bytes(), b"()").is_none() || !belongs_to_root(key)
+        });
         block_context.stable_method_call_assertions.retain(|key, _| !belongs_to_root(key));
         block_context.stable_method_calls.retain(|key| !belongs_to_root(key));
         if !matches!(target_expression, Expression::Variable(_))

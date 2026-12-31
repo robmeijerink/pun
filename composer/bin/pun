@@ -28,22 +28,56 @@ function pun_target(): string
     };
 }
 
+/** A download through a proxy with ext-curl, which takes the login as written and decodes it. */
+function pun_download_curl(string $url, string $proxy, ?string $login): string
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_PROXY => $proxy,
+        CURLOPT_USERAGENT => 'shipfastlabs/pun composer shim',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        // Gives up on a stalled transfer, not on a slow one.
+        CURLOPT_LOW_SPEED_LIMIT => 1,
+        CURLOPT_LOW_SPEED_TIME => 120,
+    ]);
+    if ($login !== null) {
+        curl_setopt($curl, CURLOPT_PROXYUSERPWD, $login);
+    }
+    $data = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    if ($data === false || $status !== 200) {
+        pun_fail("download failed: $url (".(curl_error($curl) ?: "HTTP $status").')');
+    }
+
+    return $data;
+}
+
 function pun_download(string $url): string
 {
-    if (! ini_get('allow_url_fopen')) {
-        pun_fail("download failed: $url (allow_url_fopen is off in php.ini)");
-    }
-    $http = ['user_agent' => 'shipfastlabs/pun composer shim', 'follow_location' => 1, 'timeout' => 120];
     // PHP's streams ignore the proxy variables that curl and Composer honour.
     $proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy');
+    $login = null;
     if ($proxy) {
         $proxy = preg_replace('#^https?://#', '', $proxy);
         // PHP takes no login in the address: it would read the username as the host.
         $at = strrpos($proxy, '@');
         if ($at !== false) {
-            $login = rawurldecode(substr($proxy, 0, $at));
-            $http['header'] = 'Proxy-Authorization: Basic '.base64_encode($login);
+            $login = substr($proxy, 0, $at);
             $proxy = substr($proxy, $at + 1);
+        }
+        // PHP's streams can also crash when a proxy refuses the login, so curl goes through a proxy where PHP has it.
+        if (function_exists('curl_init')) {
+            return pun_download_curl($url, $proxy, $login);
+        }
+    }
+    if (! ini_get('allow_url_fopen')) {
+        pun_fail("download failed: $url (allow_url_fopen is off in php.ini)");
+    }
+    $http = ['user_agent' => 'shipfastlabs/pun composer shim', 'follow_location' => 1, 'timeout' => 120];
+    if ($proxy) {
+        if ($login !== null) {
+            $http['header'] = 'Proxy-Authorization: Basic '.base64_encode(rawurldecode($login));
         }
         $http['proxy'] = "tcp://$proxy";
         $http['request_fulluri'] = true;

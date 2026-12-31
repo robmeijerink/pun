@@ -198,7 +198,8 @@ fn shim_checks_the_build_attestation_before_it_unpacks_a_download() {
     );
 }
 
-/// Issue #582: PHP takes no login in a proxy's address, so the shim sends it in a header, decoded.
+/// Issue #582: PHP takes no login in a proxy's address, so the shim splits it off. It goes through the proxy with
+/// ext-curl, and without that sends the login in a header itself.
 #[test]
 fn shim_logs_in_to_the_proxy() {
     let Ok(php) = which("php") else { return };
@@ -206,24 +207,54 @@ fn shim_logs_in_to_the_proxy() {
     // `printf 'user:p@ss' | base64`
     let login = "\r\nProxy-Authorization: Basic dXNlcjpwQHNz\r\n";
     let (proxy, path) = release(&target(), env!("CARGO_PKG_VERSION"), login);
-    let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../composer/bin/pun");
-    std::fs::copy(&shim, dir.join("pun")).unwrap();
+    let tools = tools(&dir);
+    let shim = |case: &str, ini: &[&str], github: &str, user: &str| {
+        let bin = dir.join(case);
+        std::fs::create_dir_all(&bin).unwrap();
+        let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../composer/bin/pun");
+        std::fs::copy(&shim, bin.join("pun")).unwrap();
+        run(Command::new(&php)
+            .args(ini)
+            .arg(bin.join("pun"))
+            .arg("--version")
+            .env("PATH", &tools)
+            .env("PUN_GITHUB_URL", github)
+            .env("HTTPS_PROXY", proxy.replace("//", &format!("//{user}@")))
+            .env_remove("PUN_REQUIRE_ATTESTATION"))
+    };
     let github = "http://github.invalid";
-    let out = run(Command::new(php)
-        .arg(dir.join("pun"))
-        .arg("--version")
-        .env("PATH", tools(&dir))
-        .env("PUN_GITHUB_URL", github)
-        .env("HTTPS_PROXY", proxy.replace("//", "//user:p%40ss@"))
-        .env_remove("PUN_REQUIRE_ATTESTATION"));
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        format!("pun: downloading {github}{path}\n")
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "downloaded pun --version\n"
-    );
+    let streams: &[&str] = &["-d", "disable_functions=curl_init"];
+    // a password may hold an `@`, percent-encoded or not
+    for (case, ini, user) in [
+        ("curl", &[][..], "user:p%40ss"),
+        ("curl-at", &[][..], "user:p@ss"),
+        ("streams", streams, "user:p%40ss"),
+        ("streams-at", streams, "user:p@ss"),
+    ] {
+        let out = shim(case, ini, github, user);
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("pun: downloading {github}{path}\n"),
+            "{case}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "downloaded pun --version\n",
+            "{case}"
+        );
+    }
+
+    // A tunnel to an `https` release the proxy refuses: PHP's streams can crash there, curl reports it.
+    let curl = run(Command::new(&php).args(["-r", "exit((int) ! function_exists('curl_init'));"]));
+    if curl.status.success() {
+        let out = shim("refused", &[], "https://github.invalid", "user:wrong");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains("pun: download failed: https://github.invalid/"),
+            "{stderr}"
+        );
+    }
 }
 
 /// The platform in the name of this machine's release archive.

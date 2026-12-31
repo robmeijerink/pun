@@ -25,6 +25,7 @@ use mago_word::WordMap;
 use mago_word::ascii_lowercase_word;
 use mago_word::concat_word;
 
+use crate::utils::expression::reads_remembered_calls;
 use crate::utils::expression::remembered_arguments;
 use crate::utils::expression::remembered_method_name;
 use crate::utils::expression::remembered_arguments_are_pure;
@@ -483,6 +484,9 @@ where
     let method_call_id = this_variable
         .zip(method_name_for_assertions)
         .map(|(this_variable, method_name)| concat_word!(this_variable, "->", method_name, "()"));
+    // a call on another call's result is remembered only along with that one
+    let method_call_is_stable = method_call_is_stable
+        && method_call_id.is_none_or(|id| reads_remembered_calls(id.as_bytes(), &block_context.stable_method_calls));
     if method_call_is_stable && let Some(method_call_id) = method_call_id {
         block_context.stable_method_calls.insert(method_call_id);
     }

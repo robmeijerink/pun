@@ -30,9 +30,9 @@ use mago_codex::ttype::comparator::{ComparisonResult, union_comparator};
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::{
-    combine_union_types, get_array_parameters, get_bool, get_false, get_int, get_int_or_string,
-    get_int_range, get_iterable_parameters, get_keyed_array, get_literal_int, get_mixed, get_never,
-    get_non_negative_int, get_null, get_truthy_string, intersect_union_types,
+    combine_union_types, get_array_parameters, get_arraykey, get_bool, get_false, get_int,
+    get_int_or_string, get_int_range, get_iterable_parameters, get_keyed_array, get_literal_int,
+    get_mixed, get_never, get_non_negative_int, get_null, get_truthy_string, intersect_union_types,
 };
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::{
@@ -56,6 +56,7 @@ pub(super) fn registry(
     registry.register_function_provider(ReplaceOfMixed);
     registry.register_function_provider(StrtotimeOfMixed);
     registry.register_function_provider(Hrtime);
+    registry.register_function_provider(RecursiveMerge);
     registry.register_function_provider(GetClass);
     registry.register_function_provider(ClassRelations);
     // IteratorToArrayFunctionReturnTypeExtension: the iterable value type, which reads an intersection's members
@@ -1979,6 +1980,31 @@ impl FunctionReturnTypeProvider for ConstantSprintf {
                 .or_else(|| ty.get_single_literal_int_value().map(|_| ()))?;
         }
         Some(mago_codex::ttype::get_literal_string(mago_word::word(&out)))
+    }
+}
+
+/// PHPStan has no extension for the recursive merges, so they give the native `array`.
+struct RecursiveMerge;
+
+impl Provider for RecursiveMerge {
+    fn meta() -> &'static ProviderMeta {
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for RecursiveMerge {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::ExactMultiple(&[b"array_merge_recursive", b"array_replace_recursive"])
+    }
+
+    fn get_return_type(
+        &self,
+        _context: &ProviderContext<'_, '_, '_>,
+        _invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        let array =
+            TKeyedArray::new_with_parameters(Arc::new(get_arraykey()), Arc::new(get_mixed()));
+        Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(array))))
     }
 }
 

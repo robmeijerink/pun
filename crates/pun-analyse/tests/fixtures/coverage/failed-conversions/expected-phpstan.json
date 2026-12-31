@@ -1,0 +1,278 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "conversions.php",
+   "line": 27,
+   "identifier": "cast.string",
+   "message": "Cannot cast array<mixed>|string|null to string.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 28,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between array<mixed>|string|null and ' x' results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 29,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between 'x ' and array<mixed>|string|null results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 30,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function strval expects bool|float|GMP|int|resource|string|null, array<mixed>|string|null given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 31,
+   "identifier": "cast.string",
+   "message": "Cannot cast array<string, string> to string.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 32,
+   "identifier": "cast.string",
+   "message": "Cannot cast FailedConversions\\Plain|string to string.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 33,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between FailedConversions\\Plain|string and ' x' results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 36,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between FailedConversions\\Kind and ' x' results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: decimal-int-string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 38,
+   "identifier": "encapsedStringPart.nonString",
+   "message": "Part $server (array<mixed>|string|null) of encapsed string cannot be cast to string.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 42,
+   "identifier": "assignOp.invalid",
+   "message": "Binary operation \".=\" between 'a' and array<mixed>|string|null results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: *ERROR*",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 51,
+   "identifier": "cast.string",
+   "message": "Cannot cast array<mixed>|string|null to string.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 51,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of function FailedConversions\\needs expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 52,
+   "identifier": "binaryOp.invalid",
+   "message": "Binary operation \".\" between array<mixed>|string|null and ' x' results in an error.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 52,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of function FailedConversions\\needs expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 53,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $s of function FailedConversions\\needs expects string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 53,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function strval expects bool|float|GMP|int|resource|string|null, array<mixed>|string|null given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 60,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $subject of function str_replace expects array<string>|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 61,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 61,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $subject of function str_replace expects array<string>|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 62,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 62,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $subject of function str_replace expects array<string>|string, mixed given.",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-falsy-string",
+   "tip": null
+  },
+  {
+   "file": "conversions.php",
+   "line": 63,
+   "identifier": "argument.type",
+   "message": "Parameter #3 $subject of function preg_replace expects array<float|int|string>|string, mixed given.",
+   "tip": null
+  }
+ ]
+}

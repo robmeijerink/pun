@@ -200,8 +200,14 @@ impl mago_analyzer::plugin::ExpressionHook for ContainerOffsets {
             !t.types.is_empty()
                 && t.types.iter().all(|a| match a {
                     TAtomic::Object(TObject::Named(n)) => {
-                        n.name.as_bytes().eq_ignore_ascii_case(CONTAINER.as_bytes())
-                            || codebase.is_instance_of(n.name.as_bytes(), CONTAINER.as_bytes())
+                        let name = n.name.as_bytes();
+                        // a contract, such as `Application`, has no offsets to read
+                        let contract = codebase.get_class_like(name).is_some_and(|k| {
+                            k.kind.is_interface() && !codebase.is_instance_of(name, b"ArrayAccess")
+                        });
+                        !contract
+                            && (name.eq_ignore_ascii_case(CONTAINER.as_bytes())
+                                || codebase.is_instance_of(name, CONTAINER.as_bytes()))
                     }
                     _ => false,
                 })

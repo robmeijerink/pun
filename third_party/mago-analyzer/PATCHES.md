@@ -6391,6 +6391,14 @@ or an array item (`with_proven_methods()` in pun-analyse's `rules/types/receiver
 
 `crates/pun-analyse/tests/fixtures/coverage/property-assigned-type` covers it against PHPStan 2.3.5 at level 9.
 
+## Conversions of a type with no string
+
+- `expression/binary/concat.rs` `has_no_string()`: a `(string)` cast, a concatenation and `strval()` of a type with an
+  array, an enum or an object without `__toString()` give an error type, as `Type::toString()` does.
+  Interpolation is unchanged.
+
+`crates/pun-analyse/tests/fixtures/coverage/failed-conversions` covers it against PHPStan 2.3.5 at level 10.
+
 ## A method provider can unset offsets from a by-reference argument
 
 Plugins could type a by-reference parameter after a call only for functions (`get_parameter_out_type()`). Larastan's

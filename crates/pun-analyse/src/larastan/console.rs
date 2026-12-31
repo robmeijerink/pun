@@ -279,17 +279,17 @@ fn command(
         .get_declaring_property(class, b"$aliases")
         .and_then(|p| p.default_type_metadata.as_ref())
     {
-        Some(t) if !t.type_union.is_null() => strings(&t.type_union)?,
-        _ => Vec::new(),
+        Some(t) if !t.type_union.is_null() => Some(strings(&t.type_union)?),
+        _ => None,
     };
     if let Some(a) = attribute(b"illuminate\\console\\attributes\\signature") {
         signature = Some(single_string(argument(a, 0, b"signature")?)?);
         if let Some(t) = argument(a, 1, b"aliases").filter(|t| !t.is_null()) {
-            aliases = strings(t)?;
+            aliases = Some(strings(t)?);
         }
     }
     if let Some(a) = attribute(b"illuminate\\console\\attributes\\aliases") {
-        aliases = strings(argument(a, 0, b"aliases")?)?;
+        aliases = Some(strings(argument(a, 0, b"aliases")?)?);
     }
     let mut definition = Definition::default();
     let name = match signature {
@@ -314,7 +314,10 @@ fn command(
             }
         }
     };
-    configure(codebase, files, k, &mut definition)?;
+    let mut configured = None;
+    configure(codebase, files, k, &mut definition, &mut configured)?;
+    // Laravel's constructor gives `setAliases()` the `$aliases` property after `configure()` ran
+    let aliases = aliases.or(configured).unwrap_or_default();
     if codebase.class_implements(class, ISOLATABLE) {
         definition.add_option(
             "isolated",
@@ -787,6 +790,7 @@ fn configure(
     files: &HashMap<FileId, &Path>,
     k: &ClassLikeMetadata,
     definition: &mut Definition,
+    aliases: &mut Option<Vec<String>>,
 ) -> Option<()> {
     let Some((declaring, span)) = declared(codebase, k, b"configure", SYMFONY_COMMAND) else {
         return Some(());
@@ -797,16 +801,23 @@ fn configure(
             definition,
             known: true,
             parent: false,
+            aliases: None,
         };
         calls.walk_block(body, &mut ());
-        calls.known.then_some(calls.parent)
+        calls.known.then_some((calls.parent, calls.aliases))
     })?;
+    let (calls_parent, set) = calls_parent;
+    // a class sets its aliases after `parent::configure()`, so the ones read first stay
+    if aliases.is_none() {
+        *aliases = set;
+    }
     match declaring.direct_parent_class {
         Some(parent) if calls_parent => configure(
             codebase,
             files,
             codebase.get_class_like(parent.as_bytes())?,
             definition,
+            aliases,
         ),
         _ => Some(()),
     }
@@ -817,6 +828,8 @@ struct Configure<'n, 'd, 'arena> {
     definition: &'d mut Definition,
     known: bool,
     parent: bool,
+    /// What `setAliases()` was given, when the method calls it.
+    aliases: Option<Vec<String>>,
 }
 
 impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Configure<'_, '_, 'arena> {
@@ -836,7 +849,18 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Configure<'_, '_, 'arena> {
                     None => None,
                 }
             }
-            b"setname" | b"setdefinition" | b"setaliases" => None,
+            b"setname" | b"setdefinition" => None,
+            b"setaliases" => match call_parameters(&call.argument_list).as_deref() {
+                Some([(_, Expression::Array(list))]) => array_parameters(&list.elements)
+                    .and_then(|items| {
+                        items
+                            .into_iter()
+                            .map(|(_, e)| string(e))
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .map(|list| self.aliases = Some(list)),
+                _ => None,
+            },
             _ => Some(()),
         };
         self.known &= added.is_some();

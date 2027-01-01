@@ -6475,3 +6475,10 @@ a later `$a instanceof Leaf` was "always false". PHPStan narrows only `$a::class
 of a union or an abstract sealed class, where `match` and `switch` need it to know that they are complete.
 
 `crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5 at level 4.
+
+## The seeded super globals
+
+- `lib.rs`: `get_super_globals()` is public. Pun's `$argc`/`$argv` check compares a local with the value Mago seeds
+  every scope with, because an `if` condition's context has none of the assignments of its own.
+
+`coverage/argv-local` covers it against PHPStan 2.3.5 at level 9.

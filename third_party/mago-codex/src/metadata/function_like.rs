@@ -555,13 +555,13 @@ impl FunctionLikeMetadata {
         if !patch.thrown_types.is_empty() {
             self.thrown_types.clone_from(&patch.thrown_types);
         }
-        if !patch.assertions.is_empty() {
+        // Pun: PHPStan reads a stub's PHPDoc instead of the original's, so a patch that asserts anything says all of it
+        if !patch.assertions.is_empty()
+            || !patch.if_true_assertions.is_empty()
+            || !patch.if_false_assertions.is_empty()
+        {
             self.assertions = patch.assertions.clone();
-        }
-        if !patch.if_true_assertions.is_empty() {
             self.if_true_assertions = patch.if_true_assertions.clone();
-        }
-        if !patch.if_false_assertions.is_empty() {
             self.if_false_assertions = patch.if_false_assertions.clone();
         }
     }

@@ -6429,6 +6429,16 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
 
 `crates/pun-analyse/tests/fixtures/coverage/remembered-results` covers it against PHPStan 2.3.5 at level 9.
 
+## Subtracting from a sealed class
+
+- `reconciler/negated_assertion_reconciler.rs`: `subtract_subclass()` ports `ObjectType::subtract()` with
+  `matchAllowedSubTypes()`. A removed subclass stays as the subtracted type (`S~A`). A `@phpstan-sealed` class (and
+  the class itself when it can be instantiated) becomes the one allowed subtype left, or nothing, once every removed
+  class is one of them. A removal whose subclass is subtracted already changes nothing.
+- `reconciler/simple_negated_assertion_reconciler.rs`: a sealed class without type arguments subtracts through it.
+
+`coverage/sealed-subtraction` and PHPStan's `AllowedSubTypesRuleTest::testSealedOnConcreteClass` cover it.
+
 ## A conditional return type that never returns
 
 - `invocation/post_process.rs`: `conditional_never_assertions()` turns a `never` branch of a conditional return type on
@@ -6447,3 +6457,21 @@ enum or template gave no intersection, so `Missing $x` was `*NEVER*` after `$x i
   `carry + mixed` the benevolent `(float|int)`, without an array.
 
 `crates/pun-analyse/tests/fixtures/coverage/reduce-accumulator` covers it against PHPStan 2.3.5 at level 9.
+
+## Rarer generics and conditional types
+
+- `invocation/resolver.rs`: a branch that asks about the same parameter again is given what led to it.
+- `expression/instantiation.rs`: `new` generalizes only a value constant as a whole (`is_constant_value()`).
+- `invocation/analyzer.rs`: a closure argument is typed from the callables of the parameter's type alone.
+- `invocation/template_inference.rs`: an invokable object binds nothing from a `Closure(…)`.
+- `invocation/post_process.rs`: `!=T` takes every `T` out of its branch.
+
+`crates/pun-analyse/tests/fixtures/coverage/rarer-generics` covers these against PHPStan 2.3.5 at level 9.
+
+## A `::class` comparison that does not hold
+
+`assertion.rs` `can_run_out()`: after `$a::class !== Leaf::class` with a final `Leaf`, `Leaf` was taken out of `$a`, so
+a later `$a instanceof Leaf` was "always false". PHPStan narrows only `$a::class` there. The class is now taken out only
+of a union or an abstract sealed class, where `match` and `switch` need it to know that they are complete.
+
+`crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5 at level 4.

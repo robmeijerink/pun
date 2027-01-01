@@ -1,0 +1,404 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "cond.php",
+   "line": 26,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: true",
+   "tip": null
+  },
+  {
+   "file": "cond.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "cond.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool",
+   "tip": null
+  },
+  {
+   "file": "cond.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'int'|'string'",
+   "tip": null
+  },
+  {
+   "file": "cond.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'int'|'other'",
+   "tip": null
+  },
+  {
+   "file": "cond.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'int'|'other'",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 25,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int|string",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 44,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 51,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 53,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "eq.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: bool|float|int|non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 12,
+   "identifier": "constructor.unusedParameter",
+   "message": "Constructor of class Lit\\Box has an unused parameter $items.",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 21,
+   "identifier": "constructor.unusedParameter",
+   "message": "Constructor of class Lit\\One has an unused parameter $item.",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, 25|'Taylor'|Lit\\User>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, int>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 35,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, int|string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, string|null>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 38,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, bool>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, array{int}|string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\One<'a'|Lit\\User>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\One<string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 42,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\One<int>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 49,
+   "identifier": "constructor.unusedParameter",
+   "message": "Constructor of class Lit\\Held has an unused parameter $item.",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<'a'|int>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 64,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<int|null>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 66,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<2|string>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<array{int, int}>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 68,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<'x'|Lit\\Color::Red>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 69,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Held<float|true>",
+   "tip": null
+  },
+  {
+   "file": "lit.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Lit\\Box<string, 'x'|int>",
+   "tip": null
+  },
+  {
+   "file": "str.php",
+   "line": 25,
+   "identifier": "if.alwaysFalse",
+   "message": "If condition is always false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "str.php",
+   "line": 26,
+   "identifier": "if.alwaysFalse",
+   "message": "If condition is always false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "str.php",
+   "line": 27,
+   "identifier": "ternary.alwaysFalse",
+   "message": "Ternary operator condition is always false.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "str.php",
+   "line": 28,
+   "identifier": "if.alwaysTrue",
+   "message": "If condition is always true.",
+   "tip": "Because the type is coming from a PHPDoc, you can turn off this check by setting treatPhpDocTypesAsCertain: false in your %configurationFile%."
+  },
+  {
+   "file": "str.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: non-empty-string",
+   "tip": null
+  },
+  {
+   "file": "str.php",
+   "line": 33,
+   "identifier": "function.alreadyNarrowedType",
+   "message": "Call to function starts() with non-empty-string and 'a' will always evaluate to true.",
+   "tip": null
+  },
+  {
+   "file": "unwrap.php",
+   "line": 27,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, string>",
+   "tip": null
+  },
+  {
+   "file": "unwrap.php",
+   "line": 28,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, string>",
+   "tip": null
+  },
+  {
+   "file": "unwrap.php",
+   "line": 29,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<0, 'x'>",
+   "tip": null
+  },
+  {
+   "file": "unwrap.php",
+   "line": 30,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int, string>",
+   "tip": null
+  },
+  {
+   "file": "when.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: When\\Query",
+   "tip": null
+  },
+  {
+   "file": "when.php",
+   "line": 36,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: When\\Query",
+   "tip": null
+  },
+  {
+   "file": "when.php",
+   "line": 37,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 14",
+   "tip": null
+  },
+  {
+   "file": "when.php",
+   "line": 40,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'Taylor'",
+   "tip": null
+  },
+  {
+   "file": "when.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: When\\Invokable",
+   "tip": null
+  }
+ ]
+}

@@ -12,7 +12,6 @@
 3 Methods/ReturnTypeRuleTest::testRuleError
 # return.type: generics and templates in accepts() (template covariance, inherited and nested generic arguments,
 # class-string<T> bounds) and the method.childReturnType/phpdoc merge cases they share
-3 Functions/ReturnTypeRuleTest::testBug5594
 3 Functions/ReturnTypeRuleTest::testBug10732
 3 Functions/ReturnTypeRuleTest::testBug13190
 3 Methods/ReturnTypeRuleTest::testBug3997
@@ -322,7 +321,6 @@
 3 Methods/ReturnTypeRuleTest::testBug14647
 3 Methods/ReturnTypeRuleTest::testBug12490
 3 Methods/ReturnTypeRuleTest::testBug11835
-3 Methods/ReturnTypeRuleTest::testBug10289
 3 Methods/ReturnTypeRuleTest::testBug13325
 # PHPStan 2.3's scope: a PHPDoc-certain condition's tip, an empty array after a loop that empties it, a `for` loop
 # that runs once, nullsafe short-circuits that terminate

@@ -1,0 +1,152 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "sealed.php",
+   "line": 43,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~SealedSubtraction\\A",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 44,
+   "identifier": "instanceof.alwaysFalse",
+   "message": "Instanceof between SealedSubtraction\\S and SealedSubtraction\\AA will always evaluate to false.",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 50,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~(SealedSubtraction\\A|SealedSubtraction\\B)",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 54,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~SealedSubtraction\\AA",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 67,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~SealedSubtraction\\AA",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 74,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~SealedSubtraction\\B|null",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 76,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\B",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 78,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S|null",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 79,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 1|SealedSubtraction\\S~SealedSubtraction\\A|null",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 87,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\S~SealedSubtraction\\C",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 96,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~SealedSubtraction\\D",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 100,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~(SealedSubtraction\\D|SealedSubtraction\\FF)",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 104,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~(SealedSubtraction\\D|SealedSubtraction\\E|SealedSubtraction\\FF)",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 108,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~(SealedSubtraction\\D|SealedSubtraction\\E|SealedSubtraction\\FF)",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 117,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\I~SealedSubtraction\\X",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 121,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\Z",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 130,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\H",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 138,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~SealedSubtraction\\D|SealedSubtraction\\S~SealedSubtraction\\A",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 142,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: SealedSubtraction\\P~SealedSubtraction\\D|SealedSubtraction\\S~(SealedSubtraction\\A|SealedSubtraction\\B)",
+   "tip": null
+  },
+  {
+   "file": "sealed.php",
+   "line": 155,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $a of function SealedSubtraction\\takesA expects SealedSubtraction\\A, SealedSubtraction\\S given.",
+   "tip": null
+  }
+ ]
+}

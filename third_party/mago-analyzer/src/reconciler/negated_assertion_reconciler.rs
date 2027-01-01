@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use mago_codex::assertion::Assertion;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_word::Word;
@@ -264,10 +265,9 @@ fn subtract_complex_type<A>(
                 }
 
                 if let Some(class_like_metadata) = context.codebase.get_class_like(existing_classlike_name.as_bytes()) {
-                    // ObjectType::subtract(): a class that does not list its allowed subtypes keeps a removed
-                    // subclass as its subtracted type (`ReflectionType~ReflectionUnionType`)
-                    if class_like_metadata.permitted_inheritors.is_none()
-                        && class_like_metadata.kind != mago_codex::symbol::SymbolKind::Enum
+                    // ObjectType::subtract(): a removed subclass stays as the subtracted type
+                    // (`ReflectionType~ReflectionUnionType`), or narrows a sealed class to the allowed subtypes left
+                    if class_like_metadata.kind != mago_codex::symbol::SymbolKind::Enum
                         && existing_named_object.type_parameters.is_none()
                         && assertion_named_object.type_parameters.is_none()
                         && !existing_named_object.has_intersection_types()
@@ -277,15 +277,11 @@ fn subtract_complex_type<A>(
                             .codebase
                             .is_instance_of(assertion_classlike_name.as_bytes(), existing_classlike_name.as_bytes())
                     {
-                        let assertion_object = TUnion::from_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(
+                        acceptable_types.extend(subtract_subclass(
+                            context.codebase,
+                            existing_named_object,
                             assertion_classlike_name,
-                        ))));
-                        let excluded = match &existing_named_object.subtracted_type {
-                            Some(excluded) => mago_codex::ttype::combine_union_types(excluded, &assertion_object, context.codebase, CombinerOptions::default()),
-                            None => assertion_object,
-                        };
-                        acceptable_types
-                            .push(TAtomic::Object(TObject::Named(existing_named_object.clone().with_subtracted_type(Some(excluded)))));
+                        ));
                         *can_be_disjunct = true;
 
                         continue;
@@ -439,6 +435,69 @@ fn subtract_complex_type<A>(
     }
 
     existing_var_type.types = Cow::Owned(acceptable_types);
+}
+
+/// ObjectType::subtract(): `existing` without `removed`, a class that extends it. A class with allowed subtypes
+/// (`@phpstan-sealed`, and itself when it can be instantiated) becomes the one subtype left, or nothing, once every
+/// removed class is one of them (matchAllowedSubTypes()); any other class keeps what is removed as its subtracted type.
+pub(crate) fn subtract_subclass(
+    codebase: &CodebaseMetadata,
+    existing: &TNamedObject,
+    removed: Word,
+) -> Option<TAtomic> {
+    let named = |name: Word| {
+        TAtomic::Object(TObject::Named(TNamedObject::new(codebase.get_class_like(name.as_bytes()).map_or(name, |m| m.original_name))))
+    };
+    // ObjectType::isSuperTypeOf() is only maybe while a subclass of `removed` is subtracted already, so tryRemove()
+    // removes nothing
+    let subclass_taken = existing.subtracted_type.iter().flat_map(|excluded| excluded.types.iter()).any(|part| {
+        matches!(part, TAtomic::Object(TObject::Named(taken))
+            if !taken.name.as_bytes().eq_ignore_ascii_case(removed.as_bytes())
+                && codebase.is_instance_of(taken.name.as_bytes(), removed.as_bytes()))
+    });
+    if subclass_taken {
+        return Some(TAtomic::Object(TObject::Named(existing.clone())));
+    }
+    let removed_object = TUnion::from_atomic(named(removed));
+    let subtracted = match &existing.subtracted_type {
+        Some(excluded) => mago_codex::ttype::combine_union_types(excluded, &removed_object, codebase, CombinerOptions::default()),
+        None => removed_object,
+    };
+    let keep = |subtracted: TUnion| Some(TAtomic::Object(TObject::Named(existing.clone().with_subtracted_type(Some(subtracted)))));
+    let Some(metadata) = codebase.get_class_like(existing.name.as_bytes()) else {
+        return keep(subtracted);
+    };
+    let Some(permitted) = &metadata.permitted_inheritors else {
+        return keep(subtracted);
+    };
+    let mut remaining: Vec<Word> = permitted.iter().copied().collect();
+    if metadata.kind.is_class() && !metadata.flags.is_abstract() {
+        remaining.push(metadata.name);
+    }
+    let allowed = remaining.len();
+    let earlier = existing.subtracted_type.iter().flat_map(|excluded| excluded.types.iter().cloned());
+    let mut matched = Vec::new();
+    for part in earlier.chain(std::iter::once(named(removed))) {
+        let TAtomic::Object(TObject::Named(part_named)) = &part else {
+            return keep(subtracted);
+        };
+        let Some(i) = (part_named.type_parameters.is_none() && !part_named.has_intersection_types())
+            .then(|| remaining.iter().position(|w| w.as_bytes().eq_ignore_ascii_case(part_named.name.as_bytes())))
+            .flatten()
+        else {
+            return keep(subtracted);
+        };
+        remaining.swap_remove(i);
+        matched.push(part);
+    }
+    match remaining.as_slice() {
+        [left] if left.as_bytes().eq_ignore_ascii_case(metadata.name.as_bytes()) => {
+            Some(TAtomic::Object(TObject::Named(existing.clone().with_subtracted_type(None))))
+        }
+        [left] => Some(named(*left)),
+        _ if matched.len() == allowed => None,
+        _ => keep(TUnion::from_vec(matched)),
+    }
 }
 
 fn handle_negated_class<A>(

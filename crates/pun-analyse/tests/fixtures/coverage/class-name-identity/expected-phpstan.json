@@ -84,6 +84,34 @@
    "identifier": "identical.alwaysTrue",
    "message": "Strict comparison using === between 'Cni\\\\Base' and 'Cni\\\\Base' will always evaluate to true.",
    "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 52,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Cni\\Leaf",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 55,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Cni\\Base",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 57,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Cni\\Base",
+   "tip": null
+  },
+  {
+   "file": "identity.php",
+   "line": 60,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Cni\\Sealed",
+   "tip": null
   }
  ]
 }

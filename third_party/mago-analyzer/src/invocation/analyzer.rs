@@ -1429,7 +1429,12 @@ where
             *argument_offset,
             &mut analyzed_argument_types,
             parameter.is_some_and(|p| p.1.is_by_reference()),
-            closure_parameter_bounds(context, physical_parameter_type.as_ref(), template_result).as_ref(),
+            closure_parameter_bounds(
+                context,
+                physical_parameter_type.clone().map(|ty| callable_members(argument_expression, ty)).as_ref(),
+                template_result,
+            )
+            .as_ref(),
             call_context,
             arguments.reference_context(&argument, *argument_offset),
             arguments.expression_issues.as_mut(),
@@ -3635,6 +3640,18 @@ fn closure_parameter_bounds<A: Arena>(
         context.codebase,
         mago_codex::ttype::template::variance::Variance::Contravariant,
     ))
+}
+
+/// PHPStan types a closure argument's parameters from the callables of the parameter's type, not from what else it
+/// takes: `(Closure($this): T)|T|null`.
+fn callable_members(argument: &Expression<'_>, mut expected: TUnion) -> TUnion {
+    if matches!(argument, Expression::Closure(_) | Expression::ArrowFunction(_))
+        && expected.types.iter().any(|a| matches!(a, TAtomic::Callable(callable) if callable.is_closure()))
+    {
+        expected.types.to_mut().retain(|a| matches!(a, TAtomic::Callable(_)));
+    }
+
+    expected
 }
 
 fn filter_array_map_callback_type(target: &InvocationTarget<'_>, parameter_type: &mut TUnion, argument_count: usize) {

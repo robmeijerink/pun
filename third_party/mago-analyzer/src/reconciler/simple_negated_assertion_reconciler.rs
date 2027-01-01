@@ -37,6 +37,7 @@ use mago_word::word;
 
 use crate::context::block::BlockContext;
 use crate::reconciler::Context;
+use crate::reconciler::negated_assertion_reconciler::subtract_subclass;
 use crate::reconciler::map_generic_constraint;
 use crate::reconciler::negated_assertion_reconciler;
 use crate::reconciler::report_impossible;
@@ -442,6 +443,18 @@ where
                         .is_instance_of(lowercase_subtracting_name.as_bytes(), existing_named.get_name().as_bytes())
                     && permitted_inheritors.contains(&lowercase_subtracting_name)
                 {
+                    // ObjectType::subtract(): a class without type arguments keeps what is taken out, as PHPStan
+                    // does; a generic one still narrows to the allowed subtypes it can be
+                    if existing_named.type_parameters.is_none() && !existing_named.has_intersection_types() {
+                        acceptable_types.extend(subtract_subclass(
+                            context.codebase,
+                            existing_named,
+                            subtracting_named.get_name(),
+                        ));
+
+                        continue;
+                    }
+
                     let parent_type_params = existing_named.get_type_parameters();
                     acceptable_types.extend(
                         permitted_inheritors

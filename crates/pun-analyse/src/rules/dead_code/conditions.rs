@@ -481,7 +481,48 @@ impl Checker<'_, '_> {
         self.level >= 4
     }
 
+    /// Whether `e` calls something with an `=` assertion, which the call's rule reports only once checked before, and
+    /// `also` holds of it.
+    fn calls_identity_assertion(
+        &self,
+        e: &Expression,
+        also: impl Fn(&FunctionLikeMetadata) -> bool,
+    ) -> bool {
+        let holds = |f: &FunctionLikeMetadata| asserts_identity(f) && also(f);
+        match e {
+            Expression::Call(Call::Function(f)) => {
+                matches!(function_of(self, f.function), Some(noop::Function::User(f)) if holds(f))
+            }
+            Expression::Call(Call::Method(m)) => {
+                matches!(self.method_target(m.object, &m.method), Some(members::Method::User { f, .. }) if holds(f))
+            }
+            Expression::Call(Call::StaticMethod(m)) => {
+                matches!(self.method_target(m.class, &m.method), Some(members::Method::User { f, .. }) if holds(f))
+            }
+            _ => false,
+        }
+    }
+
+    /// The tip of the condition's rule where it speaks for such a call: its value came from the PHPDoc, unless the
+    /// native return type says it too.
+    fn identity_call_tip(&self, e: &Expression) -> Option<&'static str> {
+        let e = unparen(e);
+        let by_phpdoc = |f: &FunctionLikeMetadata| {
+            !(f.return_type_declaration_metadata.as_ref())
+                .is_some_and(|t| t.type_union.is_true() || t.type_union.is_false())
+        };
+
+        (self.defined.get(&e.span()) != Some(&Tri::Yes)
+            && self.calls_identity_assertion(e, by_phpdoc))
+        .then_some(PHPDOC_TIP)
+    }
+
     fn deferred(&self, e: &Expression) -> bool {
+        if self.defined.get(&unparen(e).span()) != Some(&Tri::Yes)
+            && self.calls_identity_assertion(unparen(e), |_| true)
+        {
+            return false;
+        }
         match unparen(e) {
             Expression::Call(Call::Function(f)) => {
                 self.owned_function(f)
@@ -775,6 +816,7 @@ pub(in super::super) fn if_statement(c: &mut Checker, i: &If) {
     let tip = c.native_types.get(&i.condition.span())
         .filter(|ty| !ty.is_never() && !ty.is_always_truthy() && !ty.is_always_falsy())
         .map(|_| "Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.");
+    let tip = tip.or_else(|| c.identity_call_tip(i.condition));
     c.constant_condition(
         i.condition,
         unparen(i.condition).span(),
@@ -788,7 +830,9 @@ pub(in super::super) fn if_statement(c: &mut Checker, i: &If) {
             continue;
         }
         let tip = (last == Some(false)).then_some(REMOVE_TIP);
-        let tip = tip.filter(|_| c.constant(cond) == Some(true));
+        let tip = tip
+            .filter(|_| c.constant(cond) == Some(true))
+            .or_else(|| c.identity_call_tip(cond));
         c.constant_condition(
             cond,
             unparen(cond).span(),
@@ -803,12 +847,13 @@ pub(in super::super) fn ternary(c: &mut Checker, t: &Conditional) {
     if !c.conditions_checked() {
         return;
     }
+    let tip = c.identity_call_tip(t.condition);
     c.constant_condition(
         t.condition,
         t.span(),
         "Ternary operator condition",
         "ternary.always",
-        None,
+        tip,
     );
 }
 
@@ -1215,7 +1260,11 @@ pub(in super::super) fn function_check(c: &mut Checker, call: &FunctionCall) {
     let subject = format!("function {}", name.trim_start_matches('\\'));
     // ImpossibleCheckTypeHelper decides on the native types when treatPhpDocTypesAsCertain is off
     let types = CheckTypes::of(c);
-    let value = c.function_decision(call, types).and_then(Verdict::always);
+    let identity = matches!(function_of(c, call.function), Some(noop::Function::User(f)) if asserts_identity(f));
+    let value = c
+        .function_decision(call, types)
+        .and_then(Verdict::always)
+        .filter(|_| !identity || c.defined.get(&call.span()) == Some(&Tri::Yes));
     // the completed native types fill an argument the native lane lost with its declared type, which drops the
     // narrowing before it; one the lane has, a parameter read before any narrowing, or an unhinted parameter's mixed
     // still holds it
@@ -1267,6 +1316,17 @@ pub(in super::super) fn static_method_check(c: &mut Checker, call: &StaticMethod
     );
 }
 
+/// ImpossibleCheckTypeHelper: an `=` assertion decides nothing about a call that was not checked before.
+fn asserts_identity(f: &FunctionLikeMetadata) -> bool {
+    [&f.assertions, &f.if_true_assertions, &f.if_false_assertions]
+        .into_iter()
+        .any(|set| {
+            set.values()
+                .flatten()
+                .any(|a| matches!(a, Assertion::IsIdentical(_) | Assertion::IsNotIdentical(_)))
+        })
+}
+
 fn method_report(
     c: &mut Checker,
     span: Span,
@@ -1279,10 +1339,11 @@ fn method_report(
     if !c.conditions_checked() {
         return;
     }
-    let (subject, asserted) = match c.method_target(on, method) {
+    let (subject, asserted, identity) = match c.method_target(on, method) {
         Some(m @ members::Method::User { f, .. }) if asserts(f) => (
             format!("{what} {}::{}", m.declaring_display(c), m.name()),
             c.asserted(f, args),
+            asserts_identity(f),
         ),
         _ => return,
     };
@@ -1290,7 +1351,8 @@ fn method_report(
     let value = c
         .exact_in(span, types)
         .filter(|_| !c.has_specified_argument(args))
-        .or(asserted);
+        .or(asserted)
+        .filter(|_| !identity || c.defined.get(&span) == Some(&Tri::Yes));
     impossible_check(c, span, (value, types), identifier, subject, args, false);
 }
 

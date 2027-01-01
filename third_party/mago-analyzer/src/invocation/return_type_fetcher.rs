@@ -493,6 +493,23 @@ fn template_argument_sites<A: Arena>(
     .unwrap_or(return_type)
 }
 
+/// `isConstantValue()->yes()` of a type: every part a literal scalar, `true`, `false` or `null`.
+pub(crate) fn is_constant_value(t: &TUnion) -> bool {
+    !t.types.is_empty()
+        && t.types.iter().all(|a| match a {
+            TAtomic::Null => true,
+            TAtomic::Scalar(TScalar::Bool(b)) => !b.is_general(),
+            TAtomic::Scalar(TScalar::Integer(i)) => i.is_literal(),
+            TAtomic::Scalar(TScalar::Float(f)) => f.get_literal_value().is_some(),
+            TAtomic::Scalar(TScalar::String(s)) => s.get_known_literal_value().is_some(),
+            TAtomic::Scalar(TScalar::ClassLikeString(c)) => c.literal_value().is_some(),
+            // a ConstantArrayType
+            TAtomic::Array(TArray::List(l)) => l.element_type.is_never() && l.known_elements.is_some(),
+            TAtomic::Array(TArray::Keyed(k)) => k.parameters.is_none() && k.known_items.is_some(),
+            _ => false,
+        })
+}
+
 /// PHPStan's ResolvedFunctionVariantWithOriginal::resolveResolvableTemplateTypes(): a function or method template
 /// that the return type references inside a generic object (`Box<U>`, `static<TKey, TMapValue>`) resolves to
 /// TemplateTypeHelper::generalizeInferredTemplateType() of its inferred type: a constant value generalized unless the
@@ -547,23 +564,6 @@ fn generalize_template_arguments<A: Arena>(
                 _ => {}
             }
         }
-    }
-
-    /// `isConstantValue()->yes()` of a type: every part a literal scalar, `true`, `false` or `null`.
-    fn constant(t: &TUnion) -> bool {
-        !t.types.is_empty()
-            && t.types.iter().all(|a| match a {
-                TAtomic::Null => true,
-                TAtomic::Scalar(TScalar::Bool(b)) => !b.is_general(),
-                TAtomic::Scalar(TScalar::Integer(i)) => i.is_literal(),
-                TAtomic::Scalar(TScalar::Float(f)) => f.get_literal_value().is_some(),
-                TAtomic::Scalar(TScalar::String(s)) => s.get_known_literal_value().is_some(),
-                TAtomic::Scalar(TScalar::ClassLikeString(c)) => c.literal_value().is_some(),
-                // a ConstantArrayType
-                TAtomic::Array(TArray::List(l)) => l.element_type.is_never() && l.known_elements.is_some(),
-                TAtomic::Array(TArray::Keyed(k)) => k.parameters.is_none() && k.known_items.is_some(),
-                _ => false,
-            })
     }
 
     /// `generalize(GeneralizePrecision::templateArgument())`: a constant scalar's general type, a constant array's
@@ -632,7 +632,7 @@ fn generalize_template_arguments<A: Arena>(
         let scalar_bound = !constraint.types.is_empty() && constraint.types.iter().all(|a| matches!(a, TAtomic::Scalar(_)));
         let inferred = mago_codex::ttype::template::bounds::get_most_specific_type_from_bounds(bounds, context.codebase);
         let scalar = !inferred.types.is_empty() && inferred.types.iter().all(|a| matches!(a, TAtomic::Scalar(_)));
-        let generalize = (scalar && array_key) || (constant(&inferred) && (!scalar_bound || array_key));
+        let generalize = (scalar && array_key) || (is_constant_value(&inferred) && (!scalar_bound || array_key));
         if generalize {
             *bounds = vec![mago_codex::ttype::template::TemplateBound::new(generalized(&inferred), 0, None)];
             changed = true;

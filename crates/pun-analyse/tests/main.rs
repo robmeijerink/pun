@@ -167,6 +167,7 @@ mod isset_native_certainty;
 mod isset_union_offset_loop;
 mod larastan;
 mod larastan_app;
+mod larastan_helper_stubs;
 mod larastan_types;
 mod laravel;
 mod laravel_aliases;

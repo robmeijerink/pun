@@ -138,6 +138,16 @@ struct Inference {
     map: TemplateMap,
 }
 
+/// A `static<…>` still late here, as on `$bag::of()`, takes what is passed by what it is written with.
+fn as_written(t: &Type) -> Type {
+    match t {
+        Type::Static(class, args) => {
+            Type::Object(class.clone(), args.iter().map(as_written).collect(), false)
+        }
+        t => t.traverse(&|i| as_written(i)),
+    }
+}
+
 fn infer(
     c: &Checker,
     acceptor: &Acceptor,
@@ -198,9 +208,9 @@ fn infer(
             .iter()
             .zip(&passed)
             .fold(TemplateMap::default(), |map, (d, a)| match (d, a) {
-                (Some(d), Some(a)) => {
-                    map.union(declared::with_classes(c, || infer_template_types(d, a)))
-                }
+                (Some(d), Some(a)) => map.union(declared::with_classes(c, || {
+                    infer_template_types(&as_written(d), a)
+                })),
                 _ => map,
             });
         match return_type(c, acceptor) {

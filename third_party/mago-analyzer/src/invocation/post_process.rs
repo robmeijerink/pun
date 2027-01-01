@@ -959,6 +959,45 @@ where
     }
 }
 
+/// `!=T` takes every `T` out of its branch and says nothing about the other. A `!==` comparison takes only a value out,
+/// so a tag's assertion is told as what is left, which is an identity too.
+fn negated_equality_remainder(
+    assertions: &[Assertion],
+    asserted: &TUnion,
+    codebase: &CodebaseMetadata,
+) -> Option<Conjunction<Assertion>> {
+    let removed = (assertions.iter())
+        .map(|assertion| match assertion {
+            Assertion::IsNotIdentical(atomic) if !matches!(atomic, TAtomic::GenericParameter(_)) => Some(atomic.clone()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // Mago writes `bool|int|float|string` as `scalar`, which nothing can be taken out of but its parts
+    let scalar = asserted.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Generic)));
+    // a value is taken out as it is
+    if asserted.is_mixed() || (!scalar && removed.iter().all(TAtomic::is_literal)) {
+        return None;
+    }
+    let parts = TUnion::from_vec(
+        (asserted.types.iter())
+            .flat_map(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::Generic) => vec![
+                    TAtomic::Scalar(TScalar::bool()),
+                    TAtomic::Scalar(TScalar::int()),
+                    TAtomic::Scalar(TScalar::float()),
+                    TAtomic::Scalar(TScalar::string()),
+                ],
+                atomic => vec![atomic.clone()],
+            })
+            .collect(),
+    );
+
+    let left = parts.difference(&TUnion::from_vec(removed), codebase);
+
+    (!left.is_never() && left != parts)
+        .then(|| left.types.iter().cloned().map(Assertion::IsIdentical).collect())
+}
+
 /// DefaultNarrowingHelper::specifyTypesFromConditionalReturnType() as a statement: after `($x is T ? never : …)` the
 /// argument for `$x` is not a `T`, and after `($x is T ? … : never)` it is one. `is_named` tells whether the argument for
 /// a parameter is a variable, property or offset.
@@ -2302,6 +2341,9 @@ where
                         .and(assertion_expression)
                         .and_then(|expression| artifacts.get_expression_type(expression)),
                 };
+                let left = asserted_type
+                    .and_then(|asserted| negated_equality_remainder(variable_assertions, asserted, context.codebase));
+                let variable_assertions = left.as_ref().unwrap_or(variable_assertions);
                 let mut any_possible = false;
                 let mut has_resolved_types = false;
                 let mut all_negated = true;

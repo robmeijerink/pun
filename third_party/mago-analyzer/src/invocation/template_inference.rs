@@ -952,6 +952,14 @@ fn infer_templates_from_input_and_container_types<A>(
                             (Cow::Owned(signature), false)
                         }
                         other => {
+                            // `Closure(…)` is the class: an invokable object is no `Closure`, so it binds nothing
+                            if container_signature.is_closure()
+                                && matches!(other, TAtomic::Object(TObject::Named(named))
+                                    if !named.name.as_bytes().eq_ignore_ascii_case(b"Closure"))
+                            {
+                                continue;
+                            }
+
                             let Some(callable) = cast_atomic_to_callable(other, context.codebase, None) else {
                                 continue;
                             };

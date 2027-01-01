@@ -1531,6 +1531,26 @@ where
     vec![]
 }
 
+/// Whether an object of this type can run out of classes to compare its name with. PHPStan never takes a class out of
+/// the object where `$a::class === Foo::class` does not hold (IdenticalNarrowingHelper), only out of `$a::class`. Mago
+/// has no type for that expression, so the members of a union and the subtypes of a sealed class are taken out of the
+/// object, and `match` and `switch` know when they are complete.
+fn can_run_out(object: Option<&TUnion>, codebase: &CodebaseMetadata) -> bool {
+    object.is_some_and(|object| {
+        object.types.iter().filter(|atomic| !atomic.is_null()).count() > 1
+            || object.types.iter().any(|atomic| match atomic {
+                TAtomic::GenericParameter(parameter) => can_run_out(Some(&parameter.constraint), codebase),
+                TAtomic::Object(TObject::Named(named)) => {
+                    codebase.get_class_like(named.name.as_bytes()).is_some_and(|metadata| {
+                        metadata.permitted_inheritors.is_some()
+                            && (!metadata.kind.is_class() || metadata.flags.is_abstract())
+                    })
+                }
+                _ => false,
+            })
+    })
+}
+
 /// Scrapes assertions for comparisons like `$foo::class === Bar::class`.
 /// This is treated as equivalent to an `instanceof` check.
 fn scrape_class_constant_equality_assertions<A>(
@@ -1593,13 +1613,14 @@ where
     for atomic in class_name_type.types.iter() {
         if let Some(resolved_class) = get_class_name_from_atomic(assertion_context.codebase, atomic) {
             let object_type = resolved_class.get_object_type(assertion_context.codebase);
-            let names_final_class = resolved_class.is_final
+            let names_final_class = (resolved_class.is_final
                 || atomic.get_literal_string_value().is_some_and(|name| {
                     assertion_context.codebase.get_class_like(name).is_some_and(|metadata| {
                         metadata.original_name.as_bytes() == name
                             && (metadata.flags.is_final() || metadata.kind.is_enum())
                     })
-                });
+                }))
+                && can_run_out(artifacts.get_expression_type(variable_expr), assertion_context.codebase);
 
             assertions.push(if negated {
                 if names_final_class {
@@ -1666,7 +1687,9 @@ where
             return None;
         }
         let object_type = resolved.get_object_type(assertion_context.codebase);
-        Some(if resolved.is_final { Assertion::IsType(object_type) } else { Assertion::IsIdentical(object_type) })
+        let narrows =
+            resolved.is_final && can_run_out(artifacts.get_expression_type(argument), assertion_context.codebase);
+        Some(if narrows { Assertion::IsType(object_type) } else { Assertion::IsIdentical(object_type) })
     };
 
     let assertion = match kind {

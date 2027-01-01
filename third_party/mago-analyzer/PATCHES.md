@@ -6475,3 +6475,11 @@ a later `$a instanceof Leaf` was "always false". PHPStan narrows only `$a::class
 of a union or an abstract sealed class, where `match` and `switch` need it to know that they are complete.
 
 `crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5 at level 4.
+
+## `eval` and `include` are throw points
+
+- `expression/construct/eval.rs`, `expression/construct/include.rs`: inside a `try`, `eval` and the `include` and
+  `require` family record the variable scope after their argument as an implicit throw point
+  (`EvalHandler`, `IncludeHandler`), so a `catch` sees what the code before the construct assigned and nothing after it.
+
+`coverage/eval-throw-point` covers it against PHPStan 2.3.5 at level 9.

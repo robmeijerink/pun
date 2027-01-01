@@ -6475,3 +6475,11 @@ a later `$a instanceof Leaf` was "always false". PHPStan narrows only `$a::class
 of a union or an abstract sealed class, where `match` and `switch` need it to know that they are complete.
 
 `crates/pun-analyse/tests/fixtures/coverage/class-name-identity` covers it against PHPStan 2.3.5 at level 4.
+
+## The `$a[$k]` of a foreach over something that is not an array
+
+- `statement/loop/foreach.rs`: `foreach ($a as $k => $v)` makes `$a[$k]` a known expression only when `$a` is an
+  array, as `MutatingScope::enterForeachKey()` does, so `$a[$k]` of a `mixed` or an object is still read as an offset
+  of it.
+
+`coverage/foreach-dim-fetch` covers it against PHPStan 2.3.5 at level 9.

@@ -2038,8 +2038,10 @@ for a constant string. `$known::class === Missing::class` was reported as always
 
 ## The truthiness of a class-string
 
-- `ttype/atomic/scalar/mod.rs`: a `class-string` that is not a literal is not always truthy, as PHPStan's
-  `StringType::toBoolean()` is a plain `bool` for it, so `if ($classString)` and `$classString ?: $default` are no
-  constant conditions and the code after a returning `if` is reachable.
+- `ttype/union.rs`: `TUnion::is_always_truthy()` is false for a class-string that is not a literal, as PHPStan's
+  `StringType::toBoolean()` is a plain `bool` for it, so `if ($classString)`, `(bool) $classString` and
+  `$classString ?: $default` are no constant conditions. A class-string is still never falsy: `is_truthy()` and the
+  falsy branch of a condition are as they were.
+  `expression/unary.rs` makes `(bool) $classString` a plain `bool` in mago-analyzer.
 
 `coverage/class-string-truthiness` covers it against PHPStan 2.3.5 at level 9.

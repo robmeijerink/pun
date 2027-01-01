@@ -23,6 +23,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
@@ -1553,7 +1554,14 @@ where
     let mut has_non_literal_bool = false;
 
     for atomic_type in operand_type.types.as_ref() {
-        if atomic_type.is_truthy() {
+        // StringType::toBoolean() is a plain `bool` for a class-string that is not a literal
+        let unknown_class_string = matches!(
+            atomic_type,
+            TAtomic::Scalar(TScalar::ClassLikeString(
+                TClassLikeString::Any { .. } | TClassLikeString::OfType { .. } | TClassLikeString::Generic { .. }
+            ))
+        );
+        if atomic_type.is_truthy() && !unknown_class_string {
             truthy_counts += 1;
 
             continue;

@@ -1000,7 +1000,15 @@ impl TUnion {
     }
 
     pub fn is_always_truthy(&self) -> bool {
-        self.types.iter().all(TAtomic::is_truthy) && !self.types.is_empty()
+        // StringType::toBoolean() is a plain `bool` for a class-string, though it is never falsy: the name of a class
+        // is a constant truth only where it is known
+        self.types.iter().all(|atomic| {
+            atomic.is_truthy()
+                && !matches!(
+                    atomic,
+                    TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { .. } | TClassLikeString::OfType { .. } | TClassLikeString::Generic { .. }))
+                )
+        }) && !self.types.is_empty()
     }
 
     pub fn is_always_falsy(&self) -> bool {
